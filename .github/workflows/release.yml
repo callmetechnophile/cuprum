@@ -33,6 +33,7 @@ jobs:
           set -euo pipefail
           rm -rf .git
           git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
@@ -75,6 +76,7 @@ jobs:
           set -euo pipefail
           rm -rf .git
           git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
@@ -110,6 +112,7 @@ jobs:
           set -euo pipefail
           rm -rf .git
           git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
@@ -145,6 +148,7 @@ jobs:
           set -euo pipefail
           rm -rf .git
           git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
@@ -180,6 +184,7 @@ jobs:
           set -euo pipefail
           rm -rf .git
           git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
