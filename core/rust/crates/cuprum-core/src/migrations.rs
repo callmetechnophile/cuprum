@@ -43,7 +43,9 @@ pub fn backup_sqlite_before_migration(
 }
 
 pub fn configure_sqlite_pragmas(conn: &Connection) -> Result<(), MigrationError> {
-    let _ = conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    let _ = conn.execute_batch(
+        "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+    );
     Ok(())
 }
 

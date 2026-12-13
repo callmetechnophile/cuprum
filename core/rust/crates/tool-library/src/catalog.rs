@@ -1,6 +1,6 @@
 use crate::tool_metadata::{
-    CanonicalCatalogFile, CatalogToolRecord, CategoryEntry, CategoryIndexFile, RepositoryConfigEntry,
-    RepositoryMapFile,
+    CanonicalCatalogFile, CatalogToolRecord, CategoryEntry, CategoryIndexFile,
+    RepositoryConfigEntry, RepositoryMapFile,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::Path;

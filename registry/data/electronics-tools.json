@@ -265,7 +265,7 @@
             "official_website": "https://www.elmerfem.org",
             "repository": "https://github.com/ElmerCSC/elmerfem",
             "documentation": null,
-            "package_source": "apt:elmerfem-csc",
+            "package_source": "source/cmake",
             "is_official_upstream": true
           },
           "version": {
@@ -285,7 +285,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "apt",
+            "installation_method": "source",
             "run_command": "ElmerSolver",
             "volumes": [
               "/workspace:/workspace"
@@ -323,14 +323,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "apt-get install -y elmerfem-csc",
-            "update_command": "apt-get install -y --only-upgrade elmerfem-csc",
-            "uninstall_command": "apt-get remove -y elmerfem-csc"
+            "install_command": null,
+            "update_command": null,
+            "uninstall_command": null
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Elmer FEM is not packaged in Debian 13 Trixie main repositories; requires upstream CMake source build."
           }
         },
         {
@@ -1556,7 +1556,7 @@
             "official_website": "http://opencircuitdesign.com/magic/",
             "repository": "https://github.com/RTimothyEdwards/magic",
             "documentation": null,
-            "package_source": "apt:magic / source",
+            "package_source": "source/autotools",
             "is_official_upstream": true
           },
           "version": {
@@ -1580,7 +1580,7 @@
           "container": {
             "category_image": "cuprum-icdesign",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "apt",
+            "installation_method": "source",
             "run_command": "magic",
             "volumes": [
               "/workspace:/workspace"
@@ -1618,14 +1618,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "apt-get install -y magic",
-            "update_command": "apt-get install -y --only-upgrade magic",
-            "uninstall_command": "apt-get remove -y magic"
+            "install_command": null,
+            "update_command": null,
+            "uninstall_command": null
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Magic VLSI is not packaged in Debian 13 Trixie main repositories; requires upstream autotools/C build."
           }
         },
         {
@@ -2600,7 +2600,7 @@
             "official_website": null,
             "repository": "https://github.com/berkeley-abc/abc",
             "documentation": null,
-            "package_source": "apt:berkeley-abc / source",
+            "package_source": "apt:yosys-abc",
             "is_official_upstream": true
           },
           "version": {
@@ -2621,7 +2621,7 @@
             "category_image": "cuprum-fpga",
             "base_image": "docker.io/library/debian:trixie-slim",
             "installation_method": "apt",
-            "run_command": "berkeley-abc",
+            "run_command": "yosys-abc",
             "volumes": [
               "/workspace:/workspace"
             ],
@@ -2648,8 +2648,8 @@
               "local"
             ],
             "colab_compatibility": "requires_validation",
-            "entrypoint": "berkeley-abc",
-            "verification_command": "berkeley-abc -h"
+            "entrypoint": "yosys-abc",
+            "verification_command": "yosys-abc -h"
           },
           "license": "BSD-style / MIT-compatible",
           "proprietary_restrictions": {
@@ -2658,9 +2658,9 @@
             "notes": null
           },
           "installation": {
-            "install_command": "apt-get install -y berkeley-abc",
-            "update_command": "apt-get install -y --only-upgrade berkeley-abc",
-            "uninstall_command": "apt-get remove -y berkeley-abc"
+            "install_command": "apt-get install -y yosys-abc",
+            "update_command": "apt-get install -y --only-upgrade yosys-abc",
+            "uninstall_command": "apt-get remove -y yosys-abc"
           },
           "verification": {
             "status": "partially_verified",
@@ -3472,7 +3472,7 @@
             "official_website": null,
             "repository": "https://github.com/YosysHQ/prjtrellis",
             "documentation": null,
-            "package_source": "apt:prjtrellis",
+            "package_source": "apt:fpga-trellis",
             "is_official_upstream": true
           },
           "version": {
@@ -3530,9 +3530,9 @@
             "notes": null
           },
           "installation": {
-            "install_command": "apt-get install -y prjtrellis",
-            "update_command": "apt-get install -y --only-upgrade prjtrellis",
-            "uninstall_command": "apt-get remove -y prjtrellis"
+            "install_command": "apt-get install -y fpga-trellis",
+            "update_command": "apt-get install -y --only-upgrade fpga-trellis",
+            "uninstall_command": "apt-get remove -y fpga-trellis"
           },
           "verification": {
             "status": "partially_verified",
@@ -6652,7 +6652,7 @@
             "official_website": "https://mlir.llvm.org",
             "repository": "https://github.com/llvm/llvm-project",
             "documentation": null,
-            "package_source": "apt:mlir-tools / llvm-dev",
+            "package_source": "apt:mlir-19-tools / llvm-dev",
             "is_official_upstream": true
           },
           "version": {
@@ -6712,9 +6712,9 @@
             "notes": null
           },
           "installation": {
-            "install_command": "apt-get install -y llvm-dev mlir-tools",
-            "update_command": "apt-get install -y --only-upgrade llvm-dev mlir-tools",
-            "uninstall_command": "apt-get remove -y llvm-dev mlir-tools"
+            "install_command": "apt-get install -y llvm-dev mlir-19-tools",
+            "update_command": "apt-get install -y --only-upgrade llvm-dev mlir-19-tools",
+            "uninstall_command": "apt-get remove -y llvm-dev mlir-19-tools"
           },
           "verification": {
             "status": "partially_verified",

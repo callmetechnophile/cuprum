@@ -210,7 +210,10 @@ impl StorageManager {
         }
     }
 
-    pub fn reserve_staging(&mut self, additional_staging_bytes: u64) -> Result<StorageBudgetReport, StorageError> {
+    pub fn reserve_staging(
+        &mut self,
+        additional_staging_bytes: u64,
+    ) -> Result<StorageBudgetReport, StorageError> {
         let current = self.usage.logical_cache_bytes();
         let projected = current.saturating_add(additional_staging_bytes);
         if projected > BUDGET_BYTES || current >= BUDGET_BYTES {
@@ -220,7 +223,10 @@ impl StorageManager {
                 limit_bytes: BUDGET_BYTES,
             });
         }
-        self.usage.staging_bytes = self.usage.staging_bytes.saturating_add(additional_staging_bytes);
+        self.usage.staging_bytes = self
+            .usage
+            .staging_bytes
+            .saturating_add(additional_staging_bytes);
         Ok(self.evaluate())
     }
 
@@ -263,17 +269,32 @@ mod tests {
 
         let mut mgr = StorageManager::new(usage_with_cache_gb(48));
         assert!(mgr.reserve_staging(3 * GIB).is_err());
-        let reserved = mgr.reserve_staging(1 * GIB).unwrap();
+        let reserved = mgr.reserve_staging(GIB).unwrap();
         assert_eq!(reserved.severity, BudgetSeverity::Critical);
-        let released = mgr.release_staging(1 * GIB);
+        let released = mgr.release_staging(GIB);
         assert_eq!(released.used_cache_bytes, 48 * GIB);
     }
 
     #[test]
     fn enforces_thresholds_at_40_45_50_gb() {
-        assert_eq!(StorageManager::new(usage_with_cache_gb(10)).evaluate().severity, BudgetSeverity::Normal);
-        assert_eq!(StorageManager::new(usage_with_cache_gb(40)).evaluate().severity, BudgetSeverity::Warning);
-        assert_eq!(StorageManager::new(usage_with_cache_gb(45)).evaluate().severity, BudgetSeverity::Critical);
+        assert_eq!(
+            StorageManager::new(usage_with_cache_gb(10))
+                .evaluate()
+                .severity,
+            BudgetSeverity::Normal
+        );
+        assert_eq!(
+            StorageManager::new(usage_with_cache_gb(40))
+                .evaluate()
+                .severity,
+            BudgetSeverity::Warning
+        );
+        assert_eq!(
+            StorageManager::new(usage_with_cache_gb(45))
+                .evaluate()
+                .severity,
+            BudgetSeverity::Critical
+        );
         let blocked = StorageManager::new(usage_with_cache_gb(50)).evaluate();
         assert_eq!(blocked.severity, BudgetSeverity::Blocked);
         assert!(!blocked.staging_allowed);

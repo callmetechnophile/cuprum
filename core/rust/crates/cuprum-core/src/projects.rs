@@ -120,7 +120,10 @@ fn load_associated_tools(conn: &Connection, project_id: &str) -> Result<Vec<Stri
     Ok(out)
 }
 
-pub fn get_project(conn: &Connection, name_or_id: &str) -> Result<Option<ProjectRecord>, ProjectError> {
+pub fn get_project(
+    conn: &Connection,
+    name_or_id: &str,
+) -> Result<Option<ProjectRecord>, ProjectError> {
     let rec = conn
         .query_row(
             "SELECT project_id, name, root_path, description, primary_tool_id, created_at, updated_at FROM projects WHERE project_id = ?1 OR name = ?1",

@@ -131,16 +131,22 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         return Duration::from_secs(secs.clamp(5, 3600)).max(base);
     }
     match req.operation.as_str() {
-        "container_build" | "tool_install" | "tool_update" | "library_tool_install"
-        | "update_tool" | "update_all" | "update_check" | "start_job" => {
-            base.max(Duration::from_secs(600))
-        }
+        "container_build"
+        | "tool_install"
+        | "tool_update"
+        | "library_tool_install"
+        | "update_tool"
+        | "update_all"
+        | "update_check"
+        | "start_job" => base.max(Duration::from_secs(600)),
         "backup_create" | "restore_archive" | "adapter_external_op" | "google_sync_now" => {
             base.max(Duration::from_secs(120))
         }
-        "app_status" | "doctor" | "inspect_environment" | "discover_environment" | "analyze_workload" => {
-            base.max(Duration::from_secs(60))
-        }
+        "app_status"
+        | "doctor"
+        | "inspect_environment"
+        | "discover_environment"
+        | "analyze_workload" => base.max(Duration::from_secs(60)),
         _ => base,
     }
 }
@@ -169,7 +175,11 @@ pub async fn process_request_json(
     };
 
     if req.request_id.trim().is_empty() {
-        return IpcResponse::failure("missing", "INVALID_REQUEST_ID", "request_id must not be empty");
+        return IpcResponse::failure(
+            "missing",
+            "INVALID_REQUEST_ID",
+            "request_id must not be empty",
+        );
     }
 
     if req.protocol_version != PROTOCOL_VERSION {
@@ -192,25 +202,144 @@ pub async fn process_request_json(
     }
 }
 
-/// Processes a request and returns sequenced NDJSON stream events when `stream: true`.
+/// Processes a request and collects sequenced NDJSON stream events when callers want a buffer.
 pub async fn process_request_stream(
     engine: Arc<Mutex<CuprumEngine>>,
     raw_line: &str,
     timeout: Duration,
 ) -> Vec<StreamEvent> {
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    dispatch_request_stream_tx(engine, raw_line, timeout, tx).await;
+    let mut events = Vec::new();
+    while let Some(ev) = rx.recv().await {
+        events.push(ev);
+    }
+    events
+}
+
+struct PodmanJobExecParams {
+    job_id: Uuid,
+    command: Vec<String>,
+    explicit_priv: bool,
+    timeout: Duration,
+    project_host_dir_override: Option<String>,
+    memory_mb: u64,
+    cpu_cores: f64,
+}
+
+fn parse_podman_job_params(
+    payload: &serde_json::Value,
+) -> Result<Option<PodmanJobExecParams>, String> {
+    let cmd_opt: Option<Vec<String>> = payload
+        .get("command")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .filter(|v: &Vec<String>| !v.is_empty());
+    let execute_flag = payload
+        .get("execute")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if !execute_flag && cmd_opt.is_none() {
+        return Ok(None);
+    }
+    let job_id = parse_uuid_field(payload, "job_id")?;
+    let command =
+        cmd_opt.unwrap_or_else(|| vec!["sh".to_string(), "-c".to_string(), "true".to_string()]);
+    let explicit_priv = payload
+        .get("explicit_privilege_grant")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let timeout_secs = payload
+        .get("timeout_secs")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(600)
+        .clamp(1, 3600);
+    let project_host_dir_override = payload
+        .get("project_host_dir")
+        .and_then(|v| v.as_str())
+        .map(ToString::to_string);
+    let memory_mb = payload
+        .get("memory_mb")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(2048);
+    let cpu_cores = payload
+        .get("cpu_cores")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(2.0);
+    Ok(Some(PodmanJobExecParams {
+        job_id,
+        command,
+        explicit_priv,
+        timeout: Duration::from_secs(timeout_secs),
+        project_host_dir_override,
+        memory_mb,
+        cpu_cores,
+    }))
+}
+
+async fn dispatch_request_stream_tx(
+    engine: Arc<Mutex<CuprumEngine>>,
+    raw_line: &str,
+    timeout: Duration,
+    tx: tokio::sync::mpsc::UnboundedSender<StreamEvent>,
+) {
     let req: IpcRequest = match serde_json::from_str(raw_line) {
         Ok(r) => r,
         Err(e) => {
-            return vec![StreamEvent::Error {
+            let _ = tx.send(StreamEvent::Error {
                 protocol_version: PROTOCOL_VERSION.to_string(),
                 request_id: "unknown".to_string(),
                 sequence: 1,
                 code: "INVALID_JSON".to_string(),
                 message: format!("Malformed JSON request: {e}"),
-            }];
+            });
+            return;
         }
     };
     let req_id = req.request_id.clone();
+    if req_id.trim().is_empty() {
+        let _ = tx.send(StreamEvent::Error {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            request_id: "missing".to_string(),
+            sequence: 1,
+            code: "INVALID_REQUEST_ID".to_string(),
+            message: "request_id must not be empty".to_string(),
+        });
+        return;
+    }
+    if req.protocol_version != PROTOCOL_VERSION {
+        let _ = tx.send(StreamEvent::Error {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            request_id: req_id,
+            sequence: 1,
+            code: "PROTOCOL_VERSION_MISMATCH".to_string(),
+            message: format!(
+                "Unsupported protocol_version `{}`; expected `{PROTOCOL_VERSION}`",
+                req.protocol_version
+            ),
+        });
+        return;
+    }
+
+    if req.operation == "start_job" {
+        match parse_podman_job_params(&req.payload) {
+            Err(msg) => {
+                let _ = tx.send(StreamEvent::Error {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    request_id: req_id,
+                    sequence: 1,
+                    code: "INVALID_PAYLOAD".to_string(),
+                    message: msg,
+                });
+                return;
+            }
+            Ok(Some(params)) => {
+                stream_podman_job_tx(engine, req_id, req.payload, params, timeout, tx).await;
+                return;
+            }
+            Ok(None) => {}
+        }
+    }
+
     let op = req.operation.clone();
     let resp = process_request_json(engine, raw_line, timeout).await;
 
@@ -219,18 +348,19 @@ pub async fn process_request_stream(
             code: "UNKNOWN_ERROR".to_string(),
             message: "Operation failed".to_string(),
         });
-        return vec![StreamEvent::Error {
+        let _ = tx.send(StreamEvent::Error {
             protocol_version: PROTOCOL_VERSION.to_string(),
             request_id: req_id,
             sequence: 1,
             code: err.code,
             message: err.message,
-        }];
+        });
+        return;
     }
 
     let data = resp.data.unwrap_or_default();
     if op == "start_job" || op == "sync_drive" {
-        vec![
+        let events = [
             StreamEvent::Response {
                 protocol_version: PROTOCOL_VERSION.to_string(),
                 request_id: req_id.clone(),
@@ -269,9 +399,14 @@ pub async fn process_request_stream(
                 status: "success".to_string(),
                 data,
             },
-        ]
+        ];
+        for ev in events {
+            if tx.send(ev).is_err() {
+                break;
+            }
+        }
     } else {
-        vec![
+        let events = [
             StreamEvent::Response {
                 protocol_version: PROTOCOL_VERSION.to_string(),
                 request_id: req_id.clone(),
@@ -286,7 +421,210 @@ pub async fn process_request_stream(
                 status: "success".to_string(),
                 data,
             },
-        ]
+        ];
+        for ev in events {
+            if tx.send(ev).is_err() {
+                break;
+            }
+        }
+    }
+}
+
+async fn stream_podman_job_tx(
+    engine: Arc<Mutex<CuprumEngine>>,
+    req_id: String,
+    payload: serde_json::Value,
+    params: PodmanJobExecParams,
+    _default_timeout: Duration,
+    tx: tokio::sync::mpsc::UnboundedSender<StreamEvent>,
+) {
+    let (project_host_dir, tool, plan, environment, pid_handle) = {
+        let mut guard = engine.lock().await;
+        let ws_proj = params.project_host_dir_override.clone().unwrap_or_else(|| {
+            guard
+                .get_workspace_layout()
+                .projects_root
+                .display()
+                .to_string()
+        });
+        let limits = container_manager::ResourceLimits {
+            memory_mb: params.memory_mb,
+            cpu_cores: params.cpu_cores,
+        };
+        match guard.prepare_local_podman_job(
+            params.job_id,
+            &ws_proj,
+            &params.command,
+            &limits,
+            params.explicit_priv,
+        ) {
+            Ok((tool, plan, env)) => {
+                let pids = guard.active_pids_handle();
+                (ws_proj, tool, plan, env, pids)
+            }
+            Err(e) => {
+                let err_resp = map_core_error(req_id.clone(), e);
+                let err = err_resp.error.unwrap_or(IpcErrorBody {
+                    code: "INTERNAL_ERROR".to_string(),
+                    message: "Failed to prepare Podman job".to_string(),
+                });
+                let _ = tx.send(StreamEvent::Error {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    request_id: req_id,
+                    sequence: 1,
+                    code: err.code,
+                    message: err.message,
+                });
+                return;
+            }
+        }
+    };
+
+    let _ = tx.send(StreamEvent::Response {
+        protocol_version: PROTOCOL_VERSION.to_string(),
+        request_id: req_id.clone(),
+        sequence: 1,
+        status: "accepted".to_string(),
+        data: serde_json::json!({
+            "operation": "start_job",
+            "job_id": params.job_id.to_string(),
+            "execution_mode": "container",
+        }),
+    });
+    let _ = tx.send(StreamEvent::Progress {
+        protocol_version: PROTOCOL_VERSION.to_string(),
+        request_id: req_id.clone(),
+        sequence: 2,
+        stage: "preparing".to_string(),
+        percentage: 10,
+        message: format!("Prepared Podman container execution for `{}`", tool.tool_id),
+    });
+
+    let (line_tx, mut line_rx) = tokio::sync::mpsc::unbounded_channel::<(bool, String)>();
+    let plan_clone = plan.clone();
+    let pid_map = std::sync::Arc::clone(&pid_handle);
+    let job_id = params.job_id;
+    let exec_timeout = params.timeout;
+    let mut exec_handle = tokio::task::spawn_blocking(move || {
+        ContainerManager::new().execute_podman_plan_streaming(
+            &plan_clone,
+            None,
+            exec_timeout,
+            |pid| {
+                if let Ok(mut m) = pid_map.lock() {
+                    m.insert(job_id, pid);
+                }
+            },
+            move |line, is_stderr| {
+                let _ = line_tx.send((is_stderr, line.to_string()));
+            },
+        )
+    });
+
+    let _ = payload;
+    let mut seq: u64 = 3;
+    while let Some((is_stderr, line)) = line_rx.recv().await {
+        let _ = tx.send(StreamEvent::Progress {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            request_id: req_id.clone(),
+            sequence: seq,
+            stage: if is_stderr { "stderr" } else { "stdout" }.to_string(),
+            percentage: 50,
+            message: line,
+        });
+        seq += 1;
+    }
+
+    let exec_res = (&mut exec_handle).await;
+    let mut guard = engine.lock().await;
+    match exec_res {
+        Ok(Ok(outcome)) => {
+            let was_cancelled = guard
+                .job_status(params.job_id)
+                .is_ok_and(|j| j.state == JobState::Cancelled);
+            let _ = guard.finalize_local_podman_job(
+                params.job_id,
+                &tool,
+                &plan,
+                environment,
+                &project_host_dir,
+                &params.command,
+                params.explicit_priv,
+                params.timeout,
+                &outcome,
+            );
+            let final_state = if was_cancelled {
+                "cancelled"
+            } else if outcome.exit_code == 0 {
+                "completed"
+            } else {
+                "failed"
+            };
+            let final_status = if was_cancelled {
+                "cancelled"
+            } else if outcome.exit_code == 0 {
+                "success"
+            } else {
+                "failed"
+            };
+            let _ = tx.send(StreamEvent::Progress {
+                protocol_version: PROTOCOL_VERSION.to_string(),
+                request_id: req_id.clone(),
+                sequence: seq,
+                stage: "collecting".to_string(),
+                percentage: 95,
+                message: "Finalized execution provenance".to_string(),
+            });
+            seq += 1;
+            let _ = tx.send(StreamEvent::Complete {
+                protocol_version: PROTOCOL_VERSION.to_string(),
+                request_id: req_id,
+                sequence: seq,
+                status: final_status.to_string(),
+                data: serde_json::json!({
+                    "job_id": params.job_id.to_string(),
+                    "state": final_state,
+                    "pid": outcome.pid,
+                    "exit_code": outcome.exit_code,
+                    "stdout": outcome.stdout,
+                    "stderr": outcome.stderr,
+                    "memory_mb": params.memory_mb,
+                    "cpu_cores": params.cpu_cores,
+                    "execution_mode": "container",
+                }),
+            });
+        }
+        Ok(Err(e)) => {
+            if let Ok(mut m) = pid_handle.lock() {
+                m.remove(&params.job_id);
+            }
+            guard.cleanup_local_container(params.job_id);
+            let _ = guard.complete_job(params.job_id, -1);
+            let mapped = map_core_error(req_id.clone(), e.into());
+            let err = mapped.error.unwrap_or(IpcErrorBody {
+                code: "CONTAINER_ERROR".to_string(),
+                message: "Container execution failed".to_string(),
+            });
+            let _ = tx.send(StreamEvent::Error {
+                protocol_version: PROTOCOL_VERSION.to_string(),
+                request_id: req_id,
+                sequence: seq,
+                code: err.code,
+                message: err.message,
+            });
+        }
+        Err(join_err) => {
+            if let Ok(mut m) = pid_handle.lock() {
+                m.remove(&params.job_id);
+            }
+            let _ = tx.send(StreamEvent::Error {
+                protocol_version: PROTOCOL_VERSION.to_string(),
+                request_id: req_id,
+                sequence: seq,
+                code: "INTERNAL_ERROR".to_string(),
+                message: format!("Blocking execution panic: {join_err}"),
+            });
+        }
     }
 }
 
@@ -299,57 +637,43 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
     let req_id = req.request_id.clone();
     // Handle real containerized local execution without holding `engine` lock during child wait
     if req.operation == "start_job" {
-        let cmd_opt: Option<Vec<String>> = req
-            .payload
-            .get("command")
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .filter(|v: &Vec<String>| !v.is_empty());
-        let execute_flag = req
-            .payload
-            .get("execute")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false);
-        if execute_flag || cmd_opt.is_some() {
-            let job_id = match parse_uuid_field(&req.payload, "job_id") {
-                Ok(id) => id,
-                Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
-            };
-            let command = cmd_opt.unwrap_or_else(|| vec!["sh".to_string(), "-c".to_string(), "true".to_string()]);
-            let explicit_priv = req
-                .payload
-                .get("explicit_privilege_grant")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            let timeout_secs = req
-                .payload
-                .get("timeout_secs")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(600);
-            let (project_host_dir, tool, plan, environment, pid_handle, limits_mem, limits_cpu) = {
+        let params = match parse_podman_job_params(&req.payload) {
+            Ok(Some(p)) => Some(p),
+            Ok(None) => None,
+            Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
+        };
+        if let Some(params) = params {
+            let (project_host_dir, tool, plan, environment, pid_handle) = {
                 let mut guard = engine.lock().await;
-                let ws_proj = req
-                    .payload
-                    .get("project_host_dir")
-                    .and_then(|v| v.as_str())
-                    .map(ToString::to_string)
-                    .unwrap_or_else(|| guard.get_workspace_layout().projects_root.display().to_string());
-                let mem = req.payload.get("memory_mb").and_then(|v| v.as_u64()).unwrap_or(2048);
-                let cpu = req.payload.get("cpu_cores").and_then(|v| v.as_f64()).unwrap_or(2.0);
+                let ws_proj = params.project_host_dir_override.clone().unwrap_or_else(|| {
+                    guard
+                        .get_workspace_layout()
+                        .projects_root
+                        .display()
+                        .to_string()
+                });
                 let limits = container_manager::ResourceLimits {
-                    memory_mb: mem,
-                    cpu_cores: cpu,
+                    memory_mb: params.memory_mb,
+                    cpu_cores: params.cpu_cores,
                 };
-                match guard.prepare_local_podman_job(job_id, &ws_proj, &command, &limits, explicit_priv) {
+                match guard.prepare_local_podman_job(
+                    params.job_id,
+                    &ws_proj,
+                    &params.command,
+                    &limits,
+                    params.explicit_priv,
+                ) {
                     Ok((tool, plan, env)) => {
                         let pids = guard.active_pids_handle();
-                        (ws_proj, tool, plan, env, pids, mem, cpu)
+                        (ws_proj, tool, plan, env, pids)
                     }
                     Err(e) => return map_core_error(req_id, e),
                 }
             };
             let plan_clone = plan.clone();
-            let timeout = Duration::from_secs(timeout_secs.max(1));
             let pid_map = std::sync::Arc::clone(&pid_handle);
+            let job_id = params.job_id;
+            let timeout = params.timeout;
             let exec_res = tokio::task::spawn_blocking(move || {
                 ContainerManager::new().execute_podman_plan_with_pid(
                     &plan_clone,
@@ -367,44 +691,59 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             let mut guard = engine.lock().await;
             return match exec_res {
                 Ok(Ok(outcome)) => {
+                    let was_cancelled = guard
+                        .job_status(params.job_id)
+                        .is_ok_and(|j| j.state == JobState::Cancelled);
                     let _ = guard.finalize_local_podman_job(
-                        job_id,
+                        params.job_id,
                         &tool,
                         &plan,
                         environment,
                         &project_host_dir,
-                        &command,
-                        explicit_priv,
-                        timeout,
+                        &params.command,
+                        params.explicit_priv,
+                        params.timeout,
                         &outcome,
                     );
+                    let final_state = if was_cancelled {
+                        "cancelled"
+                    } else if outcome.exit_code == 0 {
+                        "completed"
+                    } else {
+                        "failed"
+                    };
                     IpcResponse::success(
                         req_id,
                         serde_json::json!({
-                            "job_id": job_id.to_string(),
-                            "state": if outcome.exit_code == 0 { "completed" } else { "failed" },
+                            "job_id": params.job_id.to_string(),
+                            "state": final_state,
                             "pid": outcome.pid,
                             "exit_code": outcome.exit_code,
                             "stdout": outcome.stdout,
                             "stderr": outcome.stderr,
-                            "memory_mb": limits_mem,
-                            "cpu_cores": limits_cpu,
+                            "memory_mb": params.memory_mb,
+                            "cpu_cores": params.cpu_cores,
                             "execution_mode": "container",
                         }),
                     )
                 }
                 Ok(Err(e)) => {
                     if let Ok(mut m) = pid_handle.lock() {
-                        m.remove(&job_id);
+                        m.remove(&params.job_id);
                     }
-                    let _ = guard.complete_job(job_id, -1);
+                    guard.cleanup_local_container(params.job_id);
+                    let _ = guard.complete_job(params.job_id, -1);
                     map_core_error(req_id, e.into())
                 }
                 Err(join_err) => {
                     if let Ok(mut m) = pid_handle.lock() {
-                        m.remove(&job_id);
+                        m.remove(&params.job_id);
                     }
-                    IpcResponse::failure(req_id, "INTERNAL_ERROR", format!("Blocking execution panic: {join_err}"))
+                    IpcResponse::failure(
+                        req_id,
+                        "INTERNAL_ERROR",
+                        format!("Blocking execution panic: {join_err}"),
+                    )
                 }
             };
         }
@@ -415,7 +754,9 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
         dispatch_operation_sync(&mut guard, req)
     })
     .await
-    .unwrap_or_else(|e| IpcResponse::failure(req_id, "INTERNAL_ERROR", format!("Worker panic: {e}")))
+    .unwrap_or_else(|e| {
+        IpcResponse::failure(req_id, "INTERNAL_ERROR", format!("Worker panic: {e}"))
+    })
 }
 
 fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResponse {
@@ -468,7 +809,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             match guard.set_workspace_layout(next, create_dirs) {
-                Ok(saved) => IpcResponse::success(req_id, serde_json::to_value(saved).unwrap_or_default()),
+                Ok(saved) => {
+                    IpcResponse::success(req_id, serde_json::to_value(saved).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -476,9 +819,14 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
-            let req_ver = req.payload.get("requested_version").and_then(|v| v.as_str());
+            let req_ver = req
+                .payload
+                .get("requested_version")
+                .and_then(|v| v.as_str());
             match guard.inspect_tool_local(tool_id, req_ver) {
-                Ok(outcome) => IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default()),
+                Ok(outcome) => {
+                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -493,7 +841,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             match guard.ensure_tool_installed(tool_id, project_assoc, execute_build) {
-                Ok(outcome) => IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default()),
+                Ok(outcome) => {
+                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -508,7 +858,8 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             ),
         },
         "container_build" => {
-            let Some(category_image) = req.payload.get("category_image").and_then(|v| v.as_str()) else {
+            let Some(category_image) = req.payload.get("category_image").and_then(|v| v.as_str())
+            else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `category_image`");
             };
             const ALLOWED_CATEGORY_IMAGES: &[&str] = &[
@@ -610,14 +961,23 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `job_id`");
             }
             match guard.get_persistent_provenance(job_id_str) {
-                Ok(Some(p)) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
+                Ok(Some(p)) => {
+                    IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default())
+                }
                 Ok(None) => {
                     if let Ok(uid) = Uuid::parse_str(job_id_str) {
                         if let Some(mem) = guard.get_provenance(uid) {
-                            return IpcResponse::success(req_id, serde_json::to_value(mem).unwrap_or_default());
+                            return IpcResponse::success(
+                                req_id,
+                                serde_json::to_value(mem).unwrap_or_default(),
+                            );
                         }
                     }
-                    IpcResponse::failure(req_id, "NOT_FOUND", format!("No provenance for job `{job_id_str}`"))
+                    IpcResponse::failure(
+                        req_id,
+                        "NOT_FOUND",
+                        format!("No provenance for job `{job_id_str}`"),
+                    )
                 }
                 Err(e) => map_core_error(req_id, e),
             }
@@ -643,13 +1003,23 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `archive_path`");
             };
             let expected_sha = req.payload.get("expected_sha256").and_then(|v| v.as_str());
-            let target_layout = if let Some(ws) = req.payload.get("target_workspace_root").and_then(|v| v.as_str()) {
+            let target_layout = if let Some(ws) = req
+                .payload
+                .get("target_workspace_root")
+                .and_then(|v| v.as_str())
+            {
                 WorkspaceLayoutConfig::from_root(ws)
             } else {
                 guard.get_workspace_layout()
             };
-            match guard.restore_backup(std::path::Path::new(archive_str), expected_sha, target_layout) {
-                Ok(outcome) => IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default()),
+            match guard.restore_backup(
+                std::path::Path::new(archive_str),
+                expected_sha,
+                target_layout,
+            ) {
+                Ok(outcome) => {
+                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -678,16 +1048,24 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
         "query_registry" => {
             if let Some(cat_id) = req.payload.get("category_id").and_then(|v| v.as_str()) {
                 match guard.get_category(cat_id) {
-                    Ok(cat) => IpcResponse::success(req_id, serde_json::to_value(cat).unwrap_or_default()),
+                    Ok(cat) => {
+                        IpcResponse::success(req_id, serde_json::to_value(cat).unwrap_or_default())
+                    }
                     Err(e) => map_core_error(req_id, e),
                 }
             } else if let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) {
                 match guard.get_tool(tool_id) {
-                    Ok(tool) => IpcResponse::success(req_id, serde_json::to_value(tool).unwrap_or_default()),
+                    Ok(tool) => {
+                        IpcResponse::success(req_id, serde_json::to_value(tool).unwrap_or_default())
+                    }
                     Err(e) => map_core_error(req_id, e),
                 }
             } else {
-                let search = req.payload.get("search").and_then(|v| v.as_str()).unwrap_or("");
+                let search = req
+                    .payload
+                    .get("search")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 let hits = guard.query_registry(search);
                 IpcResponse::success(req_id, serde_json::to_value(hits).unwrap_or_default())
             }
@@ -697,7 +1075,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `category_id`");
             };
             match guard.get_category(cat_id) {
-                Ok(cat) => IpcResponse::success(req_id, serde_json::to_value(cat).unwrap_or_default()),
+                Ok(cat) => {
+                    IpcResponse::success(req_id, serde_json::to_value(cat).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -706,7 +1086,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
             match guard.get_tool(tool_id) {
-                Ok(tool) => IpcResponse::success(req_id, serde_json::to_value(tool).unwrap_or_default()),
+                Ok(tool) => {
+                    IpcResponse::success(req_id, serde_json::to_value(tool).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -722,7 +1104,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or_default();
             match guard.resolve_tool_dependencies(&tool_ids, &pins) {
-                Ok(plan) => IpcResponse::success(req_id, serde_json::to_value(plan).unwrap_or_default()),
+                Ok(plan) => {
+                    IpcResponse::success(req_id, serde_json::to_value(plan).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -730,15 +1114,36 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
+            let lib_inst =
+                cuprum_core::installer::get_tool_installation(&guard.state_conn, tool_id)
+                    .ok()
+                    .flatten();
             match guard.registry.get_installed_version(tool_id) {
-                Ok(ver) => IpcResponse::success(
-                    req_id,
-                    serde_json::json!({
-                        "tool_id": tool_id,
-                        "installed": ver.is_some(),
-                        "installed_version": ver,
-                    }),
-                ),
+                Ok(reg_ver) => {
+                    let installed_ver = lib_inst
+                        .as_ref()
+                        .and_then(|r| r.installed_version.clone())
+                        .or(reg_ver);
+                    let is_installed = match &lib_inst {
+                        Some(r) => r.install_state == "installed",
+                        None => installed_ver.is_some(),
+                    };
+                    IpcResponse::success(
+                        req_id,
+                        serde_json::json!({
+                            "tool_id": tool_id,
+                            "installed": is_installed,
+                            "installed_version": installed_ver,
+                            "install_state": lib_inst
+                                .as_ref()
+                                .map(|r| r.install_state.as_str())
+                                .unwrap_or(if is_installed { "installed" } else { "not_installed" }),
+                            "container_image": lib_inst.as_ref().map(|r| r.container_image.as_str()),
+                            "image_digest": lib_inst.as_ref().and_then(|r| r.image_digest.as_deref()),
+                            "verified_at": lib_inst.as_ref().and_then(|r| r.verified_at.as_deref()),
+                        }),
+                    )
+                }
                 Err(e) => IpcResponse::failure(req_id, "REGISTRY_ERROR", e.to_string()),
             }
         }
@@ -778,14 +1183,24 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             IpcResponse::success(req_id, serde_json::to_value(status).unwrap_or_default())
         }
         "reserve_staging" => {
-            let bytes = req.payload.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+            let bytes = req
+                .payload
+                .get("bytes")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
             match guard.reserve_staging(bytes) {
-                Ok(report) => IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default()),
+                Ok(report) => {
+                    IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
         "release_staging" => {
-            let bytes = req.payload.get("bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+            let bytes = req
+                .payload
+                .get("bytes")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0);
             let report = guard.release_staging(bytes);
             IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default())
         }
@@ -806,7 +1221,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             match guard.analyze_and_route(&meta, hybrid) {
-                Ok(outcome) => IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default()),
+                Ok(outcome) => {
+                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -816,7 +1233,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
             match guard.get_pending_options(job_id) {
-                Ok(decision) => IpcResponse::success(req_id, serde_json::to_value(decision).unwrap_or_default()),
+                Ok(decision) => {
+                    IpcResponse::success(req_id, serde_json::to_value(decision).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -825,9 +1244,18 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Ok(id) => id,
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
-            let env_val = req.payload.get("selected_environment").cloned().unwrap_or(serde_json::Value::Null);
-            let Ok(selected_environment) = serde_json::from_value::<ExecutionEnvironment>(env_val) else {
-                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Invalid `selected_environment`");
+            let env_val = req
+                .payload
+                .get("selected_environment")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null);
+            let Ok(selected_environment) = serde_json::from_value::<ExecutionEnvironment>(env_val)
+            else {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Invalid `selected_environment`",
+                );
             };
             let confirmed_by_user = req
                 .payload
@@ -845,7 +1273,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 confirmed_by_user,
                 allow_fallback,
             }) {
-                Ok(job) => IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default()),
+                Ok(job) => {
+                    IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -855,7 +1285,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
             match guard.start_job(job_id) {
-                Ok(job) => IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default()),
+                Ok(job) => {
+                    IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -865,11 +1297,17 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
             let Some(exit_code_raw) = req.payload.get("exit_code").and_then(|v| v.as_i64()) else {
-                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing integer `exit_code`");
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Missing integer `exit_code`",
+                );
             };
             let exit_code = exit_code_raw.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
             match guard.complete_job(job_id, exit_code) {
-                Ok(job) => IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default()),
+                Ok(job) => {
+                    IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -879,7 +1317,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
             match guard.job_status(job_id) {
-                Ok(job) => IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default()),
+                Ok(job) => {
+                    IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -889,7 +1329,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
             match guard.cancel_job(job_id) {
-                Ok(job) => IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default()),
+                Ok(job) => {
+                    IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -899,32 +1341,56 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
             let prov: ExecutionProvenance = match serde_json::from_value(
-                req.payload.get("provenance").cloned().unwrap_or(req.payload.clone()),
+                req.payload
+                    .get("provenance")
+                    .cloned()
+                    .unwrap_or(req.payload.clone()),
             ) {
                 Ok(p) => p,
                 Err(e) => {
-                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", format!("Invalid provenance: {e}"));
+                    return IpcResponse::failure(
+                        req_id,
+                        "INVALID_PAYLOAD",
+                        format!("Invalid provenance: {e}"),
+                    );
                 }
             };
             guard.record_provenance(job_id, prov);
-            IpcResponse::success(req_id, serde_json::json!({"recorded": true, "job_id": job_id.to_string()}))
+            IpcResponse::success(
+                req_id,
+                serde_json::json!({"recorded": true, "job_id": job_id.to_string()}),
+            )
         }
         "collect_results" => {
             let job_id = match parse_uuid_field(&req.payload, "job_id") {
                 Ok(id) => id,
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
-            let _ = guard.scheduler.transition(job_id, JobState::Collecting, 90, "Collecting artifacts");
+            let _ = guard.scheduler.transition(
+                job_id,
+                JobState::Collecting,
+                90,
+                "Collecting artifacts",
+            );
             match guard.get_provenance(job_id) {
-                Some(prov) => IpcResponse::success(req_id, serde_json::to_value(prov).unwrap_or_default()),
-                None => IpcResponse::success(req_id, serde_json::json!({"job_id": job_id.to_string(), "artifacts": []})),
+                Some(prov) => {
+                    IpcResponse::success(req_id, serde_json::to_value(prov).unwrap_or_default())
+                }
+                None => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({"job_id": job_id.to_string(), "artifacts": []}),
+                ),
             }
         }
         "update_colab_capabilities" => {
             let caps: ColabCapabilities = match serde_json::from_value(req.payload.clone()) {
                 Ok(c) => c,
                 Err(e) => {
-                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", format!("Invalid colab capabilities: {e}"));
+                    return IpcResponse::failure(
+                        req_id,
+                        "INVALID_PAYLOAD",
+                        format!("Invalid colab capabilities: {e}"),
+                    );
                 }
             };
             guard.update_colab_capabilities(caps);
@@ -953,9 +1419,21 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .get("account_email")
                 .and_then(|v| v.as_str())
                 .map(ToString::to_string);
-            let uploaded_count = req.payload.get("uploaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let downloaded_count = req.payload.get("downloaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let conflict_count = req.payload.get("conflict_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let uploaded_count = req
+                .payload
+                .get("uploaded_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let downloaded_count = req
+                .payload
+                .get("downloaded_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let conflict_count = req
+                .payload
+                .get("conflict_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
 
             let audit = DriveSyncAuditRecord {
                 sync_id: Uuid::new_v4(),
@@ -976,7 +1454,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             if let Err(e) = ensure_no_secret_fields(&req.payload) {
                 return map_core_error(req_id, e.into());
             }
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let scopes: Vec<String> = req
                 .payload
                 .get("scopes")
@@ -996,7 +1478,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             if let Err(e) = ensure_no_secret_fields(&req.payload) {
                 return map_core_error(req_id, e.into());
             }
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let session_id = req.payload.get("session_id").and_then(|v| v.as_str());
             let Some(email) = req.payload.get("account_email").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `account_email`");
@@ -1008,7 +1494,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or_else(|| vec!["https://www.googleapis.com/auth/drive.file".to_string()]);
             let expires_at = req.payload.get("token_expires_at").and_then(|v| v.as_str());
-            let has_refresh = req.payload.get("has_refresh_token").and_then(|v| v.as_bool()).unwrap_or(false);
+            let has_refresh = req
+                .payload
+                .get("has_refresh_token")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let backend = req
                 .payload
                 .get("credential_store_backend")
@@ -1024,30 +1514,50 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 has_refresh,
                 backend,
             ) {
-                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Ok(acct) => {
+                    IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
         "google_account_status" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             match guard.drive_store.account_status(env) {
-                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Ok(acct) => {
+                    IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
         "google_disconnect" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
             match guard.drive_store.disconnect(env, email) {
-                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Ok(acct) => {
+                    IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
         "google_revoke_access" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
             match guard.drive_store.revoke_access(env, email) {
-                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Ok(acct) => {
+                    IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
@@ -1055,33 +1565,77 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             if let Err(e) = ensure_no_secret_fields(&req.payload) {
                 return map_core_error(req_id, e.into());
             }
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
             let Some(folder_id) = req.payload.get("folder_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `folder_id`");
             };
-            let folder_name = req.payload.get("folder_name").and_then(|v| v.as_str()).unwrap_or("Cuprum");
-            let folder_url = req.payload.get("folder_url").and_then(|v| v.as_str()).unwrap_or("");
-            let method = req.payload.get("selection_method").and_then(|v| v.as_str()).unwrap_or("picker");
-            match guard
-                .drive_store
-                .select_folder(env, email, folder_id, folder_name, folder_url, method)
-            {
+            let folder_name = req
+                .payload
+                .get("folder_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Cuprum");
+            let folder_url = req
+                .payload
+                .get("folder_url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let method = req
+                .payload
+                .get("selection_method")
+                .and_then(|v| v.as_str())
+                .unwrap_or("picker");
+            match guard.drive_store.select_folder(
+                env,
+                email,
+                folder_id,
+                folder_name,
+                folder_url,
+                method,
+            ) {
                 Ok(b) => IpcResponse::success(req_id, serde_json::to_value(b).unwrap_or_default()),
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
         "google_validate_folder" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
             let Some(folder_id) = req.payload.get("folder_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `folder_id`");
             };
-            let can_read = req.payload.get("can_read").and_then(|v| v.as_bool()).unwrap_or(false);
-            let can_create = req.payload.get("can_create").and_then(|v| v.as_bool()).unwrap_or(false);
-            let can_update = req.payload.get("can_update").and_then(|v| v.as_bool()).unwrap_or(false);
-            let can_delete = req.payload.get("can_delete").and_then(|v| v.as_bool()).unwrap_or(false);
-            let trashed = req.payload.get("trashed").and_then(|v| v.as_bool()).unwrap_or(false);
+            let can_read = req
+                .payload
+                .get("can_read")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let can_create = req
+                .payload
+                .get("can_create")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let can_update = req
+                .payload
+                .get("can_update")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let can_delete = req
+                .payload
+                .get("can_delete")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let trashed = req
+                .payload
+                .get("trashed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             match guard.drive_store.validate_folder(
                 env, email, folder_id, can_read, can_create, can_update, can_delete, trashed,
             ) {
@@ -1090,7 +1644,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             }
         }
         "google_initialize_folder" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
             let Some(folder_id) = req.payload.get("folder_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `folder_id`");
@@ -1103,8 +1661,16 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .get("subfolders")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or_default();
-            let sync_projects = req.payload.get("sync_projects").and_then(|v| v.as_bool()).unwrap_or(false);
-            let sync_results = req.payload.get("sync_results").and_then(|v| v.as_bool()).unwrap_or(false);
+            let sync_projects = req
+                .payload
+                .get("sync_projects")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let sync_results = req
+                .payload
+                .get("sync_results")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             match guard.drive_store.initialize_folder(
                 env,
                 email,
@@ -1119,13 +1685,23 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             }
         }
         "google_sync_status" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             match guard.drive_store.sync_status(env) {
                 Ok(st) => {
-                    let conflicts = guard.drive_store.list_conflicts(env, false).unwrap_or_default();
+                    let conflicts = guard
+                        .drive_store
+                        .list_conflicts(env, false)
+                        .unwrap_or_default();
                     let mut val = serde_json::to_value(st).unwrap_or_default();
                     if let Some(obj) = val.as_object_mut() {
-                        obj.insert("conflicts".to_string(), serde_json::to_value(conflicts).unwrap_or_default());
+                        obj.insert(
+                            "conflicts".to_string(),
+                            serde_json::to_value(conflicts).unwrap_or_default(),
+                        );
                     }
                     IpcResponse::success(req_id, val)
                 }
@@ -1140,15 +1716,43 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             if !budget.staging_allowed {
                 return IpcResponse::failure(req_id, "STORAGE_BUDGET_ERROR", budget.message);
             }
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
-            let direction = req.payload.get("direction").and_then(|v| v.as_str()).unwrap_or("bidirectional");
+            let direction = req
+                .payload
+                .get("direction")
+                .and_then(|v| v.as_str())
+                .unwrap_or("bidirectional");
             let folder_id = req.payload.get("folder_id").and_then(|v| v.as_str());
-            let uploaded = req.payload.get("uploaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let downloaded = req.payload.get("downloaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let local_pending = req.payload.get("local_pending_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let remote_pending = req.payload.get("remote_pending_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-            let sync_status = req.payload.get("sync_status").and_then(|v| v.as_str()).unwrap_or("completed");
+            let uploaded = req
+                .payload
+                .get("uploaded_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let downloaded = req
+                .payload
+                .get("downloaded_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let local_pending = req
+                .payload
+                .get("local_pending_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let remote_pending = req
+                .payload
+                .get("remote_pending_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let sync_status = req
+                .payload
+                .get("sync_status")
+                .and_then(|v| v.as_str())
+                .unwrap_or("completed");
             let error_msg = req.payload.get("error_message").and_then(|v| v.as_str());
             let conflicts: Vec<IncomingConflictInput> = req
                 .payload
@@ -1174,12 +1778,18 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 &conflicts,
                 require_active,
             ) {
-                Ok(rec) => IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default()),
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
         "google_sync_history" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let limit = req
                 .payload
                 .get("limit")
@@ -1188,7 +1798,10 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .min(1000) as usize;
             match guard.drive_store.sync_history(env, limit) {
                 Ok(hist) => {
-                    let conflicts = guard.drive_store.list_conflicts(env, true).unwrap_or_default();
+                    let conflicts = guard
+                        .drive_store
+                        .list_conflicts(env, true)
+                        .unwrap_or_default();
                     IpcResponse::success(
                         req_id,
                         serde_json::json!({ "history": hist, "conflicts": conflicts }),
@@ -1198,7 +1811,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             }
         }
         "google_resolve_conflict" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
             let Some(cid) = req.payload.get("conflict_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `conflict_id`");
             };
@@ -1206,7 +1823,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `resolution`");
             };
             match guard.drive_store.resolve_conflict(env, cid, resolution) {
-                Ok(rec) => IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default()),
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
@@ -1236,7 +1855,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
         "doctor" => {
             let ws_val = match guard.discover_workspace() {
                 Ok(w) => serde_json::to_value(w).unwrap_or_default(),
-                Err(e) => serde_json::json!({ "found": false, "valid": false, "error": e.to_string() }),
+                Err(e) => {
+                    serde_json::json!({ "found": false, "valid": false, "error": e.to_string() })
+                }
             };
             let host = guard.host_diagnostics();
             let layout = guard.get_workspace_layout();
@@ -1266,7 +1887,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             let Some(name) = req.payload.get("name").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing project `name`");
             };
-            let desc = req.payload.get("description").and_then(|v| v.as_str()).unwrap_or("");
+            let desc = req
+                .payload
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             let tool = req.payload.get("primary_tool_id").and_then(|v| v.as_str());
             match guard.create_project(name, desc, tool) {
                 Ok(p) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
@@ -1282,8 +1907,14 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
             };
             match guard.get_project(name_or_id) {
-                Ok(Some(p)) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
-                Ok(None) => IpcResponse::failure(req_id, "NOT_FOUND", format!("Project `{name_or_id}` not found")),
+                Ok(Some(p)) => {
+                    IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default())
+                }
+                Ok(None) => IpcResponse::failure(
+                    req_id,
+                    "NOT_FOUND",
+                    format!("Project `{name_or_id}` not found"),
+                ),
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1304,9 +1935,20 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             Err(e) => map_core_error(req_id, e),
         },
         "drive_sync_entries_list" => {
-            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
-            match guard.drive_store.list_sync_entries(env) {
-                Ok(entries) => IpcResponse::success(req_id, serde_json::json!({ "entries": entries })),
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
+            let account_email = req.payload.get("account_email").and_then(|v| v.as_str());
+            let res = match account_email {
+                Some(email) => guard.drive_store.list_sync_entries_for_account(env, email),
+                None => guard.drive_store.list_sync_entries(env),
+            };
+            match res {
+                Ok(entries) => {
+                    IpcResponse::success(req_id, serde_json::json!({ "entries": entries }))
+                }
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
@@ -1314,11 +1956,19 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             if let Err(e) = ensure_no_secret_fields(&req.payload) {
                 return map_core_error(req_id, e.into());
             }
-            let Ok(entry) = serde_json::from_value::<DriveSyncEntryRecord>(req.payload.clone()) else {
-                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Invalid `DriveSyncEntryRecord`");
+            let Ok(entry) = serde_json::from_value::<DriveSyncEntryRecord>(req.payload.clone())
+            else {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Invalid `DriveSyncEntryRecord`",
+                );
             };
             match guard.drive_store.upsert_sync_entry(&entry) {
-                Ok(()) => IpcResponse::success(req_id, serde_json::json!({ "saved": true, "logical_path": entry.logical_path })),
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "saved": true, "logical_path": entry.logical_path }),
+                ),
                 Err(e) => map_core_error(req_id, e.into()),
             }
         }
@@ -1365,11 +2015,18 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             }
         }
         "library_list" => match guard.library_list() {
-            Ok(tools) => IpcResponse::success(req_id, serde_json::json!({ "total": tools.len(), "tools": tools })),
+            Ok(tools) => IpcResponse::success(
+                req_id,
+                serde_json::json!({ "total": tools.len(), "tools": tools }),
+            ),
             Err(e) => map_core_error(req_id, e),
         },
         "library_search" => {
-            let query = req.payload.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            let query = req
+                .payload
+                .get("query")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
             match guard.library_search(query) {
                 Ok(tools) => IpcResponse::success(
                     req_id,
@@ -1390,7 +2047,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
             match guard.library_inspect(tool_id) {
-                Ok(info) => IpcResponse::success(req_id, serde_json::to_value(info).unwrap_or_default()),
+                Ok(info) => {
+                    IpcResponse::success(req_id, serde_json::to_value(info).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1398,11 +2057,20 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
-            let req_ver = req.payload.get("requested_version").and_then(|v| v.as_str());
-            let confirmed = req.payload.get("confirmed").and_then(|v| v.as_bool()).unwrap_or(false);
+            let req_ver = req
+                .payload
+                .get("requested_version")
+                .and_then(|v| v.as_str());
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let project = req.payload.get("project").and_then(|v| v.as_str());
             match guard.library_tool_install(tool_id, req_ver, confirmed, project) {
-                Ok(summary) => IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default()),
+                Ok(summary) => {
+                    IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1418,16 +2086,28 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
             match guard.library_tool_status(tool_id) {
-                Ok(summary) => IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default()),
+                Ok(summary) => {
+                    IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
         "update_check" => {
             let tool_id = req.payload.get("tool_id").and_then(|v| v.as_str());
-            let trigger = req.payload.get("trigger").and_then(|v| v.as_str()).unwrap_or("manual");
-            let timeout_secs = req.payload.get("timeout_secs").and_then(|v| v.as_u64()).unwrap_or(10);
+            let trigger = req
+                .payload
+                .get("trigger")
+                .and_then(|v| v.as_str())
+                .unwrap_or("manual");
+            let timeout_secs = req
+                .payload
+                .get("timeout_secs")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10);
             match guard.update_check(tool_id, trigger, timeout_secs) {
-                Ok(report) => IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default()),
+                Ok(report) => {
+                    IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1438,7 +2118,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or_default();
             match guard.update_list(&exclude) {
-                Ok(plan) => IpcResponse::success(req_id, serde_json::to_value(plan).unwrap_or_default()),
+                Ok(plan) => {
+                    IpcResponse::success(req_id, serde_json::to_value(plan).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1458,9 +2140,15 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
-            let confirmed = req.payload.get("confirmed").and_then(|v| v.as_bool()).unwrap_or(false);
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             match guard.update_execute_tool(tool_id, confirmed) {
-                Ok(rep) => IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default()),
+                Ok(rep) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1474,9 +2162,15 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .payload
                 .get("selected")
                 .and_then(|v| serde_json::from_value(v.clone()).ok());
-            let confirmed = req.payload.get("confirmed").and_then(|v| v.as_bool()).unwrap_or(false);
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             match guard.update_execute_all(&exclude, selected.as_deref(), confirmed) {
-                Ok(rep) => IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default()),
+                Ok(rep) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1488,16 +2182,22 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .unwrap_or(20)
                 .min(1000) as usize;
             match guard.update_history(limit) {
-                Ok(history) => IpcResponse::success(req_id, serde_json::json!({ "history": history })),
+                Ok(history) => {
+                    IpcResponse::success(req_id, serde_json::json!({ "history": history }))
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }
         "update_schedule" => match guard.update_schedule_status() {
-            Ok(sched) => IpcResponse::success(req_id, serde_json::to_value(sched).unwrap_or_default()),
+            Ok(sched) => {
+                IpcResponse::success(req_id, serde_json::to_value(sched).unwrap_or_default())
+            }
             Err(e) => map_core_error(req_id, e),
         },
         "startup_notifications" => match guard.startup_update_report() {
-            Ok(report) => IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default()),
+            Ok(report) => {
+                IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default())
+            }
             Err(e) => map_core_error(req_id, e),
         },
         "update_defer" => {
@@ -1508,7 +2208,10 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `until`");
             };
             match guard.defer_update(tool_id, until) {
-                Ok(()) => IpcResponse::success(req_id, serde_json::json!({ "deferred": true, "tool_id": tool_id, "until": until })),
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "deferred": true, "tool_id": tool_id, "until": until }),
+                ),
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1520,7 +2223,10 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `version`");
             };
             match guard.ignore_update_version(tool_id, version) {
-                Ok(()) => IpcResponse::success(req_id, serde_json::json!({ "ignored": true, "tool_id": tool_id, "version": version })),
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "ignored": true, "tool_id": tool_id, "version": version }),
+                ),
                 Err(e) => map_core_error(req_id, e),
             }
         }
@@ -1568,11 +2274,8 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
     IpcResponse::failure(request_id, code, err.to_string())
 }
 
-async fn handle_stream_rw<R, W>(
-    reader: R,
-    mut writer: W,
-    engine: Arc<Mutex<CuprumEngine>>,
-) where
+async fn handle_stream_rw<R, W>(reader: R, mut writer: W, engine: Arc<Mutex<CuprumEngine>>)
+where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
@@ -1586,22 +2289,30 @@ async fn handle_stream_rw<R, W>(
             .unwrap_or(false);
 
         if is_stream {
-            let events = process_request_stream(
-                Arc::clone(&engine),
-                &line,
-                Duration::from_millis(DEFAULT_REQUEST_TIMEOUT_MS),
-            )
-            .await;
-            for ev in events {
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+            let engine_stream = Arc::clone(&engine);
+            let line_owned = line.clone();
+            let producer = tokio::spawn(async move {
+                dispatch_request_stream_tx(
+                    engine_stream,
+                    &line_owned,
+                    Duration::from_millis(DEFAULT_REQUEST_TIMEOUT_MS),
+                    tx,
+                )
+                .await;
+            });
+            while let Some(ev) = rx.recv().await {
                 if let Ok(encoded) = serde_json::to_string(&ev) {
                     if writer.write_all(encoded.as_bytes()).await.is_err()
                         || writer.write_all(b"\n").await.is_err()
+                        || writer.flush().await.is_err()
                     {
+                        producer.abort();
                         return;
                     }
                 }
             }
-            let _ = writer.flush().await;
+            let _ = producer.await;
         } else {
             let resp = process_request_json(
                 Arc::clone(&engine),
@@ -1638,7 +2349,10 @@ pub async fn serve_unix_socket(
         if std::os::unix::net::UnixStream::connect(socket_path).is_ok() {
             return Err(IpcError::Io(std::io::Error::new(
                 std::io::ErrorKind::AddrInUse,
-                format!("cuprumd socket `{}` is already active", socket_path.display()),
+                format!(
+                    "cuprumd socket `{}` is already active",
+                    socket_path.display()
+                ),
             )));
         }
         std::fs::remove_file(socket_path)?;
@@ -1745,7 +2459,8 @@ mod tests {
             "payload": {}
         })
         .to_string();
-        let resp = process_request_json(Arc::clone(&engine), &bad_ver, Duration::from_secs(2)).await;
+        let resp =
+            process_request_json(Arc::clone(&engine), &bad_ver, Duration::from_secs(2)).await;
         assert_eq!(resp.status, "error");
         assert_eq!(resp.error.unwrap().code, "PROTOCOL_VERSION_MISMATCH");
 
@@ -1790,7 +2505,9 @@ mod tests {
             "payload": { "job_id": job_id }
         })
         .to_string();
-        let events = process_request_stream(Arc::clone(&engine), &stream_start, Duration::from_secs(2)).await;
+        let events =
+            process_request_stream(Arc::clone(&engine), &stream_start, Duration::from_secs(2))
+                .await;
         assert_eq!(events.len(), 5);
 
         let complete = serde_json::json!({
@@ -1840,9 +2557,13 @@ mod tests {
             "payload": { "environment": "prod", "client_id_configured": true }
         })
         .to_string();
-        let start_resp = process_request_json(Arc::clone(&engine), &auth_start, Duration::from_secs(2)).await;
+        let start_resp =
+            process_request_json(Arc::clone(&engine), &auth_start, Duration::from_secs(2)).await;
         assert_eq!(start_resp.status, "success");
-        let sid = start_resp.data.unwrap()["session_id"].as_str().unwrap().to_string();
+        let sid = start_resp.data.unwrap()["session_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         let auth_done = serde_json::json!({
             "protocol_version": "1.0",
@@ -1878,7 +2599,9 @@ mod tests {
         })
         .to_string();
         assert_eq!(
-            process_request_json(Arc::clone(&engine), &sel, Duration::from_secs(2)).await.status,
+            process_request_json(Arc::clone(&engine), &sel, Duration::from_secs(2))
+                .await
+                .status,
             "success"
         );
 
@@ -1898,7 +2621,9 @@ mod tests {
         })
         .to_string();
         assert_eq!(
-            process_request_json(Arc::clone(&engine), &val, Duration::from_secs(2)).await.status,
+            process_request_json(Arc::clone(&engine), &val, Duration::from_secs(2))
+                .await
+                .status,
             "success"
         );
 
@@ -1916,7 +2641,9 @@ mod tests {
         })
         .to_string();
         assert_eq!(
-            process_request_json(Arc::clone(&engine), &init, Duration::from_secs(2)).await.status,
+            process_request_json(Arc::clone(&engine), &init, Duration::from_secs(2))
+                .await
+                .status,
             "success"
         );
 
@@ -1940,7 +2667,9 @@ mod tests {
         })
         .to_string();
         assert_eq!(
-            process_request_json(Arc::clone(&engine), &gsync, Duration::from_secs(2)).await.status,
+            process_request_json(Arc::clone(&engine), &gsync, Duration::from_secs(2))
+                .await
+                .status,
             "success"
         );
 
@@ -1958,7 +2687,10 @@ mod tests {
         .await;
         let st_data = st.data.unwrap();
         assert_eq!(st_data["unresolved_conflicts"], 1);
-        let cid = st_data["conflicts"][0]["conflict_id"].as_str().unwrap().to_string();
+        let cid = st_data["conflicts"][0]["conflict_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         assert_eq!(
             process_request_json(
@@ -2059,8 +2791,14 @@ mod tests {
         assert_eq!(sd.status, "success");
         let sd_data = sd.data.unwrap();
         assert_eq!(sd_data["clean_shutdown"], true);
-        let archive_path = sd_data["backup"]["archive_path"].as_str().unwrap().to_string();
-        let archive_sha = sd_data["backup"]["archive_sha256"].as_str().unwrap().to_string();
+        let archive_path = sd_data["backup"]["archive_path"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let archive_sha = sd_data["backup"]["archive_sha256"]
+            .as_str()
+            .unwrap()
+            .to_string();
 
         let rst = process_request_json(
             Arc::clone(&engine),
@@ -2079,8 +2817,57 @@ mod tests {
         )
         .await;
         assert_eq!(rst.status, "success");
-        assert!(ws2.join("metadata").join("events").join("session_events.json").exists());
+        assert!(ws2
+            .join("metadata")
+            .join("events")
+            .join("session_events.json")
+            .exists());
 
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn handle_stream_rw_flushes_real_ndjson_events_over_duplex() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-ipc-duplex-{}", Uuid::new_v4()));
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let engine = Arc::new(Mutex::new(
+            CuprumEngine::open(&reg_path, None, StorageUsage::default()).unwrap(),
+        ));
+        let (client, server) = tokio::io::duplex(8192);
+        let (s_read, s_write) = tokio::io::split(server);
+        let server_task = tokio::spawn(handle_stream_rw(s_read, s_write, Arc::clone(&engine)));
+
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let (c_read, mut c_write) = tokio::io::split(client);
+        let req_line = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "duplex-1",
+            "operation": "health",
+            "stream": true,
+            "payload": {}
+        })
+        .to_string();
+        c_write.write_all(req_line.as_bytes()).await.unwrap();
+        c_write.write_all(b"\n").await.unwrap();
+        c_write.flush().await.unwrap();
+        c_write.shutdown().await.unwrap();
+        drop(c_write);
+
+        let mut lines = BufReader::new(c_read).lines();
+        let mut seqs = Vec::new();
+        while let Ok(Some(l)) = lines.next_line().await {
+            let v: serde_json::Value = serde_json::from_str(&l).unwrap();
+            seqs.push(v["sequence"].as_u64().unwrap());
+        }
+        assert_eq!(seqs, vec![1, 2]);
+        server_task.await.unwrap();
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

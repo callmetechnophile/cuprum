@@ -103,6 +103,7 @@ class GoogleColabCliAdapter:
         self._runner: CliRunner = runner or SubprocessCliRunner()
         self._cli_bin = cli_bin
         self._cached_capabilities: set[str] | None = None
+        self._cached_subcommand_flags: dict[str, set[str]] = {}
 
     def detect_cli(self) -> str | None:
         if isinstance(self._runner, SubprocessCliRunner):
@@ -168,6 +169,17 @@ class GoogleColabCliAdapter:
             raise UnsupportedColabCapabilityError(
                 f"Installed Colab CLI does not advertise `{subcommand}` in `colab --help`."
             )
+
+    def _discover_subcommand_flags(self, subcommand: str) -> set[str]:
+        if subcommand in self._cached_subcommand_flags:
+            return set(self._cached_subcommand_flags[subcommand])
+        res = self._runner.run([self._cli_bin, subcommand, "--help"], timeout=10.0)
+        if res.returncode != 0:
+            self._cached_subcommand_flags[subcommand] = set()
+            return set()
+        flags = set(re.findall(r"(?<!\w)(--?[A-Za-z0-9][A-Za-z0-9_-]*)", f"{res.stdout}\n{res.stderr}"))
+        self._cached_subcommand_flags[subcommand] = flags
+        return set(flags)
 
     def _run_checked(self, args: list[str], *, timeout: float = 60.0) -> CliResult:
         res = self._runner.run(args, timeout=timeout)
@@ -314,16 +326,23 @@ class GoogleColabCliAdapter:
         *,
         session: str | None = None,
         output_image: Path | None = None,
+        env: dict[str, str] | None = None,
         timeout: float = 300.0,
     ) -> ColabJobResult:
         self._require_subcommand("exec")
+        flags = self._discover_subcommand_flags("exec")
         cmd = [self._cli_bin, "exec"]
         if session:
             cmd.extend(["-s", session])
         cmd.extend(["-f", str(script_path)])
         if output_image is not None:
             cmd.extend(["--output-image", str(output_image)])
-        if timeout != 300.0 and int(timeout) > 0:
+        if env:
+            if flags and "--env" not in flags:
+                raise UnsupportedColabCapabilityError("Installed Colab CLI does not support `colab exec --env`.")
+            for k, v in env.items():
+                cmd.extend(["--env", f"{k}={v}"])
+        if timeout != 300.0 and int(timeout) > 0 and (not flags or "--timeout" in flags):
             cmd.extend(["--timeout", str(int(timeout))])
 
         res = self._run_checked(cmd, timeout=timeout)
@@ -399,22 +418,35 @@ class GoogleColabCliAdapter:
             raise ColabAdapterError(redact_sensitive_text(f"Colab ls failed: {res.stderr}"))
         return [line.strip() for line in res.stdout.splitlines() if line.strip()]
 
-    def get_job_logs(self, output_path: Path, *, session: str | None = None) -> Path:
+    def get_job_logs(
+        self,
+        output_path: Path,
+        *,
+        session: str | None = None,
+        lines: int | None = None,
+        log_type: str | None = None,
+    ) -> Path:
         self._require_subcommand("log")
         output_path.parent.mkdir(parents=True, exist_ok=True)
         cmd = [self._cli_bin, "log"]
         if session:
             cmd.extend(["-s", session])
+        if lines is not None and lines > 0:
+            cmd.extend(["--lines", str(int(lines))])
+        if log_type:
+            cmd.extend(["--type", str(log_type)])
         cmd.extend(["--output", str(output_path)])
         res = self._run_checked(cmd, timeout=30.0)
         if res.returncode != 0:
             raise ColabAdapterError(redact_sensitive_text(f"Colab log export failed: {res.stderr}"))
         return output_path
 
-    def stop_session(self, *, session: str | None = None) -> None:
+    def stop_session(self, *, session: str | None = None, stop_all: bool = False) -> None:
         self._require_subcommand("stop")
         cmd = [self._cli_bin, "stop"]
-        if session:
+        if stop_all:
+            cmd.append("--all")
+        elif session:
             cmd.extend(["-s", session])
         res = self._run_checked(cmd, timeout=30.0)
         if res.returncode != 0:

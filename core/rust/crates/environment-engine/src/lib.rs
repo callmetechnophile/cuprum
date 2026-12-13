@@ -10,7 +10,11 @@ pub const REQUIRED_WORKSPACE_FILES: [&str; 2] = [
     "registry/schema/tool-registry.schema.json",
 ];
 
-fn run_output_with_timeout(bin: &str, args: &[&str], timeout_ms: u64) -> Option<std::process::Output> {
+fn run_output_with_timeout(
+    bin: &str,
+    args: &[&str],
+    timeout_ms: u64,
+) -> Option<std::process::Output> {
     use std::io::Read;
     let mut child = Command::new(bin)
         .args(args)
@@ -35,13 +39,18 @@ fn run_output_with_timeout(bin: &str, args: &[&str], timeout_ms: u64) -> Option<
         }
         buf
     });
-    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms.max(250));
+    let deadline =
+        std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms.max(250));
     loop {
         match child.try_wait() {
             Ok(Some(status)) => {
                 let stdout = out_t.join().unwrap_or_default();
                 let stderr = err_t.join().unwrap_or_default();
-                return Some(std::process::Output { status, stdout, stderr });
+                return Some(std::process::Output {
+                    status,
+                    stdout,
+                    stderr,
+                });
             }
             Ok(None) => {
                 if std::time::Instant::now() >= deadline {
@@ -198,7 +207,11 @@ pub fn probe_filesystem_disk(target_path: &Path) -> FilesystemDiskInfo {
 }
 
 #[cfg(windows)]
-fn platform_disk_info(display_path: &str, existing: &Path, is_wsl_mount: bool) -> FilesystemDiskInfo {
+fn platform_disk_info(
+    display_path: &str,
+    existing: &Path,
+    is_wsl_mount: bool,
+) -> FilesystemDiskInfo {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 
@@ -247,9 +260,14 @@ fn platform_disk_info(display_path: &str, existing: &Path, is_wsl_mount: bool) -
 }
 
 #[cfg(unix)]
-fn platform_disk_info(display_path: &str, existing: &Path, is_wsl_mount: bool) -> FilesystemDiskInfo {
+fn platform_disk_info(
+    display_path: &str,
+    existing: &Path,
+    is_wsl_mount: bool,
+) -> FilesystemDiskInfo {
     let existing_str = existing.display().to_string();
-    let output = run_output_with_timeout("df", &["-B1", "--output=size,avail", &existing_str], 3000);
+    let output =
+        run_output_with_timeout("df", &["-B1", "--output=size,avail", &existing_str], 3000);
     let Some(out) = output else {
         return FilesystemDiskInfo {
             path: display_path.to_string(),
@@ -530,7 +548,12 @@ pub fn discover_workspace_info(
             .map(Path::to_path_buf)
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         let git_root = Command::new("git")
-            .args(["-C", &base.display().to_string(), "rev-parse", "--show-toplevel"])
+            .args([
+                "-C",
+                &base.display().to_string(),
+                "rev-parse",
+                "--show-toplevel",
+            ])
             .output()
             .ok()
             .filter(|o| o.status.success())
@@ -543,18 +566,26 @@ pub fn discover_workspace_info(
             let mut found = None;
             let mut cur = Some(base.as_path());
             while let Some(d) = cur {
-                if d.join(".git").exists() && d.join("core").join("rust").join("Cargo.toml").exists() {
+                if d.join(".git").exists()
+                    && d.join("core").join("rust").join("Cargo.toml").exists()
+                {
                     found = Some(d.to_path_buf());
                     break;
                 }
-                if d.join("registry").join("data").join("electronics-tools.json").exists() {
+                if d.join("registry")
+                    .join("data")
+                    .join("electronics-tools.json")
+                    .exists()
+                {
                     found = Some(d.to_path_buf());
                     break;
                 }
                 cur = d.parent();
             }
             if found.is_none() {
-                if let Some(ws_root) = std::env::var_os("CUPRUM_WORKSPACE_ROOT").filter(|v| !v.is_empty()) {
+                if let Some(ws_root) =
+                    std::env::var_os("CUPRUM_WORKSPACE_ROOT").filter(|v| !v.is_empty())
+                {
                     let wp = PathBuf::from(ws_root);
                     if wp.exists() {
                         found = Some(wp);
@@ -563,7 +594,11 @@ pub fn discover_workspace_info(
             }
             match found {
                 Some(p) => {
-                    let src = if p.join(".git").exists() { "git_root" } else { "standalone_workspace" };
+                    let src = if p.join(".git").exists() {
+                        "git_root"
+                    } else {
+                        "standalone_workspace"
+                    };
                     (p, src.to_string())
                 }
                 None => {
@@ -603,7 +638,10 @@ pub fn validate_workspace_relative_path(
         return Ok(rel.to_path_buf());
     }
     for comp in rel.components() {
-        if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
+        if matches!(
+            comp,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        ) {
             return Err(WorkspaceError::Validation(format!(
                 "Path `{}` escapes Cuprum workspace `{}`.",
                 rel.display(),
@@ -616,7 +654,8 @@ pub fn validate_workspace_relative_path(
 
 pub fn probe_python_executable(path: &Path) -> PythonCandidateReport {
     let p_str = path.display().to_string();
-    let is_alias = p_str.contains("Microsoft\\WindowsApps") || p_str.contains("Microsoft/WindowsApps");
+    let is_alias =
+        p_str.contains("Microsoft\\WindowsApps") || p_str.contains("Microsoft/WindowsApps");
     if !path.exists() {
         return PythonCandidateReport {
             path: p_str,
@@ -646,11 +685,7 @@ pub fn probe_python_executable(path: &Path) -> PythonCandidateReport {
             is_windows_store_alias: is_alias,
             executable_works: false,
             version: None,
-            error: Some(
-                String::from_utf8_lossy(&out.stderr)
-                    .trim()
-                    .to_string(),
-            ),
+            error: Some(String::from_utf8_lossy(&out.stderr).trim().to_string()),
         },
         Err(e) => PythonCandidateReport {
             path: p_str,
@@ -760,7 +795,11 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
 
     let mut distros = Vec::new();
     if let Ok(out) = Command::new("reg")
-        .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss", "/s"])
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss",
+            "/s",
+        ])
         .output()
     {
         if out.status.success() {
@@ -801,7 +840,10 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
         }
     }
 
-    let debian_status = if !distros.iter().any(|d| d.name.to_ascii_lowercase().starts_with("debian")) {
+    let debian_status = if !distros
+        .iter()
+        .any(|d| d.name.to_ascii_lowercase().starts_with("debian"))
+    {
         "missing"
     } else if distros
         .iter()
@@ -813,18 +855,32 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
     }
     .to_string();
 
-    match Command::new(if wsl_path.exists() { "C:\\Windows\\System32\\wsl.exe" } else { "wsl.exe" })
-        .args(["-l", "-v"])
-        .output()
+    match Command::new(if wsl_path.exists() {
+        "C:\\Windows\\System32\\wsl.exe"
+    } else {
+        "wsl.exe"
+    })
+    .args(["-l", "-v"])
+    .output()
     {
         Ok(out) => {
-            let clean_out = String::from_utf8_lossy(&out.stdout).replace('\0', "").trim().to_string();
-            let clean_err = String::from_utf8_lossy(&out.stderr).replace('\0', "").trim().to_string();
+            let clean_out = String::from_utf8_lossy(&out.stdout)
+                .replace('\0', "")
+                .trim()
+                .to_string();
+            let clean_err = String::from_utf8_lossy(&out.stderr)
+                .replace('\0', "")
+                .trim()
+                .to_string();
             if out.status.success() {
                 WslDiagnostics {
                     wsl_exe_present: true,
                     state: "ready".to_string(),
-                    wsl_version_output: if clean_out.is_empty() { None } else { Some(clean_out) },
+                    wsl_version_output: if clean_out.is_empty() {
+                        None
+                    } else {
+                        Some(clean_out)
+                    },
                     registered_distros: distros,
                     debian_status,
                     detail: "WSL command responded normally.".to_string(),
@@ -839,10 +895,18 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
                         "error"
                     }
                     .to_string(),
-                    wsl_version_output: Some(if clean_out.is_empty() { clean_err.clone() } else { clean_out.clone() }),
+                    wsl_version_output: Some(if clean_out.is_empty() {
+                        clean_err.clone()
+                    } else {
+                        clean_out.clone()
+                    }),
                     registered_distros: distros,
                     debian_status,
-                    detail: if clean_err.is_empty() { clean_out } else { clean_err },
+                    detail: if clean_err.is_empty() {
+                        clean_out
+                    } else {
+                        clean_err
+                    },
                 }
             }
         }
@@ -957,13 +1021,21 @@ mod tests {
         std::fs::write(&bad_uv, "python-install-dir = \"D:/Packages/python\"\n").unwrap();
         let uv_rep = inspect_uv_configuration(Some(&bad_uv));
         assert_eq!(uv_rep.config_valid, Some(false));
-        assert!(uv_rep.config_error.unwrap_or_default().contains("python-install-dir"));
+        assert!(uv_rep
+            .config_error
+            .unwrap_or_default()
+            .contains("python-install-dir"));
 
         let broken_uv = tmp.join("broken_uv.toml");
         std::fs::write(&broken_uv, "broken = [\n").unwrap();
-        assert_eq!(inspect_uv_configuration(Some(&broken_uv)).config_valid, Some(false));
+        assert_eq!(
+            inspect_uv_configuration(Some(&broken_uv)).config_valid,
+            Some(false)
+        );
 
-        let alias_rep = probe_python_executable(Path::new(r"C:\Users\x\AppData\Local\Microsoft\WindowsApps\python.exe"));
+        let alias_rep = probe_python_executable(Path::new(
+            r"C:\Users\x\AppData\Local\Microsoft\WindowsApps\python.exe",
+        ));
         assert!(alias_rep.is_windows_store_alias);
         assert!(!alias_rep.executable_works);
 
@@ -971,7 +1043,10 @@ mod tests {
         assert!(!host.architecture.is_empty());
         assert!(host.disk_total_bytes.unwrap_or(0) > 0);
         assert_eq!(
-            parse_cuda_version_from_smi("| NVIDIA-SMI 615.78.05 KMD Version: 617.42 CUDA UMD Version: 13.4 |").as_deref(),
+            parse_cuda_version_from_smi(
+                "| NVIDIA-SMI 615.78.05 KMD Version: 617.42 CUDA UMD Version: 13.4 |"
+            )
+            .as_deref(),
             Some("13.4")
         );
 

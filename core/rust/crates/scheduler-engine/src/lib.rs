@@ -262,7 +262,10 @@ impl SchedulerEngine {
             .filter(|(_, j)| {
                 matches!(
                     j.state,
-                    JobState::Validating | JobState::Preparing | JobState::Running | JobState::Collecting
+                    JobState::Validating
+                        | JobState::Preparing
+                        | JobState::Running
+                        | JobState::Collecting
                 )
             })
             .map(|(id, _)| *id)
@@ -310,7 +313,11 @@ impl SchedulerEngine {
         job
     }
 
-    pub fn reject_job(&mut self, job_id: Uuid, reason: impl Into<String>) -> Result<ScheduledJob, SchedulerError> {
+    pub fn reject_job(
+        &mut self,
+        job_id: Uuid,
+        reason: impl Into<String>,
+    ) -> Result<ScheduledJob, SchedulerError> {
         let snapshot = {
             let job = self
                 .jobs
@@ -332,12 +339,12 @@ impl SchedulerEngine {
         environment: ExecutionEnvironment,
     ) -> ScheduledJob {
         let now = Utc::now();
-        let created_at = self
+        let created_at = self.jobs.get(&job_id).map(|j| j.created_at).unwrap_or(now);
+        let idempotent = self
             .jobs
             .get(&job_id)
-            .map(|j| j.created_at)
-            .unwrap_or(now);
-        let idempotent = self.jobs.get(&job_id).map(|j| j.idempotent).unwrap_or(false);
+            .map(|j| j.idempotent)
+            .unwrap_or(false);
         let job = ScheduledJob {
             job_id,
             tool_id: tool_id.into(),
@@ -369,7 +376,9 @@ impl SchedulerEngine {
                 .get_mut(&job_id)
                 .ok_or(SchedulerError::JobNotFound(job_id))?;
             if job.state.is_terminal() {
-                return Err(SchedulerError::InvalidTransition(job_id, job.state, next_state));
+                return Err(SchedulerError::InvalidTransition(
+                    job_id, job.state, next_state,
+                ));
             }
             job.state = next_state;
             job.progress_percent = percent.min(100);
@@ -429,8 +438,13 @@ impl SchedulerEngine {
                 .jobs
                 .get_mut(&job_id)
                 .ok_or(SchedulerError::JobNotFound(job_id))?;
-            if job.state != JobState::Running && job.state != JobState::Preparing && job.state != JobState::Collecting {
-                return Err(SchedulerError::InvalidTransition(job_id, job.state, job.state));
+            if job.state != JobState::Running
+                && job.state != JobState::Preparing
+                && job.state != JobState::Collecting
+            {
+                return Err(SchedulerError::InvalidTransition(
+                    job_id, job.state, job.state,
+                ));
             }
             job.progress_percent = percent.min(100);
             job.status_message = message.into();

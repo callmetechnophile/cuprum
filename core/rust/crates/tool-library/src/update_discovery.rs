@@ -106,11 +106,15 @@ pub fn list_available_updates(
             continue;
         }
 
-        let mut compat =
-            assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
-        let deps = resolve_tool_dependencies(catalog, registry_opt, &[tool.id.clone()], &HashMap::new())
-            .map(|r| r.ordered_tool_ids)
-            .unwrap_or_else(|_| tool.dependencies.clone());
+        let mut compat = assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
+        let deps = resolve_tool_dependencies(
+            catalog,
+            registry_opt,
+            std::slice::from_ref(&tool.id),
+            &HashMap::new(),
+        )
+        .map(|r| r.ordered_tool_ids)
+        .unwrap_or_else(|_| tool.dependencies.clone());
 
         if excluded.contains(tool.id.as_str()) {
             compat.eligible_for_automated_update = false;
@@ -181,9 +185,14 @@ pub fn inspect_single_tool_update(
         return Ok(None);
     };
     let compat = assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
-    let deps = resolve_tool_dependencies(catalog, registry_opt, &[tool.id.clone()], &HashMap::new())
-        .map(|r| r.ordered_tool_ids)
-        .unwrap_or_else(|_| tool.dependencies.clone());
+    let deps = resolve_tool_dependencies(
+        catalog,
+        registry_opt,
+        std::slice::from_ref(&tool.id),
+        &HashMap::new(),
+    )
+    .map(|r| r.ordered_tool_ids)
+    .unwrap_or_else(|_| tool.dependencies.clone());
 
     Ok(Some(UpdateCandidate {
         tool_id: tool.id.clone(),
@@ -228,7 +237,15 @@ pub fn execute_tool_update<P: ToolProvisioner>(
         eligible_updates: eligible,
         excluded_or_ineligible: excluded,
     };
-    execute_plan(conn, catalog, registry_opt, provisioner, host, plan, confirmed)
+    execute_plan(
+        conn,
+        catalog,
+        registry_opt,
+        provisioner,
+        host,
+        plan,
+        confirmed,
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -250,7 +267,15 @@ pub fn execute_update_all<P: ToolProvisioner>(
         plan.total_eligible = plan.eligible_updates.len();
         plan.scope = "selected".to_string();
     }
-    execute_plan(conn, catalog, registry_opt, provisioner, host, plan, confirmed)
+    execute_plan(
+        conn,
+        catalog,
+        registry_opt,
+        provisioner,
+        host,
+        plan,
+        confirmed,
+    )
 }
 
 fn execute_plan<P: ToolProvisioner>(

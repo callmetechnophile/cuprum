@@ -111,9 +111,10 @@ pub fn create_session_backup(
     let backup_id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
     let ts_file = Utc::now().format("%Y%m%dT%H%M%SZ");
-    let archive_path = layout
-        .backups_root
-        .join(format!("cuprum_backup_{ts_file}_{}.tar.gz", &backup_id[..8]));
+    let archive_path = layout.backups_root.join(format!(
+        "cuprum_backup_{ts_file}_{}.tar.gz",
+        &backup_id[..8]
+    ));
 
     let session = get_session(conn, session_id).ok().flatten();
     let events = list_session_events(conn, Some(session_id), 1000).unwrap_or_default();
@@ -122,7 +123,10 @@ pub fn create_session_backup(
     let mut checksums: HashMap<String, String> = HashMap::new();
 
     let events_bytes = serde_json::to_vec_pretty(&events)?;
-    checksums.insert("metadata/events/session_events.json".into(), compute_sha256_bytes(&events_bytes));
+    checksums.insert(
+        "metadata/events/session_events.json".into(),
+        compute_sha256_bytes(&events_bytes),
+    );
     files_to_archive.push(("metadata/events/session_events.json".into(), events_bytes));
 
     if let Some(p) = db_path {
@@ -301,9 +305,9 @@ pub fn restore_session_backup(
         });
     }
 
-    target_layout.ensure_directories().map_err(|e| {
-        BackupError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
-    })?;
+    target_layout
+        .ensure_directories()
+        .map_err(|e| BackupError::Io(std::io::Error::other(e.to_string())))?;
 
     // Pass 1: validate EVERY archive entry header, bounds, uniqueness & checksums before touching workspace
     let mut extracted_files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
@@ -466,7 +470,10 @@ mod tests {
             &target,
         )
         .expect("verified restore succeeds");
-        assert!(target.workspace_root.join("registry/cuprum_state.sqlite").exists());
+        assert!(target
+            .workspace_root
+            .join("registry/cuprum_state.sqlite")
+            .exists());
         assert_eq!(ok.status, "restored");
 
         // Unlisted file inside self-consistent tar must be rejected
@@ -484,7 +491,12 @@ mod tests {
             let f = File::create(&evil_tar).unwrap();
             let enc = GzEncoder::new(f, Compression::default());
             let mut b = Builder::new(enc);
-            append_bytes_to_tar(&mut b, "manifest.json", &serde_json::to_vec(&manifest).unwrap()).unwrap();
+            append_bytes_to_tar(
+                &mut b,
+                "manifest.json",
+                &serde_json::to_vec(&manifest).unwrap(),
+            )
+            .unwrap();
             append_bytes_to_tar(&mut b, "unlisted.txt", b"sneaky").unwrap();
             b.into_inner().unwrap().finish().unwrap();
         }

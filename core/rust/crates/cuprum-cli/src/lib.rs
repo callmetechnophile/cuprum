@@ -126,7 +126,13 @@ impl ClientEndpoint {
 }
 
 fn flag_value(args: &[String], flag: &str) -> Option<String> {
-    args.windows(2).find_map(|w| if w[0] == flag { Some(w[1].clone()) } else { None })
+    args.windows(2).find_map(|w| {
+        if w[0] == flag {
+            Some(w[1].clone())
+        } else {
+            None
+        }
+    })
 }
 
 fn has_flag(args: &[String], flag: &str) -> bool {
@@ -152,8 +158,15 @@ fn format_routing_prompt(decision: &Value) -> String {
     ];
     if let Some(opts) = decision.get("options").and_then(|v| v.as_array()) {
         for opt in opts {
-            let env = opt.get("environment").and_then(|v| v.as_str()).unwrap_or("?");
-            let compat = if opt.get("compatible").and_then(|v| v.as_bool()).unwrap_or(false) {
+            let env = opt
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("?");
+            let compat = if opt
+                .get("compatible")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
                 "compatible"
             } else {
                 "incompatible"
@@ -228,7 +241,8 @@ pub async fn run_cli(
             _ => break,
         }
     }
-    let endpoint = explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt, pipe_opt));
+    let endpoint =
+        explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt, pipe_opt));
     let rest = &raw_args[i..];
     if rest.is_empty() {
         return endpoint.call("app_status", json!({})).await;
@@ -763,46 +777,82 @@ mod tests {
             ClientEndpoint::UnixSocket(sock)
         };
 
-        let h = run_cli(&["health".into()], Some(endpoint.clone())).await.unwrap();
+        let h = run_cli(&["health".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert_eq!(h["status"], "ok");
         assert!(h["schema_version"].as_i64().unwrap_or(0) >= 4);
 
         let bare = run_cli(&[], Some(endpoint.clone())).await.unwrap();
         assert_eq!(bare["application"]["application"], "cuprum");
 
-        let ver = run_cli(&["version".into()], Some(endpoint.clone())).await.unwrap();
+        let ver = run_cli(&["version".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert_eq!(ver["application_update_policy"], "notify_only");
         assert_eq!(ver["tool_update_policy"], "user_authorized");
 
-        let st = run_cli(&["status".into()], Some(endpoint.clone())).await.unwrap();
+        let st = run_cli(&["status".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert!(st["tools_loaded"].as_u64().unwrap_or(0) >= 138);
 
-        let upd_overview = run_cli(&["update".into()], Some(endpoint.clone())).await.unwrap();
+        let upd_overview = run_cli(&["update".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert_eq!(upd_overview["separation_enforced"], true);
 
-        let uninst = run_cli(&["uninstall".into()], Some(endpoint.clone())).await.unwrap();
+        let uninst = run_cli(&["uninstall".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert_eq!(uninst["uninstall_ready"], true);
 
-        let lib_list = run_cli(&["library".into(), "list".into()], Some(endpoint.clone())).await.unwrap();
+        let lib_list = run_cli(&["library".into(), "list".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert_eq!(lib_list["total"].as_u64(), Some(138));
 
-        let lib_cats = run_cli(&["library".into(), "categories".into()], Some(endpoint.clone())).await.unwrap();
+        let lib_cats = run_cli(
+            &["library".into(), "categories".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
         assert_eq!(lib_cats["total"].as_u64(), Some(11));
 
-        let lib_search = run_cli(&["library".into(), "search".into(), "verilator".into()], Some(endpoint.clone())).await.unwrap();
+        let lib_search = run_cli(
+            &["library".into(), "search".into(), "verilator".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
         assert!(lib_search["total"].as_u64().unwrap_or(0) >= 1);
 
-        let lib_inspect = run_cli(&["library".into(), "inspect".into(), "yosys".into()], Some(endpoint.clone())).await.unwrap();
+        let lib_inspect = run_cli(
+            &["library".into(), "inspect".into(), "yosys".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
         assert_eq!(lib_inspect["tool"]["id"], "yosys");
 
-        let upd_sched = run_cli(&["update".into(), "schedule".into()], Some(endpoint.clone())).await.unwrap();
+        let upd_sched = run_cli(
+            &["update".into(), "schedule".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
         assert_eq!(upd_sched["interval_hours"].as_i64(), Some(336));
         assert_eq!(upd_sched["metadata_only_enforced"], true);
 
-        let notif = run_cli(&["notifications".into()], Some(endpoint.clone())).await.unwrap();
+        let notif = run_cli(&["notifications".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert_eq!(notif["no_tools_modified"], true);
 
-        let doc = run_cli(&["doctor".into()], Some(endpoint.clone())).await.unwrap();
+        let doc = run_cli(&["doctor".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert!(doc["host"]["architecture"].as_str().is_some());
 
         let ws_root = tmp.join("user_ws");
@@ -848,7 +898,9 @@ mod tests {
         .unwrap();
         assert_eq!(route_res["scheduled_job"]["state"], "queued");
 
-        let sd = run_cli(&["shutdown".into()], Some(endpoint.clone())).await.unwrap();
+        let sd = run_cli(&["shutdown".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
         assert_eq!(sd["clean_shutdown"], true);
         assert!(sd["backup"]["archive_path"].as_str().is_some());
 

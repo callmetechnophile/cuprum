@@ -95,7 +95,9 @@ pub fn evaluate_routing(
     options.push(colab_tpu);
 
     // 5. Hybrid
-    let hybrid_opt = if hybrid_supported && tool.execution.supported_modes.iter().any(|m| m == "hybrid") {
+    let hybrid_opt = if hybrid_supported
+        && tool.execution.supported_modes.iter().any(|m| m == "hybrid")
+    {
         EnvironmentOption {
             environment: ExecutionEnvironment::Hybrid,
             compatible: local_compat.compatible && colab_env.authenticated,
@@ -163,7 +165,9 @@ fn evaluate_local(
         };
     }
 
-    if let (Some(req_ram), Some(avail_ram)) = (footprint.runtime_ram_mb.value, local_env.available_ram_mb) {
+    if let (Some(req_ram), Some(avail_ram)) =
+        (footprint.runtime_ram_mb.value, local_env.available_ram_mb)
+    {
         if avail_ram < req_ram {
             return EnvironmentOption {
                 environment: ExecutionEnvironment::Local,
@@ -236,7 +240,9 @@ fn evaluate_colab_gpu(
             reason: "No authenticated Google Colab GPU runtime detected.".to_string(),
         };
     }
-    if let (Some(req_vram), Some(avail_vram)) = (footprint.estimated_gpu_vram_mb.value, colab.gpu_vram_mb) {
+    if let (Some(req_vram), Some(avail_vram)) =
+        (footprint.estimated_gpu_vram_mb.value, colab.gpu_vram_mb)
+    {
         if avail_vram < req_vram {
             return EnvironmentOption {
                 environment: ExecutionEnvironment::ColabGpu,
@@ -433,7 +439,11 @@ mod tests {
                 cuda_available: true,
                 cuda_version: Some("12.4".to_string()),
             }),
-            runtime_compatibility: vec!["local_cpu".to_string(), "local_podman".to_string(), "local_cuda".to_string()],
+            runtime_compatibility: vec![
+                "local_cpu".to_string(),
+                "local_podman".to_string(),
+                "local_cuda".to_string(),
+            ],
         };
         let colab = ColabCapabilityInput {
             authenticated: true,
@@ -446,7 +456,10 @@ mod tests {
         let decision = evaluate_routing(pytorch, &fp, &local, &colab, true);
         assert!(decision.user_confirmation_required);
         assert!(!decision.execution_started);
-        assert_eq!(decision.recommended_environment, Some(ExecutionEnvironment::ColabGpu));
+        assert_eq!(
+            decision.recommended_environment,
+            Some(ExecutionEnvironment::ColabGpu)
+        );
 
         // Unconfirmed execution rejected
         let unconfirmed = ExecutionConfirmation {

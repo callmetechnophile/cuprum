@@ -145,7 +145,9 @@ pub fn validate_source_integrity(
     tool: &ToolRecord,
     warnings: &mut Vec<String>,
 ) -> Result<(), ResolverError> {
-    if tool.proprietary_restrictions.is_proprietary && tool.proprietary_restrictions.redistribution_allowed {
+    if tool.proprietary_restrictions.is_proprietary
+        && tool.proprietary_restrictions.redistribution_allowed
+    {
         return Err(ResolverError::SourceIntegrityFailed {
             tool_id: tool.tool_id.clone(),
             reason: "proprietary tool cannot mark redistribution_allowed=true".to_string(),
@@ -182,9 +184,21 @@ mod tests {
         let store = load_store();
         let plan = resolve_dependencies(&store, &["devsim".to_string()], &HashMap::new())
             .expect("resolve devsim");
-        let python_pos = plan.ordered_tool_ids.iter().position(|x| x == "python").unwrap();
-        let numpy_pos = plan.ordered_tool_ids.iter().position(|x| x == "numpy").unwrap();
-        let devsim_pos = plan.ordered_tool_ids.iter().position(|x| x == "devsim").unwrap();
+        let python_pos = plan
+            .ordered_tool_ids
+            .iter()
+            .position(|x| x == "python")
+            .unwrap();
+        let numpy_pos = plan
+            .ordered_tool_ids
+            .iter()
+            .position(|x| x == "numpy")
+            .unwrap();
+        let devsim_pos = plan
+            .ordered_tool_ids
+            .iter()
+            .position(|x| x == "devsim")
+            .unwrap();
         assert!(python_pos < numpy_pos && numpy_pos < devsim_pos);
         assert!(plan.system_libraries.contains(&"libstdc++6".to_string()));
     }

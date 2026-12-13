@@ -155,13 +155,19 @@ pub struct RegistryStore {
 }
 
 impl RegistryStore {
-    pub fn from_json_file(manifest_path: &Path, db_path: Option<&Path>) -> Result<Self, RegistryError> {
+    pub fn from_json_file(
+        manifest_path: &Path,
+        db_path: Option<&Path>,
+    ) -> Result<Self, RegistryError> {
         let raw = std::fs::read_to_string(manifest_path)?;
         let registry: ToolRegistry = serde_json::from_str(&raw)?;
         Self::from_registry(registry, db_path)
     }
 
-    pub fn from_registry(registry: ToolRegistry, db_path: Option<&Path>) -> Result<Self, RegistryError> {
+    pub fn from_registry(
+        registry: ToolRegistry,
+        db_path: Option<&Path>,
+    ) -> Result<Self, RegistryError> {
         validate_invariants(&registry)?;
         let conn = match db_path {
             Some(path) => Connection::open(path)?,
@@ -300,7 +306,9 @@ impl RegistryStore {
                 if tool.size.installed_mb.is_none() {
                     missing.push("size.installed_mb".to_string());
                 }
-                if tool.sources.repository.is_none() && !tool.proprietary_restrictions.is_proprietary {
+                if tool.sources.repository.is_none()
+                    && !tool.proprietary_restrictions.is_proprietary
+                {
                     missing.push("sources.repository".to_string());
                 }
                 if !missing.is_empty() || tool.verification.status != "verified" {
@@ -366,13 +374,17 @@ mod tests {
             .expect("electronics-tools.json must load cleanly");
         assert_eq!(store.registry().categories.len(), 11);
         assert_eq!(store.sqlite_tool_count().expect("sqlite count"), 138);
-        let tcad = store.get_category("semiconductor_tcad").expect("tcad category");
+        let tcad = store
+            .get_category("semiconductor_tcad")
+            .expect("tcad category");
         assert_eq!(tcad.tools.len(), 17);
         store
             .set_installed_version("devsim", "2.8.0")
             .expect("record installed version");
         assert_eq!(
-            store.get_installed_version("devsim").expect("query installed"),
+            store
+                .get_installed_version("devsim")
+                .expect("query installed"),
             Some("2.8.0".to_string())
         );
     }

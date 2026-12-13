@@ -122,6 +122,8 @@ pub struct IncomingConflictInput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DriveSyncEntryRecord {
     pub environment: String,
+    #[serde(default)]
+    pub account_email: String,
     pub logical_path: String,
     pub drive_file_id: Option<String>,
     pub parent_folder_id: Option<String>,
@@ -137,6 +139,8 @@ pub struct DriveSyncEntryRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DriveSyncCheckpointRecord {
     pub environment: String,
+    #[serde(default)]
+    pub account_email: String,
     pub target_subfolder: String,
     pub logical_path: String,
     pub operation: String,
@@ -196,12 +200,12 @@ impl DriveControlStore {
             }
             None => Connection::open_in_memory()?,
         };
-        let store = Self { conn };
+        let mut store = Self { conn };
         store.init_schema()?;
         Ok(store)
     }
 
-    fn init_schema(&self) -> Result<(), DriveControlError> {
+    fn init_schema(&mut self) -> Result<(), DriveControlError> {
         self.conn.execute_batch(
             "
             CREATE TABLE IF NOT EXISTS drive_pending_sessions (
@@ -274,6 +278,7 @@ impl DriveControlStore {
             );
             CREATE TABLE IF NOT EXISTS drive_sync_entries (
                 environment TEXT NOT NULL,
+                account_email TEXT NOT NULL DEFAULT '',
                 logical_path TEXT NOT NULL,
                 drive_file_id TEXT,
                 parent_folder_id TEXT,
@@ -284,19 +289,98 @@ impl DriveControlStore {
                 last_sync_at TEXT,
                 sync_status TEXT NOT NULL,
                 file_version TEXT NOT NULL,
-                PRIMARY KEY (environment, logical_path)
+                PRIMARY KEY (environment, account_email, logical_path)
             );
             CREATE TABLE IF NOT EXISTS drive_sync_checkpoints (
                 environment TEXT NOT NULL,
+                account_email TEXT NOT NULL DEFAULT '',
                 target_subfolder TEXT NOT NULL,
                 logical_path TEXT NOT NULL,
                 operation TEXT NOT NULL,
                 status TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
-                PRIMARY KEY (environment, target_subfolder, logical_path)
+                PRIMARY KEY (environment, account_email, target_subfolder, logical_path)
             );
             ",
         )?;
+        self.migrate_sync_tables_to_account_scope()?;
+        Ok(())
+    }
+
+    fn has_column(&self, table: &str, col: &str) -> Result<bool, DriveControlError> {
+        let sql = format!("PRAGMA table_info({table})");
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+        for row in rows {
+            if row?.eq_ignore_ascii_case(col) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn migrate_sync_tables_to_account_scope(&mut self) -> Result<(), DriveControlError> {
+        if !self.has_column("drive_sync_entries", "account_email")? {
+            self.conn.execute_batch(
+                "
+                BEGIN TRANSACTION;
+                ALTER TABLE drive_sync_entries RENAME TO drive_sync_entries_legacy;
+                CREATE TABLE drive_sync_entries (
+                    environment TEXT NOT NULL,
+                    account_email TEXT NOT NULL DEFAULT '',
+                    logical_path TEXT NOT NULL,
+                    drive_file_id TEXT,
+                    parent_folder_id TEXT,
+                    local_sha256 TEXT,
+                    remote_sha256 TEXT,
+                    local_mtime TEXT,
+                    remote_mtime TEXT,
+                    last_sync_at TEXT,
+                    sync_status TEXT NOT NULL,
+                    file_version TEXT NOT NULL,
+                    PRIMARY KEY (environment, account_email, logical_path)
+                );
+                INSERT INTO drive_sync_entries (
+                    environment, account_email, logical_path, drive_file_id, parent_folder_id,
+                    local_sha256, remote_sha256, local_mtime, remote_mtime, last_sync_at,
+                    sync_status, file_version
+                )
+                SELECT environment, '', logical_path, drive_file_id, parent_folder_id,
+                       local_sha256, remote_sha256, local_mtime, remote_mtime, last_sync_at,
+                       sync_status, file_version
+                FROM drive_sync_entries_legacy;
+                DROP TABLE drive_sync_entries_legacy;
+                COMMIT;
+                ",
+            )?;
+        }
+        if !self.has_column("drive_sync_checkpoints", "account_email")? {
+            self.conn.execute_batch(
+                "
+                BEGIN TRANSACTION;
+                ALTER TABLE drive_sync_checkpoints RENAME TO drive_sync_checkpoints_legacy;
+                CREATE TABLE drive_sync_checkpoints (
+                    environment TEXT NOT NULL,
+                    account_email TEXT NOT NULL DEFAULT '',
+                    target_subfolder TEXT NOT NULL,
+                    logical_path TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (environment, account_email, target_subfolder, logical_path)
+                );
+                INSERT INTO drive_sync_checkpoints (
+                    environment, account_email, target_subfolder, logical_path,
+                    operation, status, updated_at
+                )
+                SELECT environment, '', target_subfolder, logical_path,
+                       operation, status, updated_at
+                FROM drive_sync_checkpoints_legacy;
+                DROP TABLE drive_sync_checkpoints_legacy;
+                COMMIT;
+                ",
+            )?;
+        }
         Ok(())
     }
 
@@ -395,7 +479,10 @@ impl DriveControlStore {
         self.account_status(environment)
     }
 
-    pub fn account_status(&self, environment: &str) -> Result<DriveAccountStatus, DriveControlError> {
+    pub fn account_status(
+        &self,
+        environment: &str,
+    ) -> Result<DriveAccountStatus, DriveControlError> {
         let row = self
             .conn
             .query_row(
@@ -441,7 +528,11 @@ impl DriveControlStore {
         }))
     }
 
-    fn require_active_account(&self, environment: &str, requested_email: Option<&str>) -> Result<String, DriveControlError> {
+    fn require_active_account(
+        &self,
+        environment: &str,
+        requested_email: Option<&str>,
+    ) -> Result<String, DriveControlError> {
         let status = self.account_status(environment)?;
         let Some(active) = status.account_email else {
             return Err(DriveControlError::NotAuthenticated(environment.to_string()));
@@ -459,7 +550,11 @@ impl DriveControlStore {
         Ok(active)
     }
 
-    pub fn disconnect(&mut self, environment: &str, account_email: Option<&str>) -> Result<DriveAccountStatus, DriveControlError> {
+    pub fn disconnect(
+        &mut self,
+        environment: &str,
+        account_email: Option<&str>,
+    ) -> Result<DriveAccountStatus, DriveControlError> {
         let now = Utc::now().to_rfc3339();
         if let Some(email) = account_email {
             self.conn.execute(
@@ -475,7 +570,11 @@ impl DriveControlStore {
         self.account_status(environment)
     }
 
-    pub fn revoke_access(&mut self, environment: &str, account_email: Option<&str>) -> Result<DriveAccountStatus, DriveControlError> {
+    pub fn revoke_access(
+        &mut self,
+        environment: &str,
+        account_email: Option<&str>,
+    ) -> Result<DriveAccountStatus, DriveControlError> {
         let now = Utc::now().to_rfc3339();
         let target = if let Some(e) = account_email {
             Some(e.trim().to_ascii_lowercase())
@@ -537,10 +636,22 @@ impl DriveControlStore {
                 initialized = 0,
                 updated_at = excluded.updated_at
             ",
-            params![environment, active, folder_id, folder_name, folder_url, selection_method, now],
+            params![
+                environment,
+                active,
+                folder_id,
+                folder_name,
+                folder_url,
+                selection_method,
+                now
+            ],
         )?;
         self.get_folder_binding(environment, &active)?
-            .ok_or_else(|| DriveControlError::FolderError("Failed reading back selected folder binding".to_string()))
+            .ok_or_else(|| {
+                DriveControlError::FolderError(
+                    "Failed reading back selected folder binding".to_string(),
+                )
+            })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -590,7 +701,9 @@ impl DriveControlStore {
             )));
         }
         self.get_folder_binding(environment, &active)?
-            .ok_or_else(|| DriveControlError::FolderError("Missing validated folder binding".to_string()))
+            .ok_or_else(|| {
+                DriveControlError::FolderError("Missing validated folder binding".to_string())
+            })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -633,7 +746,9 @@ impl DriveControlStore {
             ],
         )?;
         self.get_folder_binding(environment, &active)?
-            .ok_or_else(|| DriveControlError::FolderError("Missing initialized folder binding".to_string()))
+            .ok_or_else(|| {
+                DriveControlError::FolderError("Missing initialized folder binding".to_string())
+            })
     }
 
     pub fn get_folder_binding(
@@ -740,7 +855,9 @@ impl DriveControlStore {
             ],
         )?;
 
-        let conflict_owner = resolved_email.clone().unwrap_or_else(|| "legacy".to_string());
+        let conflict_owner = resolved_email
+            .clone()
+            .unwrap_or_else(|| "legacy".to_string());
         for c in conflicts {
             let cid = Uuid::new_v4().to_string();
             tx.execute(
@@ -779,7 +896,10 @@ impl DriveControlStore {
         })
     }
 
-    pub fn sync_status(&self, environment: &str) -> Result<DriveSyncStatusReport, DriveControlError> {
+    pub fn sync_status(
+        &self,
+        environment: &str,
+    ) -> Result<DriveSyncStatusReport, DriveControlError> {
         let acct = self.account_status(environment)?;
         let binding = match acct.account_email.as_deref() {
             Some(email) => self.get_folder_binding(environment, email)?,
@@ -804,10 +924,11 @@ impl DriveControlStore {
             |r| r.get(0),
         )?;
 
-        let (last_sync_at, last_sync_status, local_pending, remote_pending, last_error) = match last_row {
-            Some((at, st, lp, rp, err)) => (Some(at), Some(st), lp as usize, rp as usize, err),
-            None => (None, None, 0, 0, None),
-        };
+        let (last_sync_at, last_sync_status, local_pending, remote_pending, last_error) =
+            match last_row {
+                Some((at, st, lp, rp, err)) => (Some(at), Some(st), lp as usize, rp as usize, err),
+                None => (None, None, 0, 0, None),
+            };
 
         Ok(DriveSyncStatusReport {
             connected: acct.connected,
@@ -829,7 +950,11 @@ impl DriveControlStore {
         })
     }
 
-    pub fn sync_history(&self, environment: &str, limit: usize) -> Result<Vec<DriveSyncAuditRecord>, DriveControlError> {
+    pub fn sync_history(
+        &self,
+        environment: &str,
+        limit: usize,
+    ) -> Result<Vec<DriveSyncAuditRecord>, DriveControlError> {
         let mut stmt = self.conn.prepare(
             "
             SELECT sync_id, direction, folder_id, account_email, uploaded_count, downloaded_count,
@@ -862,14 +987,18 @@ impl DriveControlStore {
         Ok(out)
     }
 
-    pub fn upsert_sync_entry(&mut self, rec: &DriveSyncEntryRecord) -> Result<(), DriveControlError> {
+    pub fn upsert_sync_entry(
+        &mut self,
+        rec: &DriveSyncEntryRecord,
+    ) -> Result<(), DriveControlError> {
+        let email = rec.account_email.trim().to_ascii_lowercase();
         self.conn.execute(
             "
             INSERT INTO drive_sync_entries (
-                environment, logical_path, drive_file_id, parent_folder_id, local_sha256,
+                environment, account_email, logical_path, drive_file_id, parent_folder_id, local_sha256,
                 remote_sha256, local_mtime, remote_mtime, last_sync_at, sync_status, file_version
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-            ON CONFLICT(environment, logical_path) DO UPDATE SET
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+            ON CONFLICT(environment, account_email, logical_path) DO UPDATE SET
                 drive_file_id = excluded.drive_file_id,
                 parent_folder_id = excluded.parent_folder_id,
                 local_sha256 = excluded.local_sha256,
@@ -882,6 +1011,7 @@ impl DriveControlStore {
             ",
             params![
                 rec.environment,
+                email,
                 rec.logical_path,
                 rec.drive_file_id,
                 rec.parent_folder_id,
@@ -901,27 +1031,59 @@ impl DriveControlStore {
         &self,
         environment: &str,
     ) -> Result<Vec<DriveSyncEntryRecord>, DriveControlError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT environment, logical_path, drive_file_id, parent_folder_id, local_sha256, remote_sha256, local_mtime, remote_mtime, last_sync_at, sync_status, file_version FROM drive_sync_entries WHERE environment = ?1 ORDER BY logical_path ASC",
-        )?;
-        let rows = stmt.query_map(params![environment], |r| {
+        self.list_sync_entries_scoped(environment, None)
+    }
+
+    pub fn list_sync_entries_for_account(
+        &self,
+        environment: &str,
+        account_email: &str,
+    ) -> Result<Vec<DriveSyncEntryRecord>, DriveControlError> {
+        self.list_sync_entries_scoped(environment, Some(account_email))
+    }
+
+    fn list_sync_entries_scoped(
+        &self,
+        environment: &str,
+        account_email: Option<&str>,
+    ) -> Result<Vec<DriveSyncEntryRecord>, DriveControlError> {
+        let normalized_email = account_email.map(|e| e.trim().to_ascii_lowercase());
+        let mut stmt = if normalized_email.is_some() {
+            self.conn.prepare(
+                "SELECT environment, account_email, logical_path, drive_file_id, parent_folder_id, local_sha256, remote_sha256, local_mtime, remote_mtime, last_sync_at, sync_status, file_version FROM drive_sync_entries WHERE environment = ?1 AND account_email = ?2 ORDER BY logical_path ASC",
+            )?
+        } else {
+            self.conn.prepare(
+                "SELECT environment, account_email, logical_path, drive_file_id, parent_folder_id, local_sha256, remote_sha256, local_mtime, remote_mtime, last_sync_at, sync_status, file_version FROM drive_sync_entries WHERE environment = ?1 ORDER BY account_email ASC, logical_path ASC",
+            )?
+        };
+        let map_row = |r: &rusqlite::Row<'_>| {
             Ok(DriveSyncEntryRecord {
                 environment: r.get(0)?,
-                logical_path: r.get(1)?,
-                drive_file_id: r.get(2)?,
-                parent_folder_id: r.get(3)?,
-                local_sha256: r.get(4)?,
-                remote_sha256: r.get(5)?,
-                local_mtime: r.get(6)?,
-                remote_mtime: r.get(7)?,
-                last_sync_at: r.get(8)?,
-                sync_status: r.get(9)?,
-                file_version: r.get(10)?,
+                account_email: r.get(1)?,
+                logical_path: r.get(2)?,
+                drive_file_id: r.get(3)?,
+                parent_folder_id: r.get(4)?,
+                local_sha256: r.get(5)?,
+                remote_sha256: r.get(6)?,
+                local_mtime: r.get(7)?,
+                remote_mtime: r.get(8)?,
+                last_sync_at: r.get(9)?,
+                sync_status: r.get(10)?,
+                file_version: r.get(11)?,
             })
-        })?;
+        };
         let mut out = Vec::new();
-        for row in rows {
-            out.push(row?);
+        if let Some(email) = normalized_email.as_deref() {
+            let rows = stmt.query_map(params![environment, email], map_row)?;
+            for row in rows {
+                out.push(row?);
+            }
+        } else {
+            let rows = stmt.query_map(params![environment], map_row)?;
+            for row in rows {
+                out.push(row?);
+            }
         }
         Ok(out)
     }
@@ -930,17 +1092,19 @@ impl DriveControlStore {
         &mut self,
         cp: &DriveSyncCheckpointRecord,
     ) -> Result<(), DriveControlError> {
+        let email = cp.account_email.trim().to_ascii_lowercase();
         self.conn.execute(
             "
-            INSERT INTO drive_sync_checkpoints (environment, target_subfolder, logical_path, operation, status, updated_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-            ON CONFLICT(environment, target_subfolder, logical_path) DO UPDATE SET
+            INSERT INTO drive_sync_checkpoints (environment, account_email, target_subfolder, logical_path, operation, status, updated_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            ON CONFLICT(environment, account_email, target_subfolder, logical_path) DO UPDATE SET
                 operation = excluded.operation,
                 status = excluded.status,
                 updated_at = excluded.updated_at
             ",
             params![
                 cp.environment,
+                email,
                 cp.target_subfolder,
                 cp.logical_path,
                 cp.operation,
@@ -951,7 +1115,11 @@ impl DriveControlStore {
         Ok(())
     }
 
-    pub fn list_conflicts(&self, environment: &str, include_resolved: bool) -> Result<Vec<DriveConflictRecord>, DriveControlError> {
+    pub fn list_conflicts(
+        &self,
+        environment: &str,
+        include_resolved: bool,
+    ) -> Result<Vec<DriveConflictRecord>, DriveControlError> {
         let sql = if include_resolved {
             "SELECT conflict_id, account_email, logical_path, drive_file_id, local_sha256, remote_sha256, preserved_remote_path, resolution, resolved, detected_at FROM drive_conflicts WHERE environment = ?1 ORDER BY rowid DESC"
         } else {
@@ -1028,14 +1196,19 @@ mod tests {
     fn enforces_secret_rejection_cross_account_isolation_and_conflict_lifecycle() {
         let mut store = DriveControlStore::open(None).expect("open memory drive store");
 
-        let bad = serde_json::json!({"account_email": "alice@example.com", "access_token": "secret"});
+        let bad =
+            serde_json::json!({"account_email": "alice@example.com", "access_token": "secret"});
         assert!(matches!(
             ensure_no_secret_fields(&bad),
             Err(DriveControlError::PolicyViolation(_))
         ));
 
         let started = store
-            .auth_start("prod", &["https://www.googleapis.com/auth/drive.file".into()], true)
+            .auth_start(
+                "prod",
+                &["https://www.googleapis.com/auth/drive.file".into()],
+                true,
+            )
             .expect("auth start");
         let sid = started["session_id"].as_str().unwrap();
 
@@ -1103,10 +1276,27 @@ mod tests {
             )
             .expect("select bob folder");
         store
-            .validate_folder("prod", Some("bob@example.com"), "fld_bob_5678", true, true, true, false, false)
+            .validate_folder(
+                "prod",
+                Some("bob@example.com"),
+                "fld_bob_5678",
+                true,
+                true,
+                true,
+                false,
+                false,
+            )
             .expect("validate");
         store
-            .initialize_folder("prod", Some("bob@example.com"), "fld_bob_5678", "root_bob", &subs, false, false)
+            .initialize_folder(
+                "prod",
+                Some("bob@example.com"),
+                "fld_bob_5678",
+                "root_bob",
+                &subs,
+                false,
+                false,
+            )
             .expect("init");
 
         let sync_rec = store
@@ -1140,5 +1330,127 @@ mod tests {
             .expect("resolve");
         assert!(resolved.resolved);
         assert_eq!(store.sync_history("prod", 10).unwrap().len(), 1);
+
+        store
+            .upsert_sync_entry(&DriveSyncEntryRecord {
+                environment: "prod".into(),
+                account_email: "alice@example.com".into(),
+                logical_path: "registry/electronics-tools.json".into(),
+                drive_file_id: Some("fid_alice_1".into()),
+                parent_folder_id: Some("fld_alice_1234".into()),
+                local_sha256: Some("sha_a".into()),
+                remote_sha256: Some("sha_a".into()),
+                local_mtime: None,
+                remote_mtime: None,
+                last_sync_at: None,
+                sync_status: "synced".into(),
+                file_version: "1".into(),
+            })
+            .expect("upsert alice sync entry");
+        store
+            .upsert_sync_entry(&DriveSyncEntryRecord {
+                environment: "prod".into(),
+                account_email: "bob@example.com".into(),
+                logical_path: "registry/electronics-tools.json".into(),
+                drive_file_id: Some("fid_bob_1".into()),
+                parent_folder_id: Some("fld_bob_5678".into()),
+                local_sha256: Some("sha_b".into()),
+                remote_sha256: Some("sha_b".into()),
+                local_mtime: None,
+                remote_mtime: None,
+                last_sync_at: None,
+                sync_status: "synced".into(),
+                file_version: "2".into(),
+            })
+            .expect("upsert bob sync entry");
+        let alice_entries = store
+            .list_sync_entries_for_account("prod", "alice@example.com")
+            .unwrap();
+        let bob_entries = store
+            .list_sync_entries_for_account("prod", "bob@example.com")
+            .unwrap();
+        assert_eq!(alice_entries.len(), 1);
+        assert_eq!(bob_entries.len(), 1);
+        assert_eq!(
+            alice_entries[0].drive_file_id.as_deref(),
+            Some("fid_alice_1")
+        );
+        assert_eq!(bob_entries[0].drive_file_id.as_deref(), Some("fid_bob_1"));
+    }
+
+    #[test]
+    fn migrates_legacy_sync_tables_to_account_scoped_schema() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-drive-mig-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db = tmp.join("legacy_drive.sqlite");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "
+                CREATE TABLE drive_sync_entries (
+                    environment TEXT NOT NULL,
+                    logical_path TEXT NOT NULL,
+                    drive_file_id TEXT,
+                    parent_folder_id TEXT,
+                    local_sha256 TEXT,
+                    remote_sha256 TEXT,
+                    local_mtime TEXT,
+                    remote_mtime TEXT,
+                    last_sync_at TEXT,
+                    sync_status TEXT NOT NULL,
+                    file_version TEXT NOT NULL,
+                    PRIMARY KEY (environment, logical_path)
+                );
+                INSERT INTO drive_sync_entries VALUES (
+                    'prod', 'registry/electronics-tools.json', 'fid_legacy', 'fld_legacy',
+                    'abc', 'abc', NULL, NULL, NULL, 'synced', '1'
+                );
+                CREATE TABLE drive_sync_checkpoints (
+                    environment TEXT NOT NULL,
+                    target_subfolder TEXT NOT NULL,
+                    logical_path TEXT NOT NULL,
+                    operation TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (environment, target_subfolder, logical_path)
+                );
+                INSERT INTO drive_sync_checkpoints VALUES (
+                    'prod', 'registry', 'electronics-tools.json', 'upload', 'done', '2026-12-01T00:00:00Z'
+                );
+                ",
+            )
+            .unwrap();
+        }
+        let mut store = DriveControlStore::open(Some(&db)).expect("migrate legacy tables");
+        let entries = store.list_sync_entries("prod").unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].drive_file_id.as_deref(), Some("fid_legacy"));
+        assert_eq!(entries[0].account_email, "");
+
+        store
+            .upsert_sync_entry(&DriveSyncEntryRecord {
+                environment: "prod".into(),
+                account_email: "Alice@Example.com".into(),
+                logical_path: "registry/electronics-tools.json".into(),
+                drive_file_id: Some("fid_alice".into()),
+                parent_folder_id: Some("fld_a".into()),
+                local_sha256: Some("def".into()),
+                remote_sha256: None,
+                local_mtime: None,
+                remote_mtime: None,
+                last_sync_at: None,
+                sync_status: "synced".into(),
+                file_version: "2".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .list_sync_entries_for_account("prod", "alice@example.com")
+                .unwrap()
+                .len(),
+            1
+        );
+        drop(store);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

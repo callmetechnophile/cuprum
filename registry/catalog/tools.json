@@ -1,6 +1,6 @@
 {
   "catalog_version": "1.0.0",
-  "generated_at": "2026-12-13T15:49:42.542401+00:00",
+  "generated_at": "2026-12-13T17:03:47.294628+00:00",
   "excluded_externally_managed": [
     "ANSYS",
     "COMSOL"
@@ -175,8 +175,8 @@
         "repository": "https://github.com/ElmerCSC/elmerfem",
         "release_url": "https://github.com/ElmerCSC/elmerfem/releases",
         "official_source_verified": false,
-        "verification_status": "partially_verified",
-        "package_source": "apt:elmerfem-csc"
+        "verification_status": "requires_validation",
+        "package_source": "source/cmake"
       },
       "version": {
         "installed_version": null,
@@ -186,8 +186,8 @@
         "update_available": false
       },
       "installation": {
-        "method": "apt",
-        "package_name": "elmerfem-csc",
+        "method": "source",
+        "package_name": "source/cmake",
         "container_image": "localhost/cuprum-tcad",
         "container_tag": "latest",
         "container_digest": null
@@ -205,7 +205,7 @@
       },
       "license": "LGPL-2.1 / GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "proprietary_restrictions": {
         "is_proprietary": false,
         "redistribution_allowed": true,
@@ -1010,8 +1010,8 @@
         "repository": "https://github.com/RTimothyEdwards/magic",
         "release_url": "https://github.com/RTimothyEdwards/magic/releases",
         "official_source_verified": false,
-        "verification_status": "partially_verified",
-        "package_source": "apt:magic / source"
+        "verification_status": "requires_validation",
+        "package_source": "source/autotools"
       },
       "version": {
         "installed_version": null,
@@ -1021,8 +1021,8 @@
         "update_available": false
       },
       "installation": {
-        "method": "apt",
-        "package_name": "magic",
+        "method": "source",
+        "package_name": "source/autotools",
         "container_image": "localhost/cuprum-icdesign",
         "container_tag": "latest",
         "container_digest": null
@@ -1040,7 +1040,7 @@
       },
       "license": "BSD-3-Clause / Berkeley",
       "dependencies": [],
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "proprietary_restrictions": {
         "is_proprietary": false,
         "redistribution_allowed": true,
@@ -1689,7 +1689,7 @@
         "release_url": "https://github.com/berkeley-abc/abc/releases",
         "official_source_verified": false,
         "verification_status": "partially_verified",
-        "package_source": "apt:berkeley-abc / source"
+        "package_source": "apt:yosys-abc"
       },
       "version": {
         "installed_version": null,
@@ -1700,7 +1700,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "berkeley-abc",
+        "package_name": "yosys-abc",
         "container_image": "localhost/cuprum-fpga",
         "container_tag": "latest",
         "container_digest": null
@@ -1724,7 +1724,7 @@
         "redistribution_allowed": true,
         "notes": null
       },
-      "verification_command": "berkeley-abc -h"
+      "verification_command": "yosys-abc -h"
     },
     {
       "id": "ghdl",
@@ -2261,7 +2261,7 @@
         "release_url": "https://github.com/YosysHQ/prjtrellis/releases",
         "official_source_verified": false,
         "verification_status": "partially_verified",
-        "package_source": "apt:prjtrellis"
+        "package_source": "apt:fpga-trellis"
       },
       "version": {
         "installed_version": null,
@@ -2272,7 +2272,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "prjtrellis",
+        "package_name": "fpga-trellis",
         "container_image": "localhost/cuprum-fpga",
         "container_tag": "latest",
         "container_digest": null
@@ -4311,7 +4311,7 @@
         "release_url": "https://github.com/llvm/llvm-project/releases",
         "official_source_verified": false,
         "verification_status": "partially_verified",
-        "package_source": "apt:mlir-tools / llvm-dev"
+        "package_source": "apt:mlir-19-tools / llvm-dev"
       },
       "version": {
         "installed_version": null,
@@ -4322,7 +4322,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "mlir-tools",
+        "package_name": "mlir-19-tools",
         "container_image": "localhost/cuprum-toolchain",
         "container_tag": "latest",
         "container_digest": null

@@ -1,6 +1,6 @@
 use crate::repository_client::{
     fetch_git_tag_release, fetch_github_release, fetch_gitlab_release, fetch_package_release,
-    DiscoveryAdapterKind, DiscoveredRelease, HttpRequestHeaders, RepositoryError, ToolSourceSpec,
+    DiscoveredRelease, DiscoveryAdapterKind, HttpRequestHeaders, RepositoryError, ToolSourceSpec,
     UpstreamTransport,
 };
 use crate::version_resolver::{compare_versions, VersionComparison};
@@ -113,7 +113,9 @@ pub fn check_tool_release<T: UpstreamTransport>(
             let (update_available, status) = match (prior.installed_version.as_deref(), baseline) {
                 (Some(inst), Some(avail)) => match compare_versions(inst, avail) {
                     VersionComparison::Newer => (true, ReleaseCheckStatus::NewVersionFound),
-                    VersionComparison::Inconclusive => (false, ReleaseCheckStatus::VersionInconclusive),
+                    VersionComparison::Inconclusive => {
+                        (false, ReleaseCheckStatus::VersionInconclusive)
+                    }
                     VersionComparison::Same | VersionComparison::Older => {
                         (false, ReleaseCheckStatus::NotModified)
                     }
@@ -130,15 +132,21 @@ pub fn check_tool_release<T: UpstreamTransport>(
                 release_date: prior.release_date.clone(),
                 checksum_sha256: prior.checksum_sha256.clone(),
                 etag: discovered.etag.or_else(|| prior.etag.clone()),
-                last_modified: discovered.last_modified.or_else(|| prior.last_modified.clone()),
+                last_modified: discovered
+                    .last_modified
+                    .or_else(|| prior.last_modified.clone()),
                 update_available,
                 installation_changed: false,
                 checked_at: checked_at.clone(),
                 last_successful_check_at: Some(checked_at),
-                message: Some("Upstream returned 304 Not Modified; cached version retained.".into()),
+                message: Some(
+                    "Upstream returned 304 Not Modified; cached version retained.".into(),
+                ),
             }
         }
-        Ok(Some(discovered)) => evaluate_discovered_release(&spec.tool_id, prior, discovered, checked_at),
+        Ok(Some(discovered)) => {
+            evaluate_discovered_release(&spec.tool_id, prior, discovered, checked_at)
+        }
         Ok(None) => preserved_outcome(
             &spec.tool_id,
             ReleaseCheckStatus::SourceUnavailable,
@@ -205,7 +213,9 @@ fn dispatch_adapter<T: UpstreamTransport>(
         }
         DiscoveryAdapterKind::VendorMetadata => {
             if spec.package_source.is_some() {
-                if let Some(rel) = fetch_package_release(transport, spec, headers, opts.max_retries)? {
+                if let Some(rel) =
+                    fetch_package_release(transport, spec, headers, opts.max_retries)?
+                {
                     return Ok(Some(rel));
                 }
             }
@@ -216,9 +226,7 @@ fn dispatch_adapter<T: UpstreamTransport>(
                 "vendor release metadata requires manual/override endpoint".into(),
             ))
         }
-        DiscoveryAdapterKind::GitTags => {
-            fetch_git_tag_release(transport, spec, opts.timeout_secs)
-        }
+        DiscoveryAdapterKind::GitTags => fetch_git_tag_release(transport, spec, opts.timeout_secs),
         DiscoveryAdapterKind::None => Ok(None),
     }
 }
@@ -271,7 +279,8 @@ fn evaluate_discovered_release(
     };
 
     // Never overwrite previously verified version if comparison is inconclusive
-    if status == ReleaseCheckStatus::VersionInconclusive && prior.latest_available_version.is_some() {
+    if status == ReleaseCheckStatus::VersionInconclusive && prior.latest_available_version.is_some()
+    {
         return preserved_outcome(tool_id, status, prior, checked_at, msg);
     }
 
@@ -282,7 +291,9 @@ fn evaluate_discovered_release(
         latest_available_version: Some(discovered.version.clone()),
         last_verified_upstream_version: Some(discovered.version),
         release_url: discovered.release_url.or_else(|| prior.release_url.clone()),
-        release_date: discovered.release_date.or_else(|| prior.release_date.clone()),
+        release_date: discovered
+            .release_date
+            .or_else(|| prior.release_date.clone()),
         checksum_sha256: discovered
             .checksum_sha256
             .or_else(|| prior.checksum_sha256.clone()),
@@ -309,9 +320,7 @@ fn preserved_outcome(
         prior.installed_version.as_deref(),
         prior.latest_available_version.as_deref(),
     ) {
-        (Some(inst), Some(avail)) => {
-            compare_versions(inst, avail) == VersionComparison::Newer
-        }
+        (Some(inst), Some(avail)) => compare_versions(inst, avail) == VersionComparison::Newer,
         _ => false,
     };
 

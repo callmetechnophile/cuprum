@@ -32,7 +32,7 @@
     "elmer_fem": {
       "tool_dependencies": [],
       "system_libraries": [],
-      "installation_method": "apt"
+      "installation_method": "source"
     },
     "moose": {
       "tool_dependencies": [
@@ -157,7 +157,7 @@
         "tk",
         "libglu1-mesa"
       ],
-      "installation_method": "apt"
+      "installation_method": "source"
     },
     "klayout": {
       "tool_dependencies": [],

@@ -33,14 +33,14 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "elmer_fem": {
-      "status": "partially_verified",
+      "status": "requires_validation",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.elmerfem.org",
       "repository": "https://github.com/ElmerCSC/elmerfem",
       "is_official_upstream": true,
       "license": "LGPL-2.1 / GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Elmer FEM is not packaged in Debian 13 Trixie main repositories; requires upstream CMake source build."
     },
     "moose": {
       "status": "requires_validation",
@@ -193,14 +193,14 @@
       "notes": "Primary repo hosted on SourceForge (ngspice/ngspice); GitHub is an official mirror."
     },
     "magic_vlsi": {
-      "status": "partially_verified",
+      "status": "requires_validation",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "http://opencircuitdesign.com/magic/",
       "repository": "https://github.com/RTimothyEdwards/magic",
       "is_official_upstream": true,
       "license": "BSD-3-Clause / Berkeley",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Magic VLSI is not packaged in Debian 13 Trixie main repositories; requires upstream autotools/C build."
     },
     "klayout": {
       "status": "partially_verified",

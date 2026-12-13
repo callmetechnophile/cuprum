@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T15:49:42.542401+00:00",
+  "generated_at": "2026-12-13T17:03:47.294628+00:00",
   "repositories": {
     "devsim": {
       "id": "devsim",
@@ -33,7 +33,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/ElmerCSC/elmerfem",
       "release_url": "https://github.com/ElmerCSC/elmerfem/releases",
-      "package_source": "apt:elmerfem-csc",
+      "package_source": "source/cmake",
       "official_website": "https://www.elmerfem.org",
       "prerelease_allowed": false
     },
@@ -177,7 +177,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/RTimothyEdwards/magic",
       "release_url": "https://github.com/RTimothyEdwards/magic/releases",
-      "package_source": "apt:magic / source",
+      "package_source": "source/autotools",
       "official_website": "http://opencircuitdesign.com/magic/",
       "prerelease_allowed": false
     },
@@ -294,7 +294,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/berkeley-abc/abc",
       "release_url": "https://github.com/berkeley-abc/abc/releases",
-      "package_source": "apt:berkeley-abc / source",
+      "package_source": "apt:yosys-abc",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -393,7 +393,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/YosysHQ/prjtrellis",
       "release_url": "https://github.com/YosysHQ/prjtrellis/releases",
-      "package_source": "apt:prjtrellis",
+      "package_source": "apt:fpga-trellis",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -753,7 +753,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/llvm/llvm-project",
       "release_url": "https://github.com/llvm/llvm-project/releases",
-      "package_source": "apt:mlir-tools / llvm-dev",
+      "package_source": "apt:mlir-19-tools / llvm-dev",
       "official_website": "https://mlir.llvm.org",
       "prerelease_allowed": false
     },

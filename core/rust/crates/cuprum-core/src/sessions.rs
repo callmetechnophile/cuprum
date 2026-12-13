@@ -172,7 +172,10 @@ pub fn list_session_events(
     Ok(out)
 }
 
-pub fn get_session(conn: &Connection, session_id: &str) -> Result<Option<SessionRecord>, SessionError> {
+pub fn get_session(
+    conn: &Connection,
+    session_id: &str,
+) -> Result<Option<SessionRecord>, SessionError> {
     conn.query_row(
         "SELECT session_id, hostname, debian_release, architecture, timezone, account_email, started_at, ended_at, clean_shutdown FROM sessions WHERE session_id = ?1",
         params![session_id],
@@ -194,7 +197,10 @@ pub fn get_session(conn: &Connection, session_id: &str) -> Result<Option<Session
     .map_err(SessionError::from)
 }
 
-pub fn mark_session_clean_shutdown(conn: &Connection, session_id: &str) -> Result<(), SessionError> {
+pub fn mark_session_clean_shutdown(
+    conn: &Connection,
+    session_id: &str,
+) -> Result<(), SessionError> {
     let now = Utc::now().to_rfc3339();
     conn.execute(
         "UPDATE sessions SET ended_at = ?2, clean_shutdown = 1 WHERE session_id = ?1",

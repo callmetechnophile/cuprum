@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use version_discovery_engine::{
     acquire_discovery_lock, check_tool_release, ensure_discovery_schema, evaluate_schedule,
-    get_version_state, run_discovery_cycle, CheckOptions, DiscoveryAdapterKind,
-    HttpRequestHeaders, HttpResponseData, PriorVersionState, ReleaseCheckStatus, RepositoryError,
-    ToolSourceSpec, UpstreamTransport, DEFAULT_DISCOVERY_INTERVAL_HOURS,
+    get_version_state, run_discovery_cycle, CheckOptions, DiscoveryAdapterKind, HttpRequestHeaders,
+    HttpResponseData, PriorVersionState, ReleaseCheckStatus, RepositoryError, ToolSourceSpec,
+    UpstreamTransport, DEFAULT_DISCOVERY_INTERVAL_HOURS,
 };
 
 #[derive(Default)]
@@ -35,7 +35,11 @@ impl MockTransport {
 }
 
 impl UpstreamTransport for MockTransport {
-    fn get(&self, url: &str, req: &HttpRequestHeaders) -> Result<HttpResponseData, RepositoryError> {
+    fn get(
+        &self,
+        url: &str,
+        req: &HttpRequestHeaders,
+    ) -> Result<HttpResponseData, RepositoryError> {
         self.seen_headers
             .lock()
             .unwrap()
@@ -155,7 +159,10 @@ fn allows_prerelease_only_when_explicitly_enabled() {
     );
 
     assert_eq!(outcome.status, ReleaseCheckStatus::NewVersionFound);
-    assert_eq!(outcome.latest_available_version.as_deref(), Some("0.54-rc1"));
+    assert_eq!(
+        outcome.latest_available_version.as_deref(),
+        Some("0.54-rc1")
+    );
 }
 
 #[test]
@@ -199,7 +206,15 @@ fn preserves_prior_verified_version_on_network_failure_or_rate_limit() {
 
     let prior = prior_with_installed(Some("2.8.0"), Some("2.9.0"));
     let spec = github_spec("devsim", "devsim/devsim", false);
-    let outcome = check_tool_release(&transport, &spec, &prior, CheckOptions { timeout_secs: 5, max_retries: 0 });
+    let outcome = check_tool_release(
+        &transport,
+        &spec,
+        &prior,
+        CheckOptions {
+            timeout_secs: 5,
+            max_retries: 0,
+        },
+    );
 
     assert_eq!(outcome.status, ReleaseCheckStatus::RateLimited);
     assert_eq!(outcome.latest_available_version.as_deref(), Some("2.9.0"));
@@ -217,7 +232,8 @@ fn parses_gitlab_pypi_and_git_tags_adapters() {
         "https://gitlab.onelab.info/api/v4/projects/gmsh%2Fgmsh/releases?per_page=10",
         Ok(HttpResponseData {
             status: 200,
-            body: r#"[{"tag_name":"gmsh_4_13_1","released_at":"2026-10-01T00:00:00Z"}]"#.to_string(),
+            body: r#"[{"tag_name":"gmsh_4_13_1","released_at":"2026-10-01T00:00:00Z"}]"#
+                .to_string(),
             headers: HashMap::new(),
         }),
     );
@@ -269,7 +285,11 @@ fn parses_gitlab_pypi_and_git_tags_adapters() {
 
     transport.set_git_tags(
         "https://git.code.sf.net/p/ngspice/ngspice",
-        Ok(vec!["ngspice-42".into(), "ngspice-44.2".into(), "ngspice-45-rc1".into()]),
+        Ok(vec![
+            "ngspice-42".into(),
+            "ngspice-44.2".into(),
+            "ngspice-45-rc1".into(),
+        ]),
     );
     let ngspice_spec = ToolSourceSpec {
         tool_id: "ngspice".into(),
@@ -327,7 +347,8 @@ fn scheduler_handles_partial_failure_lock_14d_cadence_and_metadata_only_invarian
     .unwrap();
 
     // Before first run: never checked + catch-up required
-    let sched_before = evaluate_schedule(&conn, Utc::now(), DEFAULT_DISCOVERY_INTERVAL_HOURS).unwrap();
+    let sched_before =
+        evaluate_schedule(&conn, Utc::now(), DEFAULT_DISCOVERY_INTERVAL_HOURS).unwrap();
     assert!(sched_before.never_checked);
     assert!(sched_before.is_overdue);
     assert!(sched_before.catch_up_required);

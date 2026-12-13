@@ -47,9 +47,7 @@ pub use sessions::{
 };
 
 use colab_manager::ColabCapabilities;
-use container_manager::{
-    ContainerError, ContainerManager, ProcessExecutionResult, ResourceLimits,
-};
+use container_manager::{ContainerError, ContainerManager, ProcessExecutionResult, ResourceLimits};
 use environment_engine::{
     discover_host_diagnostics, discover_local_environment, discover_workspace_info,
     CuprumWorkspaceInfo, HostDiagnosticsReport, LocalEnvironmentSnapshot, WorkspaceError,
@@ -75,16 +73,16 @@ use std::time::Duration;
 use storage_manager::{StorageBudgetReport, StorageError, StorageManager, StorageUsage};
 use telemetry_engine::{TelemetryLevel, TelemetryLog};
 use thiserror::Error;
-pub use transfer_manager::{TransferError, TransferItem, TransferManifest};
 pub use tool_library::{
     build_startup_update_report, defer_tool_update, ensure_library_schema, execute_tool_update,
     execute_update_all, ignore_tool_version, inspect_single_tool_update, inspect_tool_status,
     install_tool_on_demand, list_available_updates, list_installed_tools, list_update_history,
     CatalogError, CatalogToolRecord, CategoryEntry, HostTargetSpec, InstallAction,
-    InstalledToolRow, InstallationError, LibraryRegistryError, LiveContainerProvisioner,
-    StartupUpdateReport, ToolCatalog, ToolInspection, ToolUpdateHistoryRow, ToolStatusSummary,
+    InstallationError, InstalledToolRow, LibraryRegistryError, LiveContainerProvisioner,
+    StartupUpdateReport, ToolCatalog, ToolInspection, ToolStatusSummary, ToolUpdateHistoryRow,
     UpdateCandidate, UpdateError, UpdateExecutionReport, UpdatePlan,
 };
+pub use transfer_manager::{TransferError, TransferItem, TransferManifest};
 use uuid::Uuid;
 pub use version_discovery_engine::{
     evaluate_schedule, get_version_state, run_discovery_cycle, CheckOptions, DiscoveryCycleReport,
@@ -167,6 +165,7 @@ pub struct CuprumEngine {
     pub repo_root: PathBuf,
     pub active_pids: HashMap<Uuid, u32>,
     shared_active_pids: std::sync::Arc<std::sync::Mutex<HashMap<Uuid, u32>>>,
+    shared_active_containers: std::sync::Arc<std::sync::Mutex<HashMap<Uuid, String>>>,
     pending_decisions: HashMap<Uuid, (String, RoutingDecision)>,
     provenance_records: HashMap<Uuid, ExecutionProvenance>,
     colab_caps: ColabCapabilities,
@@ -229,7 +228,9 @@ impl CuprumEngine {
             .parent()
             .and_then(|p| p.parent())
             .and_then(|p| p.parent())
-            .filter(|p| !p.as_os_str().is_empty() && p.join("adapters").join("external_adapter.py").exists())
+            .filter(|p| {
+                !p.as_os_str().is_empty() && p.join("adapters").join("external_adapter.py").exists()
+            })
             .map(Path::to_path_buf);
 
         let repo_root = std::env::var_os("CUPRUM_HOME")
@@ -237,7 +238,11 @@ impl CuprumEngine {
             .map(PathBuf::from)
             .filter(|p| p.join("adapters").join("external_adapter.py").exists())
             .or(manifest_ancestor)
-            .or_else(|| discover_workspace_info(None, None, false).ok().map(|w| w.root))
+            .or_else(|| {
+                discover_workspace_info(None, None, false)
+                    .ok()
+                    .map(|w| w.root)
+            })
             .unwrap_or_else(|| {
                 manifest_path
                     .parent()
@@ -293,6 +298,7 @@ impl CuprumEngine {
             repo_root,
             active_pids: HashMap::new(),
             shared_active_pids: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            shared_active_containers: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             pending_decisions: HashMap::new(),
             provenance_records: HashMap::new(),
             colab_caps: ColabCapabilities::default(),
@@ -365,8 +371,11 @@ impl CuprumEngine {
         hybrid_supported: bool,
     ) -> Result<WorkloadAnalysisOutcome, CoreError> {
         let tool = self.registry.get_tool(&meta.tool_id)?.clone();
-        let resolution =
-            resolve_dependencies(&self.registry, &[tool.tool_id.clone()], &HashMap::new())?;
+        let resolution = resolve_dependencies(
+            &self.registry,
+            std::slice::from_ref(&tool.tool_id),
+            &HashMap::new(),
+        )?;
         let footprint = analyze_footprint(&tool, meta);
         let local_env = discover_local_environment();
         let colab_input = ColabCapabilityInput {
@@ -376,7 +385,13 @@ impl CuprumEngine {
             gpu_vram_mb: self.colab_caps.gpu_vram_mb,
             tpu_available: self.colab_caps.tpu_available,
         };
-        let routing = evaluate_routing(&tool, &footprint, &local_env, &colab_input, hybrid_supported);
+        let routing = evaluate_routing(
+            &tool,
+            &footprint,
+            &local_env,
+            &colab_input,
+            hybrid_supported,
+        );
         self.scheduler
             .record_analyzed_job(routing.job_id, tool.tool_id.clone(), false);
         self.pending_decisions
@@ -418,7 +433,9 @@ impl CuprumEngine {
         let env = match enforce_confirmation(&decision, confirmation) {
             Ok(env) => env,
             Err(err) => {
-                let _ = self.scheduler.reject_job(confirmation.job_id, err.to_string());
+                let _ = self
+                    .scheduler
+                    .reject_job(confirmation.job_id, err.to_string());
                 return Err(CoreError::Policy(err));
             }
         };
@@ -442,8 +459,15 @@ impl CuprumEngine {
         Ok(self.scheduler.start_job(job_id)?.clone())
     }
 
-    pub fn complete_job(&mut self, job_id: Uuid, exit_code: i32) -> Result<ScheduledJob, CoreError> {
-        Ok(self.scheduler.complete_job_with_exit(job_id, exit_code)?.clone())
+    pub fn complete_job(
+        &mut self,
+        job_id: Uuid,
+        exit_code: i32,
+    ) -> Result<ScheduledJob, CoreError> {
+        Ok(self
+            .scheduler
+            .complete_job_with_exit(job_id, exit_code)?
+            .clone())
     }
 
     pub fn active_pids_handle(&self) -> std::sync::Arc<std::sync::Mutex<HashMap<Uuid, u32>>> {
@@ -457,7 +481,14 @@ impl CuprumEngine {
         command: &[String],
         limits: &ResourceLimits,
         explicit_privilege_grant: bool,
-    ) -> Result<(ToolRecord, container_manager::ContainerInvocationPlan, ExecutionEnvironment), CoreError> {
+    ) -> Result<
+        (
+            ToolRecord,
+            container_manager::ContainerInvocationPlan,
+            ExecutionEnvironment,
+        ),
+        CoreError,
+    > {
         let job = self.scheduler.get_job(job_id)?.clone();
         let tool = self.registry.get_tool(&job.tool_id)?.clone();
         ContainerManager::enforce_hardware_access(&tool, explicit_privilege_grant)?;
@@ -467,17 +498,26 @@ impl CuprumEngine {
             15,
             "Preparing Podman container invocation",
         )?;
-        let plan = self.containers.plan_podman_run(
+        let mut plan = self.containers.plan_podman_run(
             &tool,
             project_host_dir,
             limits,
             command,
             explicit_privilege_grant,
         )?;
+        let container_name = format!("cuprum-{job_id}");
+        if plan.args.len() >= 2 && plan.args[0] == "run" && plan.args[1] == "--rm" {
+            plan.args
+                .splice(2..2, ["--name".to_string(), container_name.clone()]);
+        }
+        if let Ok(mut cguard) = self.shared_active_containers.lock() {
+            cguard.insert(job_id, container_name);
+        }
         self.scheduler.start_job(job_id)?;
         Ok((tool, plan, job.environment))
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn finalize_local_podman_job(
         &mut self,
         job_id: Uuid,
@@ -494,6 +534,11 @@ impl CuprumEngine {
         if let Ok(mut guard) = self.shared_active_pids.lock() {
             guard.remove(&job_id);
         }
+        let container_name = self
+            .shared_active_containers
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.remove(&job_id));
         let _ = self.scheduler.attach_process(job_id, res.pid);
         self.scheduler
             .complete_job_with_exit(job_id, res.exit_code)?;
@@ -501,9 +546,13 @@ impl CuprumEngine {
             job_id: job_id.to_string(),
             session_id: self.active_session.session_id.clone(),
             tool_id: tool.tool_id.clone(),
-            tool_version: tool.version.latest_stable.clone().or(tool.version.pinned_version.clone()),
+            tool_version: tool
+                .version
+                .latest_stable
+                .clone()
+                .or(tool.version.pinned_version.clone()),
             execution_environment: format!("{environment:?}").to_ascii_lowercase(),
-            container_id: None,
+            container_id: container_name,
             container_image: Some(format!("localhost/{}:latest", plan.category_image)),
             image_digest: get_tool_installation(&self.state_conn, &tool.tool_id)
                 .ok()
@@ -516,7 +565,8 @@ impl CuprumEngine {
                 "explicit_privilege_grant": explicit_privilege_grant,
                 "timeout_secs": timeout.as_secs(),
             }),
-            hardware: serde_json::to_value(discover_local_environment()).unwrap_or(serde_json::Value::Null),
+            hardware: serde_json::to_value(discover_local_environment())
+                .unwrap_or(serde_json::Value::Null),
             inputs: serde_json::json!({ "project_host_dir": project_host_dir }),
             outputs: serde_json::json!({ "stdout_bytes": res.stdout.len(), "stderr_bytes": res.stderr.len() }),
             exit_code: res.exit_code,
@@ -552,11 +602,13 @@ impl CuprumEngine {
             explicit_privilege_grant,
         )?;
         let pid_map = std::sync::Arc::clone(&self.shared_active_pids);
-        let res = self.containers.execute_podman_plan_with_pid(&plan, None, timeout, |pid| {
-            if let Ok(mut guard) = pid_map.lock() {
-                guard.insert(job_id, pid);
-            }
-        });
+        let res = self
+            .containers
+            .execute_podman_plan_with_pid(&plan, None, timeout, |pid| {
+                if let Ok(mut guard) = pid_map.lock() {
+                    guard.insert(job_id, pid);
+                }
+            });
         match res {
             Ok(outcome) => {
                 self.finalize_local_podman_job(
@@ -587,6 +639,25 @@ impl CuprumEngine {
         Ok(validate_hybrid_workflow(graph)?)
     }
 
+    pub fn cleanup_local_container(&mut self, job_id: Uuid) {
+        if let Some(container_name) = self
+            .shared_active_containers
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.remove(&job_id))
+        {
+            if ContainerManager::probe_podman_version().is_some() {
+                let _ = container_manager::execute_command_with_timeout(
+                    "podman",
+                    &["rm".to_string(), "-f".to_string(), container_name],
+                    None,
+                    &[],
+                    Duration::from_secs(5),
+                );
+            }
+        }
+    }
+
     pub fn cancel_job(&mut self, job_id: Uuid) -> Result<ScheduledJob, CoreError> {
         if let Some(pid) = self.active_pids.remove(&job_id) {
             let _ = ContainerManager::terminate_pid(pid);
@@ -596,6 +667,7 @@ impl CuprumEngine {
                 let _ = ContainerManager::terminate_pid(pid);
             }
         }
+        self.cleanup_local_container(job_id);
         let job = self.scheduler.cancel_job(job_id)?.clone();
         let _ = record_activity_event(
             &self.state_conn,
@@ -622,7 +694,12 @@ impl CuprumEngine {
                 .registry
                 .get_tool(&provenance.tool_id)
                 .ok()
-                .and_then(|t| t.version.latest_stable.clone().or(t.version.pinned_version.clone())),
+                .and_then(|t| {
+                    t.version
+                        .latest_stable
+                        .clone()
+                        .or(t.version.pinned_version.clone())
+                }),
             execution_environment: provenance.execution_environment.clone(),
             container_id: None,
             container_image: provenance.container_image.clone(),
@@ -640,7 +717,8 @@ impl CuprumEngine {
                 "log_path": provenance.log_path,
                 "measured_consumption": provenance.measured_consumption,
             }),
-            hardware: serde_json::to_value(discover_local_environment()).unwrap_or(serde_json::Value::Null),
+            hardware: serde_json::to_value(discover_local_environment())
+                .unwrap_or(serde_json::Value::Null),
             inputs: serde_json::json!({}),
             outputs: serde_json::to_value(&provenance.artifacts).unwrap_or(serde_json::Value::Null),
             exit_code: provenance.exit_code,
@@ -735,9 +813,16 @@ impl CuprumEngine {
         Ok(outcome)
     }
 
-    pub fn start_new_session(&mut self, account_email: Option<&str>) -> Result<SessionRecord, CoreError> {
+    pub fn start_new_session(
+        &mut self,
+        account_email: Option<&str>,
+    ) -> Result<SessionRecord, CoreError> {
         let env_snap = discover_local_environment();
-        let rec = start_session(&self.state_conn, env_snap.debian_release.as_deref(), account_email)?;
+        let rec = start_session(
+            &self.state_conn,
+            env_snap.debian_release.as_deref(),
+            account_email,
+        )?;
         self.active_session = rec.clone();
         let _ = record_activity_event(
             &self.state_conn,
@@ -833,7 +918,10 @@ impl CuprumEngine {
         Ok(outcome)
     }
 
-    pub fn clean_shutdown(&mut self, create_backup_archive: bool) -> Result<Option<BackupRecord>, CoreError> {
+    pub fn clean_shutdown(
+        &mut self,
+        create_backup_archive: bool,
+    ) -> Result<Option<BackupRecord>, CoreError> {
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -884,7 +972,9 @@ impl CuprumEngine {
     }
 
     pub fn drive_sync_history(&self) -> Vec<DriveSyncAuditRecord> {
-        self.drive_store.sync_history("prod", 50).unwrap_or_default()
+        self.drive_store
+            .sync_history("prod", 50)
+            .unwrap_or_default()
     }
 
     pub fn export_registry_json(&self) -> Result<String, CoreError> {
@@ -922,7 +1012,11 @@ impl CuprumEngine {
             "info",
             "project-manager",
             "project_created",
-            &format!("Created project `{}` at `{}`", rec.name, rec.root_path.display()),
+            &format!(
+                "Created project `{}` at `{}`",
+                rec.name,
+                rec.root_path.display()
+            ),
             &serde_json::to_value(&rec).unwrap_or(serde_json::Value::Null),
         );
         Ok(rec)
@@ -960,6 +1054,7 @@ impl CuprumEngine {
     }
 
     /// Authoritative 8-step Rust orchestration for permitted Python external service operations.
+    #[allow(clippy::too_many_arguments)]
     pub fn invoke_external_service(
         &mut self,
         bridge: &dyn ExternalAdapterBridge,
@@ -998,14 +1093,24 @@ impl CuprumEngine {
             Ok(resp) => {
                 if service == "google_oauth" && matches!(operation, "authenticate" | "refresh") {
                     if let Some(email) = resp.data.get("account_email").and_then(|v| v.as_str()) {
-                        let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+                        let env_name = resp
+                            .data
+                            .get("environment")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("prod");
                         let scopes: Vec<String> = resp
                             .data
                             .get("scopes")
                             .and_then(|v| serde_json::from_value(v.clone()).ok())
-                            .unwrap_or_else(|| vec!["https://www.googleapis.com/auth/drive.file".to_string()]);
+                            .unwrap_or_else(|| {
+                                vec!["https://www.googleapis.com/auth/drive.file".to_string()]
+                            });
                         let expires_at = resp.data.get("expires_at").and_then(|v| v.as_str());
-                        let has_refresh = resp.data.get("has_refresh_token").and_then(|v| v.as_bool()).unwrap_or(true);
+                        let has_refresh = resp
+                            .data
+                            .get("has_refresh_token")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(true);
                         let backend = resp
                             .data
                             .get("credential_store_backend")
@@ -1023,22 +1128,46 @@ impl CuprumEngine {
                         );
                     }
                 } else if service == "google_oauth" && operation == "revoke" {
-                    let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
-                    let _ = self
-                        .drive_store
-                        .revoke_access(env_name, resp.data.get("account_email").and_then(|v| v.as_str()));
+                    let env_name = resp
+                        .data
+                        .get("environment")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("prod");
+                    let _ = self.drive_store.revoke_access(
+                        env_name,
+                        resp.data.get("account_email").and_then(|v| v.as_str()),
+                    );
                 } else if service == "google_drive" && operation == "validate_folder" {
                     if let Some(fid) = resp.data.get("folder_id").and_then(|v| v.as_str()) {
-                        let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+                        let env_name = resp
+                            .data
+                            .get("environment")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("prod");
                         let _ = self.drive_store.validate_folder(
                             env_name,
                             resp.data.get("account_email").and_then(|v| v.as_str()),
                             fid,
-                            resp.data.get("can_read").and_then(|v| v.as_bool()).unwrap_or(false),
-                            resp.data.get("can_create").and_then(|v| v.as_bool()).unwrap_or(false),
-                            resp.data.get("can_update").and_then(|v| v.as_bool()).unwrap_or(false),
-                            resp.data.get("can_delete").and_then(|v| v.as_bool()).unwrap_or(false),
-                            resp.data.get("trashed").and_then(|v| v.as_bool()).unwrap_or(false),
+                            resp.data
+                                .get("can_read")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                            resp.data
+                                .get("can_create")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                            resp.data
+                                .get("can_update")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                            resp.data
+                                .get("can_delete")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                            resp.data
+                                .get("trashed")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
                         );
                     }
                 } else if service == "google_drive" && operation == "initialize_folder" {
@@ -1046,7 +1175,11 @@ impl CuprumEngine {
                         resp.data.get("folder_id").and_then(|v| v.as_str()),
                         resp.data.get("cuprum_root_id").and_then(|v| v.as_str()),
                     ) {
-                        let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+                        let env_name = resp
+                            .data
+                            .get("environment")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("prod");
                         let subfolders: HashMap<String, String> = resp
                             .data
                             .get("subfolders")
@@ -1058,8 +1191,14 @@ impl CuprumEngine {
                             fid,
                             root_id,
                             &subfolders,
-                            resp.data.get("sync_projects").and_then(|v| v.as_bool()).unwrap_or(false),
-                            resp.data.get("sync_results").and_then(|v| v.as_bool()).unwrap_or(false),
+                            resp.data
+                                .get("sync_projects")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
+                            resp.data
+                                .get("sync_results")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false),
                         );
                     }
                 } else if service == "google_drive" && operation == "sync_bidirectional" {
@@ -1130,7 +1269,9 @@ impl CuprumEngine {
         if let Ok(cat) = ToolCatalog::load_from_repo_root(&self.repo_root) {
             return Ok(cat);
         }
-        Ok(ToolCatalog::load_from_repo_root(&self.layout.workspace_root)?)
+        Ok(ToolCatalog::load_from_repo_root(
+            &self.layout.workspace_root,
+        )?)
     }
 
     pub fn app_version_info(&self) -> serde_json::Value {
@@ -1403,7 +1544,7 @@ impl CuprumEngine {
             containers: &mut self.containers,
             repo_root: &self.repo_root,
         };
-        Ok(execute_tool_update(
+        let rep = execute_tool_update(
             &self.state_conn,
             &cat,
             Some(&self.registry),
@@ -1411,7 +1552,19 @@ impl CuprumEngine {
             &host,
             tool_id,
             confirmed,
-        )?)
+        )?;
+        self.sync_update_report_versions(&rep);
+        Ok(rep)
+    }
+
+    fn sync_update_report_versions(&self, rep: &UpdateExecutionReport) {
+        for r in &rep.results {
+            if r.succeeded {
+                let _ = self
+                    .registry
+                    .set_installed_version(&r.tool_id, &r.target_version);
+            }
+        }
     }
 
     pub fn update_execute_all(
@@ -1426,7 +1579,7 @@ impl CuprumEngine {
             containers: &mut self.containers,
             repo_root: &self.repo_root,
         };
-        Ok(execute_update_all(
+        let rep = execute_update_all(
             &self.state_conn,
             &cat,
             Some(&self.registry),
@@ -1435,7 +1588,9 @@ impl CuprumEngine {
             exclude_tools,
             selected_tools,
             confirmed,
-        )?)
+        )?;
+        self.sync_update_report_versions(&rep);
+        Ok(rep)
     }
 
     pub fn update_history(&self, limit: usize) -> Result<Vec<ToolUpdateHistoryRow>, CoreError> {
@@ -1550,7 +1705,10 @@ mod tests {
             CuprumEngine::open(&manifest_path(), Some(&db_file), StorageUsage::default())
                 .expect("open engine with migration");
         assert_eq!(engine.migration_report.previous_version, 0);
-        assert_eq!(engine.migration_report.current_version, CURRENT_SCHEMA_VERSION);
+        assert_eq!(
+            engine.migration_report.current_version,
+            CURRENT_SCHEMA_VERSION
+        );
         let backup_path = engine
             .migration_report
             .pre_migration_backup
@@ -1561,7 +1719,9 @@ mod tests {
         // Legacy table preserved
         let note: String = engine
             .state_conn
-            .query_row("SELECT note FROM legacy_note WHERE id = 1", [], |r| r.get(0))
+            .query_row("SELECT note FROM legacy_note WHERE id = 1", [], |r| {
+                r.get(0)
+            })
             .expect("legacy table preserved");
         assert_eq!(note, "preserve_me");
 
@@ -1631,7 +1791,9 @@ mod tests {
             CuprumEngine::open(&manifest_path(), Some(&db_file), StorageUsage::default())
                 .expect("open engine");
         let layout1 = WorkspaceLayoutConfig::from_root(&ws1);
-        engine.set_workspace_layout(layout1.clone(), true).expect("set ws1");
+        engine
+            .set_workspace_layout(layout1.clone(), true)
+            .expect("set ws1");
 
         // Record installed tool + local image digest and assert inspect_tool_readiness returns "reused"
         let ngspice = engine.get_tool("ngspice").unwrap().clone();
@@ -1685,11 +1847,18 @@ mod tests {
             .restore_backup(&bk_path, Some(&bk.archive_sha256), layout2.clone())
             .expect("valid restore");
         assert_eq!(restored.status, "restored");
-        assert!(ws2.join("metadata").join("events").join("session_events.json").exists());
+        assert!(ws2
+            .join("metadata")
+            .join("events")
+            .join("session_events.json")
+            .exists());
 
         // Wrong checksum fails
         let bad_sha = engine.restore_backup(&bk_path, Some("0000bad"), layout2.clone());
-        assert!(matches!(bad_sha, Err(CoreError::Backup(BackupError::IntegrityMismatch { .. }))));
+        assert!(matches!(
+            bad_sha,
+            Err(CoreError::Backup(BackupError::IntegrityMismatch { .. }))
+        ));
 
         // Craft malicious tar.gz with ../escape and confirm traversal rejection
         let evil_tar = tmp.join("evil.tar.gz");
@@ -1811,7 +1980,9 @@ mod tests {
                 Duration::from_secs(2),
                 1
             ),
-            Err(CoreError::ExternalAdapter(ExternalAdapterError::SecurityViolation(_)))
+            Err(CoreError::ExternalAdapter(
+                ExternalAdapterError::SecurityViolation(_)
+            ))
         ));
 
         // 4. Idempotent operation retried by Rust & succeeds on attempt 2
@@ -1833,7 +2004,9 @@ mod tests {
             .expect("idempotent retry succeeds");
         assert_eq!(res.status, "success");
         assert_eq!(
-            retry_bridge.attempts.load(std::sync::atomic::Ordering::SeqCst),
+            retry_bridge
+                .attempts
+                .load(std::sync::atomic::Ordering::SeqCst),
             2
         );
 
@@ -1854,7 +2027,9 @@ mod tests {
         );
         assert!(err.is_err());
         assert_eq!(
-            non_idem_bridge.attempts.load(std::sync::atomic::Ordering::SeqCst),
+            non_idem_bridge
+                .attempts
+                .load(std::sync::atomic::Ordering::SeqCst),
             1
         );
 
@@ -1874,7 +2049,9 @@ mod tests {
                 Duration::from_secs(2),
                 1
             ),
-            Err(CoreError::ExternalAdapter(ExternalAdapterError::SecurityViolation(_)))
+            Err(CoreError::ExternalAdapter(
+                ExternalAdapterError::SecurityViolation(_)
+            ))
         ));
 
         // 7. Missing Python external adapter degrades gracefully without breaking local workload ops
@@ -1892,7 +2069,9 @@ mod tests {
                 Duration::from_secs(1),
                 1
             ),
-            Err(CoreError::ExternalAdapter(ExternalAdapterError::Unavailable(_, _)))
+            Err(CoreError::ExternalAdapter(
+                ExternalAdapterError::Unavailable(_, _)
+            ))
         ));
         assert!(engine.get_tool("devsim").is_ok());
 

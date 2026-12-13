@@ -3,9 +3,10 @@
 use registry_engine::ToolRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
@@ -74,8 +75,12 @@ pub const MAX_PIPE_CAPTURE_BYTES: usize = 16 * 1024 * 1024;
 #[cfg(unix)]
 fn terminate_process_tree(pid: u32) {
     let pgid_arg = format!("-{pid}");
-    let _ = Command::new("kill").args(["-KILL", "--", &pgid_arg]).status();
-    let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &pgid_arg])
+        .status();
+    let _ = Command::new("kill")
+        .args(["-KILL", &pid.to_string()])
+        .status();
 }
 
 #[cfg(windows)]
@@ -87,22 +92,47 @@ fn terminate_process_tree(pid: u32) {
         .status();
 }
 
-fn spawn_pipe_reader<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
+type LineCallback = Arc<dyn Fn(&str, bool) + Send + Sync>;
+
+fn spawn_pipe_reader_streaming<R: Read + Send + 'static>(
+    pipe: Option<R>,
+    is_stderr: bool,
+    on_line: LineCallback,
+) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
-        let Some(mut reader) = pipe else {
+        let Some(reader) = pipe else {
             return String::new();
         };
-        let mut buf = Vec::new();
-        let mut limited = reader.by_ref().take(MAX_PIPE_CAPTURE_BYTES as u64);
-        let _ = limited.read_to_end(&mut buf);
-        // Drain any remaining bytes beyond capture cap so child never blocks on SIGPIPE/EPIPE
-        let mut sink = [0u8; 8192];
-        while let Ok(n) = reader.read(&mut sink) {
-            if n == 0 {
-                break;
+        let mut buf_reader = BufReader::new(reader);
+        let mut full_buf = Vec::new();
+        let mut line_bytes = Vec::new();
+        loop {
+            line_bytes.clear();
+            match buf_reader.read_until(b'\n', &mut line_bytes) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if full_buf.len() < MAX_PIPE_CAPTURE_BYTES {
+                        let remaining = MAX_PIPE_CAPTURE_BYTES - full_buf.len();
+                        let take_len = n.min(remaining);
+                        full_buf.extend_from_slice(&line_bytes[..take_len]);
+                    }
+                    let mut text = String::from_utf8_lossy(&line_bytes).into_owned();
+                    while text.ends_with('\n') || text.ends_with('\r') {
+                        text.pop();
+                    }
+                    if !text.is_empty() {
+                        let capped = if text.len() > 8192 {
+                            format!("{}...[truncated]", &text[..8192])
+                        } else {
+                            text
+                        };
+                        on_line(&capped, is_stderr);
+                    }
+                }
+                Err(_) => break,
             }
         }
-        String::from_utf8_lossy(&buf).into_owned()
+        String::from_utf8_lossy(&full_buf).into_owned()
     })
 }
 
@@ -127,6 +157,31 @@ pub fn execute_command_with_timeout_hook<F: FnOnce(u32)>(
     timeout: Duration,
     on_spawn: F,
 ) -> Result<ProcessExecutionResult, ContainerError> {
+    execute_command_with_timeout_streaming(
+        binary,
+        args,
+        working_dir,
+        env_vars,
+        timeout,
+        on_spawn,
+        |_, _| {},
+    )
+}
+
+/// Variant of `execute_command_with_timeout_hook` invoking `on_line(line, is_stderr)` incrementally while running.
+pub fn execute_command_with_timeout_streaming<F, L>(
+    binary: &str,
+    args: &[String],
+    working_dir: Option<&Path>,
+    env_vars: &[(String, String)],
+    timeout: Duration,
+    on_spawn: F,
+    on_line: L,
+) -> Result<ProcessExecutionResult, ContainerError>
+where
+    F: FnOnce(u32),
+    L: Fn(&str, bool) + Send + Sync + 'static,
+{
     let mut cmd = Command::new(binary);
     cmd.args(args)
         .stdin(Stdio::null())
@@ -153,8 +208,9 @@ pub fn execute_command_with_timeout_hook<F: FnOnce(u32)>(
     let pid = child.id();
     on_spawn(pid);
 
-    let out_handle = spawn_pipe_reader(child.stdout.take());
-    let err_handle = spawn_pipe_reader(child.stderr.take());
+    let line_cb: LineCallback = Arc::new(on_line);
+    let out_handle = spawn_pipe_reader_streaming(child.stdout.take(), false, Arc::clone(&line_cb));
+    let err_handle = spawn_pipe_reader_streaming(child.stderr.take(), true, line_cb);
 
     loop {
         match child.try_wait()? {
@@ -244,12 +300,19 @@ impl ContainerManager {
             Duration::from_secs(10),
         )?;
         if res.exit_code != 0 {
-            return Err(ContainerError::RuntimeFailure("podman".to_string(), res.stderr));
+            return Err(ContainerError::RuntimeFailure(
+                "podman".to_string(),
+                res.stderr,
+            ));
         }
         Ok(res.stdout.trim().to_string())
     }
 
-    pub fn pull_image(&self, image: &str, timeout: Duration) -> Result<ProcessExecutionResult, ContainerError> {
+    pub fn pull_image(
+        &self,
+        image: &str,
+        timeout: Duration,
+    ) -> Result<ProcessExecutionResult, ContainerError> {
         execute_command_with_timeout(
             "podman",
             &["pull".to_string(), image.to_string()],
@@ -346,13 +409,29 @@ impl ContainerManager {
         timeout: Duration,
         on_spawn: F,
     ) -> Result<ProcessExecutionResult, ContainerError> {
-        execute_command_with_timeout_hook(
+        self.execute_podman_plan_streaming(plan, working_dir, timeout, on_spawn, |_, _| {})
+    }
+
+    pub fn execute_podman_plan_streaming<F, L>(
+        &self,
+        plan: &ContainerInvocationPlan,
+        working_dir: Option<&Path>,
+        timeout: Duration,
+        on_spawn: F,
+        on_line: L,
+    ) -> Result<ProcessExecutionResult, ContainerError>
+    where
+        F: FnOnce(u32),
+        L: Fn(&str, bool) + Send + Sync + 'static,
+    {
+        execute_command_with_timeout_streaming(
             &plan.binary,
             &plan.args,
             working_dir,
             &[],
             timeout,
             on_spawn,
+            on_line,
         )
     }
 
@@ -472,6 +551,8 @@ impl ContainerManager {
         let image = &tool.container.category_image;
         let args = vec![
             "bud".to_string(),
+            "--layers".to_string(),
+            "--pull=ifnewer".to_string(),
             "-f".to_string(),
             containerfile_path.to_string(),
             "-t".to_string(),
@@ -498,6 +579,8 @@ impl ContainerManager {
         let warnings = validate_containerfile(containerfile)?;
         let args = vec![
             "bud".to_string(),
+            "--layers".to_string(),
+            "--pull=ifnewer".to_string(),
             "-f".to_string(),
             containerfile.display().to_string(),
             "-t".to_string(),
@@ -541,7 +624,10 @@ impl ContainerManager {
             Duration::from_secs(15),
         )?;
         if res.exit_code != 0 {
-            return Err(ContainerError::RuntimeFailure("podman images".to_string(), res.stderr));
+            return Err(ContainerError::RuntimeFailure(
+                "podman images".to_string(),
+                res.stderr,
+            ));
         }
         let parsed: Vec<serde_json::Value> = serde_json::from_str(&res.stdout).map_err(|e| {
             ContainerError::RuntimeFailure("podman images json".to_string(), e.to_string())
@@ -581,10 +667,14 @@ impl ContainerManager {
             Duration::from_secs(20),
         )?;
         if res.exit_code != 0 {
-            return Err(ContainerError::RuntimeFailure("skopeo inspect".to_string(), res.stderr));
+            return Err(ContainerError::RuntimeFailure(
+                "skopeo inspect".to_string(),
+                res.stderr,
+            ));
         }
-        serde_json::from_str(&res.stdout)
-            .map_err(|e| ContainerError::RuntimeFailure("skopeo inspect json".to_string(), e.to_string()))
+        serde_json::from_str(&res.stdout).map_err(|e| {
+            ContainerError::RuntimeFailure("skopeo inspect json".to_string(), e.to_string())
+        })
     }
 
     pub fn probe_podman_version() -> Option<String> {
@@ -603,46 +693,138 @@ impl ContainerManager {
         }
     }
 
+    #[cfg(unix)]
+    fn is_pid_alive_non_zombie(pid: u32) -> bool {
+        let stat_path = format!("/proc/{pid}/stat");
+        if Path::new("/proc").is_dir() {
+            match std::fs::read_to_string(&stat_path) {
+                Ok(content) => {
+                    if let Some(rparen) = content.rfind(')') {
+                        let rest = content[rparen + 1..].trim_start();
+                        if let Some(state_ch) = rest.chars().next() {
+                            return !matches!(state_ch, 'Z' | 'X');
+                        }
+                    }
+                    return true;
+                }
+                Err(_) => return false,
+            }
+        }
+        Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
     pub fn terminate_pid(pid: u32) -> Result<(), ContainerError> {
+        Self::terminate_pid_with_grace(pid, Duration::from_millis(500))
+    }
+
+    /// Terminates a process group/tree gracefully (`SIGTERM` on Unix) and escalates to `SIGKILL`
+    /// if still alive after `grace`. Uses `taskkill /PID ... /T /F` on Windows.
+    pub fn terminate_pid_with_grace(pid: u32, grace: Duration) -> Result<(), ContainerError> {
         #[cfg(unix)]
         {
             let pgid_arg = format!("-{pid}");
-            let pg_res = execute_command_with_timeout(
-                "kill",
-                &["-TERM".to_string(), "--".to_string(), pgid_arg],
-                None,
-                &[],
-                Duration::from_secs(5),
-            )?;
-            if pg_res.exit_code == 0 {
+            let pg_ok = Command::new("kill")
+                .args(["-TERM", "--", &pgid_arg])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success());
+            let pid_ok = if !pg_ok {
+                Command::new("kill")
+                    .args(["-TERM", &pid.to_string()])
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success())
+            } else {
+                true
+            };
+            if !pid_ok && !Self::is_pid_alive_non_zombie(pid) {
                 return Ok(());
             }
-            let res = execute_command_with_timeout(
-                "kill",
-                &["-TERM".to_string(), pid.to_string()],
-                None,
-                &[],
-                Duration::from_secs(5),
-            )?;
-            if res.exit_code != 0 {
-                return Err(ContainerError::RuntimeFailure("kill".to_string(), res.stderr));
+            let start = Instant::now();
+            while start.elapsed() < grace {
+                if !Self::is_pid_alive_non_zombie(pid) {
+                    return Ok(());
+                }
+                std::thread::sleep(Duration::from_millis(25));
             }
-            return Ok(());
+            if Self::is_pid_alive_non_zombie(pid) {
+                terminate_process_tree(pid);
+            }
+            Ok(())
         }
         #[cfg(windows)]
         {
+            let _ = grace;
             let args = vec![
                 "/PID".to_string(),
                 pid.to_string(),
                 "/T".to_string(),
                 "/F".to_string(),
             ];
-            let res = execute_command_with_timeout("taskkill", &args, None, &[], Duration::from_secs(10))?;
+            let res = execute_command_with_timeout(
+                "taskkill",
+                &args,
+                None,
+                &[],
+                Duration::from_secs(10),
+            )?;
             if res.exit_code != 0 {
-                return Err(ContainerError::RuntimeFailure("taskkill".to_string(), res.stderr));
+                return Err(ContainerError::RuntimeFailure(
+                    "taskkill".to_string(),
+                    res.stderr,
+                ));
             }
             Ok(())
         }
+    }
+
+    /// Verifies a tool command inside a built rootless container with network disabled and capabilities dropped,
+    /// returning the first non-empty stdout/stderr line as probed version/banner output.
+    pub fn verify_tool_in_image(
+        image_ref: &str,
+        verify_cmd: &str,
+    ) -> Result<Option<String>, ContainerError> {
+        let res = execute_command_with_timeout(
+            "podman",
+            &[
+                "run".to_string(),
+                "--rm".to_string(),
+                "--network=none".to_string(),
+                "--cap-drop=ALL".to_string(),
+                "--security-opt=no-new-privileges".to_string(),
+                image_ref.to_string(),
+                "sh".to_string(),
+                "-c".to_string(),
+                verify_cmd.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(60),
+        )?;
+        if res.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(
+                format!("podman run {image_ref}"),
+                format!(
+                    "In-container verification command `{verify_cmd}` failed (exit {}): {}",
+                    res.exit_code, res.stderr
+                ),
+            ));
+        }
+        let line = res
+            .stdout
+            .lines()
+            .chain(res.stderr.lines())
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(|l| l.chars().take(96).collect::<String>());
+        Ok(line)
     }
 
     pub fn enforce_hardware_access(
@@ -673,7 +855,10 @@ impl ContainerManager {
             "cuprum-infra" => "infrastructure_devops",
             _ => "documentation",
         };
-        repo_root.join("environments").join(folder).join("Containerfile")
+        repo_root
+            .join("environments")
+            .join(folder)
+            .join("Containerfile")
     }
 
     pub fn render_storage_conf(
@@ -685,7 +870,8 @@ impl ContainerManager {
             .join("podman")
             .join("storage.conf.template");
         let template = std::fs::read_to_string(&tmpl_path).unwrap_or_else(|_| {
-            "[storage]\ndriver = \"overlay\"\ngraphroot = \"/var/lib/containers/storage\"\n".to_string()
+            "[storage]\ndriver = \"overlay\"\ngraphroot = \"/var/lib/containers/storage\"\n"
+                .to_string()
         });
         let root_str = install_root
             .display()
@@ -739,7 +925,11 @@ mod tests {
         let (bin, ok_args, sleep_args) = if cfg!(windows) {
             (
                 "cmd",
-                vec!["/C".to_string(), "echo".to_string(), "cuprum_ok".to_string()],
+                vec![
+                    "/C".to_string(),
+                    "echo".to_string(),
+                    "cuprum_ok".to_string(),
+                ],
                 vec!["/C".to_string(), "ping -n 4 127.0.0.1 >nul".to_string()],
             )
         } else {
@@ -782,7 +972,9 @@ mod tests {
         assert_eq!(plan.category_image, "cuprum-tcad");
 
         let saleae = store.get_tool("saleae_logic").unwrap();
-        assert!(mgr.plan_buildah_build(saleae, "Containerfile", ".").is_err());
+        assert!(mgr
+            .plan_buildah_build(saleae, "Containerfile", ".")
+            .is_err());
 
         let tcad_cf = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
@@ -853,9 +1045,80 @@ mod tests {
             .join("..")
             .join("..")
             .join("..");
-        let rendered = ContainerManager::render_storage_conf(&repo_root, Path::new("/opt/electronics"))
-            .expect("render storage.conf");
+        let rendered =
+            ContainerManager::render_storage_conf(&repo_root, Path::new("/opt/electronics"))
+                .expect("render storage.conf");
         assert!(rendered.contains("/opt/electronics/podman/storage"));
         assert!(!rendered.contains("/var/lib/containers/storage"));
+    }
+
+    #[test]
+    fn streams_lines_incrementally_while_process_runs() {
+        let (bin, args) = if cfg!(windows) {
+            (
+                "powershell",
+                vec![
+                    "-NoProfile".to_string(),
+                    "-Command".to_string(),
+                    "Write-Output 'line-1'; Start-Sleep -Milliseconds 120; Write-Output 'line-2'"
+                        .to_string(),
+                ],
+            )
+        } else {
+            (
+                "sh",
+                vec![
+                    "-c".to_string(),
+                    "printf 'line-1\\n'; sleep 0.12; printf 'line-2\\n'".to_string(),
+                ],
+            )
+        };
+        let (tx, rx) = std::sync::mpsc::channel::<(Instant, String)>();
+        let res = execute_command_with_timeout_streaming(
+            bin,
+            &args,
+            None,
+            &[],
+            Duration::from_secs(10),
+            |_| {},
+            move |line, _is_err| {
+                let _ = tx.send((Instant::now(), line.to_string()));
+            },
+        )
+        .expect("streaming command");
+        assert_eq!(res.exit_code, 0);
+        let events: Vec<(Instant, String)> = rx.try_iter().collect();
+        let line1 = events
+            .iter()
+            .find(|(_, s)| s == "line-1")
+            .expect("saw line-1");
+        let line2 = events
+            .iter()
+            .find(|(_, s)| s == "line-2")
+            .expect("saw line-2");
+        assert!(
+            line2.0.duration_since(line1.0) >= Duration::from_millis(60),
+            "expected incremental delivery gap between line-1 and line-2"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminate_pid_escalates_from_sigterm_to_sigkill_on_trapped_process() {
+        use std::os::unix::process::CommandExt;
+        let mut child = Command::new("sh")
+            .args(["-c", "trap '' TERM; sleep 10"])
+            .process_group(0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn trapped sleep");
+        let pid = child.id();
+        std::thread::sleep(Duration::from_millis(50));
+        ContainerManager::terminate_pid_with_grace(pid, Duration::from_millis(100))
+            .expect("escalate termination");
+        let status = child.wait().expect("wait terminated child");
+        assert!(!status.success());
     }
 }

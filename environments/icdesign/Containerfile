@@ -2,8 +2,9 @@ FROM docker.io/library/debian:trixie-slim
 LABEL org.cuprum.category="ic_design" org.cuprum.image="cuprum-icdesign"
 
 ENV DEBIAN_FRONTEND=noninteractive
+# Note: Magic VLSI is not packaged in Debian 13 Trixie main and is built from official upstream source when requested.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    xschem ngspice magic klayout iverilog verilator gtkwave \
+    xschem ngspice klayout iverilog verilator gtkwave \
     python3 python3-pip tcl tk make git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 

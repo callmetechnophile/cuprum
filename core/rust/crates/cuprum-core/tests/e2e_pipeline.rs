@@ -36,7 +36,9 @@ fn end_to_end_simulation_pipeline_storage_and_recovery() {
     .expect("open CuprumEngine");
 
     // 1. Storage budget threshold check: 39 -> 41 GB triggers Warning, >50 GB blocks
-    let warn_report = engine.reserve_staging(2 * GIB).expect("41 GB within budget");
+    let warn_report = engine
+        .reserve_staging(2 * GIB)
+        .expect("41 GB within budget");
     assert_eq!(warn_report.severity, BudgetSeverity::Warning);
     assert!(engine.reserve_staging(10 * GIB).is_err());
 

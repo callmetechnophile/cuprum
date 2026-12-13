@@ -38,22 +38,24 @@ pub fn is_prerelease(raw: &str) -> bool {
     if lower.is_empty() {
         return false;
     }
-    if PRERELEASE_MARKERS.iter().any(|marker| lower.contains(marker)) {
+    if PRERELEASE_MARKERS
+        .iter()
+        .any(|marker| lower.contains(marker))
+    {
         return true;
     }
     // PEP-440 style `1.2.3a1`, `1.2.3b2`, `1.2.3rc1`
     let bytes = lower.as_bytes();
     for i in 1..bytes.len() {
-        if bytes[i - 1].is_ascii_digit() {
-            if bytes[i] == b'a' || bytes[i] == b'b' {
-                if bytes.get(i + 1).is_some_and(|c| c.is_ascii_digit()) {
-                    return true;
-                }
-            } else if lower[i..].starts_with("rc") {
-                if bytes.get(i + 2).is_some_and(|c| c.is_ascii_digit()) {
-                    return true;
-                }
-            }
+        if !bytes[i - 1].is_ascii_digit() {
+            continue;
+        }
+        if ((bytes[i] == b'a' || bytes[i] == b'b')
+            && bytes.get(i + 1).is_some_and(|c| c.is_ascii_digit()))
+            || (lower[i..].starts_with("rc")
+                && bytes.get(i + 2).is_some_and(|c| c.is_ascii_digit()))
+        {
+            return true;
         }
     }
     false
@@ -61,9 +63,7 @@ pub fn is_prerelease(raw: &str) -> bool {
 
 pub fn normalize_tag(raw: &str) -> String {
     let trimmed = raw.trim();
-    let without_ref = trimmed
-        .strip_prefix("refs/tags/")
-        .unwrap_or(trimmed);
+    let without_ref = trimmed.strip_prefix("refs/tags/").unwrap_or(trimmed);
 
     // Strip common project/tag prefixes before version numbers, e.g. `v5.036`, `KiCad-9.1.0`, `rel-1.2.3`, `yosys-0.53`
     let candidate = without_ref
@@ -107,10 +107,7 @@ pub fn parse_version(raw: &str) -> Option<ParsedVersion> {
     };
 
     // Split build metadata (`+...`) or prerelease (`-...` / `~...`)
-    let core_part = normalized
-        .split(['+', '~'])
-        .next()
-        .unwrap_or(&normalized);
+    let core_part = normalized.split(['+', '~']).next().unwrap_or(&normalized);
 
     let main_numeric = if let Some((head, tail)) = core_part.split_once('-') {
         let lower_tail = tail.to_ascii_lowercase();
@@ -137,10 +134,7 @@ pub fn parse_version(raw: &str) -> Option<ParsedVersion> {
         if segment.is_empty() {
             continue;
         }
-        let digits: String = segment
-            .chars()
-            .take_while(|c| c.is_ascii_digit())
-            .collect();
+        let digits: String = segment.chars().take_while(|c| c.is_ascii_digit()).collect();
         if digits.is_empty() {
             return Some(ParsedVersion {
                 raw: trimmed.to_string(),
@@ -231,13 +225,11 @@ pub fn compare_versions(current: &str, candidate: &str) -> VersionComparison {
     match (a.prerelease.is_some(), b.prerelease.is_some()) {
         (true, false) => VersionComparison::Newer,
         (false, true) => VersionComparison::Older,
-        (true, true) => {
-            match b.prerelease.cmp(&a.prerelease) {
-                Ordering::Greater => VersionComparison::Newer,
-                Ordering::Less => VersionComparison::Older,
-                Ordering::Equal => VersionComparison::Same,
-            }
-        }
+        (true, true) => match b.prerelease.cmp(&a.prerelease) {
+            Ordering::Greater => VersionComparison::Newer,
+            Ordering::Less => VersionComparison::Older,
+            Ordering::Equal => VersionComparison::Same,
+        },
         (false, false) => VersionComparison::Same,
     }
 }
@@ -252,8 +244,14 @@ mod tests {
         assert_eq!(compare_versions("5.034", "5.036"), VersionComparison::Newer);
         assert_eq!(compare_versions("9.0.1", "9.0.1"), VersionComparison::Same);
         assert_eq!(compare_versions("9.1.0", "9.0.9"), VersionComparison::Older);
-        assert_eq!(compare_versions("20250910", "2025.09.10"), VersionComparison::Same);
-        assert_eq!(compare_versions("2025.09.10", "20250911"), VersionComparison::Newer);
+        assert_eq!(
+            compare_versions("20250910", "2025.09.10"),
+            VersionComparison::Same
+        );
+        assert_eq!(
+            compare_versions("2025.09.10", "20250911"),
+            VersionComparison::Newer
+        );
     }
 
     #[test]

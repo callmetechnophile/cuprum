@@ -151,8 +151,12 @@ pub fn inspect_tool_readiness(
     let tool = registry
         .get_tool(tool_id)
         .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
-    let resolution = resolve_dependencies(registry, &[tool.tool_id.clone()], &HashMap::new())
-        .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
+    let resolution = resolve_dependencies(
+        registry,
+        std::slice::from_ref(&tool.tool_id),
+        &HashMap::new(),
+    )
+    .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
 
     let approved = requested_version
         .map(ToString::to_string)
@@ -163,7 +167,9 @@ pub fn inspect_tool_readiness(
     let image_ref = format!("localhost/{}:latest", tool.container.category_image);
     let matched_img = local_images.iter().find(|img| {
         img.image_name == image_ref
-            || img.image_name.ends_with(&format!("/{}:latest", tool.container.category_image))
+            || img
+                .image_name
+                .ends_with(&format!("/{}:latest", tool.container.category_image))
             || img.image_name == format!("{}:latest", tool.container.category_image)
     });
 
@@ -194,7 +200,11 @@ pub fn inspect_tool_readiness(
 
     Ok(ToolEnsureOutcome {
         tool_id: tool.tool_id.clone(),
-        action: if existing.is_some() { "update_required".to_string() } else { "install_required".to_string() },
+        action: if existing.is_some() {
+            "update_required".to_string()
+        } else {
+            "install_required".to_string()
+        },
         container_image: image_ref,
         image_digest: matched_img.and_then(|i| i.digest.clone()),
         installed_version: existing.and_then(|e| e.installed_version),
@@ -221,18 +231,11 @@ pub fn ensure_tool_installed(
         .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?
         .clone();
 
-    if tool.proprietary_restrictions.is_proprietary && !tool.proprietary_restrictions.redistribution_allowed {
-        return Err(InstallError::Container(ContainerError::ProprietaryRedistributionBlocked(
-            tool.tool_id,
-        )));
-    }
-
     if tool.proprietary_restrictions.is_proprietary
         && !tool.proprietary_restrictions.redistribution_allowed
     {
-        return Err(InstallError::Failed(
-            tool.tool_id.clone(),
-            "Proprietary software redistribution is blocked; vendor-managed external installation required.".to_string(),
+        return Err(InstallError::Container(
+            ContainerError::ProprietaryRedistributionBlocked(tool.tool_id),
         ));
     }
     let local_images = containers.inspect_local_images().unwrap_or_default();
@@ -253,22 +256,57 @@ pub fn ensure_tool_installed(
         return Ok(probe);
     }
 
-    let cf = ContainerManager::resolve_containerfile_for_category(repo_root, &tool.container.category_image);
-    let ctx_dir = cf.parent().unwrap_or(repo_root);
-    let (_, build_res) = containers.build_image_with_buildah(
-        &tool.container.category_image,
-        &cf,
-        ctx_dir,
-        Duration::from_secs(600),
-    )?;
-    if build_res.exit_code != 0 {
-        return Err(InstallError::Failed(tool.tool_id, build_res.stderr));
+    let image_ref = format!("localhost/{}:latest", tool.container.category_image);
+    let existing_img = local_images.iter().find(|img| {
+        img.image_name == image_ref
+            || img
+                .image_name
+                .ends_with(&format!("/{}:latest", tool.container.category_image))
+            || img.image_name == format!("{}:latest", tool.container.category_image)
+    });
+    let verify_cmd_opt = tool
+        .execution
+        .verification_command
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    let mut probed_output: Option<String> = None;
+    let mut reused_image_only = false;
+    if existing_img.is_some() {
+        if let Some(verify_cmd) = verify_cmd_opt {
+            if let Ok(probed) = ContainerManager::verify_tool_in_image(&image_ref, verify_cmd) {
+                probed_output = probed;
+                reused_image_only = true;
+            }
+        }
+    }
+
+    if !reused_image_only {
+        let cf = ContainerManager::resolve_containerfile_for_category(
+            repo_root,
+            &tool.container.category_image,
+        );
+        let ctx_dir = cf.parent().unwrap_or(repo_root);
+        let (_, build_res) = containers.build_image_with_buildah(
+            &tool.container.category_image,
+            &cf,
+            ctx_dir,
+            Duration::from_secs(600),
+        )?;
+        if build_res.exit_code != 0 {
+            return Err(InstallError::Failed(tool.tool_id, build_res.stderr));
+        }
+        if let Some(verify_cmd) = verify_cmd_opt {
+            probed_output = ContainerManager::verify_tool_in_image(&image_ref, verify_cmd)
+                .map_err(|e| InstallError::Failed(tool.tool_id.clone(), e.to_string()))?;
+        }
     }
 
     let refreshed_images = containers.inspect_local_images().unwrap_or_default();
-    let img_info = refreshed_images.iter().find(|img| {
-        img.image_name.contains(&tool.container.category_image)
-    });
+    let img_info = refreshed_images
+        .iter()
+        .find(|img| img.image_name.contains(&tool.container.category_image));
     let digest = img_info
         .and_then(|i| i.digest.clone())
         .unwrap_or_else(|| "local-untagged".to_string());
@@ -282,45 +320,12 @@ pub fn ensure_tool_installed(
         img_info.and_then(|i| i.size_bytes),
     )?;
 
-    if let Some(verify_cmd) = tool
-        .execution
-        .verification_command
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        let image_ref = format!("localhost/{}:latest", tool.container.category_image);
-        let verify_res = container_manager::execute_command_with_timeout(
-            "podman",
-            &[
-                "run".to_string(),
-                "--rm".to_string(),
-                "--network=none".to_string(),
-                image_ref,
-                "sh".to_string(),
-                "-c".to_string(),
-                verify_cmd.to_string(),
-            ],
-            None,
-            &[],
-            Duration::from_secs(60),
-        )?;
-        if verify_res.exit_code != 0 {
-            return Err(InstallError::Failed(
-                tool.tool_id.clone(),
-                format!(
-                    "In-container verification command `{verify_cmd}` failed (exit {}): {}",
-                    verify_res.exit_code, verify_res.stderr
-                ),
-            ));
-        }
-    }
-
     let installed_ver = tool
         .version
         .pinned_version
         .clone()
-        .or_else(|| tool.version.latest_stable.clone());
+        .or_else(|| tool.version.latest_stable.clone())
+        .or(probed_output);
     let mut assocs = Vec::new();
     if let Some(p) = project_assoc {
         assocs.push(p.to_string());
@@ -332,7 +337,11 @@ pub fn ensure_tool_installed(
         container_image: format!("localhost/{}:latest", tool.container.category_image),
         image_digest: Some(digest.clone()),
         dependencies: probe.resolution.ordered_tool_ids.clone(),
-        installation_source: tool.sources.package_source.clone().or(tool.sources.repository.clone()),
+        installation_source: tool
+            .sources
+            .package_source
+            .clone()
+            .or(tool.sources.repository.clone()),
         install_state: "installed".to_string(),
         update_state: if installed_ver.is_some() {
             "up_to_date".to_string()

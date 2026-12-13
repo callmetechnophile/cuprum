@@ -21,7 +21,9 @@ const MAX_ADAPTER_CAPTURE_BYTES: usize = 8 * 1024 * 1024;
 fn kill_adapter_process_tree(pid: u32) {
     let pgid = format!("-{pid}");
     let _ = Command::new("kill").args(["-KILL", "--", &pgid]).status();
-    let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
+    let _ = Command::new("kill")
+        .args(["-KILL", &pid.to_string()])
+        .status();
 }
 
 #[cfg(windows)]
@@ -33,7 +35,9 @@ fn kill_adapter_process_tree(pid: u32) {
         .status();
 }
 
-fn spawn_adapter_reader<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+fn spawn_adapter_reader<R: Read + Send + 'static>(
+    pipe: Option<R>,
+) -> std::thread::JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let Some(mut reader) = pipe else {
             return Vec::new();
@@ -160,7 +164,10 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
         if !script.exists() {
             return Err(ExternalAdapterError::Unavailable(
                 "external_adapter.py".to_string(),
-                format!("Missing Python external adapter entrypoint at `{}`", script.display()),
+                format!(
+                    "Missing Python external adapter entrypoint at `{}`",
+                    script.display()
+                ),
             ));
         }
 
@@ -215,9 +222,12 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
                             status.code()
                         )));
                     }
-                    let parsed: ExternalAdapterResponse = serde_json::from_str(&stdout_raw).map_err(|e| {
-                        ExternalAdapterError::InvalidResponse(format!("Malformed JSON response: {e}"))
-                    })?;
+                    let parsed: ExternalAdapterResponse = serde_json::from_str(&stdout_raw)
+                        .map_err(|e| {
+                            ExternalAdapterError::InvalidResponse(format!(
+                                "Malformed JSON response: {e}"
+                            ))
+                        })?;
                     return Ok(parsed);
                 }
                 Ok(None) => {
@@ -289,12 +299,15 @@ pub fn is_permitted_external_operation(service: &str, operation: &str) -> bool {
             operation,
             "detect_cli"
                 | "discover_capabilities"
+                | "authenticate"
                 | "list_sessions"
                 | "create_session"
                 | "upload_file"
                 | "download_file"
                 | "execute_script"
                 | "execute_notebook"
+                | "list_remote_files"
+                | "get_job_logs"
                 | "stop_session"
         ),
         _ => false,
@@ -367,9 +380,11 @@ pub fn invoke_with_rust_retry_policy(
         }
     }
 
-    Err(last_err.unwrap_or_else(|| ExternalAdapterError::RemoteError {
-        code: "RETRY_EXHAUSTED".to_string(),
-        message: "External adapter retry budget exhausted".to_string(),
-        retryable: false,
-    }))
+    Err(
+        last_err.unwrap_or_else(|| ExternalAdapterError::RemoteError {
+            code: "RETRY_EXHAUSTED".to_string(),
+            message: "External adapter retry budget exhausted".to_string(),
+            retryable: false,
+        }),
+    )
 }

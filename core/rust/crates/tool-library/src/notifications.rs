@@ -115,8 +115,7 @@ pub fn build_startup_update_report(
                 let Ok(tool) = catalog.get_tool(&row.tool_id) else {
                     continue;
                 };
-                let compat =
-                    assess_tool_compatibility(tool, host, Some(inst_ver), Some(avail_ver));
+                let compat = assess_tool_compatibility(tool, host, Some(inst_ver), Some(avail_ver));
                 let label = if !compat.compatible {
                     incompatible_updates += 1;
                     "Incompatible".to_string()
@@ -213,18 +212,22 @@ fn render_report(
         return summary_line.to_string();
     }
 
-    let mut lines = Vec::new();
-    lines.push("========================================".to_string());
-    lines.push("          CUPRUM UPDATE REPORT".to_string());
-    lines.push("========================================".to_string());
-    lines.push(String::new());
-    lines.push("Version discovery:".to_string());
+    let mut lines = vec![
+        "========================================".to_string(),
+        "          CUPRUM UPDATE REPORT".to_string(),
+        "========================================".to_string(),
+        String::new(),
+        "Version discovery:".to_string(),
+    ];
     match last_ok {
         Some(ts) => lines.push(format!("Last successful check: {ts}")),
         None => lines.push("Last successful check: never".to_string()),
     }
     if last_check_failed {
-        lines.push("Warning: Some upstream sources failed to respond; cached versions retained.".to_string());
+        lines.push(
+            "Warning: Some upstream sources failed to respond; cached versions retained."
+                .to_string(),
+        );
     }
     lines.push(String::new());
 

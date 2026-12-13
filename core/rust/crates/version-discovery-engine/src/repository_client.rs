@@ -63,15 +63,24 @@ pub struct HttpResponseData {
 }
 
 pub trait UpstreamTransport: Send + Sync {
-    fn get(&self, url: &str, req: &HttpRequestHeaders) -> Result<HttpResponseData, RepositoryError>;
-    fn git_ls_remote_tags(&self, repo_url: &str, timeout_secs: u64) -> Result<Vec<String>, RepositoryError>;
+    fn get(&self, url: &str, req: &HttpRequestHeaders)
+        -> Result<HttpResponseData, RepositoryError>;
+    fn git_ls_remote_tags(
+        &self,
+        repo_url: &str,
+        timeout_secs: u64,
+    ) -> Result<Vec<String>, RepositoryError>;
 }
 
 #[derive(Debug, Default, Clone)]
 pub struct LiveUpstreamTransport;
 
 impl UpstreamTransport for LiveUpstreamTransport {
-    fn get(&self, url: &str, req: &HttpRequestHeaders) -> Result<HttpResponseData, RepositoryError> {
+    fn get(
+        &self,
+        url: &str,
+        req: &HttpRequestHeaders,
+    ) -> Result<HttpResponseData, RepositoryError> {
         let timeout = Duration::from_secs(req.timeout_secs.max(1));
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(timeout)
@@ -101,7 +110,13 @@ impl UpstreamTransport for LiveUpstreamTransport {
             Ok(resp) => {
                 let status = resp.status();
                 let mut headers = HashMap::new();
-                for name in ["etag", "last-modified", "retry-after", "x-ratelimit-remaining", "x-ratelimit-reset"] {
+                for name in [
+                    "etag",
+                    "last-modified",
+                    "retry-after",
+                    "x-ratelimit-remaining",
+                    "x-ratelimit-reset",
+                ] {
                     if let Some(val) = resp.header(name) {
                         headers.insert(name.to_string(), val.to_string());
                     }
@@ -110,7 +125,11 @@ impl UpstreamTransport for LiveUpstreamTransport {
                     url: url.to_string(),
                     message: e.to_string(),
                 })?;
-                Ok(HttpResponseData { status, body, headers })
+                Ok(HttpResponseData {
+                    status,
+                    body,
+                    headers,
+                })
             }
             Err(ureq::Error::Status(status, resp)) => {
                 let retry_after = resp
@@ -155,7 +174,11 @@ impl UpstreamTransport for LiveUpstreamTransport {
         }
     }
 
-    fn git_ls_remote_tags(&self, repo_url: &str, timeout_secs: u64) -> Result<Vec<String>, RepositoryError> {
+    fn git_ls_remote_tags(
+        &self,
+        repo_url: &str,
+        timeout_secs: u64,
+    ) -> Result<Vec<String>, RepositoryError> {
         use std::io::Read;
         let trimmed = repo_url.trim();
         if trimmed.is_empty() || trimmed.starts_with('-') {
@@ -222,7 +245,10 @@ impl UpstreamTransport for LiveUpstreamTransport {
                         let _ = err_thread.join();
                         return Err(RepositoryError::GitCommand {
                             repo: repo_url.to_string(),
-                            message: format!("git ls-remote timed out after {}s", timeout.as_secs()),
+                            message: format!(
+                                "git ls-remote timed out after {}s",
+                                timeout.as_secs()
+                            ),
                         });
                     }
                     std::thread::sleep(Duration::from_millis(20));
@@ -308,7 +334,10 @@ struct CratesInfo {
 }
 
 pub fn parse_github_owner_repo(repo_url: &str) -> Option<(String, String)> {
-    let trimmed = repo_url.trim().trim_end_matches('/').trim_end_matches(".git");
+    let trimmed = repo_url
+        .trim()
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
     let after = trimmed.strip_prefix("https://github.com/")?;
     let mut parts = after.split('/');
     let owner = parts.next()?.trim();
@@ -320,7 +349,10 @@ pub fn parse_github_owner_repo(repo_url: &str) -> Option<(String, String)> {
 }
 
 pub fn parse_gitlab_host_and_path(repo_url: &str) -> Option<(String, String)> {
-    let trimmed = repo_url.trim().trim_end_matches('/').trim_end_matches(".git");
+    let trimmed = repo_url
+        .trim()
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
     let after = trimmed.strip_prefix("https://")?;
     let (host, path) = after.split_once('/')?;
     if host.is_empty() || path.is_empty() || !host.contains("gitlab") {
@@ -383,7 +415,10 @@ pub fn fetch_with_retry<T: UpstreamTransport>(
                 let is_retryable = matches!(
                     err,
                     RepositoryError::Network { .. }
-                        | RepositoryError::HttpStatus { status: 500..=599, .. }
+                        | RepositoryError::HttpStatus {
+                            status: 500..=599,
+                            ..
+                        }
                 );
                 if !is_retryable {
                     return Err(err);
@@ -556,7 +591,9 @@ pub fn fetch_package_release<T: UpstreamTransport>(
             .and_then(|files| files.into_iter().next());
         return Ok(Some(DiscoveredRelease {
             version: normalize_tag(&version),
-            release_date: first_file.as_ref().and_then(|f| f.upload_time_iso_8601.clone()),
+            release_date: first_file
+                .as_ref()
+                .and_then(|f| f.upload_time_iso_8601.clone()),
             release_url: parsed.info.release_url.or(parsed.info.project_url),
             checksum_sha256: first_file
                 .and_then(|f| f.digests)
@@ -623,7 +660,10 @@ pub fn fetch_git_tag_release<T: UpstreamTransport>(
     Ok(Some(DiscoveredRelease {
         version: best,
         release_date: None,
-        release_url: spec.release_url.clone().or_else(|| Some(repo_url.to_string())),
+        release_url: spec
+            .release_url
+            .clone()
+            .or_else(|| Some(repo_url.to_string())),
         checksum_sha256: None,
         etag: None,
         last_modified: None,

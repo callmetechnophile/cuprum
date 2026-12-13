@@ -132,7 +132,9 @@ pub fn acquire_discovery_lock(state_dir: &Path) -> Result<DiscoveryLockGuard, Sc
             Err(e) => return Err(SchedulerError::Io(e)),
         }
     }
-    Err(SchedulerError::AlreadyRunning(lock_path.display().to_string()))
+    Err(SchedulerError::AlreadyRunning(
+        lock_path.display().to_string(),
+    ))
 }
 
 pub fn evaluate_schedule(
@@ -155,16 +157,18 @@ pub fn evaluate_schedule(
         None
     };
 
-    let (never_checked, is_overdue, catch_up_required, next_scheduled_check_at) =
-        match last_ok.as_deref().and_then(|s| DateTime::parse_from_rfc3339(s).ok()) {
-            None => (true, true, true, None),
-            Some(dt) => {
-                let dt_utc = dt.with_timezone(&Utc);
-                let next = dt_utc + Duration::hours(interval_hours);
-                let overdue = now >= next;
-                (false, overdue, overdue, Some(next.to_rfc3339()))
-            }
-        };
+    let (never_checked, is_overdue, catch_up_required, next_scheduled_check_at) = match last_ok
+        .as_deref()
+        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+    {
+        None => (true, true, true, None),
+        Some(dt) => {
+            let dt_utc = dt.with_timezone(&Utc);
+            let next = dt_utc + Duration::hours(interval_hours);
+            let overdue = now >= next;
+            (false, overdue, overdue, Some(next.to_rfc3339()))
+        }
+    };
 
     Ok(ScheduleStatus {
         interval_hours,

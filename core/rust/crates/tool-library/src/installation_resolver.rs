@@ -16,9 +16,7 @@ use std::path::Path;
 use std::time::Duration;
 use thiserror::Error;
 use uuid::Uuid;
-use version_discovery_engine::{
-    compare_versions, get_version_state, VersionComparison,
-};
+use version_discovery_engine::{compare_versions, get_version_state, VersionComparison};
 
 #[derive(Debug, Error)]
 pub enum InstallationError {
@@ -105,7 +103,9 @@ impl<'a> ToolProvisioner for LiveContainerProvisioner<'a> {
             if prop.is_proprietary && !prop.redistribution_allowed {
                 return Err(InstallationError::VerificationFailed {
                     tool_id: tool.id.clone(),
-                    message: "Proprietary tool redistribution is blocked; vendor installer required.".to_string(),
+                    message:
+                        "Proprietary tool redistribution is blocked; vendor installer required."
+                            .to_string(),
                 });
             }
         }
@@ -116,51 +116,54 @@ impl<'a> ToolProvisioner for LiveContainerProvisioner<'a> {
             .unwrap_or("localhost/cuprum-tcad")
             .trim_start_matches("localhost/")
             .to_string();
-        let cf = ContainerManager::resolve_containerfile_for_category(self.repo_root, &cat_image);
-        let ctx = cf.parent().unwrap_or(self.repo_root);
-        let (_plan, res) = self.containers.build_image_with_buildah(
-            &cat_image,
-            &cf,
-            ctx,
-            Duration::from_secs(600),
-        )?;
-        if res.exit_code != 0 {
-            return Err(InstallationError::VerificationFailed {
-                tool_id: tool.id.clone(),
-                message: res.stderr,
-            });
-        }
-        if let Some(verify_cmd) = tool
+        let image_ref = format!("localhost/{cat_image}:latest");
+        let existing_images = self.containers.inspect_local_images().unwrap_or_default();
+        let existing_img = existing_images
+            .iter()
+            .find(|img| img.image_name == image_ref || img.image_name.contains(&cat_image));
+
+        let verify_cmd_opt = tool
             .verification_command
             .as_deref()
             .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            let vres = container_manager::execute_command_with_timeout(
-                "podman",
-                &[
-                    "run".to_string(),
-                    "--rm".to_string(),
-                    "--network=none".to_string(),
-                    format!("localhost/{cat_image}:latest"),
-                    "sh".to_string(),
-                    "-c".to_string(),
-                    verify_cmd.to_string(),
-                ],
-                None,
-                &[],
-                Duration::from_secs(60),
-            )?;
-            if vres.exit_code != 0 {
-                return Err(InstallationError::VerificationFailed {
-                    tool_id: tool.id.clone(),
-                    message: format!(
-                        "Verification command `{verify_cmd}` failed inside container (exit {}): {}",
-                        vres.exit_code, vres.stderr
-                    ),
-                });
+            .filter(|s| !s.is_empty());
+
+        let mut probed_output: Option<String> = None;
+        let mut reused_image_only = false;
+        if target_version.is_none() {
+            if let (Some(_img), Some(verify_cmd)) = (existing_img, verify_cmd_opt) {
+                if let Ok(probed) = ContainerManager::verify_tool_in_image(&image_ref, verify_cmd) {
+                    probed_output = probed;
+                    reused_image_only = true;
+                }
             }
         }
+
+        if !reused_image_only {
+            let cf =
+                ContainerManager::resolve_containerfile_for_category(self.repo_root, &cat_image);
+            let ctx = cf.parent().unwrap_or(self.repo_root);
+            let (_plan, res) = self.containers.build_image_with_buildah(
+                &cat_image,
+                &cf,
+                ctx,
+                Duration::from_secs(600),
+            )?;
+            if res.exit_code != 0 {
+                return Err(InstallationError::VerificationFailed {
+                    tool_id: tool.id.clone(),
+                    message: res.stderr,
+                });
+            }
+            if let Some(verify_cmd) = verify_cmd_opt {
+                probed_output = ContainerManager::verify_tool_in_image(&image_ref, verify_cmd)
+                    .map_err(|e| InstallationError::VerificationFailed {
+                        tool_id: tool.id.clone(),
+                        message: e.to_string(),
+                    })?;
+            }
+        }
+
         let images = self.containers.inspect_local_images().unwrap_or_default();
         let digest = images
             .iter()
@@ -169,16 +172,27 @@ impl<'a> ToolProvisioner for LiveContainerProvisioner<'a> {
             .unwrap_or_else(|| "local-built".to_string());
         let resolved_ver = target_version
             .map(String::from)
-            .or_else(|| tool.version.latest_available_version.clone());
+            .or_else(|| tool.version.latest_available_version.clone())
+            .or_else(|| probed_output.clone());
 
         self.containers.track_installed_tool(&cat_image, &tool.id);
 
+        let action_verb = if reused_image_only {
+            "Reused & verified existing container image"
+        } else {
+            "Built and verified container image"
+        };
+        let notes = match probed_output {
+            Some(out) => format!("{action_verb} `{image_ref}` via Buildah/Podman (probe: {out})."),
+            None => format!("{action_verb} `{image_ref}` via Buildah/Podman."),
+        };
+
         Ok(ProvisionResult {
             installed_version: resolved_ver,
-            container_image: format!("localhost/{cat_image}:latest"),
+            container_image: image_ref,
             image_digest: digest,
             verification_passed: true,
-            notes: format!("Built and verified container image `localhost/{cat_image}:latest` via Buildah."),
+            notes,
         })
     }
 }
@@ -192,7 +206,12 @@ pub fn inspect_tool_status(
     tool_id: &str,
 ) -> Result<ToolStatusSummary, InstallationError> {
     let tool = catalog.get_tool(tool_id)?;
-    let deps = resolve_tool_dependencies(catalog, registry_opt, &[tool.id.clone()], &HashMap::new())?;
+    let deps = resolve_tool_dependencies(
+        catalog,
+        registry_opt,
+        std::slice::from_ref(&tool.id),
+        &HashMap::new(),
+    )?;
     let existing = get_installed_tool(conn, tool_id)?;
     let vstate = get_version_state(conn, tool_id).ok().flatten();
 
@@ -215,7 +234,10 @@ pub fn inspect_tool_status(
             .container_image
             .as_deref()
             .unwrap_or("localhost/cuprum-tcad"),
-        tool.installation.container_tag.as_deref().unwrap_or("latest")
+        tool.installation
+            .container_tag
+            .as_deref()
+            .unwrap_or("latest")
     );
     let image_ref = existing
         .as_ref()
@@ -227,9 +249,9 @@ pub fn inspect_tool_status(
         .next()
         .unwrap_or(&image_ref);
 
-    let matched_local = local_images.iter().find(|img| {
-        img.image_name == image_ref || img.image_name.contains(short_name)
-    });
+    let matched_local = local_images
+        .iter()
+        .find(|img| img.image_name == image_ref || img.image_name.contains(short_name));
 
     let update_available = match (installed_version.as_deref(), latest_available.as_deref()) {
         (Some(inst), Some(avail)) => compare_versions(inst, avail) == VersionComparison::Newer,
@@ -279,7 +301,9 @@ pub fn inspect_tool_status(
     Ok(ToolStatusSummary {
         tool_id: tool.id.clone(),
         name: tool.name.clone(),
-        installed: existing.as_ref().is_some_and(|e| e.install_state == "installed"),
+        installed: existing
+            .as_ref()
+            .is_some_and(|e| e.install_state == "installed"),
         installed_version,
         latest_available_version: latest_available,
         update_available,
@@ -315,7 +339,10 @@ pub fn install_tool_on_demand<P: ToolProvisioner>(
         if prop.is_proprietary && !prop.redistribution_allowed {
             return Err(InstallationError::Incompatible {
                 tool_id: tool.id.clone(),
-                reasons: vec!["Proprietary software cannot be redistributed inside Cuprum containers.".to_string()],
+                reasons: vec![
+                    "Proprietary software cannot be redistributed inside Cuprum containers."
+                        .to_string(),
+                ],
             });
         }
     }
@@ -444,7 +471,9 @@ pub fn install_tool_on_demand<P: ToolProvisioner>(
         name: tool.name,
         installed: true,
         installed_version: prov_res.installed_version.clone(),
-        latest_available_version: prov_res.installed_version.or(status.latest_available_version),
+        latest_available_version: prov_res
+            .installed_version
+            .or(status.latest_available_version),
         update_available: false,
         install_state: "installed".to_string(),
         container_image: prov_res.container_image,

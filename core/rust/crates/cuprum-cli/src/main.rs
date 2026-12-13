@@ -1,6 +1,16 @@
 //! Authoritative Cuprum CLI binary entrypoint.
 
-use std::io::IsTerminal;
+use std::io::{ErrorKind, IsTerminal, Write};
+
+fn write_stdout_line(line: &str) {
+    let mut out = std::io::stdout().lock();
+    if let Err(err) = writeln!(out, "{line}") {
+        if err.kind() != ErrorKind::BrokenPipe {
+            eprintln!("cuprum write error: {err}");
+            std::process::exit(1);
+        }
+    }
+}
 
 #[tokio::main]
 async fn main() {
@@ -11,22 +21,32 @@ async fn main() {
             let show_banner = args.iter().any(|a| a == "--banner")
                 || std::env::var("CUPRUM_SHOW_STARTUP_BANNER").as_deref() == Ok("1")
                 || (std::io::stderr().is_terminal()
-                    && !args.iter().any(|a| a == "--help" || a == "-h" || a == "notifications" || a == "update"));
+                    && !args.iter().any(|a| {
+                        a == "--help" || a == "-h" || a == "notifications" || a == "update"
+                    }));
 
             if show_banner {
                 if let Some(report) = val.get("formatted_report").and_then(|v| v.as_str()) {
                     if args.first().map(String::as_str) == Some("notifications") {
-                        println!("{report}");
+                        write_stdout_line(report);
                         return;
                     }
                 }
                 if args.first().map(String::as_str) != Some("notifications") {
-                    let sock = args
-                        .windows(2)
-                        .find_map(|w| if w[0] == "--socket" { Some(w[1].clone()) } else { None });
-                    let pipe = args
-                        .windows(2)
-                        .find_map(|w| if w[0] == "--pipe" { Some(w[1].clone()) } else { None });
+                    let sock = args.windows(2).find_map(|w| {
+                        if w[0] == "--socket" {
+                            Some(w[1].clone())
+                        } else {
+                            None
+                        }
+                    });
+                    let pipe = args.windows(2).find_map(|w| {
+                        if w[0] == "--pipe" {
+                            Some(w[1].clone())
+                        } else {
+                            None
+                        }
+                    });
                     let endpoint = cuprum_cli::ClientEndpoint::discover(sock, pipe);
                     if let Ok(Ok(notif)) = tokio::time::timeout(
                         std::time::Duration::from_millis(250),
@@ -35,9 +55,14 @@ async fn main() {
                     .await
                     {
                         if let Some(summary) = notif.get("summary_line").and_then(|v| v.as_str()) {
-                            let updates = notif.get("updates_available").and_then(|v| v.as_u64()).unwrap_or(0);
+                            let updates = notif
+                                .get("updates_available")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0);
                             if updates > 0 {
-                                if let Some(banner) = notif.get("formatted_report").and_then(|v| v.as_str()) {
+                                if let Some(banner) =
+                                    notif.get("formatted_report").and_then(|v| v.as_str())
+                                {
                                     eprintln!("{banner}\n");
                                 }
                             } else {
@@ -49,11 +74,10 @@ async fn main() {
             }
 
             if let Some(help) = val.get("help").and_then(|v| v.as_str()) {
-                println!("{help}");
+                write_stdout_line(help);
             } else {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&val).unwrap_or_else(|_| val.to_string())
+                write_stdout_line(
+                    &serde_json::to_string_pretty(&val).unwrap_or_else(|_| val.to_string()),
                 );
             }
         }

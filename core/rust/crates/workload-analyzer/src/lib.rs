@@ -150,7 +150,12 @@ pub fn analyze_footprint_with_profiles(
         .parallel_workers
         .or(tool.hardware_requirements.minimum_cpu_cores);
 
-    let precision_factor = match meta.numerical_precision.as_deref().map(str::to_ascii_lowercase).as_deref() {
+    let precision_factor = match meta
+        .numerical_precision
+        .as_deref()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
         Some("fp16" | "bf16" | "float16") => 0.5,
         Some("float128" | "quad") => 2.0,
         _ => 1.0,
@@ -216,9 +221,17 @@ pub fn analyze_footprint_with_profiles(
     let gpu_supported = profile.map(|p| p.gpu_supported).unwrap_or(false);
     let (gpu_val, gpu_conf, gpu_method) = if gpu_req && gpu_supported {
         let vram = ((input_mb.unwrap_or(512.0) * 4.0 * precision_factor).max(2048.0)) as u64;
-        (Some(vram), Confidence::Low, "gpu_model_and_precision_heuristic".to_string())
+        (
+            Some(vram),
+            Confidence::Low,
+            "gpu_model_and_precision_heuristic".to_string(),
+        )
     } else if gpu_req {
-        (None, Confidence::Unknown, "unverified_gpu_acceleration".to_string())
+        (
+            None,
+            Confidence::Unknown,
+            "unverified_gpu_acceleration".to_string(),
+        )
     } else {
         (None, Confidence::Unknown, "gpu_not_requested".to_string())
     };
@@ -244,21 +257,33 @@ pub fn analyze_footprint_with_profiles(
         static_install_mb: MetricEstimate {
             value: tool.size.installed_mb,
             unit: "MB".to_string(),
-            confidence: if tool.size.installed_mb.is_some() { Confidence::Medium } else { Confidence::Unknown },
+            confidence: if tool.size.installed_mb.is_some() {
+                Confidence::Medium
+            } else {
+                Confidence::Unknown
+            },
             estimation_method: "registry_size_installed_mb".to_string(),
             measured: false,
         },
         container_overhead_mb: MetricEstimate {
             value: tool.size.container_image_mb,
             unit: "MB".to_string(),
-            confidence: if tool.size.container_image_mb.is_some() { Confidence::Medium } else { Confidence::Unknown },
+            confidence: if tool.size.container_image_mb.is_some() {
+                Confidence::Medium
+            } else {
+                Confidence::Unknown
+            },
             estimation_method: "registry_size_container_image_mb".to_string(),
             measured: false,
         },
         dependency_overhead_mb: MetricEstimate {
             value: tool.size.dependency_overhead_mb,
             unit: "MB".to_string(),
-            confidence: if tool.size.dependency_overhead_mb.is_some() { Confidence::Medium } else { Confidence::Unknown },
+            confidence: if tool.size.dependency_overhead_mb.is_some() {
+                Confidence::Medium
+            } else {
+                Confidence::Unknown
+            },
             estimation_method: "registry_size_dependency_overhead_mb".to_string(),
             measured: false,
         },
@@ -299,28 +324,44 @@ pub fn analyze_footprint_with_profiles(
         temporary_storage_mb: MetricEstimate {
             value: temp_mb,
             unit: "MB".to_string(),
-            confidence: if temp_mb.is_some() { Confidence::Low } else { Confidence::Unknown },
+            confidence: if temp_mb.is_some() {
+                Confidence::Low
+            } else {
+                Confidence::Unknown
+            },
             estimation_method: "profile_temp_storage_multiplier".to_string(),
             measured: false,
         },
         input_size_mb: MetricEstimate {
             value: input_mb,
             unit: "MB".to_string(),
-            confidence: if input_mb.is_some() { Confidence::High } else { Confidence::Unknown },
+            confidence: if input_mb.is_some() {
+                Confidence::High
+            } else {
+                Confidence::Unknown
+            },
             estimation_method: "user_supplied_size".to_string(),
             measured: false,
         },
         output_size_mb: MetricEstimate {
             value: output_mb,
             unit: "MB".to_string(),
-            confidence: if output_mb.is_some() { Confidence::Low } else { Confidence::Unknown },
+            confidence: if output_mb.is_some() {
+                Confidence::Low
+            } else {
+                Confidence::Unknown
+            },
             estimation_method: "profile_output_multiplier".to_string(),
             measured: false,
         },
         transfer_size_mb: MetricEstimate {
             value: transfer_mb,
             unit: "MB".to_string(),
-            confidence: if transfer_mb.is_some() { Confidence::Low } else { Confidence::Unknown },
+            confidence: if transfer_mb.is_some() {
+                Confidence::Low
+            } else {
+                Confidence::Unknown
+            },
             estimation_method: "input_plus_estimated_output".to_string(),
             measured: false,
         },

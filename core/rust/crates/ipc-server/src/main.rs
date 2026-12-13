@@ -50,20 +50,38 @@ async fn main() {
         }
     };
 
-    let engine = match CuprumEngine::open(&manifest_path, db_path.as_deref(), StorageUsage::default()) {
-        Ok(e) => Arc::new(Mutex::new(e)),
-        Err(err) => {
-            eprintln!("cuprumd failed to initialize: {err}");
-            std::process::exit(1);
-        }
-    };
+    let engine =
+        match CuprumEngine::open(&manifest_path, db_path.as_deref(), StorageUsage::default()) {
+            Ok(e) => Arc::new(Mutex::new(e)),
+            Err(err) => {
+                eprintln!("cuprumd failed to initialize: {err}");
+                std::process::exit(1);
+            }
+        };
 
     let (tx, rx) = tokio::sync::watch::channel(false);
-    let ctrl_c = async move {
-        let _ = tokio::signal::ctrl_c().await;
+    tokio::spawn(async move {
+        #[cfg(unix)]
+        {
+            let mut term =
+                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = async {
+                    if let Some(ref mut s) = term {
+                        s.recv().await;
+                    } else {
+                        std::future::pending::<()>().await;
+                    }
+                } => {}
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = tokio::signal::ctrl_c().await;
+        }
         let _ = tx.send(true);
-    };
-    tokio::spawn(ctrl_c);
+    });
 
     #[cfg(unix)]
     {

@@ -47,7 +47,9 @@ pub fn assess_tool_compatibility(
             "Tool verification status is `{}`.",
             tool.verification_status
         ));
-    } else if tool.verification_status == "requires_validation" || tool.verification_status == "pending" {
+    } else if tool.verification_status == "requires_validation"
+        || tool.verification_status == "pending"
+    {
         eligible = false;
         reasons.push(format!(
             "Tool source requires manual validation (`{}`); excluded from unattended batch updates.",
@@ -107,10 +109,14 @@ fn canonical_debian_release(raw: &str) -> String {
     if lower == "any" {
         return "any".to_string();
     }
-    if lower == "debian-13-trixie" || (lower.contains("debian") && (lower.contains("13") || lower.contains("trixie"))) {
+    if lower == "debian-13-trixie"
+        || (lower.contains("debian") && (lower.contains("13") || lower.contains("trixie")))
+    {
         return "debian-13-trixie".to_string();
     }
-    if lower == "debian-12-bookworm" || (lower.contains("debian") && (lower.contains("12") || lower.contains("bookworm"))) {
+    if lower == "debian-12-bookworm"
+        || (lower.contains("debian") && (lower.contains("12") || lower.contains("bookworm")))
+    {
         return "debian-12-bookworm".to_string();
     }
     lower

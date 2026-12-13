@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T15:49:42.542401+00:00",
+  "generated_at": "2026-12-13T17:03:47.294628+00:00",
   "dependencies": {
     "devsim": {
       "tool_dependencies": [
@@ -31,7 +31,7 @@
     "elmer_fem": {
       "tool_dependencies": [],
       "system_libraries": [],
-      "installation_method": "apt"
+      "installation_method": "source"
     },
     "moose": {
       "tool_dependencies": [
@@ -156,7 +156,7 @@
         "tk",
         "libglu1-mesa"
       ],
-      "installation_method": "apt"
+      "installation_method": "source"
     },
     "klayout": {
       "tool_dependencies": [],

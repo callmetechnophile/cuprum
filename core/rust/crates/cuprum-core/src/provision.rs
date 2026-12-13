@@ -60,7 +60,11 @@ fn dpkg_installed(pkg: &str) -> bool {
     }
     execute_command_with_timeout(
         "dpkg-query",
-        &["-W".to_string(), "-f=${Status}".to_string(), pkg.to_string()],
+        &[
+            "-W".to_string(),
+            "-f=${Status}".to_string(),
+            pkg.to_string(),
+        ],
         None,
         &[],
         Duration::from_secs(5),
@@ -97,7 +101,8 @@ pub fn inspect_provision_status(
         }
     }
 
-    let storage_conf_preview = ContainerManager::render_storage_conf(repo_root, &layout.workspace_root)?;
+    let storage_conf_preview =
+        ContainerManager::render_storage_conf(repo_root, &layout.workspace_root)?;
     let mut notes = vec![
         "Rust orchestrates Debian provisioning non-destructively; existing WSL distros are never overwritten.".to_string(),
         "ISO direct import into WSL2 is blocked; only verified Debian 13 rootfs archives are permitted.".to_string(),
@@ -149,21 +154,28 @@ pub fn install_missing_debian_packages(
 ) -> Result<serde_json::Value, ProvisionError> {
     if cfg!(windows) {
         return Err(ProvisionError::Policy(
-            "Debian APT installation must execute inside Debian/WSL2, not directly on Windows.".to_string(),
+            "Debian APT installation must execute inside Debian/WSL2, not directly on Windows."
+                .to_string(),
         ));
     }
     if missing_packages.is_empty() {
-        return Ok(serde_json::json!({ "installed": [], "skipped": true, "reason": "all_packages_present" }));
+        return Ok(
+            serde_json::json!({ "installed": [], "skipped": true, "reason": "all_packages_present" }),
+        );
     }
     if !explicit_privilege_approval {
         return Err(ProvisionError::Policy(
-            "Explicit user privilege approval is required before installing Debian APT packages.".to_string(),
+            "Explicit user privilege approval is required before installing Debian APT packages."
+                .to_string(),
         ));
     }
 
     let cache_arg = format!(
         "Dir::Cache::Archives={}",
-        packages_cache_root.join("apt-cache").join("archives").display()
+        packages_cache_root
+            .join("apt-cache")
+            .join("archives")
+            .display()
     );
     let update_res = execute_command_with_timeout(
         "apt-get",

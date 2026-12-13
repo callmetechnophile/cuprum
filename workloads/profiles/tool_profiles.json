@@ -160,6 +160,1226 @@
       "temp_storage_multiplier": 1.2,
       "output_multiplier": 0.5,
       "gpu_supported": true
+    },
+    "meshio": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "moose": {
+      "adapter": "fem_multiphysics",
+      "parallelization_support": true,
+      "baseline_ram_mb": 8192,
+      "ram_mb_per_million_elements": 1800,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "petsc": {
+      "adapter": "linear_algebra_hpc",
+      "parallelization_support": true,
+      "baseline_ram_mb": 4096,
+      "ram_mb_per_million_elements": 1400,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": true,
+      "category": "semiconductor_tcad"
+    },
+    "sundials": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "lammps": {
+      "adapter": "molecular_dynamics",
+      "parallelization_support": true,
+      "baseline_ram_mb": 4096,
+      "ram_mb_per_million_elements": 900,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": true,
+      "category": "semiconductor_tcad"
+    },
+    "ase": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "ovito": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "gpaw": {
+      "adapter": "dft_plane_wave",
+      "parallelization_support": true,
+      "baseline_ram_mb": 4096,
+      "ram_mb_per_million_elements": 2400,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "openmm": {
+      "adapter": "molecular_dynamics",
+      "parallelization_support": true,
+      "baseline_ram_mb": 2048,
+      "ram_mb_per_million_elements": 950,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": true,
+      "category": "semiconductor_tcad"
+    },
+    "numpy": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "scipy": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "sympy": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "jupyterlab": {
+      "adapter": "mesh_pde_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 1200,
+      "temp_storage_multiplier": 1.5,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "semiconductor_tcad"
+    },
+    "xschem": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "magic_vlsi": {
+      "adapter": "layout_viewer_drc",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 350,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "klayout": {
+      "adapter": "layout_viewer_drc",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": 400,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "netgen": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "openvaf": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "cace": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "iverilog": {
+      "adapter": "rtl_sim",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 350,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "gtkwave": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "sky130_pdk": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 4096,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "gf180mcu_pdk": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "asap7_pdk": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "openroad_flow_scripts": {
+      "adapter": "eda_ic_flow",
+      "parallelization_support": true,
+      "baseline_ram_mb": 8192,
+      "ram_mb_per_million_elements": 650,
+      "temp_storage_multiplier": 1.2,
+      "output_multiplier": 0.5,
+      "gpu_supported": false,
+      "category": "ic_design"
+    },
+    "abc": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "ghdl": {
+      "adapter": "rtl_sim",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 400,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "surelog": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "verible": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "symbiyosys": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "z3": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "opensta": {
+      "adapter": "static_timing",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 600,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "cocotb": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "icestorm": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "prjtrellis": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "prjxray": {
+      "adapter": "rtl_synth_pnr",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": 500,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "fpga_rtl"
+    },
+    "kicad": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 4096,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "kikit": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "skidl": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "gerbonara": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "flatcam": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "freecad": {
+      "adapter": "mcad_3d",
+      "parallelization_support": true,
+      "baseline_ram_mb": 4096,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "qucs_s": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "librepcb": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "pcb_tools": {
+      "adapter": "cad_layout",
+      "parallelization_support": false,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.6,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "pcb_cad"
+    },
+    "gcc": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "clang_llvm": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "arm_gnu_toolchain": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "riscv_gnu_toolchain": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "gdb": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "openocd": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "pyocd": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "probe_rs": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "esp_idf": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "zephyr_rtos": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "freertos": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "platformio_core": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "west": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "esptool": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "dfu_util": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "avrdude": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "renode": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "qemu": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "simavr": {
+      "adapter": "cross_compiler_flasher",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "embedded_firmware"
+    },
+    "python": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "rust_cargo": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "go": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "java_jdk": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "nodejs": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "cmake": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "ninja": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "meson": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "make": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "llvm_mlir": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "gnu_binutils": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "gfortran": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "nasm": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "riscv_assembler": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "git": {
+      "adapter": "compiler_build_system",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.3,
+      "gpu_supported": false,
+      "category": "programming_build"
+    },
+    "sigrok": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "pulseview": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "openhtf": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "pyvisa": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "pyserial": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "saleae_logic": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "wireshark": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "usbutils": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "udev_tools": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "iperf3": {
+      "adapter": "lab_capture_cli",
+      "parallelization_support": false,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.8,
+      "gpu_supported": false,
+      "category": "instrumentation"
+    },
+    "gqrx": {
+      "adapter": "rf_dsp_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.6,
+      "gpu_supported": false,
+      "category": "rf_dsp"
+    },
+    "soapysdr": {
+      "adapter": "rf_dsp_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.6,
+      "gpu_supported": false,
+      "category": "rf_dsp"
+    },
+    "gr_osmosdr": {
+      "adapter": "rf_dsp_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.6,
+      "gpu_supported": false,
+      "category": "rf_dsp"
+    },
+    "liquid_dsp": {
+      "adapter": "rf_dsp_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.6,
+      "gpu_supported": false,
+      "category": "rf_dsp"
+    },
+    "gnu_octave": {
+      "adapter": "rf_dsp_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.6,
+      "gpu_supported": false,
+      "category": "rf_dsp"
+    },
+    "python_sci_stack": {
+      "adapter": "rf_dsp_solver",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 1.0,
+      "output_multiplier": 0.6,
+      "gpu_supported": false,
+      "category": "rf_dsp"
+    },
+    "litert": {
+      "adapter": "edge_inference",
+      "parallelization_support": true,
+      "baseline_ram_mb": 512,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "ai_ml"
+    },
+    "opencv": {
+      "adapter": "vision_compute",
+      "parallelization_support": true,
+      "baseline_ram_mb": 1024,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": true,
+      "category": "ai_ml"
+    },
+    "scikit_learn": {
+      "adapter": "tensor_compute",
+      "parallelization_support": true,
+      "baseline_ram_mb": 2048,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": true,
+      "category": "ai_ml"
+    },
+    "hf_transformers": {
+      "adapter": "llm_transformer",
+      "parallelization_support": true,
+      "baseline_ram_mb": 4096,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": true,
+      "category": "ai_ml"
+    },
+    "apache_tvm": {
+      "adapter": "ml_compiler",
+      "parallelization_support": true,
+      "baseline_ram_mb": 2048,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.8,
+      "output_multiplier": 0.4,
+      "gpu_supported": true,
+      "category": "ai_ml"
+    },
+    "podman": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "buildah": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "skopeo": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "openssh": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "ansible": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "opentofu": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "k3s": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "prometheus": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "grafana": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "tmux": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "neovim": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "vscode_server": {
+      "adapter": "infra_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 128,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.4,
+      "output_multiplier": 0.2,
+      "gpu_supported": false,
+      "category": "infrastructure_devops"
+    },
+    "pandoc": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "texlive": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "typst": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "graphviz": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "mermaid_cli": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "libreoffice_headless": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "sqlite": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "postgresql_client": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "duckdb": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
+    },
+    "dvc": {
+      "adapter": "docs_data_cli",
+      "parallelization_support": true,
+      "baseline_ram_mb": 256,
+      "ram_mb_per_million_elements": null,
+      "temp_storage_multiplier": 0.5,
+      "output_multiplier": 0.4,
+      "gpu_supported": false,
+      "category": "documentation_data"
     }
   }
 }

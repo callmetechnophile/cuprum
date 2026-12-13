@@ -62,12 +62,15 @@ PERMITTED_OPERATIONS: dict[str, set[str]] = {
     "google_colab": {
         "detect_cli",
         "discover_capabilities",
+        "authenticate",
         "list_sessions",
         "create_session",
         "upload_file",
         "download_file",
         "execute_script",
         "execute_notebook",
+        "list_remote_files",
+        "get_job_logs",
         "stop_session",
     },
 }
@@ -382,6 +385,21 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                         "note": "Real capabilities discovered via GoogleColabCliAdapter; GPU/TPU requires runtime session query.",
                     },
                 }
+            if operation == "authenticate":
+                auth_mode = str(payload.get("auth_mode") or "oauth2")
+                cfg_raw = payload.get("client_oauth_config")
+                cfg_path = _assert_workspace_path_contained(Path(str(cfg_raw))) if cfg_raw else None
+                ok = cli.authenticate(
+                    session=payload.get("session_id"),
+                    auth_mode=auth_mode,
+                    client_oauth_config=cfg_path,
+                )
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": {"authenticated": ok, "auth_mode": auth_mode},
+                }
             if operation == "list_sessions":
                 return {
                     "protocol_version": PROTOCOL_VERSION,
@@ -440,6 +458,31 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     timeout=float(payload.get("timeout_seconds", 300)),
                 )
                 return {"protocol_version": PROTOCOL_VERSION, "request_id": request_id, "status": "success", "data": asdict(out)}
+            if operation == "list_remote_files":
+                files = cli.list_remote_files(
+                    str(payload.get("remote_dir") or "/content"),
+                    session=payload.get("session_id"),
+                )
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": {"files": files},
+                }
+            if operation == "get_job_logs":
+                out_log = _assert_workspace_path_contained(Path(str(payload.get("output_path", ""))), allow_missing=True)
+                saved_log = cli.get_job_logs(
+                    out_log,
+                    session=payload.get("session_id"),
+                    lines=payload.get("lines"),
+                    log_type=payload.get("log_type"),
+                )
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": {"output_path": str(saved_log)},
+                }
             if operation == "stop_session":
                 cli.stop_session(session=payload.get("session_id"))
                 return {

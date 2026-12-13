@@ -13,9 +13,9 @@ pub use release_checker::{
     check_tool_release, CheckOptions, PriorVersionState, ReleaseCheckOutcome, ReleaseCheckStatus,
 };
 pub use repository_client::{
-    parse_github_owner_repo, parse_gitlab_host_and_path, select_best_git_tag, DiscoveryAdapterKind,
-    DiscoveredRelease, HttpRequestHeaders, HttpResponseData, LiveUpstreamTransport, RepositoryError,
-    ToolSourceSpec, UpstreamTransport,
+    parse_github_owner_repo, parse_gitlab_host_and_path, select_best_git_tag, DiscoveredRelease,
+    DiscoveryAdapterKind, HttpRequestHeaders, HttpResponseData, LiveUpstreamTransport,
+    RepositoryError, ToolSourceSpec, UpstreamTransport,
 };
 pub use scheduler::{
     acquire_discovery_lock, evaluate_schedule, run_discovery_cycle, DiscoveryCycleReport,

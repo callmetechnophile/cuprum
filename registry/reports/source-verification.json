@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-13T15:49:42.542401+00:00",
+  "generated_at": "2026-12-13T17:03:47.294628+00:00",
   "total_tools": 138,
   "counts": {
     "verified": 0,
-    "partially_verified": 130,
-    "requires_validation": 8,
+    "partially_verified": 128,
+    "requires_validation": 10,
     "unsupported": 0,
     "deprecated": 0,
     "pending": 0
@@ -45,11 +45,11 @@
     },
     "elmer_fem": {
       "id": "elmer_fem",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/ElmerCSC/elmerfem",
-      "package_source": "apt:elmerfem-csc",
+      "package_source": "source/cmake",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Elmer FEM is not packaged in Debian 13 Trixie main repositories; requires upstream CMake source build."
     },
     "moose": {
       "id": "moose",
@@ -173,11 +173,11 @@
     },
     "magic_vlsi": {
       "id": "magic_vlsi",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/RTimothyEdwards/magic",
-      "package_source": "apt:magic / source",
+      "package_source": "source/autotools",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Magic VLSI is not packaged in Debian 13 Trixie main repositories; requires upstream autotools/C build."
     },
     "klayout": {
       "id": "klayout",
@@ -279,7 +279,7 @@
       "id": "abc",
       "verification_status": "partially_verified",
       "repository": "https://github.com/berkeley-abc/abc",
-      "package_source": "apt:berkeley-abc / source",
+      "package_source": "apt:yosys-abc",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -367,7 +367,7 @@
       "id": "prjtrellis",
       "verification_status": "partially_verified",
       "repository": "https://github.com/YosysHQ/prjtrellis",
-      "package_source": "apt:prjtrellis",
+      "package_source": "apt:fpga-trellis",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -687,7 +687,7 @@
       "id": "llvm_mlir",
       "verification_status": "partially_verified",
       "repository": "https://github.com/llvm/llvm-project",
-      "package_source": "apt:mlir-tools / llvm-dev",
+      "package_source": "apt:mlir-19-tools / llvm-dev",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },

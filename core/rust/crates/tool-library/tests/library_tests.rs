@@ -123,7 +123,13 @@ fn on_demand_install_reuses_matching_image_and_digest_without_building() {
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
-    seed_installed(&conn, "yosys", "0.52", "localhost/cuprum-fpga:latest", "sha256:fpga1");
+    seed_installed(
+        &conn,
+        "yosys",
+        "0.52",
+        "localhost/cuprum-fpga:latest",
+        "sha256:fpga1",
+    );
 
     let mut prov = MockProvisioner::new(vec![LocalImageInfo {
         image_name: "localhost/cuprum-fpga:latest".into(),
@@ -132,7 +138,8 @@ fn on_demand_install_reuses_matching_image_and_digest_without_building() {
     }]);
     let host = HostTargetSpec::default();
 
-    let status = inspect_tool_status(&conn, &catalog, None, &prov.local_images, &host, "yosys").unwrap();
+    let status =
+        inspect_tool_status(&conn, &catalog, None, &prov.local_images, &host, "yosys").unwrap();
     assert_eq!(status.action, InstallAction::ReusedExisting);
     assert!(status.verification_passed);
 
@@ -152,7 +159,9 @@ fn on_demand_install_reuses_matching_image_and_digest_without_building() {
     assert!(prov.builds_invoked.is_empty());
 
     let stored = get_installed_tool(&conn, "yosys").unwrap().unwrap();
-    assert!(stored.project_associations.contains(&"demo-proj".to_string()));
+    assert!(stored
+        .project_associations
+        .contains(&"demo-proj".to_string()));
 }
 
 #[test]
@@ -185,9 +194,27 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
         },
     )
     .unwrap();
-    seed_installed(&conn, "yosys", "0.52", "localhost/cuprum-fpga:latest", "sha256:1");
-    seed_installed(&conn, "verilator", "5.034", "localhost/cuprum-fpga:latest", "sha256:1");
-    seed_installed(&conn, "ngspice", "43", "localhost/cuprum-icdesign:latest", "sha256:2");
+    seed_installed(
+        &conn,
+        "yosys",
+        "0.52",
+        "localhost/cuprum-fpga:latest",
+        "sha256:1",
+    );
+    seed_installed(
+        &conn,
+        "verilator",
+        "5.034",
+        "localhost/cuprum-fpga:latest",
+        "sha256:1",
+    );
+    seed_installed(
+        &conn,
+        "ngspice",
+        "43",
+        "localhost/cuprum-icdesign:latest",
+        "sha256:2",
+    );
 
     // Seed up-to-date states -> all up to date
     for (id, ver) in [("yosys", "0.52"), ("verilator", "5.034"), ("ngspice", "43")] {
@@ -217,7 +244,10 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
     let rep_ok = build_startup_update_report(&conn, &catalog, &host, now).unwrap();
     assert_eq!(rep_ok.updates_available, 0);
     assert_eq!(rep_ok.up_to_date, 3);
-    assert_eq!(rep_ok.summary_line, "Cuprum: All installed tools are up to date.");
+    assert_eq!(
+        rep_ok.summary_line,
+        "Cuprum: All installed tools are up to date."
+    );
 
     // Newer versions discovered + incompatible arm64 host test + unknown source for ngspice
     save_check_outcome(
@@ -288,7 +318,9 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
     assert_eq!(rep_upd.updates_available, 2);
     assert_eq!(rep_upd.unknown_status, 1);
     assert!(rep_upd.formatted_report.contains("CUPRUM UPDATE REPORT"));
-    assert!(rep_upd.formatted_report.contains("No tools have been modified."));
+    assert!(rep_upd
+        .formatted_report
+        .contains("No tools have been modified."));
 
     // Host mismatch flags incompatible update
     let arm_host = HostTargetSpec {
@@ -326,8 +358,20 @@ fn update_all_requires_confirmation_and_preserves_prior_on_partial_failure() {
     let host = HostTargetSpec::default();
     let now = Utc::now().to_rfc3339();
 
-    seed_installed(&conn, "yosys", "0.52", "localhost/cuprum-fpga:latest", "sha256:y52");
-    seed_installed(&conn, "verilator", "5.034", "localhost/cuprum-fpga:latest", "sha256:v5034");
+    seed_installed(
+        &conn,
+        "yosys",
+        "0.52",
+        "localhost/cuprum-fpga:latest",
+        "sha256:y52",
+    );
+    seed_installed(
+        &conn,
+        "verilator",
+        "5.034",
+        "localhost/cuprum-fpga:latest",
+        "sha256:v5034",
+    );
 
     for (id, inst, avail) in [("yosys", "0.52", "0.53"), ("verilator", "5.034", "5.036")] {
         save_check_outcome(
@@ -357,13 +401,15 @@ fn update_all_requires_confirmation_and_preserves_prior_on_partial_failure() {
     prov.fail_tools.insert("verilator".into());
 
     // Unconfirmed: must NOT execute or build anything!
-    let preview = execute_update_all(&conn, &catalog, None, &mut prov, &host, &[], None, false).unwrap();
+    let preview =
+        execute_update_all(&conn, &catalog, None, &mut prov, &host, &[], None, false).unwrap();
     assert!(!preview.executed);
     assert_eq!(preview.plan.total_eligible, 2);
     assert!(prov.builds_invoked.is_empty());
 
     // Confirmed: yosys succeeds -> 0.53; verilator fails -> prior 5.034 & digest preserved!
-    let exec_rep = execute_update_all(&conn, &catalog, None, &mut prov, &host, &[], None, true).unwrap();
+    let exec_rep =
+        execute_update_all(&conn, &catalog, None, &mut prov, &host, &[], None, true).unwrap();
     assert!(exec_rep.executed);
     assert_eq!(exec_rep.succeeded_count, 1);
     assert_eq!(exec_rep.failed_count, 1);
