@@ -1,0 +1,12 @@
+{
+  "track_id": "local-web-registration_20261214",
+  "title": "Local Web Registration, First-Run Configuration & Encrypted admin.json Credentials",
+  "type": "feature",
+  "status": "proposed",
+  "created": "2026-12-14",
+  "updated": "2026-12-14",
+  "phases": {
+    "total": 5,
+    "completed": 0
+  }
+}

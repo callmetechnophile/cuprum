@@ -10,3 +10,4 @@
 
 - [cuprum-platform_20261213 — Cuprum Platform Foundation & Phased Implementation](file:///d:/cuprum/conductor/tracks/cuprum-platform_20261213/index.md)
 - [drive-folder-connection_20261213 — Google Drive User-Defined Folder Connection](file:///d:/cuprum/conductor/tracks/drive-folder-connection_20261213/index.md)
+- [local-web-registration_20261214 — Local Web Registration, First-Run Configuration & Encrypted admin.json Credentials](file:///d:/cuprum/conductor/tracks/local-web-registration_20261214/index.md)

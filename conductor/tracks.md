@@ -11,3 +11,4 @@
 | [x] | distribution-installer_20261213 | One-Command Installer, Curl Distribution & Cross-Platform Bootstrap | 2026-12-13 | 2026-12-13 |
 | [x] | windows-admin-installer-deps_20261213 | Windows Administrator Installer, Dependency Discovery & Pod Preflight | 2026-12-13 | 2026-12-13 |
 | [x] | production-readiness_20261214 | Production Readiness Remediation: Multi-User Auth, Hardening, Execution Lifecycle & CI | 2026-12-14 | 2026-12-14 |
+| [ ] | local-web-registration_20261214 | Local Web Registration, First-Run Configuration & Encrypted admin.json Credentials | 2026-12-14 | 2026-12-14 |
