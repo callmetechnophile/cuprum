@@ -81,8 +81,21 @@ if [[ ! -f "${OS_RELEASE_PATH}" ]]; then
   exit 10
 fi
 
-# shellcheck disable=SC1090
-source "${OS_RELEASE_PATH}"
+# Safe key=value extraction from /etc/os-release (no arbitrary code `source`)
+parse_os_release_field() {
+  local key="$1"
+  awk -F= -v k="$key" '$1 == k {
+    val=$2;
+    sub(/^[[:space:]]*"/, "", val);
+    sub(/"[[:space:]]*$/, "", val);
+    sub(/^[[:space:]]*\x27/, "", val);
+    sub(/\x27[[:space:]]*$/, "", val);
+    print val; exit
+  }' "${OS_RELEASE_PATH}"
+}
+ID="$(parse_os_release_field ID)"
+PRETTY_NAME="$(parse_os_release_field PRETTY_NAME)"
+VERSION_ID="$(parse_os_release_field VERSION_ID)"
 if [[ "${ID:-}" != "debian" ]]; then
   echo "ERROR: Unsupported Linux distribution '${PRETTY_NAME:-${ID:-unknown}}'." >&2
   echo "Cuprum executes solely inside Debian (12 Bookworm / 13 Trixie) and does not install Debian over another Linux OS." >&2
@@ -308,7 +321,22 @@ install -m 0755 "${PAYLOAD_ROOT}/bin/cuprum" "${WORKSPACE_ROOT}/bin/cuprum"
 install -m 0755 "${PAYLOAD_ROOT}/bin/cuprumd" "${WORKSPACE_ROOT}/bin/cuprumd"
 write_checkpoint "binaries_installed"
 
-# 9. Generate dynamic installation configuration YAML
+# 9. Copy runtime adapters & environments when included in release tarball
+if [[ -d "${PAYLOAD_ROOT}/adapters" ]]; then
+  rm -rf "${WORKSPACE_ROOT}/adapters"
+  cp -r "${PAYLOAD_ROOT}/adapters" "${WORKSPACE_ROOT}/adapters"
+fi
+if [[ -d "${PAYLOAD_ROOT}/interfaces/python" ]]; then
+  mkdir -p "${WORKSPACE_ROOT}/interfaces"
+  rm -rf "${WORKSPACE_ROOT}/interfaces/python"
+  cp -r "${PAYLOAD_ROOT}/interfaces/python" "${WORKSPACE_ROOT}/interfaces/python"
+fi
+if [[ -d "${PAYLOAD_ROOT}/environments" ]]; then
+  rm -rf "${WORKSPACE_ROOT}/environments"
+  cp -r "${PAYLOAD_ROOT}/environments" "${WORKSPACE_ROOT}/environments"
+fi
+
+# 10. Generate dynamic installation configuration YAML
 cat > "${INSTALL_YAML}" <<EOF
 installation:
   version: "${RELEASE_VER}"
@@ -335,7 +363,7 @@ installation:
 EOF
 
 # 10. Configure systemd daemon & 14-day metadata-only discovery timer (when enabled)
-TARGET_USER="$(id -un)"
+TARGET_USER="${SUDO_USER:-$(id -un)}"
 if [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
   echo "[8/9] Configuring systemd units in '${SYSTEMD_DIR}'..."
   SVC_TMP="${WORK_TMP}/cuprumd.service"
@@ -351,7 +379,9 @@ After=network.target
 Type=simple
 User=${TARGET_USER}
 RuntimeDirectory=cuprum
-RuntimeDirectoryMode=0775
+RuntimeDirectoryMode=0750
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/wsl/lib
+Environment=CUPRUM_HOME=${WORKSPACE_ROOT}
 Environment=CUPRUM_WORKSPACE_ROOT=${WORKSPACE_ROOT}
 Environment=CUPRUM_PROJECTS_ROOT=${WORKSPACE_ROOT}/projects
 Environment=CUPRUM_RESULTS_ROOT=${WORKSPACE_ROOT}/results
@@ -377,7 +407,7 @@ Type=oneshot
 User=${TARGET_USER}
 Environment=CUPRUM_WORKSPACE_ROOT=${WORKSPACE_ROOT}
 Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
-ExecStart=${BIN_DIR}/cuprum update check --trigger systemd-timer --timeout 15
+ExecStart=${BIN_DIR}/cuprum update check --trigger systemd-timer --timeout 180
 TimeoutStartSec=180
 Nice=10
 

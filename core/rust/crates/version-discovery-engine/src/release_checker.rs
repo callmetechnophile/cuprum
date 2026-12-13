@@ -204,12 +204,10 @@ fn dispatch_adapter<T: UpstreamTransport>(
             fetch_package_release(transport, spec, headers, opts.max_retries)
         }
         DiscoveryAdapterKind::VendorMetadata => {
-            if spec.package_source.is_some()
-                && fetch_package_release(transport, spec, headers, opts.max_retries)
-                    .as_ref()
-                    .is_ok_and(|o| o.is_some())
-            {
-                return fetch_package_release(transport, spec, headers, opts.max_retries);
+            if spec.package_source.is_some() {
+                if let Some(rel) = fetch_package_release(transport, spec, headers, opts.max_retries)? {
+                    return Ok(Some(rel));
+                }
             }
             if spec.repository_url.is_some() {
                 return fetch_git_tag_release(transport, spec, opts.timeout_secs);

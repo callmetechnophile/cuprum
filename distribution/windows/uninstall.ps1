@@ -34,14 +34,17 @@ if ($PurgeData -and -not $Yes) {
 $wslCmd = Get-Command wsl.exe -ErrorAction SilentlyContinue
 if ($wslCmd) {
     $purgeFlag = if ($PurgeData) { "--purge-data --yes" } else { "" }
-    $wsFlag = if ($DebianWorkspaceRoot) { "--workspace '$DebianWorkspaceRoot'" } else { "" }
+    $wsEscaped = if ($DebianWorkspaceRoot) { "'" + ($DebianWorkspaceRoot -replace "'", "'\''") + "'" } else { "" }
+    $wsFlag = if ($wsEscaped) { "--workspace $wsEscaped" } else { "" }
     $uninst = Join-Path $PSScriptRoot "..\linux\uninstall.sh"
     if (Test-Path $uninst) {
-        $tmpUninst = Join-Path ([System.IO.Path]::GetTempPath()) "cuprum-uninst.sh"
+        $tmpUninst = Join-Path ([System.IO.Path]::GetTempPath()) ("cuprum-uninst-" + [Guid]::NewGuid().ToString("N") + ".sh")
         Copy-Item $uninst $tmpUninst -Force
         if ($tmpUninst -match "^([A-Za-z]):\\(.*)$") {
             $wslScript = "/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\', '/')"
-            & wsl.exe -d $DistroName -- bash -lc "bash '$wslScript' $wsFlag $purgeFlag"
+            $wslEscaped = "'" + ($wslScript -replace "'", "'\''") + "'"
+            $cmdB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("set -euo pipefail`nbash $wslEscaped $wsFlag $purgeFlag`n"))
+            & wsl.exe -d $DistroName -- bash -lc "echo '$cmdB64' | base64 -d | bash -s"
         }
         Remove-Item $tmpUninst -Force -ErrorAction SilentlyContinue
     }

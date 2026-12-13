@@ -56,7 +56,7 @@ use environment_engine::{
 };
 use execution_policy::{
     enforce_confirmation, evaluate_routing, ColabCapabilityInput, ExecutionConfirmation,
-    PolicyError, RoutingDecision,
+    ExecutionEnvironment, PolicyError, RoutingDecision,
 };
 use registry_engine::{
     CategoryRecord, MissingMetadataReport, RegistryError, RegistryStore, ToolRecord,
@@ -166,6 +166,7 @@ pub struct CuprumEngine {
     pub migration_report: MigrationReport,
     pub repo_root: PathBuf,
     pub active_pids: HashMap<Uuid, u32>,
+    shared_active_pids: std::sync::Arc<std::sync::Mutex<HashMap<Uuid, u32>>>,
     pending_decisions: HashMap<Uuid, (String, RoutingDecision)>,
     provenance_records: HashMap<Uuid, ExecutionProvenance>,
     colab_caps: ColabCapabilities,
@@ -209,13 +210,17 @@ impl CuprumEngine {
             state_db_path.as_deref(),
             backup_dir_for_migration.as_deref(),
         )?;
-        let layout = match WorkspaceLayoutConfig::load_from_sqlite(&state_conn)? {
+        let mut layout = match WorkspaceLayoutConfig::load_from_sqlite(&state_conn)? {
             Some(saved) => saved,
             None => {
                 default_layout.save_to_sqlite(&state_conn)?;
-                default_layout
+                default_layout.clone()
             }
         };
+        if std::env::var_os("CUPRUM_WORKSPACE_ROOT").is_some_and(|v| !v.is_empty()) {
+            layout = default_layout.clone();
+            let _ = layout.save_to_sqlite(&state_conn);
+        }
         let env_snap = discover_local_environment();
         let active_session = start_session(&state_conn, env_snap.debian_release.as_deref(), None)?;
         let recovered = scheduler.recover_interrupted_jobs()?;
@@ -287,6 +292,7 @@ impl CuprumEngine {
             migration_report,
             repo_root,
             active_pids: HashMap::new(),
+            shared_active_pids: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             pending_decisions: HashMap::new(),
             provenance_records: HashMap::new(),
             colab_caps: ColabCapabilities::default(),
@@ -440,15 +446,18 @@ impl CuprumEngine {
         Ok(self.scheduler.complete_job_with_exit(job_id, exit_code)?.clone())
     }
 
-    pub fn run_local_podman_job(
+    pub fn active_pids_handle(&self) -> std::sync::Arc<std::sync::Mutex<HashMap<Uuid, u32>>> {
+        std::sync::Arc::clone(&self.shared_active_pids)
+    }
+
+    pub fn prepare_local_podman_job(
         &mut self,
         job_id: Uuid,
         project_host_dir: &str,
         command: &[String],
         limits: &ResourceLimits,
         explicit_privilege_grant: bool,
-        timeout: Duration,
-    ) -> Result<ProcessExecutionResult, CoreError> {
+    ) -> Result<(ToolRecord, container_manager::ContainerInvocationPlan, ExecutionEnvironment), CoreError> {
         let job = self.scheduler.get_job(job_id)?.clone();
         let tool = self.registry.get_tool(&job.tool_id)?.clone();
         ContainerManager::enforce_hardware_access(&tool, explicit_privilege_grant)?;
@@ -466,8 +475,26 @@ impl CuprumEngine {
             explicit_privilege_grant,
         )?;
         self.scheduler.start_job(job_id)?;
-        let res = self.containers.execute_podman_plan(&plan, None, timeout)?;
-        self.scheduler.attach_process(job_id, res.pid)?;
+        Ok((tool, plan, job.environment))
+    }
+
+    pub fn finalize_local_podman_job(
+        &mut self,
+        job_id: Uuid,
+        tool: &ToolRecord,
+        plan: &container_manager::ContainerInvocationPlan,
+        environment: ExecutionEnvironment,
+        project_host_dir: &str,
+        command: &[String],
+        explicit_privilege_grant: bool,
+        timeout: Duration,
+        res: &ProcessExecutionResult,
+    ) -> Result<(), CoreError> {
+        self.active_pids.remove(&job_id);
+        if let Ok(mut guard) = self.shared_active_pids.lock() {
+            guard.remove(&job_id);
+        }
+        let _ = self.scheduler.attach_process(job_id, res.pid);
         self.scheduler
             .complete_job_with_exit(job_id, res.exit_code)?;
         let persistent = PersistentExecutionProvenance {
@@ -475,7 +502,7 @@ impl CuprumEngine {
             session_id: self.active_session.session_id.clone(),
             tool_id: tool.tool_id.clone(),
             tool_version: tool.version.latest_stable.clone().or(tool.version.pinned_version.clone()),
-            execution_environment: format!("{:?}", job.environment).to_ascii_lowercase(),
+            execution_environment: format!("{environment:?}").to_ascii_lowercase(),
             container_id: None,
             container_image: Some(format!("localhost/{}:latest", plan.category_image)),
             image_digest: get_tool_installation(&self.state_conn, &tool.tool_id)
@@ -505,7 +532,55 @@ impl CuprumEngine {
             &format!("Executed local Podman job for tool `{}`", tool.tool_id),
             &serde_json::json!({ "job_id": job_id.to_string(), "exit_code": res.exit_code }),
         );
-        Ok(res)
+        Ok(())
+    }
+
+    pub fn run_local_podman_job(
+        &mut self,
+        job_id: Uuid,
+        project_host_dir: &str,
+        command: &[String],
+        limits: &ResourceLimits,
+        explicit_privilege_grant: bool,
+        timeout: Duration,
+    ) -> Result<ProcessExecutionResult, CoreError> {
+        let (tool, plan, environment) = self.prepare_local_podman_job(
+            job_id,
+            project_host_dir,
+            command,
+            limits,
+            explicit_privilege_grant,
+        )?;
+        let pid_map = std::sync::Arc::clone(&self.shared_active_pids);
+        let res = self.containers.execute_podman_plan_with_pid(&plan, None, timeout, |pid| {
+            if let Ok(mut guard) = pid_map.lock() {
+                guard.insert(job_id, pid);
+            }
+        });
+        match res {
+            Ok(outcome) => {
+                self.finalize_local_podman_job(
+                    job_id,
+                    &tool,
+                    &plan,
+                    environment,
+                    project_host_dir,
+                    command,
+                    explicit_privilege_grant,
+                    timeout,
+                    &outcome,
+                )?;
+                Ok(outcome)
+            }
+            Err(err) => {
+                self.active_pids.remove(&job_id);
+                if let Ok(mut guard) = self.shared_active_pids.lock() {
+                    guard.remove(&job_id);
+                }
+                let _ = self.scheduler.complete_job_with_exit(job_id, -1);
+                Err(err.into())
+            }
+        }
     }
 
     pub fn validate_hybrid(&self, graph: &HybridWorkflowGraph) -> Result<(), CoreError> {
@@ -515,6 +590,11 @@ impl CuprumEngine {
     pub fn cancel_job(&mut self, job_id: Uuid) -> Result<ScheduledJob, CoreError> {
         if let Some(pid) = self.active_pids.remove(&job_id) {
             let _ = ContainerManager::terminate_pid(pid);
+        }
+        if let Ok(mut guard) = self.shared_active_pids.lock() {
+            if let Some(pid) = guard.remove(&job_id) {
+                let _ = ContainerManager::terminate_pid(pid);
+            }
         }
         let job = self.scheduler.cancel_job(job_id)?.clone();
         let _ = record_activity_event(
@@ -916,7 +996,73 @@ impl CuprumEngine {
         // 7-8. Update SQLite state and log secret-redacted activity events without corrupting Rust on failure
         match &result {
             Ok(resp) => {
-                if service == "google_drive" && operation == "sync_bidirectional" {
+                if service == "google_oauth" && matches!(operation, "authenticate" | "refresh") {
+                    if let Some(email) = resp.data.get("account_email").and_then(|v| v.as_str()) {
+                        let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+                        let scopes: Vec<String> = resp
+                            .data
+                            .get("scopes")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .unwrap_or_else(|| vec!["https://www.googleapis.com/auth/drive.file".to_string()]);
+                        let expires_at = resp.data.get("expires_at").and_then(|v| v.as_str());
+                        let has_refresh = resp.data.get("has_refresh_token").and_then(|v| v.as_bool()).unwrap_or(true);
+                        let backend = resp
+                            .data
+                            .get("credential_store_backend")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("secure_store");
+                        let _ = self.drive_store.auth_complete(
+                            env_name,
+                            None,
+                            email,
+                            resp.data.get("display_name").and_then(|v| v.as_str()),
+                            &scopes,
+                            expires_at,
+                            has_refresh,
+                            backend,
+                        );
+                    }
+                } else if service == "google_oauth" && operation == "revoke" {
+                    let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+                    let _ = self
+                        .drive_store
+                        .revoke_access(env_name, resp.data.get("account_email").and_then(|v| v.as_str()));
+                } else if service == "google_drive" && operation == "validate_folder" {
+                    if let Some(fid) = resp.data.get("folder_id").and_then(|v| v.as_str()) {
+                        let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+                        let _ = self.drive_store.validate_folder(
+                            env_name,
+                            resp.data.get("account_email").and_then(|v| v.as_str()),
+                            fid,
+                            resp.data.get("can_read").and_then(|v| v.as_bool()).unwrap_or(false),
+                            resp.data.get("can_create").and_then(|v| v.as_bool()).unwrap_or(false),
+                            resp.data.get("can_update").and_then(|v| v.as_bool()).unwrap_or(false),
+                            resp.data.get("can_delete").and_then(|v| v.as_bool()).unwrap_or(false),
+                            resp.data.get("trashed").and_then(|v| v.as_bool()).unwrap_or(false),
+                        );
+                    }
+                } else if service == "google_drive" && operation == "initialize_folder" {
+                    if let (Some(fid), Some(root_id)) = (
+                        resp.data.get("folder_id").and_then(|v| v.as_str()),
+                        resp.data.get("cuprum_root_id").and_then(|v| v.as_str()),
+                    ) {
+                        let env_name = resp.data.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+                        let subfolders: HashMap<String, String> = resp
+                            .data
+                            .get("subfolders")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .unwrap_or_default();
+                        let _ = self.drive_store.initialize_folder(
+                            env_name,
+                            resp.data.get("account_email").and_then(|v| v.as_str()),
+                            fid,
+                            root_id,
+                            &subfolders,
+                            resp.data.get("sync_projects").and_then(|v| v.as_bool()).unwrap_or(false),
+                            resp.data.get("sync_results").and_then(|v| v.as_bool()).unwrap_or(false),
+                        );
+                    }
+                } else if service == "google_drive" && operation == "sync_bidirectional" {
                     let uploaded = resp
                         .data
                         .get("uploaded_count")
@@ -1115,6 +1261,27 @@ impl CuprumEngine {
             confirmed,
             project_assoc,
         )?;
+        if summary.installed {
+            if let Some(inst_ver) = summary.installed_version.as_deref() {
+                let _ = self.registry.set_installed_version(tool_id, inst_ver);
+            }
+            if let Some(dig) = summary.container_digest.as_deref() {
+                let img_base = summary
+                    .container_image
+                    .split(':')
+                    .next()
+                    .unwrap_or(&summary.container_image);
+                let podman_ver = ContainerManager::probe_podman_version();
+                let _ = crate::installer::record_container_image(
+                    &self.state_conn,
+                    img_base,
+                    "latest",
+                    dig,
+                    podman_ver.as_deref(),
+                    None,
+                );
+            }
+        }
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -1541,7 +1708,8 @@ mod tests {
             b.append(&hdr, &data[..]).unwrap();
             b.into_inner().unwrap().finish().unwrap();
         }
-        let evil_res = engine.restore_backup(&evil_tar, None, layout2);
+        let evil_sha = crate::backup::compute_sha256_file(&evil_tar).unwrap();
+        let evil_res = engine.restore_backup(&evil_tar, Some(&evil_sha), layout2);
         assert!(matches!(
             evil_res,
             Err(CoreError::Backup(BackupError::UnsafeArchiveEntry { .. }))

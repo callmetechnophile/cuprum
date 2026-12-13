@@ -68,24 +68,71 @@ impl Drop for DiscoveryLockGuard {
     }
 }
 
+fn is_pid_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        Path::new(&format!("/proc/{pid}")).exists()
+    }
+    #[cfg(windows)]
+    {
+        let out = std::process::Command::new("tasklist")
+            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
+            .output();
+        match out {
+            Ok(o) => String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()),
+            Err(_) => false,
+        }
+    }
+}
+
+fn parse_lock_pid(lock_path: &Path) -> Option<u32> {
+    let raw = std::fs::read_to_string(lock_path).ok()?;
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("pid=") {
+            if let Ok(pid) = rest.trim().parse::<u32>() {
+                return Some(pid);
+            }
+        }
+    }
+    None
+}
+
 pub fn acquire_discovery_lock(state_dir: &Path) -> Result<DiscoveryLockGuard, SchedulerError> {
     std::fs::create_dir_all(state_dir)?;
     let lock_path = state_dir.join("version-discovery.lock");
-    match OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&lock_path)
-    {
-        Ok(mut f) => {
-            let _ = writeln!(f, "pid={}", std::process::id());
-            let _ = writeln!(f, "started_at={}", Utc::now().to_rfc3339());
-            Ok(DiscoveryLockGuard { lock_path })
+    for attempt in 0..2 {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)
+        {
+            Ok(mut f) => {
+                let _ = writeln!(f, "pid={}", std::process::id());
+                let _ = writeln!(f, "started_at={}", Utc::now().to_rfc3339());
+                return Ok(DiscoveryLockGuard { lock_path });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                if attempt == 0 {
+                    let stale = match parse_lock_pid(&lock_path) {
+                        Some(pid) => !is_pid_alive(pid),
+                        None => false,
+                    };
+                    if stale {
+                        let _ = std::fs::remove_file(&lock_path);
+                        continue;
+                    }
+                }
+                return Err(SchedulerError::AlreadyRunning(
+                    lock_path.display().to_string(),
+                ));
+            }
+            Err(e) => return Err(SchedulerError::Io(e)),
         }
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            Err(SchedulerError::AlreadyRunning(lock_path.display().to_string()))
-        }
-        Err(e) => Err(SchedulerError::Io(e)),
     }
+    Err(SchedulerError::AlreadyRunning(lock_path.display().to_string()))
 }
 
 pub fn evaluate_schedule(

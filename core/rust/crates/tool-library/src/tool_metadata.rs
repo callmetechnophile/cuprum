@@ -11,6 +11,27 @@ pub struct CanonicalCatalogFile {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogProprietary {
+    #[serde(default)]
+    pub is_proprietary: bool,
+    #[serde(default = "default_true")]
+    pub redistribution_allowed: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for CatalogProprietary {
+    fn default() -> Self {
+        Self {
+            is_proprietary: false,
+            redistribution_allowed: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CatalogToolRecord {
     pub id: String,
     pub name: String,
@@ -23,6 +44,10 @@ pub struct CatalogToolRecord {
     pub license: Option<String>,
     pub dependencies: Vec<String>,
     pub verification_status: String,
+    #[serde(default)]
+    pub proprietary_restrictions: Option<CatalogProprietary>,
+    #[serde(default)]
+    pub verification_command: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,7 +127,7 @@ impl RepositoryConfigEntry {
         let adapter = match self.discovery_adapter.as_str() {
             "github_releases" => DiscoveryAdapterKind::GithubReleases,
             "gitlab_releases" => DiscoveryAdapterKind::GitlabReleases,
-            "package_metadata" => DiscoveryAdapterKind::PackageMetadata,
+            "package_metadata" | "pypi" | "debian_apt" => DiscoveryAdapterKind::PackageMetadata,
             "vendor_metadata" => DiscoveryAdapterKind::VendorMetadata,
             "git_tags" => DiscoveryAdapterKind::GitTags,
             _ => DiscoveryAdapterKind::None,

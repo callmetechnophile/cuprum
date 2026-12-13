@@ -36,17 +36,26 @@ pub fn validate_relative_path(path: &Path) -> Result<(), SecurityError> {
     Ok(())
 }
 
-/// Redacts OAuth bearer tokens, refresh tokens, client secrets, and JSON secret fields from log text.
+/// Redacts OAuth bearer tokens, refresh tokens, client secrets, API keys, and raw token patterns.
 pub fn redact_secrets(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     for line in input.lines() {
         let lower = line.to_ascii_lowercase();
         let has_sensitive_key = lower.contains("access_token")
             || lower.contains("refresh_token")
+            || lower.contains("id_token")
             || lower.contains("client_secret")
+            || lower.contains("code_verifier")
+            || lower.contains("authorization_code")
+            || lower.contains("picker_api_key")
+            || lower.contains("api_key")
             || lower.contains("authorization: bearer")
             || lower.contains("bearer ")
-            || lower.contains("oauth_token");
+            || lower.contains("oauth_token")
+            || line.contains("ya29.")
+            || line.contains("1//")
+            || line.contains("GOCSPX-")
+            || line.contains("AIza");
         if has_sensitive_key {
             if let Some((prefix, _)) = line.split_once(':') {
                 output.push_str(prefix);
@@ -98,6 +107,13 @@ mod tests {
         assert!(!clean.contains("supersecret"));
         assert!(clean.contains("[REDACTED]"));
         assert!(clean.contains("INFO sync start"));
+
+        let raw = "ya29.unlabeled-access\nGOCSPX-fake-secret\nAIzaFakeApiKeyValue\n{'code_verifier': 'abc'}";
+        let clean_raw = redact_secrets(raw);
+        assert!(!clean_raw.contains("unlabeled-access"));
+        assert!(!clean_raw.contains("GOCSPX-"));
+        assert!(!clean_raw.contains("AIzaFake"));
+        assert!(!clean_raw.contains("abc"));
     }
 
     #[test]

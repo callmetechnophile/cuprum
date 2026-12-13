@@ -42,11 +42,17 @@ pub fn backup_sqlite_before_migration(
     Ok(Some(backup_path))
 }
 
+pub fn configure_sqlite_pragmas(conn: &Connection) -> Result<(), MigrationError> {
+    let _ = conn.execute_batch("PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    Ok(())
+}
+
 pub fn apply_migrations(
     conn: &Connection,
     db_path: Option<&Path>,
     backups_dir: Option<&Path>,
 ) -> Result<MigrationReport, MigrationError> {
+    let _ = configure_sqlite_pragmas(conn);
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
             version INTEGER PRIMARY KEY,

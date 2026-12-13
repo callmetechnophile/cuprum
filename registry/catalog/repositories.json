@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T09:27:27.908128+00:00",
+  "generated_at": "2026-12-13T15:49:42.542401+00:00",
   "repositories": {
     "devsim": {
       "id": "devsim",
@@ -516,7 +516,7 @@
     },
     "arm_gnu_toolchain": {
       "id": "arm_gnu_toolchain",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "repository": null,
       "release_url": null,
       "package_source": "apt:gcc-arm-none-eabi / Arm tarball",
@@ -741,7 +741,7 @@
     },
     "make": {
       "id": "make",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "repository": null,
       "release_url": null,
       "package_source": "apt:make",
@@ -939,7 +939,7 @@
     },
     "gnu_octave": {
       "id": "gnu_octave",
-      "discovery_adapter": "git_tags",
+      "discovery_adapter": "vendor_metadata",
       "repository": "https://hg.octave.org/octave",
       "release_url": "https://hg.octave.org/octave",
       "package_source": "apt:octave",
@@ -957,9 +957,9 @@
     },
     "python_sci_stack": {
       "id": "python_sci_stack",
-      "discovery_adapter": "pypi",
+      "discovery_adapter": "package_metadata",
       "repository": null,
-      "release_url": "https://pypi.org/project/numpy scipy sympy matplotlib pandas/",
+      "release_url": "https://pypi.org/project/numpy/",
       "package_source": "pypi:numpy scipy sympy matplotlib pandas",
       "official_website": "https://scientific-python.org",
       "prerelease_allowed": false
@@ -1164,7 +1164,7 @@
     },
     "texlive": {
       "id": "texlive",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "repository": null,
       "release_url": null,
       "package_source": "apt:texlive-latex-recommended",
@@ -1209,7 +1209,7 @@
     },
     "sqlite": {
       "id": "sqlite",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "repository": null,
       "release_url": null,
       "package_source": "apt:sqlite3 libsqlite3-dev",

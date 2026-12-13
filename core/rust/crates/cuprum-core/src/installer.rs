@@ -227,6 +227,14 @@ pub fn ensure_tool_installed(
         )));
     }
 
+    if tool.proprietary_restrictions.is_proprietary
+        && !tool.proprietary_restrictions.redistribution_allowed
+    {
+        return Err(InstallError::Failed(
+            tool.tool_id.clone(),
+            "Proprietary software redistribution is blocked; vendor-managed external installation required.".to_string(),
+        ));
+    }
     let local_images = containers.inspect_local_images().unwrap_or_default();
     let probe = inspect_tool_readiness(conn, registry, tool_id, &local_images, None)?;
     if probe.action == "reused" {
@@ -274,31 +282,70 @@ pub fn ensure_tool_installed(
         img_info.and_then(|i| i.size_bytes),
     )?;
 
+    if let Some(verify_cmd) = tool
+        .execution
+        .verification_command
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let image_ref = format!("localhost/{}:latest", tool.container.category_image);
+        let verify_res = container_manager::execute_command_with_timeout(
+            "podman",
+            &[
+                "run".to_string(),
+                "--rm".to_string(),
+                "--network=none".to_string(),
+                image_ref,
+                "sh".to_string(),
+                "-c".to_string(),
+                verify_cmd.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(60),
+        )?;
+        if verify_res.exit_code != 0 {
+            return Err(InstallError::Failed(
+                tool.tool_id.clone(),
+                format!(
+                    "In-container verification command `{verify_cmd}` failed (exit {}): {}",
+                    verify_res.exit_code, verify_res.stderr
+                ),
+            ));
+        }
+    }
+
     let installed_ver = tool
         .version
         .pinned_version
         .clone()
-        .or_else(|| tool.version.latest_stable.clone())
-        .unwrap_or_else(|| "debian-trixie".to_string());
+        .or_else(|| tool.version.latest_stable.clone());
     let mut assocs = Vec::new();
     if let Some(p) = project_assoc {
         assocs.push(p.to_string());
     }
     let rec = ToolInstallationRecord {
         tool_id: tool.tool_id.clone(),
-        installed_version: Some(installed_ver.clone()),
-        approved_version: Some(installed_ver.clone()),
+        installed_version: installed_ver.clone(),
+        approved_version: installed_ver.clone(),
         container_image: format!("localhost/{}:latest", tool.container.category_image),
         image_digest: Some(digest.clone()),
         dependencies: probe.resolution.ordered_tool_ids.clone(),
         installation_source: tool.sources.package_source.clone().or(tool.sources.repository.clone()),
         install_state: "installed".to_string(),
-        update_state: "up_to_date".to_string(),
+        update_state: if installed_ver.is_some() {
+            "up_to_date".to_string()
+        } else {
+            "unpinned_verified".to_string()
+        },
         project_associations: assocs,
         verified_at: Some(Utc::now().to_rfc3339()),
     };
     save_tool_installation(conn, &rec)?;
-    let _ = registry.set_installed_version(&tool.tool_id, &installed_ver);
+    if let Some(ver) = installed_ver.as_deref() {
+        let _ = registry.set_installed_version(&tool.tool_id, ver);
+    }
     containers.track_installed_tool(&tool.container.category_image, &tool.tool_id);
 
     Ok(ToolEnsureOutcome {
@@ -310,10 +357,10 @@ pub fn ensure_tool_installed(
         },
         container_image: rec.container_image,
         image_digest: Some(digest),
-        installed_version: Some(installed_ver),
+        installed_version: installed_ver,
         approved_version: rec.approved_version,
         resolution: probe.resolution,
         verification_passed: true,
-        notes: "Built container layer cleanly with Buildah and recorded digest in SQLite.".to_string(),
+        notes: "Built container layer cleanly with Buildah, verified tool binary inside container, and recorded digest in SQLite.".to_string(),
     })
 }

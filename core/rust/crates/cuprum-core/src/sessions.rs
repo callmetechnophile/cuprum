@@ -126,12 +126,13 @@ pub fn list_session_events(
     session_id: Option<&str>,
     limit: usize,
 ) -> Result<Vec<ActivityEventRecord>, SessionError> {
+    let safe_limit = limit.min(i64::MAX as usize) as i64;
     let mut out = Vec::new();
     if let Some(sid) = session_id {
         let mut stmt = conn.prepare(
             "SELECT event_id, session_id, level, component, event_type, message, payload_json, created_at FROM activity_events WHERE session_id = ?1 ORDER BY event_id DESC LIMIT ?2",
         )?;
-        let rows = stmt.query_map(params![sid, limit as i64], |r| {
+        let rows = stmt.query_map(params![sid, safe_limit], |r| {
             let p_raw: String = r.get(6)?;
             Ok(ActivityEventRecord {
                 event_id: r.get(0)?,
@@ -151,7 +152,7 @@ pub fn list_session_events(
         let mut stmt = conn.prepare(
             "SELECT event_id, session_id, level, component, event_type, message, payload_json, created_at FROM activity_events ORDER BY event_id DESC LIMIT ?1",
         )?;
-        let rows = stmt.query_map(params![limit as i64], |r| {
+        let rows = stmt.query_map(params![safe_limit], |r| {
             let p_raw: String = r.get(6)?;
             Ok(ActivityEventRecord {
                 event_id: r.get(0)?,

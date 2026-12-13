@@ -56,19 +56,31 @@ class OAuthStateMismatchError(AuthenticationError):
 
 _SECRET_PATTERNS = [
     re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE),
-    re.compile(r'("(?:access_token|refresh_token|client_secret|oauth_token)"\s*:\s*")[^"]*(")', re.IGNORECASE),
-    re.compile(r"((?:access_token|refresh_token|client_secret|oauth_token)\s*=\s*)[^\s,;]+", re.IGNORECASE),
+    re.compile(
+        r'(["\'](?:access_token|refresh_token|id_token|client_secret|oauth_token|code_verifier|authorization_code|picker_api_key|api_key)["\']\s*:\s*["\'])[^"\']*(["\'])',
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"((?:access_token|refresh_token|id_token|client_secret|oauth_token|code_verifier|authorization_code|picker_api_key|api_key|code)\s*=\s*)[^\s,&;\"']+",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\bya29\.[A-Za-z0-9\-._]+"),
+    re.compile(r"\b1//[A-Za-z0-9\-._]+"),
+    re.compile(r"\bGOCSPX-[A-Za-z0-9\-._]+"),
+    re.compile(r"\bAIza[A-Za-z0-9\-._]{20,}"),
 ]
 
 
 def redact_sensitive_text(text: str) -> str:
-    """Strips OAuth bearer tokens, refresh tokens, and client secrets from log text."""
+    """Strips OAuth bearer tokens, refresh tokens, API keys, and client secrets from log text."""
     cleaned = text
     for pattern in _SECRET_PATTERNS:
         if pattern.groups == 2:
             cleaned = pattern.sub(r"\1[REDACTED]\2", cleaned)
-        else:
+        elif pattern.groups == 1:
             cleaned = pattern.sub(r"\1[REDACTED]", cleaned)
+        else:
+            cleaned = pattern.sub("[REDACTED]", cleaned)
     return cleaned
 
 
@@ -220,11 +232,11 @@ class OAuthTokenBundle:
     display_name: str | None = None
     environment: str = "prod"
 
-    def is_expired(self, now_epoch: float | None = None) -> bool:
+    def is_expired(self, now_epoch: float | None = None, *, leeway_seconds: float = 60.0) -> bool:
         if self.expires_at_epoch is None:
             return False
         now = time.time() if now_epoch is None else now_epoch
-        return now >= self.expires_at_epoch
+        return (now + max(0.0, leeway_seconds)) >= self.expires_at_epoch
 
     def has_scope(self, scope: str) -> bool:
         return scope in self.scopes
@@ -349,6 +361,10 @@ class LoopbackOAuthFlow:
             def do_GET(self) -> None:  # noqa: N802
                 parsed = urllib.parse.urlparse(self.path)
                 qs = urllib.parse.parse_qs(parsed.query)
+                if parsed.path == "/favicon.ico" or not (set(qs.keys()) & {"code", "error", "state"}):
+                    self.send_response(404)
+                    self.end_headers()
+                    return
                 if "error" in qs:
                     result_box["error"] = qs["error"][0]
                 if "state" in qs:
@@ -357,6 +373,7 @@ class LoopbackOAuthFlow:
                     result_box["code"] = qs["code"][0]
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(b"<html><body><h3>Cuprum OAuth completed. You may close this window.</h3></body></html>")
                 done.set()
@@ -538,6 +555,14 @@ class FileCredentialStore:
     def save_token(self, profile: str, bundle: OAuthTokenBundle) -> None:
         path = self._token_path(profile)
         path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(path.parent, 0o700)
+        except OSError:
+            pass
+        if os.name != "nt" and path.parent.as_posix().startswith("/mnt/"):
+            raise AuthenticationError(
+                f"SECURITY ERROR: Refusing to store plaintext OAuth tokens on Windows DrvFs mount `{path.parent}`."
+            )
         path.write_text(_bundle_to_json_bytes(bundle).decode("utf-8") + "\n", encoding="utf-8")
         try:
             os.chmod(path, 0o600)
@@ -594,11 +619,18 @@ def _dpapi_unprotect(cipher: bytes) -> bytes:
         kernel32.LocalFree(out_blob.pbData)
 
 
+def _resolve_wsl_powershell_bin() -> str | None:
+    fixed = Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
+    if fixed.exists():
+        return str(fixed)
+    return shutil.which("powershell.exe")
+
+
 def _ps_protect_via_wsl_bridge(raw: bytes) -> bytes:
     """Invokes Windows DPAPI ProtectedData from WSL2 without passing secrets in CLI arguments."""
-    ps_bin = shutil.which("powershell.exe")
+    ps_bin = _resolve_wsl_powershell_bin()
     if not ps_bin:
-        raise AuthenticationError("Windows DPAPI bridge unavailable: powershell.exe not found on WSL2 PATH.")
+        raise AuthenticationError("Windows DPAPI bridge unavailable: powershell.exe not found.")
     script = (
         "Add-Type -AssemblyName System.Security; "
         "$b64 = [Console]::In.ReadToEnd().Trim(); "
@@ -620,9 +652,9 @@ def _ps_protect_via_wsl_bridge(raw: bytes) -> bytes:
 
 
 def _ps_unprotect_via_wsl_bridge(cipher: bytes) -> bytes:
-    ps_bin = shutil.which("powershell.exe")
+    ps_bin = _resolve_wsl_powershell_bin()
     if not ps_bin:
-        raise AuthenticationError("Windows DPAPI bridge unavailable: powershell.exe not found on WSL2 PATH.")
+        raise AuthenticationError("Windows DPAPI bridge unavailable: powershell.exe not found.")
     script = (
         "Add-Type -AssemblyName System.Security; "
         "$b64 = [Console]::In.ReadToEnd().Trim(); "
@@ -662,7 +694,7 @@ class WindowsDpapiCredentialStore:
     def backend_name(self) -> str:
         if os.name == "nt":
             return "windows_dpapi"
-        if shutil.which("powershell.exe"):
+        if _resolve_wsl_powershell_bin():
             return "wsl2_windows_dpapi_bridge"
         return "linux_0600_file"
 
@@ -677,7 +709,7 @@ class WindowsDpapiCredentialStore:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(_dpapi_protect(raw))
             return
-        if shutil.which("powershell.exe"):
+        if _resolve_wsl_powershell_bin():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(_ps_protect_via_wsl_bridge(raw))
             return
@@ -697,7 +729,7 @@ class WindowsDpapiCredentialStore:
                     return None
                 path = legacy
             return _bundle_from_json_dict(json.loads(_dpapi_unprotect(path.read_bytes()).decode("utf-8")))
-        if shutil.which("powershell.exe"):
+        if _resolve_wsl_powershell_bin():
             if not path.exists():
                 legacy = self.store_dir / f"{sanitize_account_key(profile)}.dpapi.bin"
                 if not legacy.exists():

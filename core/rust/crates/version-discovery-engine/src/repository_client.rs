@@ -83,6 +83,13 @@ impl UpstreamTransport for LiveUpstreamTransport {
             .get(url)
             .set("User-Agent", "cuprum-version-discovery/0.1")
             .set("Accept", "application/json");
+        if url.contains("api.github.com") {
+            if let Ok(tok) = std::env::var("GITHUB_TOKEN").or_else(|_| std::env::var("GH_TOKEN")) {
+                if !tok.trim().is_empty() {
+                    request = request.set("Authorization", &format!("Bearer {}", tok.trim()));
+                }
+            }
+        }
         if let Some(etag) = &req.etag {
             request = request.set("If-None-Match", etag);
         }
@@ -149,30 +156,87 @@ impl UpstreamTransport for LiveUpstreamTransport {
     }
 
     fn git_ls_remote_tags(&self, repo_url: &str, timeout_secs: u64) -> Result<Vec<String>, RepositoryError> {
-        let _ = timeout_secs;
-        let output = Command::new("git")
-            .args(["ls-remote", "--tags", "--refs", repo_url])
+        use std::io::Read;
+        let trimmed = repo_url.trim();
+        if trimmed.is_empty() || trimmed.starts_with('-') {
+            return Err(RepositoryError::GitCommand {
+                repo: repo_url.to_string(),
+                message: "invalid repository URL (empty or starts with `-`)".to_string(),
+            });
+        }
+
+        let timeout = Duration::from_secs(timeout_secs.max(1));
+        let mut child = Command::new("git")
+            .args(["ls-remote", "--tags", "--refs", "--", trimmed])
             .env("GIT_TERMINAL_PROMPT", "0")
-            .output()
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .map_err(|e| RepositoryError::GitCommand {
                 repo: repo_url.to_string(),
                 message: e.to_string(),
             })?;
 
-        if !output.status.success() {
-            return Err(RepositoryError::GitCommand {
-                repo: repo_url.to_string(),
-                message: String::from_utf8_lossy(&output.stderr).trim().to_string(),
-            });
-        }
+        let stdout_pipe = child.stdout.take();
+        let stderr_pipe = child.stderr.take();
+        let out_thread = std::thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(mut r) = stdout_pipe {
+                let _ = r.by_ref().take(8 * 1024 * 1024).read_to_string(&mut s);
+            }
+            s
+        });
+        let err_thread = std::thread::spawn(move || {
+            let mut s = String::new();
+            if let Some(mut r) = stderr_pipe {
+                let _ = r.by_ref().take(1024 * 1024).read_to_string(&mut s);
+            }
+            s
+        });
 
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let tags = stdout
-            .lines()
-            .filter_map(|line| line.split_whitespace().nth(1))
-            .map(|r| r.strip_prefix("refs/tags/").unwrap_or(r).to_string())
-            .collect();
-        Ok(tags)
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let stdout = out_thread.join().unwrap_or_default();
+                    let stderr = err_thread.join().unwrap_or_default();
+                    if !status.success() {
+                        return Err(RepositoryError::GitCommand {
+                            repo: repo_url.to_string(),
+                            message: stderr.trim().to_string(),
+                        });
+                    }
+                    let tags = stdout
+                        .lines()
+                        .filter_map(|line| line.split_whitespace().nth(1))
+                        .map(|r| r.strip_prefix("refs/tags/").unwrap_or(r).to_string())
+                        .collect();
+                    return Ok(tags);
+                }
+                Ok(None) => {
+                    if std::time::Instant::now() >= deadline {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        let _ = out_thread.join();
+                        let _ = err_thread.join();
+                        return Err(RepositoryError::GitCommand {
+                            repo: repo_url.to_string(),
+                            message: format!("git ls-remote timed out after {}s", timeout.as_secs()),
+                        });
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(e) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(RepositoryError::GitCommand {
+                        repo: repo_url.to_string(),
+                        message: e.to_string(),
+                    });
+                }
+            }
+        }
     }
 }
 

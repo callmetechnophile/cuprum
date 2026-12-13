@@ -74,12 +74,31 @@ PERMITTED_OPERATIONS: dict[str, set[str]] = {
 
 
 def _default_credential_store(environment: str = "prod") -> WindowsDpapiCredentialStore:
-    store_dir = (
-        Path(r"D:\Electronics\secrets\tokens")
-        if os.name == "nt"
-        else Path("/mnt/d/Electronics/secrets/tokens")
-    )
+    if os.name == "nt":
+        store_dir = Path(os.environ.get("LOCALAPPDATA", r"D:\Electronics")) / "Cuprum" / "secrets" / "tokens"
+        return WindowsDpapiCredentialStore(store_dir, environment=environment, allow_linux_file_fallback=False)
+    # In WSL2 / Linux, store encrypted DPAPI blobs or 0600 Linux secrets strictly on POSIX ext4 filesystem
+    xdg_data = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
+    store_dir = xdg_data / "cuprum" / "secrets" / "tokens"
     return WindowsDpapiCredentialStore(store_dir, environment=environment, allow_linux_file_fallback=True)
+
+
+def _assert_workspace_path_contained(candidate: Path, *, allow_missing: bool = False) -> Path:
+    ws_env = os.environ.get("CUPRUM_WORKSPACE_ROOT") or os.environ.get("CUPRUM_HOME")
+    allowed_roots = [REPO_ROOT.resolve()]
+    if ws_env:
+        allowed_roots.append(Path(ws_env).resolve())
+    resolved = candidate.resolve(strict=not allow_missing)
+    if not any(resolved == root or root in resolved.parents for root in allowed_roots):
+        raise PermissionError(f"Path `{candidate}` escapes allowed Cuprum workspace roots.")
+    return resolved
+
+
+def _pending_pkce_path(state: str, env_name: str) -> Path:
+    safe = "".join(ch for ch in state if ch.isalnum() or ch in "-_")
+    base = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local" / "state"))) / "cuprum" / "pkce"
+    base.mkdir(parents=True, exist_ok=True)
+    return base / f"{env_name}_{safe}.json"
 
 
 def _error_response(
@@ -127,14 +146,17 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
     try:
         if service == "google_oauth":
             store = _default_credential_store(environment=env_name)
+            account_key = str(payload.get("account_email") or "default").strip() or "default"
             if operation == "account_status":
-                tok = store.load_token("default")
+                tok = store.load_token(account_key)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
                     "data": {
                         "authenticated": tok is not None,
+                        "account_email": (tok.account_email if tok else None) or (None if account_key == "default" else account_key),
+                        "credential_store_backend": store.backend_name,
                         "summary": tok.to_safe_summary() if tok else None,
                     },
                 }
@@ -143,7 +165,17 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
             flow = LoopbackOAuthFlow(cfg)
             if operation == "build_auth_url" or (operation == "authenticate" and payload.get("print_url_only")):
                 pkce = generate_pkce_challenge()
-                auth_url = flow.build_authorization_url(redirect_uri="http://127.0.0.1:0/callback", pkce=pkce)
+                redirect_uri = str(payload.get("redirect_uri") or "http://127.0.0.1:0/callback")
+                auth_url = flow.build_authorization_url(redirect_uri=redirect_uri, pkce=pkce)
+                pkce_file = _pending_pkce_path(pkce.state, env_name)
+                pkce_file.write_text(
+                    json.dumps({"code_verifier": pkce.code_verifier, "redirect_uri": redirect_uri}),
+                    encoding="utf-8",
+                )
+                try:
+                    os.chmod(pkce_file, 0o600)
+                except OSError:
+                    pass
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
@@ -152,43 +184,84 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                         "environment": env_name,
                         "client_id": cfg.client_id,
                         "auth_url": auth_url,
+                        "state": pkce.state,
                         "scope": "https://www.googleapis.com/auth/drive.file",
                     },
                 }
             if operation == "authenticate":
                 token = flow.run_local_browser_flow(open_browser=bool(payload.get("open_browser", True)))
-                store.save_token("default", token)
+                resolved_key = token.account_email or account_key
+                store.save_token(resolved_key, token)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
-                    "data": {"authenticated": True, "summary": token.to_safe_summary()},
+                    "data": {
+                        "authenticated": True,
+                        "environment": env_name,
+                        "account_email": token.account_email or resolved_key,
+                        "scopes": list(token.scopes),
+                        "has_refresh_token": bool(token.refresh_token),
+                        "credential_store_backend": store.backend_name,
+                        "summary": token.to_safe_summary(),
+                    },
                 }
             if operation == "refresh":
-                tok = store.load_token("default")
+                tok = store.load_token(account_key)
                 if tok is None or not tok.refresh_token:
                     return _error_response(request_id, "OAUTH_NO_REFRESH_TOKEN", "No stored refresh token.")
-                refreshed = flow.refresh_access_token(tok.refresh_token, existing=tok)
-                store.save_token("default", refreshed)
+                refreshed = flow.refresh_access_token(tok)
+                resolved_key = refreshed.account_email or account_key
+                store.save_token(resolved_key, refreshed)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
-                    "data": {"refreshed": True, "summary": refreshed.to_safe_summary()},
+                    "data": {
+                        "refreshed": True,
+                        "environment": env_name,
+                        "account_email": refreshed.account_email or resolved_key,
+                        "scopes": list(refreshed.scopes),
+                        "has_refresh_token": bool(refreshed.refresh_token),
+                        "credential_store_backend": store.backend_name,
+                        "summary": refreshed.to_safe_summary(),
+                    },
                 }
             if operation == "revoke":
-                revoked = flow.revoke_and_logout(store, "default")
+                revoked = flow.revoke_and_logout(store, account_key)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
-                    "data": {"revoked": revoked},
+                    "data": {"revoked": revoked, "environment": env_name, "account_email": account_key},
                 }
 
         if service == "google_drive":
             store = _default_credential_store(environment=env_name)
+            account_key = str(payload.get("account_email") or "default").strip() or "default"
             backend = GoogleDriveV3Backend()
-            adapter = DriveAdapter(backend=backend, credential_store=store)
+            ws_dir = Path(os.environ.get("CUPRUM_WORKSPACE_ROOT") or (REPO_ROOT / "metadata"))
+            drive_cfg = payload.get("config_path") or (ws_dir / "metadata" / "drive.yaml")
+            adapter = DriveAdapter(
+                backend=backend,
+                credential_store=store,
+                config_path=Path(drive_cfg) if drive_cfg else None,
+                account_profile=account_key,
+            )
+            if payload.get("folder_url") and operation == "sync_bidirectional":
+                adapter.connect_folder(
+                    str(payload["folder_url"]),
+                    verify_write=False,
+                    require_picker_grant=not bool(payload.get("allow_public_link", False)),
+                    allow_public_link=bool(payload.get("allow_public_link", False)),
+                )
+            elif payload.get("folder_id") and operation == "sync_bidirectional" and adapter._folder_config is None:
+                adapter.connect_folder(
+                    f"https://drive.google.com/drive/folders/{payload['folder_id']}",
+                    verify_write=False,
+                    require_picker_grant=not bool(payload.get("allow_public_link", False)),
+                    allow_public_link=bool(payload.get("allow_public_link", False)),
+                )
             if operation == "list_files":
                 fid = str(payload.get("folder_id", ""))
                 files = adapter.list_files(fid)
@@ -225,6 +298,14 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "status": "success",
                     "data": {
                         "connected": res.connected,
+                        "environment": env_name,
+                        "account_email": account_key,
+                        "folder_id": res.config.folder_id,
+                        "can_read": res.permissions.can_read,
+                        "can_create": res.permissions.can_create,
+                        "can_update": res.permissions.can_update,
+                        "can_delete": res.permissions.can_delete,
+                        "trashed": False,
                         "message": res.message,
                         "security_warnings": res.security_warnings,
                         "config": res.config.to_safe_yaml_dict(),
@@ -243,12 +324,17 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "request_id": request_id,
                     "status": "success",
                     "data": {
+                        "environment": env_name,
+                        "account_email": account_key,
+                        "folder_id": res.config.folder_id,
+                        "cuprum_root_id": res.config.cuprum_root_id,
+                        "subfolders": res.config.subfolders,
                         "initialized_subfolders": res.initialized_subfolders,
                         "config": res.config.to_safe_yaml_dict(),
                     },
                 }
             if operation == "sync_bidirectional":
-                local_path = Path(str(payload.get("local_path", "")))
+                local_path = _assert_workspace_path_contained(Path(str(payload.get("local_path", ""))))
                 sub = str(payload.get("target_subfolder", "registry"))
                 res = adapter.sync_bidirectional(local_path, target_subfolder=sub)
                 return {
@@ -256,6 +342,9 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "request_id": request_id,
                     "status": "success",
                     "data": {
+                        "environment": env_name,
+                        "account_email": account_key,
+                        "folder_id": adapter._folder_config.folder_id if adapter._folder_config else None,
                         "uploaded_count": len(res.get("uploaded", [])),
                         "downloaded_count": len(res.get("downloaded", [])),
                         "conflicts": res.get("conflicts", []),
@@ -265,10 +354,8 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
 
         if service == "google_colab":
             cli = GoogleColabCliAdapter()
-            helper = ColabAdapter()
             if operation == "detect_cli":
                 detected = cli.detect_cli()
-                caps = helper.discover_capabilities()
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
@@ -277,22 +364,22 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                         "detected": detected is not None,
                         "cli_path": detected,
                         "version": ".".join(map(str, cli.get_cli_version())) if detected else None,
-                        "note": caps.note,
                     },
                 }
             if operation == "discover_capabilities":
-                caps = helper.discover_capabilities()
+                detected = cli.detect_cli()
+                caps = sorted(cli.discover_capabilities()) if detected else []
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
                     "data": {
-                        "cli_available": caps.cli_available,
-                        "authenticated": caps.authenticated,
-                        "cpu_available": caps.cpu_available,
-                        "gpu_available": caps.gpu_available,
-                        "tpu_available": caps.tpu_available,
-                        "note": caps.note,
+                        "cli_available": detected is not None,
+                        "subcommands": caps,
+                        "cpu_available": detected is not None,
+                        "gpu_available": None,
+                        "tpu_available": None,
+                        "note": "Real capabilities discovered via GoogleColabCliAdapter; GPU/TPU requires runtime session query.",
                     },
                 }
             if operation == "list_sessions":
@@ -316,17 +403,19 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "data": {"session": asdict(session)},
                 }
             if operation == "upload_file":
+                local_src = _assert_workspace_path_contained(Path(str(payload.get("local_path", ""))))
                 out = cli.upload_file(
-                    Path(str(payload.get("local_path", ""))),
+                    local_src,
                     str(payload.get("remote_path", "")),
                     session=payload.get("session_id"),
                     user_authorized=bool(payload.get("user_authorized", False)),
                 )
                 return {"protocol_version": PROTOCOL_VERSION, "request_id": request_id, "status": "success", "data": out}
             if operation == "download_file":
+                local_dst = _assert_workspace_path_contained(Path(str(payload.get("local_path", ""))), allow_missing=True)
                 out_path = cli.download_file(
                     str(payload.get("remote_path", "")),
-                    Path(str(payload.get("local_path", ""))),
+                    local_dst,
                     session=payload.get("session_id"),
                 )
                 return {
@@ -336,15 +425,17 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "data": {"local_path": str(out_path)},
                 }
             if operation == "execute_script":
+                script_src = _assert_workspace_path_contained(Path(str(payload.get("script_path", ""))))
                 out = cli.execute_script(
-                    Path(str(payload.get("script_path", ""))),
+                    script_src,
                     session=payload.get("session_id"),
                     timeout=float(payload.get("timeout_seconds", 300)),
                 )
                 return {"protocol_version": PROTOCOL_VERSION, "request_id": request_id, "status": "success", "data": asdict(out)}
             if operation == "execute_notebook":
+                nb_src = _assert_workspace_path_contained(Path(str(payload.get("notebook_path", ""))))
                 out = cli.execute_notebook(
-                    Path(str(payload.get("notebook_path", ""))),
+                    nb_src,
                     session=payload.get("session_id"),
                     timeout=float(payload.get("timeout_seconds", 300)),
                 )

@@ -8,12 +8,48 @@
 
 use crate::drive::ensure_no_secret_fields;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 use thiserror::Error;
 use uuid::Uuid;
+
+const MAX_ADAPTER_CAPTURE_BYTES: usize = 8 * 1024 * 1024;
+
+#[cfg(unix)]
+fn kill_adapter_process_tree(pid: u32) {
+    let pgid = format!("-{pid}");
+    let _ = Command::new("kill").args(["-KILL", "--", &pgid]).status();
+    let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
+}
+
+#[cfg(windows)]
+fn kill_adapter_process_tree(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+fn spawn_adapter_reader<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let Some(mut reader) = pipe else {
+            return Vec::new();
+        };
+        let mut buf = Vec::new();
+        let mut limited = reader.by_ref().take(MAX_ADAPTER_CAPTURE_BYTES as u64);
+        let _ = limited.read_to_end(&mut buf);
+        let mut sink = [0u8; 4096];
+        while let Ok(n) = reader.read(&mut sink) {
+            if n == 0 {
+                break;
+            }
+        }
+        buf
+    })
+}
 
 pub const ADAPTER_PROTOCOL_VERSION: &str = "1.0";
 
@@ -135,18 +171,25 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
             self.repo_root.display()
         );
 
-        let mut child = Command::new(&self.python_bin)
-            .arg(&script)
+        let mut cmd = Command::new(&self.python_bin);
+        cmd.arg(&script)
             .current_dir(&self.repo_root)
             .env("PYTHONPATH", py_path)
             .env("CUPRUM_HOME", &self.repo_root)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| {
-                ExternalAdapterError::Unavailable(self.python_bin.display().to_string(), e.to_string())
-            })?;
+            .stderr(Stdio::piped());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
+        }
+
+        let mut child = cmd.spawn().map_err(|e| {
+            ExternalAdapterError::Unavailable(self.python_bin.display().to_string(), e.to_string())
+        })?;
+        let pid = child.id();
 
         let serialized = serde_json::to_string(request)
             .map_err(|e| ExternalAdapterError::InvalidResponse(e.to_string()))?;
@@ -155,19 +198,21 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
             let _ = stdin.write_all(b"\n");
         }
 
+        let out_handle = spawn_adapter_reader(child.stdout.take());
+        let err_handle = spawn_adapter_reader(child.stderr.take());
+
         let deadline = std::time::Instant::now() + timeout;
         loop {
             match child.try_wait() {
-                Ok(Some(_)) => {
-                    let output = child.wait_with_output().map_err(|e| {
-                        ExternalAdapterError::Unavailable("python_adapter".to_string(), e.to_string())
-                    })?;
-                    let stdout_raw = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                Ok(Some(status)) => {
+                    let stdout_bytes = out_handle.join().unwrap_or_default();
+                    let stderr_bytes = err_handle.join().unwrap_or_default();
+                    let stdout_raw = String::from_utf8_lossy(&stdout_bytes).trim().to_string();
                     if stdout_raw.is_empty() {
-                        let stderr_raw = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                        let stderr_raw = String::from_utf8_lossy(&stderr_bytes).trim().to_string();
                         return Err(ExternalAdapterError::InvalidResponse(format!(
                             "Empty adapter output (exit {:?}): {stderr_raw}",
-                            output.status.code()
+                            status.code()
                         )));
                     }
                     let parsed: ExternalAdapterResponse = serde_json::from_str(&stdout_raw).map_err(|e| {
@@ -177,16 +222,24 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
                 }
                 Ok(None) => {
                     if std::time::Instant::now() >= deadline {
+                        kill_adapter_process_tree(pid);
                         let _ = child.kill();
                         let _ = child.wait();
+                        let _ = out_handle.join();
+                        let _ = err_handle.join();
                         return Err(ExternalAdapterError::Timeout(
                             request.operation.clone(),
                             timeout,
                         ));
                     }
-                    std::thread::sleep(Duration::from_millis(25));
+                    std::thread::sleep(Duration::from_millis(15));
                 }
                 Err(e) => {
+                    kill_adapter_process_tree(pid);
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_handle.join();
+                    let _ = err_handle.join();
                     return Err(ExternalAdapterError::Unavailable(
                         "python_adapter".to_string(),
                         e.to_string(),

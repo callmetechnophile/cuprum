@@ -206,3 +206,53 @@ def test_expired_token_auto_refreshes_when_oauth_flow_attached(tmp_path: Path) -
     res = adapter.connect_folder(f"https://drive.google.com/drive/folders/{folder_id}")
     assert res.connected is True
     assert store.load_token("default").access_token == "refreshed-access-789"
+
+
+def test_external_adapter_refresh_and_build_auth_url_regression(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    sys.path.insert(0, str(ROOT_DIR / "adapters"))
+    import external_adapter  # noqa: E402
+
+    store = WindowsDpapiCredentialStore(tmp_path / "ext_creds", environment="prod", allow_linux_file_fallback=True)
+    store.save_token(
+        "builder@example.com",
+        OAuthTokenBundle(
+            access_token="old-acc",
+            refresh_token="valid-ref",
+            account_email="builder@example.com",
+        ),
+    )
+    monkeypatch.setattr(external_adapter, "_default_credential_store", lambda environment="prod": store)
+    monkeypatch.setenv("CUPRUM_GOOGLE_CLIENT_ID", "12345.apps.googleusercontent.com")
+    monkeypatch.setattr(
+        external_adapter.LoopbackOAuthFlow,
+        "refresh_access_token",
+        lambda self, bundle: OAuthTokenBundle(
+            access_token="new-acc",
+            refresh_token=bundle.refresh_token,
+            account_email=bundle.account_email,
+        ),
+    )
+    resp = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-ref-1",
+            "service": "google_oauth",
+            "operation": "refresh",
+            "payload": {"environment": "prod", "account_email": "builder@example.com"},
+        }
+    )
+    assert resp["status"] == "success"
+    assert resp["data"]["account_email"] == "builder@example.com"
+    assert store.load_token("builder@example.com").access_token == "new-acc"
+
+    url_resp = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-url-1",
+            "service": "google_oauth",
+            "operation": "build_auth_url",
+            "payload": {"environment": "prod"},
+        }
+    )
+    assert url_resp["status"] == "success"
+    assert url_resp["data"].get("state")

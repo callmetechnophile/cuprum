@@ -1,15 +1,3 @@
-"""Podman adapter package."""
+"""Cuprum Podman package (runtime execution is owned by Rust `container-manager`)."""
 
-from .podman_adapter import (
-    PodmanCheckResult,
-    build_storage_conf,
-    format_buildah_command,
-    probe_podman_and_buildah,
-)
-
-__all__ = [
-    "PodmanCheckResult",
-    "build_storage_conf",
-    "format_buildah_command",
-    "probe_podman_and_buildah",
-]
+__all__: list[str] = []

@@ -160,7 +160,7 @@ def test_live_google_colab_integration() -> None:
         script_path.unlink(missing_ok=True)
 
 
-def test_live_unix_socket_daemon_integration() -> None:
+def test_live_unix_socket_daemon_integration(tmp_path: Path) -> None:
     if os.name == "nt":
         if not _has_debian13_wsl():
             pytest.skip(
@@ -184,8 +184,45 @@ def test_live_unix_socket_daemon_integration() -> None:
         assert res.returncode == 0, res.stderr
         assert "'status': 'ok'" in res.stdout or '"status": "ok"' in res.stdout
     else:
+        import time as _t
+
         assert hasattr(sys.modules["socket"], "AF_UNIX")
         from cuprum_api.ipc import UnixSocketTransport  # noqa: E402
 
-        resp = UnixSocketTransport("/run/cuprum/cuprum.sock").call("health_check", {})
-        assert resp["status"] == "ok"
+        if Path("/run/cuprum/cuprum.sock").exists():
+            resp = UnixSocketTransport("/run/cuprum/cuprum.sock").call("health_check", {})
+            assert resp["status"] == "ok"
+            return
+
+        cuprumd = None
+        for sub in ("debug", "release"):
+            cand = ROOT_DIR / "core" / "rust" / "target" / sub / "cuprumd"
+            if cand.exists():
+                cuprumd = cand
+                break
+        if cuprumd is None:
+            pytest.skip("No /run/cuprum/cuprum.sock and no compiled cuprumd binary found.")
+
+        sock = tmp_path / "cuprum.sock"
+        env = os.environ.copy()
+        env["CUPRUM_HOME"] = str(ROOT_DIR)
+        env["CUPRUM_WORKSPACE_ROOT"] = str(tmp_path / "ws")
+        env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
+        env["CUPRUM_SOCKET_PATH"] = str(sock)
+        proc = subprocess.Popen(
+            [str(cuprumd)],
+            cwd=str(ROOT_DIR),
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            deadline = _t.time() + 5.0
+            while _t.time() < deadline and not sock.exists():
+                _t.sleep(0.05)
+            resp = UnixSocketTransport(str(sock)).call("health_check", {})
+            assert resp["status"] == "ok"
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)

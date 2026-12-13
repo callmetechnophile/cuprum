@@ -179,14 +179,26 @@ pub fn install_missing_debian_packages(
         )));
     }
 
+    let mut filtered_packages = Vec::new();
+    for pkg in missing_packages {
+        let t = pkg.trim();
+        if t.is_empty() || t.starts_with('-') {
+            return Err(ProvisionError::Policy(format!(
+                "Invalid Debian package identifier `{pkg}`"
+            )));
+        }
+        filtered_packages.push(t.to_string());
+    }
+
     let mut args = vec![
         "-o".to_string(),
         cache_arg,
         "install".to_string(),
         "-y".to_string(),
         "--no-install-recommends".to_string(),
+        "--".to_string(),
     ];
-    args.extend(missing_packages.iter().cloned());
+    args.extend(filtered_packages.iter().cloned());
     let install_res = execute_command_with_timeout(
         "apt-get",
         &args,
@@ -194,8 +206,14 @@ pub fn install_missing_debian_packages(
         &[("DEBIAN_FRONTEND".to_string(), "noninteractive".to_string())],
         Duration::from_secs(300),
     )?;
+    if install_res.exit_code != 0 {
+        return Err(ProvisionError::Policy(format!(
+            "apt-get install failed (exit {}): {}",
+            install_res.exit_code, install_res.stderr
+        )));
+    }
     Ok(serde_json::json!({
-        "installed": missing_packages,
+        "installed": filtered_packages,
         "exit_code": install_res.exit_code,
         "stdout": install_res.stdout,
         "stderr": install_res.stderr,

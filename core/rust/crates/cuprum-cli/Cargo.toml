@@ -9,7 +9,6 @@ name = "cuprum"
 path = "src/main.rs"
 
 [dependencies]
-cuprum-core = { path = "../cuprum-core" }
 environment-engine = { path = "../environment-engine" }
 ipc-server = { path = "../ipc-server" }
 serde.workspace = true
@@ -19,4 +18,5 @@ tokio.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+cuprum-core = { path = "../cuprum-core" }
 storage-manager = { path = "../storage-manager" }

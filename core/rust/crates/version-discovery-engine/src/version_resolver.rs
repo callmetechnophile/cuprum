@@ -155,6 +155,15 @@ pub fn parse_version(raw: &str) -> Option<ParsedVersion> {
         }
     }
 
+    if components.len() == 1 && (19900101..=21001231).contains(&components[0]) {
+        let y = components[0] / 10000;
+        let m = (components[0] / 100) % 100;
+        let d = components[0] % 100;
+        if (1..=12).contains(&m) && (1..=31).contains(&d) {
+            components = vec![y, m, d];
+        }
+    }
+
     if components.is_empty() {
         return None;
     }
@@ -243,6 +252,8 @@ mod tests {
         assert_eq!(compare_versions("5.034", "5.036"), VersionComparison::Newer);
         assert_eq!(compare_versions("9.0.1", "9.0.1"), VersionComparison::Same);
         assert_eq!(compare_versions("9.1.0", "9.0.9"), VersionComparison::Older);
+        assert_eq!(compare_versions("20250910", "2025.09.10"), VersionComparison::Same);
+        assert_eq!(compare_versions("2025.09.10", "20250911"), VersionComparison::Newer);
     }
 
     #[test]

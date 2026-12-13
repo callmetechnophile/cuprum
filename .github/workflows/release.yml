@@ -108,6 +108,7 @@ jobs:
       - name: Resolve version & package release
         env:
           CUPRUM_SIGNING_PRIVATE_KEY: ${{ secrets.CUPRUM_SIGNING_PRIVATE_KEY }}
+          CUPRUM_SIGNING_CERT_PEM: ${{ secrets.CUPRUM_SIGNING_CERT_PEM }}
         run: |
           chmod +x dist-stage/amd64/* dist-stage/arm64/*
           VERSION="${{ github.event.inputs.version || '' }}"
@@ -116,10 +117,25 @@ jobs:
           fi
           CHANNEL="${{ github.event.inputs.channel || 'stable' }}"
           SIGN_ARGS=()
+          KEY_TMP=""
+          CERT_TMP=""
+          cleanup_sign_files() {
+            rm -f "${KEY_TMP}" "${CERT_TMP}"
+          }
+          trap cleanup_sign_files EXIT
           if [[ -n "${CUPRUM_SIGNING_PRIVATE_KEY:-}" ]]; then
-            printf '%s\n' "${CUPRUM_SIGNING_PRIVATE_KEY}" > /tmp/cuprum-signing.key
-            chmod 0600 /tmp/cuprum-signing.key
-            SIGN_ARGS=(--signing-key /tmp/cuprum-signing.key)
+            umask 077
+            KEY_TMP="$(mktemp "${RUNNER_TEMP}/cuprum-signing.XXXXXX")"
+            printf '%s\n' "${CUPRUM_SIGNING_PRIVATE_KEY}" > "${KEY_TMP}"
+            SIGN_ARGS+=(--signing-key "${KEY_TMP}")
+            if [[ -n "${CUPRUM_SIGNING_CERT_PEM:-}" ]]; then
+              CERT_TMP="$(mktemp "${RUNNER_TEMP}/cuprum-cert.XXXXXX.pem")"
+              printf '%s\n' "${CUPRUM_SIGNING_CERT_PEM}" > "${CERT_TMP}"
+              SIGN_ARGS+=(--cert "${CERT_TMP}")
+            fi
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "SECURITY ERROR: CUPRUM_SIGNING_PRIVATE_KEY secret is required for tagged releases." >&2
+            exit 1
           fi
           bash distribution/common/package-release.sh \
             --version "${VERSION}" \
@@ -128,7 +144,6 @@ jobs:
             --arm64-bin-dir dist-stage/arm64 \
             --out-dir distribution/release \
             "${SIGN_ARGS[@]}"
-          rm -f /tmp/cuprum-signing.key
       - name: Validate manifest against schema
         run: |
           python3 -c '
@@ -156,7 +171,9 @@ jobs:
             distribution/release/cuprum-linux-amd64.tar.gz \
             distribution/release/cuprum-linux-arm64.tar.gz \
             distribution/release/manifest.json \
+            distribution/release/manifest.json.sig \
             distribution/release/checksums.txt \
             distribution/release/install.ps1 \
+            distribution/release/install.ps1.sig \
             distribution/release/install.sh \
-            distribution/release/*.sig || true
+            distribution/release/install.sh.sig

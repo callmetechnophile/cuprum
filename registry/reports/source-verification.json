@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-13T09:27:27.908128+00:00",
+  "generated_at": "2026-12-13T15:49:42.542401+00:00",
   "total_tools": 138,
   "counts": {
     "verified": 0,
@@ -480,7 +480,7 @@
       "verification_status": "partially_verified",
       "repository": null,
       "package_source": "apt:gcc-arm-none-eabi / Arm tarball",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "riscv_gnu_toolchain": {
@@ -680,7 +680,7 @@
       "verification_status": "partially_verified",
       "repository": null,
       "package_source": "apt:make",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "llvm_mlir": {
@@ -856,7 +856,7 @@
       "verification_status": "partially_verified",
       "repository": "https://hg.octave.org/octave",
       "package_source": "apt:octave",
-      "discovery_adapter": "git_tags",
+      "discovery_adapter": "vendor_metadata",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "scikit_rf": {
@@ -872,7 +872,7 @@
       "verification_status": "partially_verified",
       "repository": null,
       "package_source": "pypi:numpy scipy sympy matplotlib pandas",
-      "discovery_adapter": "pypi",
+      "discovery_adapter": "package_metadata",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "pytorch": {
@@ -1056,7 +1056,7 @@
       "verification_status": "partially_verified",
       "repository": null,
       "package_source": "apt:texlive-latex-recommended",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "typst": {
@@ -1096,7 +1096,7 @@
       "verification_status": "partially_verified",
       "repository": null,
       "package_source": "apt:sqlite3 libsqlite3-dev",
-      "discovery_adapter": "debian_apt",
+      "discovery_adapter": "package_metadata",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "postgresql_client": {

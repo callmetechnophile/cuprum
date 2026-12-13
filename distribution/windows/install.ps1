@@ -282,8 +282,9 @@ try {
     $wslCert = Convert-ToWslPath $CertPath
 
     $installShLocal = Join-Path $PSScriptRoot "..\linux\install.sh"
+    $installShPath = Join-Path $workTmp "install.sh"
     if (Test-Path $installShLocal) {
-        Copy-Item $installShLocal (Join-Path $workTmp "install.sh") -Force
+        Copy-Item $installShLocal $installShPath -Force
     }
     else {
         $baseUrl = if ($Version) {
@@ -292,12 +293,33 @@ try {
         else {
             "https://github.com/$RepoSlug/releases/latest/download"
         }
-        Invoke-WebRequest -Uri "$baseUrl/install.sh" -OutFile (Join-Path $workTmp "install.sh") -UseBasicParsing
+        $installSigPath = Join-Path $workTmp "install.sh.sig"
+        Invoke-WebRequest -Uri "$baseUrl/install.sh" -OutFile $installShPath -UseBasicParsing
+        Invoke-WebRequest -Uri "$baseUrl/install.sh.sig" -OutFile $installSigPath -UseBasicParsing
+
+        # Verify standalone install.sh cryptographically against the same trusted cert before running in WSL2
+        $certRaw = [System.IO.File]::ReadAllText($CertPath)
+        $cert = if ($certRaw -match "-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----") {
+            [System.Security.Cryptography.X509Certificates.X509Certificate2]::new([Convert]::FromBase64String(($Matches[1] -replace "\s+", "")))
+        } else {
+            [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($CertPath)
+        }
+        $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
+        if (-not $rsa -or -not $rsa.VerifyData(
+            [System.IO.File]::ReadAllBytes($installShPath),
+            [System.IO.File]::ReadAllBytes($installSigPath),
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+        )) {
+            throw "SECURITY ERROR: Signature verification FAILED for downloaded 'install.sh'."
+        }
     }
 
+    function Escape-BashSingle { param([string]$s) return "'" + ($s -replace "'", "'\''") + "'" }
     $repairFlag = if ($Repair) { "--repair" } else { "" }
-    $debCmd = "bash '$wslBundleDir/install.sh' --workspace '$DebianWorkspaceRoot' --release-dir '$wslBundleDir' --cert '$wslCert' --non-interactive $repairFlag"
-    & wsl.exe -d $DistroName -- bash -lc $debCmd
+    $debCmd = "bash $(Escape-BashSingle "$wslBundleDir/install.sh") --workspace $(Escape-BashSingle $DebianWorkspaceRoot) --release-dir $(Escape-BashSingle $wslBundleDir) --cert $(Escape-BashSingle $wslCert) --non-interactive $repairFlag"
+    $debB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("set -euo pipefail`n$debCmd`n"))
+    & wsl.exe -d $DistroName -- bash -lc "echo '$debB64' | base64 -d | bash -s"
     if ($LASTEXITCODE -ne 0) {
         throw "Debian installation failed with exit code $LASTEXITCODE."
     }
@@ -337,9 +359,11 @@ if (-not $CuprumArgs -or $CuprumArgs.Count -eq 0) {
     $CuprumArgs = @("status")
 }
 $joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -join " "
-$wsExport = if ($ws) { "export CUPRUM_WORKSPACE_ROOT='$ws';" } else { "" }
-$script = "$wsExport if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then nohup cuprumd >/tmp/cuprumd.log 2>&1 & sleep 1; fi; exec cuprum $joined"
-& wsl.exe -d $distro -- bash -lc $script
+$wsEscaped = if ($ws) { "'" + ($ws -replace "'", "'\''") + "'" } else { "" }
+$wsExport = if ($wsEscaped) { "export CUPRUM_WORKSPACE_ROOT=$wsEscaped;" } else { "" }
+$script = "$wsExport state_dir=`"\${XDG_STATE_HOME:-\$HOME/.local/state}/cuprum`"; mkdir -p `"`$state_dir`" && chmod 700 `"`$state_dir`"; if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then nohup cuprumd >`"`$state_dir/cuprumd.log`" 2>&1 & for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/cuprum/cuprum.sock ] && break; sleep 0.25; done; fi; exec cuprum $joined"
+$scriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("set -euo pipefail`n$script`n"))
+& wsl.exe -d $distro -- bash -lc "echo '$scriptB64' | base64 -d | bash -s"
 exit $LASTEXITCODE
 '@
     $launcherPs1Path = Join-Path $LauncherDir "cuprum.ps1"

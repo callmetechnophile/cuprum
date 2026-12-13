@@ -38,17 +38,17 @@ async fn main() {
                 ws_root.join("registry/data/electronics-tools.json")
             }
         });
-    let db_path = std::env::var("CUPRUM_SQLITE_PATH")
-        .ok()
-        .map(PathBuf::from)
-        .or_else(|| {
+    let db_path = match std::env::var("CUPRUM_SQLITE_PATH") {
+        Ok(raw) if raw.trim() == ":memory:" => None,
+        Ok(raw) if !raw.trim().is_empty() => Some(PathBuf::from(raw)),
+        _ => {
             let default_db = ws_root.join("registry/cuprum.sqlite");
-            if default_db.parent().is_some_and(|p| p.exists()) {
-                Some(default_db)
-            } else {
-                None
+            if let Some(parent) = default_db.parent() {
+                let _ = std::fs::create_dir_all(parent);
             }
-        });
+            Some(default_db)
+        }
+    };
 
     let engine = match CuprumEngine::open(&manifest_path, db_path.as_deref(), StorageUsage::default()) {
         Ok(e) => Arc::new(Mutex::new(e)),
@@ -70,7 +70,6 @@ async fn main() {
         let sock_path = std::env::var("CUPRUM_SOCKET_PATH")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from(ipc_server::DEFAULT_SOCKET_PATH));
-        println!("cuprumd listening on {}", sock_path.display());
         if let Err(err) = ipc_server::serve_unix_socket(&sock_path, engine, rx).await {
             eprintln!("cuprumd server error: {err}");
             std::process::exit(1);
@@ -81,7 +80,6 @@ async fn main() {
     {
         let pipe_name = std::env::var("CUPRUM_WINDOWS_PIPE")
             .unwrap_or_else(|_| ipc_server::DEFAULT_WINDOWS_PIPE.to_string());
-        println!("cuprumd listening on {pipe_name}");
         if let Err(err) = ipc_server::serve_windows_named_pipe(&pipe_name, engine, rx).await {
             eprintln!("cuprumd named pipe server error: {err}");
             std::process::exit(1);

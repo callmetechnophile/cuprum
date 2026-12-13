@@ -75,7 +75,7 @@ impl ToolProvisioner for MockProvisioner {
         let ver = target_version.unwrap_or("1.0.0").to_string();
         let digest = format!("sha256:new-{ver}");
         Ok(ProvisionResult {
-            installed_version: ver,
+            installed_version: Some(ver),
             container_image: img_name,
             image_digest: digest,
             verification_passed: true,

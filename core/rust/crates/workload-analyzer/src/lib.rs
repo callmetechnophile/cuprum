@@ -223,6 +223,9 @@ pub fn analyze_footprint_with_profiles(
         (None, Confidence::Unknown, "gpu_not_requested".to_string())
     };
 
+    let has_all_static_sizes = tool.size.installed_mb.is_some()
+        && tool.size.container_image_mb.is_some()
+        && tool.size.dependency_overhead_mb.is_some();
     let total_storage_mb = match (temp_mb, output_mb) {
         (Some(t), Some(o)) => Some(round3(
             tool.size.installed_mb.unwrap_or(0.0)
@@ -324,8 +327,18 @@ pub fn analyze_footprint_with_profiles(
         total_expected_storage_mb: MetricEstimate {
             value: total_storage_mb,
             unit: "MB".to_string(),
-            confidence: if total_storage_mb.is_some() { Confidence::Low } else { Confidence::Unknown },
-            estimation_method: "sum_disk_footprints_excluding_ram".to_string(),
+            confidence: if total_storage_mb.is_some() && has_all_static_sizes {
+                Confidence::Medium
+            } else if total_storage_mb.is_some() {
+                Confidence::Low
+            } else {
+                Confidence::Unknown
+            },
+            estimation_method: if has_all_static_sizes {
+                "sum_disk_footprints_excluding_ram".to_string()
+            } else {
+                "partial_sum_unknown_static_omitted".to_string()
+            },
             measured: false,
         },
     }

@@ -65,9 +65,10 @@ def test_router_rejects_incompatible_choice_and_never_falls_back_silently(tmp_pa
         cuprumd = next(
             p
             for p in (
+                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
+                ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
                 Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
                 Path("/usr/local/bin/cuprumd"),
-                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
             )
             if p.exists()
         )
@@ -146,6 +147,8 @@ def test_hybrid_workflow_validation_via_rust_ipc(tmp_path: Path) -> None:
         cuprumd = next(
             p
             for p in (
+                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
+                ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
                 Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
                 Path("/usr/local/bin/cuprumd"),
             )

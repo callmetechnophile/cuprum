@@ -151,7 +151,15 @@ pub fn ensure_no_secret_fields(val: &serde_json::Value) -> Result<(), DriveContr
                 let lower = k.to_ascii_lowercase();
                 if matches!(
                     lower.as_str(),
-                    "access_token" | "refresh_token" | "client_secret" | "id_token" | "oauth_token"
+                    "access_token"
+                        | "refresh_token"
+                        | "client_secret"
+                        | "id_token"
+                        | "oauth_token"
+                        | "code_verifier"
+                        | "authorization_code"
+                        | "api_key"
+                        | "picker_api_key"
                 ) && !v.is_null()
                 {
                     return Err(DriveControlError::PolicyViolation(format!(

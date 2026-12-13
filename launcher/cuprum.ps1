@@ -26,18 +26,19 @@ function Resolve-CuprumHome {
     return ""
 }
 
+function Escape-BashSingle { param([string]$Value) return "'" + ($Value -replace "'", "'\''") + "'" }
 $repoWin = Resolve-CuprumHome
 $exportHome = ""
 if ($repoWin -and ($repoWin -match "^([A-Za-z]):\\(.*)$")) {
     $repoWsl = "/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\', '/')"
-    $exportHome = "export CUPRUM_HOME='$repoWsl'"
+    $exportHome = "export CUPRUM_HOME=$(Escape-BashSingle $repoWsl)"
 }
 else {
     $launcherCfg = Join-Path $env:LOCALAPPDATA "Cuprum\launcher.json"
     if (Test-Path $launcherCfg) {
         $cfg = Get-Content -Raw $launcherCfg | ConvertFrom-Json
         if ($cfg.debian_workspace) {
-            $exportHome = "export CUPRUM_WORKSPACE_ROOT='$($cfg.debian_workspace)'"
+            $exportHome = "export CUPRUM_WORKSPACE_ROOT=$(Escape-BashSingle ([string]$cfg.debian_workspace))"
         }
     }
 }
@@ -64,9 +65,11 @@ $joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -joi
 $cmdLines = @(
     "set -euo pipefail"
     "$exportHome"
+    "STATE_DIR=`"\${XDG_STATE_HOME:-\$HOME/.local/state}/cuprum`""
+    "mkdir -p `"`$STATE_DIR`" && chmod 700 `"`$STATE_DIR`""
     "if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then"
-    "  nohup cuprumd >/tmp/cuprumd.log 2>&1 &"
-    "  sleep 1"
+    "  nohup cuprumd >`"`$STATE_DIR/cuprumd.log`" 2>&1 &"
+    "  for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/cuprum/cuprum.sock ] && break; sleep 0.25; done"
     "fi"
     "if command -v cuprum >/dev/null 2>&1; then"
     "  exec cuprum $joined"

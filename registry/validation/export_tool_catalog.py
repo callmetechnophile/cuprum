@@ -19,12 +19,15 @@ def _classify_adapter(repo_url: str | None, package_source: str | None) -> tuple
             return "git", "github_releases", f"{repo_url.rstrip('/')}/releases"
         if "gitlab" in lower:
             return "git", "gitlab_releases", f"{repo_url.rstrip('/')}/-/releases"
+        if "hg." in lower or "mercurial" in lower:
+            return "vendor", "vendor_metadata", repo_url
         return "git", "git_tags", repo_url
     if package_source:
         if package_source.startswith("pypi:"):
-            return "package", "pypi", f"https://pypi.org/project/{package_source.split(':', 1)[1]}/"
+            primary_pkg = package_source.split(":", 1)[1].strip().split()[0]
+            return "package", "package_metadata", f"https://pypi.org/project/{primary_pkg}/"
         if package_source.startswith("apt:"):
-            return "package", "debian_apt", None
+            return "package", "package_metadata", None
         return "package", "vendor_metadata", None
     return "unknown", "manual_validation", None
 
@@ -77,7 +80,8 @@ def export_catalog() -> dict[str, Any]:
             vstatus = t["verification"].get("status", "requires_validation")
             status_counts[vstatus] = status_counts.get(vstatus, 0) + 1
 
-            pkg_name = pkg_src.split(":", 1)[1] if pkg_src and ":" in pkg_src else pkg_src
+            pkg_raw = pkg_src.split(":", 1)[1].strip() if pkg_src and ":" in pkg_src else pkg_src
+            pkg_name = pkg_raw.split()[0] if pkg_raw else pkg_raw
             method = t["container"].get("installation_method")
             req_os = t["hardware_requirements"].get("required_os", [])
             deb_versions = ["debian-13-trixie"] if "linux" in req_os or not req_os else []
@@ -120,6 +124,11 @@ def export_catalog() -> dict[str, Any]:
                 "license": t.get("license"),
                 "dependencies": t.get("dependencies", []),
                 "verification_status": vstatus,
+                "proprietary_restrictions": t.get(
+                    "proprietary_restrictions",
+                    {"is_proprietary": False, "redistribution_allowed": True},
+                ),
+                "verification_command": t["execution"].get("verification_command"),
             }
             errors = list(validator.iter_errors(record))
             if errors:

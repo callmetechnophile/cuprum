@@ -61,3 +61,10 @@ def test_redacts_tokens_in_logs_and_drive_errors(tmp_path: Path) -> None:
         assert "[REDACTED]" in str(exc)
     else:
         raise AssertionError("Expected RuntimeError from LeakyDriveBackend")
+
+
+def test_redacts_single_quoted_dicts_and_raw_google_prefixes() -> None:
+    raw = "{'access_token': 'ya29.rawtok123', 'code_verifier': 'ver123'} GOCSPX-secret AIzaSyFakeKeyValue123456 1//refreshtok"
+    cleaned = redact_sensitive_text(raw)
+    for leaked in ("ya29.rawtok123", "ver123", "GOCSPX-secret", "AIzaSyFakeKeyValue123456", "1//refreshtok"):
+        assert leaked not in cleaned

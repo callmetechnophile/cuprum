@@ -69,7 +69,45 @@ pub struct ProcessExecutionResult {
     pub duration_ms: u128,
 }
 
-/// Executes external binaries with argument arrays (never shell string interpolation).
+pub const MAX_PIPE_CAPTURE_BYTES: usize = 16 * 1024 * 1024;
+
+#[cfg(unix)]
+fn terminate_process_tree(pid: u32) {
+    let pgid_arg = format!("-{pid}");
+    let _ = Command::new("kill").args(["-KILL", "--", &pgid_arg]).status();
+    let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
+}
+
+#[cfg(windows)]
+fn terminate_process_tree(pid: u32) {
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+fn spawn_pipe_reader<R: Read + Send + 'static>(pipe: Option<R>) -> std::thread::JoinHandle<String> {
+    std::thread::spawn(move || {
+        let Some(mut reader) = pipe else {
+            return String::new();
+        };
+        let mut buf = Vec::new();
+        let mut limited = reader.by_ref().take(MAX_PIPE_CAPTURE_BYTES as u64);
+        let _ = limited.read_to_end(&mut buf);
+        // Drain any remaining bytes beyond capture cap so child never blocks on SIGPIPE/EPIPE
+        let mut sink = [0u8; 8192];
+        while let Ok(n) = reader.read(&mut sink) {
+            if n == 0 {
+                break;
+            }
+        }
+        String::from_utf8_lossy(&buf).into_owned()
+    })
+}
+
+/// Executes external binaries with argument arrays (never shell string interpolation),
+/// draining stdout/stderr concurrently on background threads to prevent OS pipe deadlocks.
 pub fn execute_command_with_timeout(
     binary: &str,
     args: &[String],
@@ -77,11 +115,29 @@ pub fn execute_command_with_timeout(
     env_vars: &[(String, String)],
     timeout: Duration,
 ) -> Result<ProcessExecutionResult, ContainerError> {
+    execute_command_with_timeout_hook(binary, args, working_dir, env_vars, timeout, |_| {})
+}
+
+/// Variant of `execute_command_with_timeout` invoking `on_spawn(pid)` as soon as the child starts.
+pub fn execute_command_with_timeout_hook<F: FnOnce(u32)>(
+    binary: &str,
+    args: &[String],
+    working_dir: Option<&Path>,
+    env_vars: &[(String, String)],
+    timeout: Duration,
+    on_spawn: F,
+) -> Result<ProcessExecutionResult, ContainerError> {
     let mut cmd = Command::new(binary);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
 
     if let Some(dir) = working_dir {
         cmd.current_dir(dir);
@@ -95,18 +151,16 @@ pub fn execute_command_with_timeout(
         .spawn()
         .map_err(|e| ContainerError::RuntimeFailure(binary.to_string(), e.to_string()))?;
     let pid = child.id();
+    on_spawn(pid);
+
+    let out_handle = spawn_pipe_reader(child.stdout.take());
+    let err_handle = spawn_pipe_reader(child.stderr.take());
 
     loop {
         match child.try_wait()? {
             Some(status) => {
-                let mut stdout_buf = String::new();
-                let mut stderr_buf = String::new();
-                if let Some(mut out) = child.stdout.take() {
-                    let _ = out.read_to_string(&mut stdout_buf);
-                }
-                if let Some(mut err) = child.stderr.take() {
-                    let _ = err.read_to_string(&mut stderr_buf);
-                }
+                let stdout_buf = out_handle.join().unwrap_or_default();
+                let stderr_buf = err_handle.join().unwrap_or_default();
                 return Ok(ProcessExecutionResult {
                     pid,
                     exit_code: status.code().unwrap_or(-1),
@@ -118,11 +172,14 @@ pub fn execute_command_with_timeout(
             }
             None => {
                 if start.elapsed() >= timeout {
+                    terminate_process_tree(pid);
                     let _ = child.kill();
                     let _ = child.wait();
+                    let _ = out_handle.join();
+                    let _ = err_handle.join();
                     return Err(ContainerError::Timeout(timeout.as_secs()));
                 }
-                std::thread::sleep(Duration::from_millis(25));
+                std::thread::sleep(Duration::from_millis(15));
             }
         }
     }
@@ -202,6 +259,22 @@ impl ContainerManager {
         )
     }
 
+    fn validate_host_mount_dir(project_host_dir: &str) -> Result<(), ContainerError> {
+        let trimmed = project_host_dir.trim();
+        if trimmed.is_empty()
+            || trimmed.contains(':')
+            || trimmed.contains('\0')
+            || trimmed.contains('\n')
+            || trimmed.contains('\r')
+        {
+            return Err(ContainerError::RuntimeFailure(
+                "podman mount validation".to_string(),
+                format!("Invalid or unsafe project host directory `{project_host_dir}`"),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn plan_podman_run(
         &self,
         tool: &ToolRecord,
@@ -213,12 +286,15 @@ impl ContainerManager {
         if tool.container.privileged && !explicit_privilege_grant {
             return Err(ContainerError::PrivilegedDenied(tool.tool_id.clone()));
         }
+        Self::enforce_hardware_access(tool, explicit_privilege_grant)?;
+        Self::validate_host_mount_dir(project_host_dir)?;
         let image = &tool.container.category_image;
         let mut args = vec![
             "run".to_string(),
             "--rm".to_string(),
             format!("--memory={}m", limits.memory_mb),
             format!("--cpus={:.2}", limits.cpu_cores),
+            "--pids-limit=512".to_string(),
             "-v".to_string(),
             format!("{project_host_dir}:/workspace:Z"),
             "-w".to_string(),
@@ -227,6 +303,9 @@ impl ContainerManager {
 
         if tool.container.privileged && explicit_privilege_grant {
             args.push("--privileged".to_string());
+        } else {
+            args.push("--cap-drop=ALL".to_string());
+            args.push("--security-opt=no-new-privileges".to_string());
         }
 
         for env_var in &tool.container.environment_variables {
@@ -260,6 +339,23 @@ impl ContainerManager {
         execute_command_with_timeout(&plan.binary, &plan.args, working_dir, &[], timeout)
     }
 
+    pub fn execute_podman_plan_with_pid<F: FnOnce(u32)>(
+        &self,
+        plan: &ContainerInvocationPlan,
+        working_dir: Option<&Path>,
+        timeout: Duration,
+        on_spawn: F,
+    ) -> Result<ProcessExecutionResult, ContainerError> {
+        execute_command_with_timeout_hook(
+            &plan.binary,
+            &plan.args,
+            working_dir,
+            &[],
+            timeout,
+            on_spawn,
+        )
+    }
+
     pub fn create_container(
         &self,
         name: &str,
@@ -267,12 +363,16 @@ impl ContainerManager {
         project_host_dir: &str,
         limits: &ResourceLimits,
     ) -> Result<ProcessExecutionResult, ContainerError> {
+        Self::validate_host_mount_dir(project_host_dir)?;
         let args = vec![
             "create".to_string(),
             "--name".to_string(),
             name.to_string(),
             format!("--memory={}m", limits.memory_mb),
             format!("--cpus={:.2}", limits.cpu_cores),
+            "--pids-limit=512".to_string(),
+            "--cap-drop=ALL".to_string(),
+            "--security-opt=no-new-privileges".to_string(),
             "-v".to_string(),
             format!("{project_host_dir}:/workspace:Z"),
             image.to_string(),
@@ -443,7 +543,9 @@ impl ContainerManager {
         if res.exit_code != 0 {
             return Err(ContainerError::RuntimeFailure("podman images".to_string(), res.stderr));
         }
-        let parsed: Vec<serde_json::Value> = serde_json::from_str(&res.stdout).unwrap_or_default();
+        let parsed: Vec<serde_json::Value> = serde_json::from_str(&res.stdout).map_err(|e| {
+            ContainerError::RuntimeFailure("podman images json".to_string(), e.to_string())
+        })?;
         let mut out = Vec::new();
         for item in parsed {
             let names: Vec<String> = item
@@ -457,6 +559,9 @@ impl ContainerManager {
                 .filter(|s| !s.is_empty());
             let size_bytes = item.get("Size").and_then(|v| v.as_u64());
             for n in names {
+                if n.contains("<none>") {
+                    continue;
+                }
                 out.push(LocalImageInfo {
                     image_name: n,
                     digest: digest.clone(),
@@ -500,17 +605,44 @@ impl ContainerManager {
 
     pub fn terminate_pid(pid: u32) -> Result<(), ContainerError> {
         #[cfg(unix)]
-        let (bin, args) = ("kill", vec!["-TERM".to_string(), pid.to_string()]);
-        #[cfg(windows)]
-        let (bin, args) = (
-            "taskkill",
-            vec!["/PID".to_string(), pid.to_string(), "/T".to_string(), "/F".to_string()],
-        );
-        let res = execute_command_with_timeout(bin, &args, None, &[], Duration::from_secs(10))?;
-        if res.exit_code != 0 {
-            return Err(ContainerError::RuntimeFailure(bin.to_string(), res.stderr));
+        {
+            let pgid_arg = format!("-{pid}");
+            let pg_res = execute_command_with_timeout(
+                "kill",
+                &["-TERM".to_string(), "--".to_string(), pgid_arg],
+                None,
+                &[],
+                Duration::from_secs(5),
+            )?;
+            if pg_res.exit_code == 0 {
+                return Ok(());
+            }
+            let res = execute_command_with_timeout(
+                "kill",
+                &["-TERM".to_string(), pid.to_string()],
+                None,
+                &[],
+                Duration::from_secs(5),
+            )?;
+            if res.exit_code != 0 {
+                return Err(ContainerError::RuntimeFailure("kill".to_string(), res.stderr));
+            }
+            return Ok(());
         }
-        Ok(())
+        #[cfg(windows)]
+        {
+            let args = vec![
+                "/PID".to_string(),
+                pid.to_string(),
+                "/T".to_string(),
+                "/F".to_string(),
+            ];
+            let res = execute_command_with_timeout("taskkill", &args, None, &[], Duration::from_secs(10))?;
+            if res.exit_code != 0 {
+                return Err(ContainerError::RuntimeFailure("taskkill".to_string(), res.stderr));
+            }
+            Ok(())
+        }
     }
 
     pub fn enforce_hardware_access(
@@ -553,10 +685,19 @@ impl ContainerManager {
             .join("podman")
             .join("storage.conf.template");
         let template = std::fs::read_to_string(&tmpl_path).unwrap_or_else(|_| {
-            "[storage]\ndriver = \"overlay\"\ngraphroot = \"/mnt/d/Electronics/podman/storage\"\n".to_string()
+            "[storage]\ndriver = \"overlay\"\ngraphroot = \"/var/lib/containers/storage\"\n".to_string()
         });
-        let root_str = install_root.display().to_string().trim_end_matches('/').to_string();
-        Ok(template.replace("/mnt/d/Electronics", &root_str))
+        let root_str = install_root
+            .display()
+            .to_string()
+            .trim_end_matches(&['/', '\\'][..])
+            .to_string();
+        let podman_graphroot = format!("{root_str}/podman/storage");
+        let podman_runroot = format!("{root_str}/podman/runroot");
+        Ok(template
+            .replace("/var/lib/containers/storage", &podman_graphroot)
+            .replace("/run/containers/storage", &podman_runroot)
+            .replace("/mnt/d/Electronics", &root_str))
     }
 
     pub fn format_buildah_args(
@@ -653,5 +794,68 @@ mod tests {
             .join("Containerfile");
         let warnings = validate_containerfile(&tcad_cf).expect("valid Containerfile");
         assert!(!warnings.is_empty());
+    }
+
+    #[test]
+    fn streams_large_stdout_without_pipe_deadlock() {
+        let (bin, args) = if cfg!(windows) {
+            (
+                "powershell",
+                vec![
+                    "-NoProfile".to_string(),
+                    "-Command".to_string(),
+                    "Write-Output ('A' * 131072)".to_string(),
+                ],
+            )
+        } else {
+            (
+                "sh",
+                vec![
+                    "-c".to_string(),
+                    "head -c 131072 /dev/zero | tr '\\0' 'A'".to_string(),
+                ],
+            )
+        };
+        let mut seen_pid = 0;
+        let res = execute_command_with_timeout_hook(
+            bin,
+            &args,
+            None,
+            &[],
+            Duration::from_secs(10),
+            |pid| seen_pid = pid,
+        )
+        .expect("large stdout should not deadlock");
+        assert_eq!(res.exit_code, 0);
+        assert!(seen_pid > 0);
+        assert!(res.stdout.len() >= 131072);
+    }
+
+    #[test]
+    fn rejects_colon_in_mount_dir_and_renders_storage_conf() {
+        let store = load_store();
+        let mgr = ContainerManager::new();
+        let devsim = store.get_tool("devsim").unwrap();
+        let err = mgr.plan_podman_run(
+            devsim,
+            "/tmp/bad:mount",
+            &ResourceLimits {
+                memory_mb: 1024,
+                cpu_cores: 1.0,
+            },
+            &["true".to_string()],
+            false,
+        );
+        assert!(err.is_err());
+
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..");
+        let rendered = ContainerManager::render_storage_conf(&repo_root, Path::new("/opt/electronics"))
+            .expect("render storage.conf");
+        assert!(rendered.contains("/opt/electronics/podman/storage"));
+        assert!(!rendered.contains("/var/lib/containers/storage"));
     }
 }

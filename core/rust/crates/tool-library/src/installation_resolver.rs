@@ -70,7 +70,7 @@ pub struct ToolStatusSummary {
 
 #[derive(Debug, Clone)]
 pub struct ProvisionResult {
-    pub installed_version: String,
+    pub installed_version: Option<String>,
     pub container_image: String,
     pub image_digest: String,
     pub verification_passed: bool,
@@ -101,6 +101,14 @@ impl<'a> ToolProvisioner for LiveContainerProvisioner<'a> {
         tool: &CatalogToolRecord,
         target_version: Option<&str>,
     ) -> Result<ProvisionResult, InstallationError> {
+        if let Some(prop) = &tool.proprietary_restrictions {
+            if prop.is_proprietary && !prop.redistribution_allowed {
+                return Err(InstallationError::VerificationFailed {
+                    tool_id: tool.id.clone(),
+                    message: "Proprietary tool redistribution is blocked; vendor installer required.".to_string(),
+                });
+            }
+        }
         let cat_image = tool
             .installation
             .container_image
@@ -122,6 +130,37 @@ impl<'a> ToolProvisioner for LiveContainerProvisioner<'a> {
                 message: res.stderr,
             });
         }
+        if let Some(verify_cmd) = tool
+            .verification_command
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let vres = container_manager::execute_command_with_timeout(
+                "podman",
+                &[
+                    "run".to_string(),
+                    "--rm".to_string(),
+                    "--network=none".to_string(),
+                    format!("localhost/{cat_image}:latest"),
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    verify_cmd.to_string(),
+                ],
+                None,
+                &[],
+                Duration::from_secs(60),
+            )?;
+            if vres.exit_code != 0 {
+                return Err(InstallationError::VerificationFailed {
+                    tool_id: tool.id.clone(),
+                    message: format!(
+                        "Verification command `{verify_cmd}` failed inside container (exit {}): {}",
+                        vres.exit_code, vres.stderr
+                    ),
+                });
+            }
+        }
         let images = self.containers.inspect_local_images().unwrap_or_default();
         let digest = images
             .iter()
@@ -130,8 +169,7 @@ impl<'a> ToolProvisioner for LiveContainerProvisioner<'a> {
             .unwrap_or_else(|| "local-built".to_string());
         let resolved_ver = target_version
             .map(String::from)
-            .or_else(|| tool.version.latest_available_version.clone())
-            .unwrap_or_else(|| "debian-trixie".to_string());
+            .or_else(|| tool.version.latest_available_version.clone());
 
         self.containers.track_installed_tool(&cat_image, &tool.id);
 
@@ -273,6 +311,14 @@ pub fn install_tool_on_demand<P: ToolProvisioner>(
     project_assoc: Option<&str>,
 ) -> Result<ToolStatusSummary, InstallationError> {
     let tool = catalog.get_tool(tool_id)?.clone();
+    if let Some(prop) = &tool.proprietary_restrictions {
+        if prop.is_proprietary && !prop.redistribution_allowed {
+            return Err(InstallationError::Incompatible {
+                tool_id: tool.id.clone(),
+                reasons: vec!["Proprietary software cannot be redistributed inside Cuprum containers.".to_string()],
+            });
+        }
+    }
     let local_images = provisioner.list_local_images();
     let status = inspect_tool_status(conn, catalog, registry_opt, &local_images, host, tool_id)?;
 
@@ -339,8 +385,8 @@ pub fn install_tool_on_demand<P: ToolProvisioner>(
     let now = Utc::now().to_rfc3339();
     let rec = InstalledToolRow {
         tool_id: tool.id.clone(),
-        installed_version: Some(prov_res.installed_version.clone()),
-        approved_version: Some(prov_res.installed_version.clone()),
+        installed_version: prov_res.installed_version.clone(),
+        approved_version: prov_res.installed_version.clone(),
         container_image: prov_res.container_image.clone(),
         image_digest: Some(prov_res.image_digest.clone()),
         dependencies: status.dependencies.clone(),
@@ -350,19 +396,25 @@ pub fn install_tool_on_demand<P: ToolProvisioner>(
             .clone()
             .or(tool.source.repository.clone()),
         install_state: "installed".to_string(),
-        update_state: "up_to_date".to_string(),
+        update_state: if prov_res.installed_version.is_some() {
+            "up_to_date".to_string()
+        } else {
+            "unpinned_verified".to_string()
+        },
         project_associations: assocs,
         verified_at: Some(now.clone()),
     };
     upsert_installed_tool(conn, &rec)?;
 
     // Clear update_available flag in tool_version_state if latest == installed
-    let _ = conn.execute(
-        "UPDATE tool_version_state
-         SET update_available = 0
-         WHERE tool_id = ?1 AND latest_available_version = ?2",
-        params![tool.id, prov_res.installed_version],
-    );
+    if let Some(inst_ver) = prov_res.installed_version.as_deref() {
+        let _ = conn.execute(
+            "UPDATE tool_version_state
+             SET update_available = 0
+             WHERE tool_id = ?1 AND latest_available_version = ?2",
+            params![tool.id, inst_ver],
+        );
+    }
 
     let action = if prior.is_some() {
         InstallAction::Updated
@@ -376,7 +428,7 @@ pub fn install_tool_on_demand<P: ToolProvisioner>(
             id: Uuid::new_v4().to_string(),
             tool_id: tool.id.clone(),
             previous_version: prior.as_ref().and_then(|p| p.installed_version.clone()),
-            target_version: Some(prov_res.installed_version.clone()),
+            target_version: prov_res.installed_version.clone(),
             previous_digest: prior.as_ref().and_then(|p| p.image_digest.clone()),
             new_digest: Some(prov_res.image_digest.clone()),
             status: "completed".to_string(),
@@ -391,8 +443,8 @@ pub fn install_tool_on_demand<P: ToolProvisioner>(
         tool_id: tool.id,
         name: tool.name,
         installed: true,
-        installed_version: Some(prov_res.installed_version.clone()),
-        latest_available_version: Some(prov_res.installed_version),
+        installed_version: prov_res.installed_version.clone(),
+        latest_available_version: prov_res.installed_version.or(status.latest_available_version),
         update_available: false,
         install_state: "installed".to_string(),
         container_image: prov_res.container_image,

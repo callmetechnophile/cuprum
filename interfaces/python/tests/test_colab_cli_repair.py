@@ -123,3 +123,41 @@ def test_auth_failure_timeout_and_interrupted_session(tmp_path: Path) -> None:
     int_adapter = GoogleColabCliAdapter(runner=OfficialColabMockRunner(fail_mode="interrupted"))
     with pytest.raises(ColabSessionInterruptedError):
         int_adapter.execute_script(tmp_path / "s.py")
+
+
+def test_colab_081_auth_flag_and_rich_table_parsing() -> None:
+    help_081 = (
+        "Usage: colab [OPTIONS] COMMAND [ARGS]...\n"
+        "│ --auth  <oauth2|adc>  Authentication strategy\n"
+        "│ sessions   List all active sessions\n"
+        "│ new        Create a new session\n"
+        "│ exec       Execute code in a session\n"
+    )
+
+    class Rich081Runner:
+        def __init__(self) -> None:
+            self.calls: list[list[str]] = []
+
+        def run(self, args: list[str], timeout: float = 60.0) -> CliResult:
+            self.calls.append(args)
+            if args[1:] == ["--help"]:
+                return CliResult(0, help_081, "")
+            if args[1] == "sessions":
+                table = (
+                    "╭──────────┬───────────╮\n"
+                    "│ Session  │ GPU       │\n"
+                    "├──────────┼───────────┤\n"
+                    "│ rt-alpha │ T4        │\n"
+                    "╰──────────┴───────────╯\n"
+                )
+                return CliResult(0, table, "")
+            return CliResult(0, "ok", "")
+
+    runner = Rich081Runner()
+    adapter = GoogleColabCliAdapter(runner=runner)
+    caps = adapter.discover_capabilities()
+    assert "auth" not in caps
+    assert adapter.authenticate(auth_mode="oauth2") is True
+    assert ["colab", "--auth", "oauth2", "sessions"] in runner.calls
+    sessions = adapter.list_sessions()
+    assert [s.session_name for s in sessions] == ["rt-alpha"]

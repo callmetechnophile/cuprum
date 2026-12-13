@@ -121,7 +121,7 @@ class GoogleColabCliAdapter:
         match = _SEMVER_RE.search(text)
         if not match:
             raise UnsupportedColabCliVersionError(
-                f"Could not parse semantic version from `colab version`: {text!r}"
+                redact_sensitive_text(f"Could not parse semantic version from `colab version`: {text!r}")
             )
         ver = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
         if ver < MIN_SUPPORTED_COLAB_CLI:
@@ -156,8 +156,9 @@ class GoogleColabCliAdapter:
             "status",
             "logout",
         }
-        lower_help = res.stdout.lower()
-        found = {cmd for cmd in known if re.search(rf"(?m)^\s*{re.escape(cmd)}\b|\b{re.escape(cmd)}\b", lower_help)}
+        # Strip CLI flag tokens (`--auth`, `-c`, etc.) before word-boundary subcommand detection
+        cleaned_help = re.sub(r"(?<![A-Za-z0-9])--?[A-Za-z0-9][A-Za-z0-9_-]*", " ", res.stdout.lower())
+        found = {cmd for cmd in known if re.search(rf"\b{re.escape(cmd)}\b", cleaned_help)}
         self._cached_capabilities = found
         return set(found)
 
@@ -172,7 +173,10 @@ class GoogleColabCliAdapter:
         res = self._runner.run(args, timeout=timeout)
         combined = f"{res.stdout}\n{res.stderr}".lower()
         if res.returncode != 0:
-            if any(k in combined for k in ("unauthenticated", "invalid_grant", "auth", "login required", "401")):
+            if any(
+                k in combined
+                for k in ("unauthenticated", "unauthorized", "invalid_grant", "login required", "401")
+            ) or re.search(r"\bauth(?:entication|orization)\b", combined):
                 raise ColabAuthenticationError(
                     redact_sensitive_text(res.stderr or res.stdout or "Colab authentication failed.")
                 )
@@ -233,9 +237,17 @@ class GoogleColabCliAdapter:
         except json.JSONDecodeError:
             sessions: list[ColabRuntimeSpec] = []
             for line in raw.splitlines():
-                tok = line.strip().split()
-                if tok and tok[0].lower() not in {"session", "name", "---"}:
-                    sessions.append(ColabRuntimeSpec(session_name=tok[0], connected=True))
+                cleaned = line.strip()
+                if not cleaned or cleaned[0] in {"╭", "╰", "├", "─", "═"}:
+                    continue
+                cleaned = cleaned.strip("│┃|").strip()
+                tok = cleaned.split()
+                if not tok:
+                    continue
+                first = tok[0].lower()
+                if first in {"session", "sessions", "name", "id", "---", "────"} or set(first) <= {"─", "-", "="}:
+                    continue
+                sessions.append(ColabRuntimeSpec(session_name=tok[0], connected=True))
             return sessions
 
     def create_session(
@@ -264,8 +276,13 @@ class GoogleColabCliAdapter:
             raise ColabAdapterError(redact_sensitive_text(f"Failed creating Colab session: {res.stderr}"))
 
         accel = "gpu" if gpu else ("tpu" if tpu else "cpu")
+        resolved_name = session
+        if not resolved_name:
+            m = re.search(r"(?:session|id)\s*[:=]\s*([A-Za-z0-9_.-]+)", res.stdout, re.IGNORECASE)
+            if m:
+                resolved_name = m.group(1)
         return ColabRuntimeSpec(
-            session_name=session or "default",
+            session_name=resolved_name or "default",
             accelerator=accel,
             gpu_model=gpu,
             tpu_type=tpu,
@@ -306,6 +323,8 @@ class GoogleColabCliAdapter:
         cmd.extend(["-f", str(script_path)])
         if output_image is not None:
             cmd.extend(["--output-image", str(output_image)])
+        if timeout != 300.0 and int(timeout) > 0:
+            cmd.extend(["--timeout", str(int(timeout))])
 
         res = self._run_checked(cmd, timeout=timeout)
         return ColabJobResult(

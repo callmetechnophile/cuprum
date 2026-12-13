@@ -22,9 +22,13 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 2
 fi
 
+json_escape() {
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g; s/\t/\\t/g'
+}
+SAFE_VER="$(json_escape "${INSTALLED_VERSION}")"
 json="$(curl -fsSL --proto '=https' --tlsv1.2 -H 'Accept: application/vnd.github+json' "${API_URL}" 2>/dev/null || true)"
 if [[ -z "${json}" ]]; then
-  echo '{"status":"unavailable","installed_version":"'"${INSTALLED_VERSION}"'","latest_version":null,"update_available":false,"note":"No published GitHub release or network unavailable."}'
+  echo '{"status":"unavailable","installed_version":"'"${SAFE_VER}"'","latest_version":null,"update_available":false,"note":"No published GitHub release or network unavailable."}'
   exit 0
 fi
 
@@ -36,19 +40,20 @@ else
 fi
 
 if [[ -z "${latest_tag}" ]]; then
-  echo '{"status":"unavailable","installed_version":"'"${INSTALLED_VERSION}"'","latest_version":null,"update_available":false}'
+  echo '{"status":"unavailable","installed_version":"'"${SAFE_VER}"'","latest_version":null,"update_available":false}'
   exit 0
 fi
 
-norm_installed="${INSTALLED_VERSION#v}"
+norm_installed="$(json_escape "${INSTALLED_VERSION#v}")"
+latest_tag_esc="$(json_escape "${latest_tag}")"
 update_available=false
 if [[ "${norm_installed}" != "${latest_tag}" ]]; then
-  newest="$(printf '%s\n%s\n' "${norm_installed}" "${latest_tag}" | sort -V | tail -n 1)"
+  newest="$(printf '%s\n%s\n' "${INSTALLED_VERSION#v}" "${latest_tag}" | sort -V | tail -n 1)"
   if [[ "${newest}" == "${latest_tag}" ]]; then
     update_available=true
   fi
 fi
 
 cat <<EOF
-{"status":"ok","repository":"https://github.com/${REPO}","installed_version":"${norm_installed}","latest_version":"${latest_tag}","update_available":${update_available},"policy":"notify_only"}
+{"status":"ok","repository":"https://github.com/${REPO}","installed_version":"${norm_installed}","latest_version":"${latest_tag_esc}","update_available":${update_available},"policy":"notify_only"}
 EOF

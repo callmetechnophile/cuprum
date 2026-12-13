@@ -9,13 +9,15 @@ use flate2::Compression;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use tar::{Archive, Builder, EntryType, Header};
 use thiserror::Error;
 use uuid::Uuid;
+
+const MAX_BACKUP_ENTRY_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum BackupError {
@@ -125,9 +127,26 @@ pub fn create_session_backup(
 
     if let Some(p) = db_path {
         if p.exists() {
-            let db_bytes = std::fs::read(p)?;
-            checksums.insert("metadata/cuprum_state.sqlite".into(), compute_sha256_bytes(&db_bytes));
-            files_to_archive.push(("metadata/cuprum_state.sqlite".into(), db_bytes));
+            let _ = std::fs::create_dir_all(&layout.cache_root);
+            let snap_path = layout
+                .cache_root
+                .join(format!("vacuum_snapshot_{}.sqlite", &backup_id[..8]));
+            let db_bytes = if conn
+                .execute("VACUUM INTO ?1", params![snap_path.display().to_string()])
+                .is_ok()
+                && snap_path.exists()
+            {
+                let bytes = std::fs::read(&snap_path)?;
+                let _ = std::fs::remove_file(&snap_path);
+                bytes
+            } else {
+                std::fs::read(p)?
+            };
+            checksums.insert(
+                "registry/cuprum_state.sqlite".into(),
+                compute_sha256_bytes(&db_bytes),
+            );
+            files_to_archive.push(("registry/cuprum_state.sqlite".into(), db_bytes));
         }
     }
 
@@ -178,10 +197,11 @@ pub fn create_session_backup(
 }
 
 pub fn list_backups(conn: &Connection, limit: usize) -> Result<Vec<BackupRecord>, BackupError> {
+    let safe_limit = limit.min(i64::MAX as usize) as i64;
     let mut stmt = conn.prepare(
         "SELECT backup_id, session_id, archive_path, archive_sha256, verified, created_at FROM backups ORDER BY rowid DESC LIMIT ?1",
     )?;
-    let rows = stmt.query_map(params![limit as i64], |r| {
+    let rows = stmt.query_map(params![safe_limit], |r| {
         Ok(BackupRecord {
             backup_id: r.get(0)?,
             session_id: r.get(1)?,
@@ -221,6 +241,44 @@ fn validate_safe_tar_rel_path(path: &Path) -> Result<PathBuf, BackupError> {
     Ok(clean)
 }
 
+fn ensure_no_symlink_components(workspace_root: &Path, dest: &Path) -> Result<(), BackupError> {
+    let Ok(rel) = dest.strip_prefix(workspace_root) else {
+        return Err(BackupError::UnsafeArchiveEntry {
+            path: dest.display().to_string(),
+            reason: "destination escapes workspace root".to_string(),
+        });
+    };
+    let canon_root = std::fs::canonicalize(workspace_root)?;
+    let mut cur = workspace_root.to_path_buf();
+    for comp in rel.components() {
+        cur.push(comp);
+        match std::fs::symlink_metadata(&cur) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(BackupError::UnsafeArchiveEntry {
+                        path: dest.display().to_string(),
+                        reason: "pre-existing symlink in target path rejected".to_string(),
+                    });
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+            Err(e) => return Err(BackupError::Io(e)),
+        }
+    }
+    if let Some(parent) = dest.parent() {
+        if parent.exists() {
+            let canon_parent = std::fs::canonicalize(parent)?;
+            if !canon_parent.starts_with(&canon_root) {
+                return Err(BackupError::UnsafeArchiveEntry {
+                    path: dest.display().to_string(),
+                    reason: "canonical destination parent escapes workspace root".to_string(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Verifies SHA-256 and safely extracts archive into `target_layout`, preventing traversal/symlink escape.
 pub fn restore_session_backup(
     conn: Option<&Connection>,
@@ -229,21 +287,27 @@ pub fn restore_session_backup(
     target_layout: &WorkspaceLayoutConfig,
 ) -> Result<RestoreOutcome, BackupError> {
     let actual_sha = compute_sha256_file(archive_path)?;
-    if let Some(expected) = expected_sha256 {
-        if !expected.eq_ignore_ascii_case(&actual_sha) {
-            return Err(BackupError::IntegrityMismatch {
-                expected: expected.to_string(),
-                actual: actual_sha,
-            });
-        }
+    let expected = expected_sha256
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| BackupError::IntegrityMismatch {
+            expected: "<required sha256>".to_string(),
+            actual: actual_sha.clone(),
+        })?;
+    if !expected.eq_ignore_ascii_case(&actual_sha) {
+        return Err(BackupError::IntegrityMismatch {
+            expected: expected.to_string(),
+            actual: actual_sha,
+        });
     }
 
     target_layout.ensure_directories().map_err(|e| {
         BackupError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))
     })?;
 
-    // Pass 1: validate EVERY archive entry header and file checksums in memory before touching workspace
+    // Pass 1: validate EVERY archive entry header, bounds, uniqueness & checksums before touching workspace
     let mut extracted_files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
+    let mut seen_rel_paths: HashSet<String> = HashSet::new();
     let mut parsed_manifest: Option<SessionBackupManifest> = None;
     {
         let file = File::open(archive_path)?;
@@ -263,8 +327,28 @@ pub fn restore_session_backup(
             if !etype.is_file() {
                 continue;
             }
+            let rel_norm = clean_rel.to_string_lossy().replace('\\', "/");
+            if !seen_rel_paths.insert(rel_norm.clone()) {
+                return Err(BackupError::UnsafeArchiveEntry {
+                    path: rel_norm,
+                    reason: "duplicate archive entries are forbidden".to_string(),
+                });
+            }
+            if entry.header().size().unwrap_or(0) > MAX_BACKUP_ENTRY_BYTES as u64 {
+                return Err(BackupError::UnsafeArchiveEntry {
+                    path: rel_norm,
+                    reason: format!("archive entry exceeds max {MAX_BACKUP_ENTRY_BYTES} bytes"),
+                });
+            }
             let mut buf = Vec::new();
-            entry.read_to_end(&mut buf)?;
+            let mut limited = entry.by_ref().take((MAX_BACKUP_ENTRY_BYTES as u64) + 1);
+            limited.read_to_end(&mut buf)?;
+            if buf.len() > MAX_BACKUP_ENTRY_BYTES {
+                return Err(BackupError::UnsafeArchiveEntry {
+                    path: rel_norm,
+                    reason: format!("archive entry exceeds max {MAX_BACKUP_ENTRY_BYTES} bytes"),
+                });
+            }
             if clean_rel == Path::new("manifest.json") {
                 parsed_manifest = Some(serde_json::from_slice(&buf)?);
             }
@@ -273,36 +357,46 @@ pub fn restore_session_backup(
     }
 
     let manifest = parsed_manifest.ok_or(BackupError::MissingManifest)?;
-    for (rel_str, expected_file_sha) in &manifest.file_checksums {
-        let found = extracted_files
-            .iter()
-            .find(|(p, _)| p.to_string_lossy().replace('\\', "/") == *rel_str);
-        match found {
-            Some((_, data)) => {
-                let got = compute_sha256_bytes(data);
-                if got != *expected_file_sha {
-                    return Err(BackupError::IntegrityMismatch {
-                        expected: expected_file_sha.clone(),
-                        actual: got,
-                    });
-                }
-            }
-            None => {
-                return Err(BackupError::UnsafeArchiveEntry {
-                    path: rel_str.clone(),
-                    reason: "file listed in manifest is missing from archive".to_string(),
+    for (rel, data) in &extracted_files {
+        let rel_norm = rel.to_string_lossy().replace('\\', "/");
+        if rel_norm != "manifest.json" && !manifest.file_checksums.contains_key(&rel_norm) {
+            return Err(BackupError::UnsafeArchiveEntry {
+                path: rel_norm,
+                reason: "unlisted file not declared in manifest.file_checksums".to_string(),
+            });
+        }
+        if let Some(expected_file_sha) = manifest.file_checksums.get(&rel_norm) {
+            let got = compute_sha256_bytes(data);
+            if !got.eq_ignore_ascii_case(expected_file_sha) {
+                return Err(BackupError::IntegrityMismatch {
+                    expected: expected_file_sha.clone(),
+                    actual: got,
                 });
             }
         }
     }
+    for rel_str in manifest.file_checksums.keys() {
+        if !seen_rel_paths.contains(rel_str) {
+            return Err(BackupError::UnsafeArchiveEntry {
+                path: rel_str.clone(),
+                reason: "file listed in manifest is missing from archive".to_string(),
+            });
+        }
+    }
 
-    // Pass 2: write validated files cleanly under target_layout.workspace_root
+    // Pass 2: verify target paths contain no pre-existing symlink escape, then write files cleanly
+    for (rel, _) in &extracted_files {
+        let dest = target_layout.workspace_root.join(rel);
+        ensure_no_symlink_components(&target_layout.workspace_root, &dest)?;
+    }
+
     let mut count = 0usize;
     for (rel, data) in extracted_files {
         let dest = target_layout.workspace_root.join(&rel);
         if let Some(parent) = dest.parent() {
             std::fs::create_dir_all(parent)?;
         }
+        ensure_no_symlink_components(&target_layout.workspace_root, &dest)?;
         std::fs::write(dest, data)?;
         count += 1;
     }
@@ -331,4 +425,76 @@ pub fn restore_session_backup(
         manifest_version: manifest.manifest_version,
         status: "restored".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::migrations::apply_migrations;
+    use crate::sessions::start_session;
+
+    fn make_temp_layout(name: &str) -> WorkspaceLayoutConfig {
+        let root = std::env::temp_dir().join(format!("cuprum_backup_{name}_{}", Uuid::new_v4()));
+        let layout = WorkspaceLayoutConfig::from_root(&root);
+        layout.ensure_directories().unwrap();
+        layout
+    }
+
+    #[test]
+    fn backup_rejects_missing_sha_unlisted_entries_and_duplicates() {
+        let layout = make_temp_layout("src");
+        let reg_dir = layout.workspace_root.join("registry");
+        std::fs::create_dir_all(&reg_dir).unwrap();
+        let db_path = reg_dir.join("cuprum_state.sqlite");
+        let conn = Connection::open(&db_path).unwrap();
+        apply_migrations(&conn, Some(&db_path), None).unwrap();
+        let sess = start_session(&conn, Some("13"), None).unwrap();
+        let rec = create_session_backup(&conn, &layout, &sess.session_id, Some(&db_path)).unwrap();
+
+        let target = make_temp_layout("dst");
+        // Missing expected_sha256 must be rejected
+        assert!(matches!(
+            restore_session_backup(None, Path::new(&rec.archive_path), None, &target),
+            Err(BackupError::IntegrityMismatch { .. })
+        ));
+
+        // Valid restore writes to registry/cuprum_state.sqlite
+        let ok = restore_session_backup(
+            Some(&conn),
+            Path::new(&rec.archive_path),
+            Some(&rec.archive_sha256),
+            &target,
+        )
+        .expect("verified restore succeeds");
+        assert!(target.workspace_root.join("registry/cuprum_state.sqlite").exists());
+        assert_eq!(ok.status, "restored");
+
+        // Unlisted file inside self-consistent tar must be rejected
+        let evil_tar = layout.backups_root.join("unlisted.tar.gz");
+        let manifest = SessionBackupManifest {
+            manifest_version: "1.0".into(),
+            backup_id: "b1".into(),
+            created_at: Utc::now().to_rfc3339(),
+            session: None,
+            event_count: 0,
+            file_checksums: HashMap::new(),
+            original_workspace_root: layout.workspace_root.display().to_string(),
+        };
+        {
+            let f = File::create(&evil_tar).unwrap();
+            let enc = GzEncoder::new(f, Compression::default());
+            let mut b = Builder::new(enc);
+            append_bytes_to_tar(&mut b, "manifest.json", &serde_json::to_vec(&manifest).unwrap()).unwrap();
+            append_bytes_to_tar(&mut b, "unlisted.txt", b"sneaky").unwrap();
+            b.into_inner().unwrap().finish().unwrap();
+        }
+        let evil_sha = compute_sha256_file(&evil_tar).unwrap();
+        assert!(matches!(
+            restore_session_backup(None, &evil_tar, Some(&evil_sha), &target),
+            Err(BackupError::UnsafeArchiveEntry { .. })
+        ));
+
+        let _ = std::fs::remove_dir_all(&layout.workspace_root);
+        let _ = std::fs::remove_dir_all(&target.workspace_root);
+    }
 }

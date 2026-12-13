@@ -25,6 +25,7 @@ pub const PROTOCOL_VERSION: &str = "1.0";
 pub const DEFAULT_SOCKET_PATH: &str = "/run/cuprum/cuprum.sock";
 pub const DEFAULT_WINDOWS_PIPE: &str = r"\\.\pipe\cuprum-ipc";
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 15_000;
+pub const MAX_IPC_LINE_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum IpcError {
@@ -125,11 +126,37 @@ impl IpcResponse {
     }
 }
 
+fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
+    if let Some(secs) = req.payload.get("timeout_secs").and_then(|v| v.as_u64()) {
+        return Duration::from_secs(secs.clamp(5, 3600)).max(base);
+    }
+    match req.operation.as_str() {
+        "container_build" | "tool_install" | "tool_update" | "library_tool_install"
+        | "update_tool" | "update_all" | "update_check" | "start_job" => {
+            base.max(Duration::from_secs(600))
+        }
+        "backup_create" | "restore_archive" | "adapter_external_op" | "google_sync_now" => {
+            base.max(Duration::from_secs(120))
+        }
+        "app_status" | "doctor" | "inspect_environment" | "discover_environment" | "analyze_workload" => {
+            base.max(Duration::from_secs(60))
+        }
+        _ => base,
+    }
+}
+
 pub async fn process_request_json(
     engine: Arc<Mutex<CuprumEngine>>,
     raw_line: &str,
     timeout: Duration,
 ) -> IpcResponse {
+    if raw_line.len() > MAX_IPC_LINE_BYTES {
+        return IpcResponse::failure(
+            "oversized",
+            "REQUEST_TOO_LARGE",
+            format!("IPC request exceeds max size of {MAX_IPC_LINE_BYTES} bytes"),
+        );
+    }
     let req: IpcRequest = match serde_json::from_str(raw_line) {
         Ok(r) => r,
         Err(e) => {
@@ -157,8 +184,9 @@ pub async fn process_request_json(
     }
 
     let req_id = req.request_id.clone();
+    let op_timeout = effective_operation_timeout(&req, timeout);
     let fut = dispatch_operation(engine, req);
-    match tokio::time::timeout(timeout, fut).await {
+    match tokio::time::timeout(op_timeout, fut).await {
         Ok(resp) => resp,
         Err(_) => IpcResponse::failure(req_id, "REQUEST_TIMEOUT", "Operation timed out"),
     }
@@ -269,7 +297,129 @@ fn parse_uuid_field(payload: &serde_json::Value, key: &str) -> Result<Uuid, Stri
 
 async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -> IpcResponse {
     let req_id = req.request_id.clone();
-    let mut guard = engine.lock().await;
+    // Handle real containerized local execution without holding `engine` lock during child wait
+    if req.operation == "start_job" {
+        let cmd_opt: Option<Vec<String>> = req
+            .payload
+            .get("command")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .filter(|v: &Vec<String>| !v.is_empty());
+        let execute_flag = req
+            .payload
+            .get("execute")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if execute_flag || cmd_opt.is_some() {
+            let job_id = match parse_uuid_field(&req.payload, "job_id") {
+                Ok(id) => id,
+                Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
+            };
+            let command = cmd_opt.unwrap_or_else(|| vec!["sh".to_string(), "-c".to_string(), "true".to_string()]);
+            let explicit_priv = req
+                .payload
+                .get("explicit_privilege_grant")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let timeout_secs = req
+                .payload
+                .get("timeout_secs")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(600);
+            let (project_host_dir, tool, plan, environment, pid_handle, limits_mem, limits_cpu) = {
+                let mut guard = engine.lock().await;
+                let ws_proj = req
+                    .payload
+                    .get("project_host_dir")
+                    .and_then(|v| v.as_str())
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| guard.get_workspace_layout().projects_root.display().to_string());
+                let mem = req.payload.get("memory_mb").and_then(|v| v.as_u64()).unwrap_or(2048);
+                let cpu = req.payload.get("cpu_cores").and_then(|v| v.as_f64()).unwrap_or(2.0);
+                let limits = container_manager::ResourceLimits {
+                    memory_mb: mem,
+                    cpu_cores: cpu,
+                };
+                match guard.prepare_local_podman_job(job_id, &ws_proj, &command, &limits, explicit_priv) {
+                    Ok((tool, plan, env)) => {
+                        let pids = guard.active_pids_handle();
+                        (ws_proj, tool, plan, env, pids, mem, cpu)
+                    }
+                    Err(e) => return map_core_error(req_id, e),
+                }
+            };
+            let plan_clone = plan.clone();
+            let timeout = Duration::from_secs(timeout_secs.max(1));
+            let pid_map = std::sync::Arc::clone(&pid_handle);
+            let exec_res = tokio::task::spawn_blocking(move || {
+                ContainerManager::new().execute_podman_plan_with_pid(
+                    &plan_clone,
+                    None,
+                    timeout,
+                    |pid| {
+                        if let Ok(mut m) = pid_map.lock() {
+                            m.insert(job_id, pid);
+                        }
+                    },
+                )
+            })
+            .await;
+
+            let mut guard = engine.lock().await;
+            return match exec_res {
+                Ok(Ok(outcome)) => {
+                    let _ = guard.finalize_local_podman_job(
+                        job_id,
+                        &tool,
+                        &plan,
+                        environment,
+                        &project_host_dir,
+                        &command,
+                        explicit_priv,
+                        timeout,
+                        &outcome,
+                    );
+                    IpcResponse::success(
+                        req_id,
+                        serde_json::json!({
+                            "job_id": job_id.to_string(),
+                            "state": if outcome.exit_code == 0 { "completed" } else { "failed" },
+                            "pid": outcome.pid,
+                            "exit_code": outcome.exit_code,
+                            "stdout": outcome.stdout,
+                            "stderr": outcome.stderr,
+                            "memory_mb": limits_mem,
+                            "cpu_cores": limits_cpu,
+                            "execution_mode": "container",
+                        }),
+                    )
+                }
+                Ok(Err(e)) => {
+                    if let Ok(mut m) = pid_handle.lock() {
+                        m.remove(&job_id);
+                    }
+                    let _ = guard.complete_job(job_id, -1);
+                    map_core_error(req_id, e.into())
+                }
+                Err(join_err) => {
+                    if let Ok(mut m) = pid_handle.lock() {
+                        m.remove(&job_id);
+                    }
+                    IpcResponse::failure(req_id, "INTERNAL_ERROR", format!("Blocking execution panic: {join_err}"))
+                }
+            };
+        }
+    }
+
+    tokio::task::spawn_blocking(move || {
+        let mut guard = engine.blocking_lock();
+        dispatch_operation_sync(&mut guard, req)
+    })
+    .await
+    .unwrap_or_else(|e| IpcResponse::failure(req_id, "INTERNAL_ERROR", format!("Worker panic: {e}")))
+}
+
+fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResponse {
+    let req_id = req.request_id.clone();
 
     match req.operation.as_str() {
         "health" | "health_check" => IpcResponse::success(
@@ -361,6 +511,41 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             let Some(category_image) = req.payload.get("category_image").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `category_image`");
             };
+            const ALLOWED_CATEGORY_IMAGES: &[&str] = &[
+                "cuprum-tcad",
+                "cuprum-icdesign",
+                "cuprum-fpga",
+                "cuprum-pcb",
+                "cuprum-embedded",
+                "cuprum-toolchain",
+                "cuprum-instrumentation",
+                "cuprum-rf-dsp",
+                "cuprum-aiml",
+                "cuprum-infra",
+                "cuprum-docs",
+            ];
+            if !ALLOWED_CATEGORY_IMAGES.contains(&category_image) {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    format!("Unknown or disallowed `category_image` `{category_image}`"),
+                );
+            }
+            if let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) {
+                if let Ok(tool) = guard.get_tool(tool_id) {
+                    if tool.proprietary_restrictions.is_proprietary
+                        && !tool.proprietary_restrictions.redistribution_allowed
+                    {
+                        return map_core_error(
+                            req_id,
+                            container_manager::ContainerError::ProprietaryRedistributionBlocked(
+                                tool_id.to_string(),
+                            )
+                            .into(),
+                        );
+                    }
+                }
+            }
             let timeout_secs = req
                 .payload
                 .get("timeout_secs")
@@ -404,7 +589,12 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
         ),
         "session_events" => {
             let sid = req.payload.get("session_id").and_then(|v| v.as_str());
-            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as usize;
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(50)
+                .min(1000) as usize;
             match guard.list_events(sid, limit) {
                 Ok(evs) => IpcResponse::success(req_id, serde_json::json!({ "events": evs })),
                 Err(e) => map_core_error(req_id, e),
@@ -437,7 +627,12 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             Err(e) => map_core_error(req_id, e),
         },
         "backup_list" => {
-            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20)
+                .min(1000) as usize;
             match guard.list_backups(limit) {
                 Ok(list) => IpcResponse::success(req_id, serde_json::json!({ "backups": list })),
                 Err(e) => map_core_error(req_id, e),
@@ -554,7 +749,7 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             match guard.get_tool(tool_id) {
                 Ok(tool) => {
                     let cf_path = ContainerManager::resolve_containerfile_for_category(
-                        std::path::Path::new("."),
+                        &guard.repo_root,
                         &tool.container.category_image,
                     );
                     IpcResponse::success(
@@ -669,11 +864,10 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 Ok(id) => id,
                 Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
             };
-            let exit_code = req
-                .payload
-                .get("exit_code")
-                .and_then(|v| v.as_i64())
-                .unwrap_or(0) as i32;
+            let Some(exit_code_raw) = req.payload.get("exit_code").and_then(|v| v.as_i64()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing integer `exit_code`");
+            };
+            let exit_code = exit_code_raw.clamp(i32::MIN as i64, i32::MAX as i64) as i32;
             match guard.complete_job(job_id, exit_code) {
                 Ok(job) => IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default()),
                 Err(e) => map_core_error(req_id, e),
@@ -986,7 +1180,12 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
         }
         "google_sync_history" => {
             let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
-            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20)
+                .min(1000) as usize;
             match guard.drive_store.sync_history(env, limit) {
                 Ok(hist) => {
                     let conflicts = guard.drive_store.list_conflicts(env, true).unwrap_or_default();
@@ -1282,7 +1481,12 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             }
         }
         "update_history" => {
-            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(20)
+                .min(1000) as usize;
             match guard.update_history(limit) {
                 Ok(history) => IpcResponse::success(req_id, serde_json::json!({ "history": history })),
                 Err(e) => map_core_error(req_id, e),
@@ -1372,9 +1576,9 @@ async fn handle_stream_rw<R, W>(
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
-    let mut lines = BufReader::new(reader).lines();
+    let mut lines = BufReader::new(reader.take((MAX_IPC_LINE_BYTES as u64) * 8)).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         let is_stream = serde_json::from_str::<serde_json::Value>(&line)
             .ok()
@@ -1427,14 +1631,27 @@ pub async fn serve_unix_socket(
 
     if let Some(parent) = socket_path.parent() {
         std::fs::create_dir_all(parent)?;
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o750));
     }
     if socket_path.exists() {
+        if std::os::unix::net::UnixStream::connect(socket_path).is_ok() {
+            return Err(IpcError::Io(std::io::Error::new(
+                std::io::ErrorKind::AddrInUse,
+                format!("cuprumd socket `{}` is already active", socket_path.display()),
+            )));
+        }
         std::fs::remove_file(socket_path)?;
     }
     let listener = UnixListener::bind(socket_path)?;
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o660));
+        let _ = std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600));
+    }
+    println!("cuprumd listening on {}", socket_path.display());
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
     }
 
     loop {
@@ -1467,7 +1684,13 @@ pub async fn serve_windows_named_pipe(
 
     let mut server = ServerOptions::new()
         .first_pipe_instance(true)
+        .reject_remote_clients(true)
         .create(pipe_name)?;
+    println!("cuprumd listening on {pipe_name}");
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+    }
 
     loop {
         tokio::select! {
@@ -1479,7 +1702,9 @@ pub async fn serve_windows_named_pipe(
             res = server.connect() => {
                 res?;
                 let connected = server;
-                server = ServerOptions::new().create(pipe_name)?;
+                server = ServerOptions::new()
+                    .reject_remote_clients(true)
+                    .create(pipe_name)?;
                 let engine_cloned = Arc::clone(&engine);
                 tokio::spawn(async move {
                     let (reader, writer) = tokio::io::split(connected);

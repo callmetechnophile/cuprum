@@ -1,6 +1,6 @@
 {
   "catalog_version": "1.0.0",
-  "generated_at": "2026-12-13T09:27:27.908128+00:00",
+  "generated_at": "2026-12-13T15:49:42.542401+00:00",
   "excluded_externally_managed": [
     "ANSYS",
     "COMSOL"
@@ -52,7 +52,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import devsim; print(devsim.__file__)'"
     },
     {
       "id": "gmsh",
@@ -78,7 +84,7 @@
       },
       "installation": {
         "method": "apt+pip",
-        "package_name": "gmsh / pypi:gmsh",
+        "package_name": "gmsh",
         "container_image": "localhost/cuprum-tcad",
         "container_tag": "latest",
         "container_digest": null
@@ -96,7 +102,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gmsh --version"
     },
     {
       "id": "meshio",
@@ -143,7 +155,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "meshio --version"
     },
     {
       "id": "elmer_fem",
@@ -187,7 +205,13 @@
       },
       "license": "LGPL-2.1 / GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ElmerSolver --version"
     },
     {
       "id": "moose",
@@ -235,7 +259,13 @@
         "gcc",
         "cmake"
       ],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "petsc",
@@ -283,7 +313,13 @@
         "gfortran",
         "make"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "pkg-config --modversion PETSc"
     },
     {
       "id": "sundials",
@@ -330,7 +366,13 @@
         "cmake",
         "gcc"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "dpkg -s libsundials-dev"
     },
     {
       "id": "lammps",
@@ -374,7 +416,13 @@
       },
       "license": "GPL-2.0-only",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "lmp -h"
     },
     {
       "id": "ase",
@@ -422,7 +470,13 @@
         "numpy",
         "scipy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ase info"
     },
     {
       "id": "ovito",
@@ -469,7 +523,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": true,
+        "redistribution_allowed": false,
+        "notes": "OVITO Basic/Python package is open-source/MIT; OVITO Pro desktop requires commercial license."
+      },
+      "verification_command": "python3 -c 'import ovito; print(ovito.version)'"
     },
     {
       "id": "quantum_espresso",
@@ -513,7 +573,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "which pw.x"
     },
     {
       "id": "gpaw",
@@ -562,7 +628,13 @@
         "numpy",
         "scipy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gpaw info"
     },
     {
       "id": "openmm",
@@ -588,7 +660,7 @@
       },
       "installation": {
         "method": "pip",
-        "package_name": "openmm / conda-forge:openmm",
+        "package_name": "openmm",
         "container_image": "localhost/cuprum-tcad",
         "container_tag": "latest",
         "container_digest": null
@@ -609,7 +681,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -m openmm.testInstallation"
     },
     {
       "id": "numpy",
@@ -655,7 +733,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import numpy; print(numpy.__version__)'"
     },
     {
       "id": "scipy",
@@ -702,7 +786,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import scipy; print(scipy.__version__)'"
     },
     {
       "id": "sympy",
@@ -748,7 +838,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import sympy; print(sympy.__version__)'"
     },
     {
       "id": "jupyterlab",
@@ -794,7 +890,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "jupyter lab --version"
     },
     {
       "id": "xschem",
@@ -820,7 +922,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "xschem / source",
+        "package_name": "xschem",
         "container_image": "localhost/cuprum-icdesign",
         "container_tag": "latest",
         "container_digest": null
@@ -838,7 +940,13 @@
       },
       "license": "GPL-3.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "xschem --version"
     },
     {
       "id": "ngspice",
@@ -882,7 +990,13 @@
       },
       "license": "BSD-3-Clause",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ngspice --version"
     },
     {
       "id": "magic_vlsi",
@@ -908,7 +1022,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "magic / source",
+        "package_name": "magic",
         "container_image": "localhost/cuprum-icdesign",
         "container_tag": "latest",
         "container_digest": null
@@ -926,7 +1040,13 @@
       },
       "license": "BSD-3-Clause / Berkeley",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "magic --version -noconsole"
     },
     {
       "id": "klayout",
@@ -952,7 +1072,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "klayout / upstream deb",
+        "package_name": "klayout",
         "container_image": "localhost/cuprum-icdesign",
         "container_tag": "latest",
         "container_digest": null
@@ -970,7 +1090,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "klayout -v"
     },
     {
       "id": "netgen",
@@ -1014,7 +1140,13 @@
       },
       "license": "GPL-1.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "netgen -batch"
     },
     {
       "id": "openvaf",
@@ -1061,7 +1193,13 @@
         "rust_cargo",
         "clang_llvm"
       ],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "openvaf --version"
     },
     {
       "id": "cace",
@@ -1111,7 +1249,13 @@
         "magic_vlsi",
         "netgen"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "cace --version"
     },
     {
       "id": "iverilog",
@@ -1156,7 +1300,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "iverilog -V"
     },
     {
       "id": "verilator",
@@ -1204,7 +1354,13 @@
         "gcc",
         "make"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "verilator --version"
     },
     {
       "id": "gtkwave",
@@ -1248,7 +1404,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gtkwave --version"
     },
     {
       "id": "sky130_pdk",
@@ -1295,7 +1457,13 @@
         "git",
         "python"
       ],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "gf180mcu_pdk",
@@ -1342,7 +1510,13 @@
         "git",
         "python"
       ],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "asap7_pdk",
@@ -1388,7 +1562,13 @@
       "dependencies": [
         "git"
       ],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "openroad_flow_scripts",
@@ -1438,7 +1618,13 @@
         "klayout",
         "make"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "yosys",
@@ -1482,7 +1668,13 @@
       },
       "license": "ISC",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "yosys -V"
     },
     {
       "id": "abc",
@@ -1508,7 +1700,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "berkeley-abc / source",
+        "package_name": "berkeley-abc",
         "container_image": "localhost/cuprum-fpga",
         "container_tag": "latest",
         "container_digest": null
@@ -1526,7 +1718,13 @@
       },
       "license": "BSD-style / MIT-compatible",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "berkeley-abc -h"
     },
     {
       "id": "ghdl",
@@ -1570,7 +1768,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ghdl --version"
     },
     {
       "id": "surelog",
@@ -1617,7 +1821,13 @@
         "cmake",
         "gcc"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "surelog --version"
     },
     {
       "id": "verible",
@@ -1643,7 +1853,7 @@
       },
       "installation": {
         "method": "binary",
-        "package_name": "upstream release",
+        "package_name": "upstream",
         "container_image": "localhost/cuprum-fpga",
         "container_tag": "latest",
         "container_digest": null
@@ -1661,7 +1871,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "verible-verilog-lint --version"
     },
     {
       "id": "symbiyosys",
@@ -1709,7 +1925,13 @@
         "z3",
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "sby --version"
     },
     {
       "id": "z3",
@@ -1735,7 +1957,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "z3 / pypi:z3-solver",
+        "package_name": "z3",
         "container_image": "localhost/cuprum-fpga",
         "container_tag": "latest",
         "container_digest": null
@@ -1753,7 +1975,13 @@
       },
       "license": "MIT",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "z3 --version"
     },
     {
       "id": "opensta",
@@ -1800,7 +2028,13 @@
         "cmake",
         "gcc"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": "Dual-licensed under GPL-3.0 open-source or commercial Parallax license."
+      },
+      "verification_command": "sta -version"
     },
     {
       "id": "openroad",
@@ -1826,7 +2060,7 @@
       },
       "installation": {
         "method": "source",
-        "package_name": "source/upstream deb",
+        "package_name": "source/upstream",
         "container_image": "localhost/cuprum-fpga",
         "container_tag": "latest",
         "container_digest": null
@@ -1848,7 +2082,13 @@
         "cmake",
         "gcc"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "openroad -version"
     },
     {
       "id": "cocotb",
@@ -1896,7 +2136,13 @@
         "make",
         "iverilog"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "cocotb-config --version"
     },
     {
       "id": "nextpnr",
@@ -1922,7 +2168,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "nextpnr-ice40 / source",
+        "package_name": "nextpnr-ice40",
         "container_image": "localhost/cuprum-fpga",
         "container_tag": "latest",
         "container_digest": null
@@ -1944,7 +2190,13 @@
         "icestorm",
         "prjtrellis"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "nextpnr-ice40 --version"
     },
     {
       "id": "icestorm",
@@ -1988,7 +2240,13 @@
       },
       "license": "ISC",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "icepack -h"
     },
     {
       "id": "prjtrellis",
@@ -2032,7 +2290,13 @@
       },
       "license": "ISC (Database CC0-1.0)",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ecppack --version"
     },
     {
       "id": "prjxray",
@@ -2079,7 +2343,13 @@
         "cmake",
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "kicad",
@@ -2123,7 +2393,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "kicad-cli --version"
     },
     {
       "id": "kikit",
@@ -2170,7 +2446,13 @@
         "python",
         "kicad"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "kikit --version"
     },
     {
       "id": "skidl",
@@ -2216,7 +2498,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import skidl; print(skidl.__version__)'"
     },
     {
       "id": "gerbonara",
@@ -2262,7 +2550,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import gerbonara'"
     },
     {
       "id": "flatcam",
@@ -2308,7 +2602,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "freecad",
@@ -2352,7 +2652,13 @@
       },
       "license": "LGPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "freecadcmd --version"
     },
     {
       "id": "openems",
@@ -2378,7 +2684,7 @@
       },
       "installation": {
         "method": "source",
-        "package_name": "openems / source",
+        "package_name": "openems",
         "container_image": "localhost/cuprum-pcb",
         "container_tag": "latest",
         "container_digest": null
@@ -2400,7 +2706,13 @@
         "gcc",
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "openEMS --version"
     },
     {
       "id": "qucs_s",
@@ -2426,7 +2738,7 @@
       },
       "installation": {
         "method": "source",
-        "package_name": "upstream deb / source",
+        "package_name": "upstream",
         "container_image": "localhost/cuprum-pcb",
         "container_tag": "latest",
         "container_digest": null
@@ -2446,7 +2758,13 @@
       "dependencies": [
         "ngspice"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "qucs-s --version"
     },
     {
       "id": "librepcb",
@@ -2472,7 +2790,7 @@
       },
       "installation": {
         "method": "binary",
-        "package_name": "upstream binary / flatpak",
+        "package_name": "upstream",
         "container_image": "localhost/cuprum-pcb",
         "container_tag": "latest",
         "container_digest": null
@@ -2490,7 +2808,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "librepcb-cli --version"
     },
     {
       "id": "pcb_tools",
@@ -2536,7 +2860,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import gerber'"
     },
     {
       "id": "gcc",
@@ -2562,7 +2892,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "gcc g++",
+        "package_name": "gcc",
         "container_image": "localhost/cuprum-embedded",
         "container_tag": "latest",
         "container_digest": null
@@ -2580,7 +2910,13 @@
       },
       "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gcc --version"
     },
     {
       "id": "clang_llvm",
@@ -2606,7 +2942,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "clang lld",
+        "package_name": "clang",
         "container_image": "localhost/cuprum-embedded",
         "container_tag": "latest",
         "container_digest": null
@@ -2624,7 +2960,13 @@
       },
       "license": "Apache-2.0 WITH LLVM-exception",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "clang --version"
     },
     {
       "id": "arm_gnu_toolchain",
@@ -2650,7 +2992,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "gcc-arm-none-eabi / Arm tarball",
+        "package_name": "gcc-arm-none-eabi",
         "container_image": "localhost/cuprum-embedded",
         "container_tag": "latest",
         "container_digest": null
@@ -2668,7 +3010,13 @@
       },
       "license": "GPL-3.0 / LGPL / Newlib",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "arm-none-eabi-gcc --version"
     },
     {
       "id": "riscv_gnu_toolchain",
@@ -2694,7 +3042,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "gcc-riscv64-unknown-elf / source",
+        "package_name": "gcc-riscv64-unknown-elf",
         "container_image": "localhost/cuprum-embedded",
         "container_tag": "latest",
         "container_digest": null
@@ -2712,7 +3060,13 @@
       },
       "license": "GPL-2.0-or-later / GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "riscv64-unknown-elf-gcc --version"
     },
     {
       "id": "gdb",
@@ -2756,7 +3110,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gdb-multiarch --version"
     },
     {
       "id": "openocd",
@@ -2800,7 +3160,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "openocd --version"
     },
     {
       "id": "pyocd",
@@ -2846,7 +3212,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "pyocd --version"
     },
     {
       "id": "probe_rs",
@@ -2892,7 +3264,13 @@
       "dependencies": [
         "rust_cargo"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "probe-rs --version"
     },
     {
       "id": "esp_idf",
@@ -2918,7 +3296,7 @@
       },
       "installation": {
         "method": "source",
-        "package_name": "git + install.sh",
+        "package_name": "git",
         "container_image": "localhost/cuprum-embedded",
         "container_tag": "latest",
         "container_digest": null
@@ -2942,7 +3320,13 @@
         "ninja",
         "esptool"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "idf.py --version"
     },
     {
       "id": "zephyr_rtos",
@@ -2992,7 +3376,13 @@
         "python",
         "git"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "west --version"
     },
     {
       "id": "freertos",
@@ -3039,7 +3429,13 @@
         "git",
         "cmake"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": null
     },
     {
       "id": "platformio_core",
@@ -3085,7 +3481,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "pio --version"
     },
     {
       "id": "west",
@@ -3132,7 +3534,13 @@
         "python",
         "git"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "west --version"
     },
     {
       "id": "esptool",
@@ -3179,7 +3587,13 @@
         "python",
         "pyserial"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "esptool.py version"
     },
     {
       "id": "dfu_util",
@@ -3223,7 +3637,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "dfu-util --version"
     },
     {
       "id": "avrdude",
@@ -3267,7 +3687,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "avrdude -?"
     },
     {
       "id": "renode",
@@ -3293,7 +3719,7 @@
       },
       "installation": {
         "method": "binary",
-        "package_name": "upstream deb / tarball",
+        "package_name": "upstream",
         "container_image": "localhost/cuprum-embedded",
         "container_tag": "latest",
         "container_digest": null
@@ -3311,7 +3737,13 @@
       },
       "license": "MIT",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "renode --version"
     },
     {
       "id": "qemu",
@@ -3355,7 +3787,13 @@
       },
       "license": "GPL-2.0-only",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "qemu-system-arm --version"
     },
     {
       "id": "simavr",
@@ -3399,7 +3837,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "simavr --version"
     },
     {
       "id": "python",
@@ -3443,7 +3887,13 @@
       },
       "license": "PSF-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 --version"
     },
     {
       "id": "rust_cargo",
@@ -3487,7 +3937,13 @@
       },
       "license": "MIT OR Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "cargo --version"
     },
     {
       "id": "go",
@@ -3531,7 +3987,13 @@
       },
       "license": "BSD-3-Clause",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "go version"
     },
     {
       "id": "java_jdk",
@@ -3575,7 +4037,13 @@
       },
       "license": "GPL-2.0-only WITH Classpath-exception-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "javac -version"
     },
     {
       "id": "nodejs",
@@ -3601,7 +4069,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "nodejs npm",
+        "package_name": "nodejs",
         "container_image": "localhost/cuprum-toolchain",
         "container_tag": "latest",
         "container_digest": null
@@ -3619,7 +4087,13 @@
       },
       "license": "MIT",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "node --version"
     },
     {
       "id": "cmake",
@@ -3663,7 +4137,13 @@
       },
       "license": "BSD-3-Clause",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "cmake --version"
     },
     {
       "id": "ninja",
@@ -3707,7 +4187,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ninja --version"
     },
     {
       "id": "meson",
@@ -3733,7 +4219,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "meson / pypi:meson",
+        "package_name": "meson",
         "container_image": "localhost/cuprum-toolchain",
         "container_tag": "latest",
         "container_digest": null
@@ -3754,7 +4240,13 @@
         "python",
         "ninja"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "meson --version"
     },
     {
       "id": "make",
@@ -3798,7 +4290,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "make --version"
     },
     {
       "id": "llvm_mlir",
@@ -3824,7 +4322,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "mlir-tools / llvm-dev",
+        "package_name": "mlir-tools",
         "container_image": "localhost/cuprum-toolchain",
         "container_tag": "latest",
         "container_digest": null
@@ -3844,7 +4342,13 @@
       "dependencies": [
         "clang_llvm"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "mlir-opt --version"
     },
     {
       "id": "gnu_binutils",
@@ -3888,7 +4392,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ld --version"
     },
     {
       "id": "gfortran",
@@ -3932,7 +4442,13 @@
       },
       "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gfortran --version"
     },
     {
       "id": "nasm",
@@ -3976,7 +4492,13 @@
       },
       "license": "BSD-2-Clause",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "nasm --version"
     },
     {
       "id": "riscv_assembler",
@@ -4020,7 +4542,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "riscv64-unknown-elf-as --version"
     },
     {
       "id": "git",
@@ -4065,7 +4593,13 @@
       },
       "license": "GPL-2.0-only",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "git --version"
     },
     {
       "id": "sigrok",
@@ -4109,7 +4643,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "sigrok-cli --version"
     },
     {
       "id": "pulseview",
@@ -4153,7 +4693,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "pulseview --version"
     },
     {
       "id": "openhtf",
@@ -4199,7 +4745,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import openhtf'"
     },
     {
       "id": "pyvisa",
@@ -4225,7 +4777,7 @@
       },
       "installation": {
         "method": "pip",
-        "package_name": "pyvisa pyvisa-py",
+        "package_name": "pyvisa",
         "container_image": "localhost/cuprum-instrumentation",
         "container_tag": "latest",
         "container_digest": null
@@ -4246,7 +4798,13 @@
         "python",
         "pyserial"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "pyvisa-info"
     },
     {
       "id": "pyserial",
@@ -4292,7 +4850,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import serial; print(serial.__version__)'"
     },
     {
       "id": "saleae_logic",
@@ -4336,7 +4900,13 @@
       },
       "license": "Proprietary (Saleae EULA)",
       "dependencies": [],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": true,
+        "redistribution_allowed": false,
+        "notes": "Closed-source proprietary binary; must be installed directly from Saleae by the user and not bundled in Cuprum images."
+      },
+      "verification_command": null
     },
     {
       "id": "wireshark",
@@ -4362,7 +4932,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "tshark wireshark",
+        "package_name": "tshark",
         "container_image": "localhost/cuprum-instrumentation",
         "container_tag": "latest",
         "container_digest": null
@@ -4380,7 +4950,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "tshark --version"
     },
     {
       "id": "usbutils",
@@ -4424,7 +5000,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "lsusb --version"
     },
     {
       "id": "udev_tools",
@@ -4468,7 +5050,13 @@
       },
       "license": "LGPL-2.1-or-later / GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "udevadm --version"
     },
     {
       "id": "iperf3",
@@ -4512,7 +5100,13 @@
       },
       "license": "BSD-3-Clause-LBNL",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "iperf3 --version"
     },
     {
       "id": "gnuradio",
@@ -4556,7 +5150,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gnuradio-config-info --version"
     },
     {
       "id": "gqrx",
@@ -4603,7 +5203,13 @@
         "gnuradio",
         "gr_osmosdr"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "gqrx --version"
     },
     {
       "id": "soapysdr",
@@ -4629,7 +5235,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "soapysdr-tools libsoapysdr-dev",
+        "package_name": "soapysdr-tools",
         "container_image": "localhost/cuprum-rf-dsp",
         "container_tag": "latest",
         "container_digest": null
@@ -4647,7 +5253,13 @@
       },
       "license": "BSL-1.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "SoapySDRUtil --info"
     },
     {
       "id": "gr_osmosdr",
@@ -4694,7 +5306,13 @@
         "gnuradio",
         "soapysdr"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "dpkg -s gr-osmosdr"
     },
     {
       "id": "liquid_dsp",
@@ -4740,7 +5358,13 @@
       "dependencies": [
         "gcc"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "dpkg -s libliquid-dev"
     },
     {
       "id": "gnu_octave",
@@ -4750,7 +5374,7 @@
       ],
       "description": "High-level numerical computation language largely compatible with MATLAB.",
       "source": {
-        "type": "git",
+        "type": "vendor",
         "repository": "https://hg.octave.org/octave",
         "release_url": "https://hg.octave.org/octave",
         "official_source_verified": false,
@@ -4784,7 +5408,13 @@
       },
       "license": "GPL-3.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "octave-cli --version"
     },
     {
       "id": "scikit_rf",
@@ -4832,7 +5462,13 @@
         "numpy",
         "scipy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import skrf; print(skrf.__version__)'"
     },
     {
       "id": "python_sci_stack",
@@ -4844,7 +5480,7 @@
       "source": {
         "type": "package",
         "repository": null,
-        "release_url": "https://pypi.org/project/numpy scipy sympy matplotlib pandas/",
+        "release_url": "https://pypi.org/project/numpy/",
         "official_source_verified": false,
         "verification_status": "partially_verified",
         "package_source": "pypi:numpy scipy sympy matplotlib pandas"
@@ -4858,7 +5494,7 @@
       },
       "installation": {
         "method": "pip",
-        "package_name": "numpy scipy sympy matplotlib pandas",
+        "package_name": "numpy",
         "container_image": "localhost/cuprum-rf-dsp",
         "container_tag": "latest",
         "container_digest": null
@@ -4881,7 +5517,13 @@
         "scipy",
         "sympy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import numpy, scipy, sympy, matplotlib'"
     },
     {
       "id": "pytorch",
@@ -4928,7 +5570,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import torch; print(torch.__version__)'"
     },
     {
       "id": "onnxruntime",
@@ -4975,7 +5623,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import onnxruntime; print(onnxruntime.__version__)'"
     },
     {
       "id": "litert",
@@ -5022,7 +5676,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import ai_edge_litert'"
     },
     {
       "id": "opencv",
@@ -5069,7 +5729,13 @@
         "python",
         "numpy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import cv2; print(cv2.__version__)'"
     },
     {
       "id": "scikit_learn",
@@ -5117,7 +5783,13 @@
         "numpy",
         "scipy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import sklearn; print(sklearn.__version__)'"
     },
     {
       "id": "hf_transformers",
@@ -5164,7 +5836,13 @@
         "python",
         "pytorch"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import transformers; print(transformers.__version__)'"
     },
     {
       "id": "apache_tvm",
@@ -5212,7 +5890,13 @@
         "cmake",
         "clang_llvm"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import tvm; print(tvm.__version__)'"
     },
     {
       "id": "llama_cpp",
@@ -5259,7 +5943,13 @@
         "cmake",
         "gcc"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "llama-cli --version"
     },
     {
       "id": "jax",
@@ -5307,7 +5997,13 @@
         "numpy",
         "scipy"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import jax; print(jax.__version__)'"
     },
     {
       "id": "podman",
@@ -5351,7 +6047,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "podman --version"
     },
     {
       "id": "buildah",
@@ -5395,7 +6097,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "buildah --version"
     },
     {
       "id": "skopeo",
@@ -5439,7 +6147,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "skopeo --version"
     },
     {
       "id": "openssh",
@@ -5483,7 +6197,13 @@
       },
       "license": "BSD-style",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ssh -V"
     },
     {
       "id": "ansible",
@@ -5509,7 +6229,7 @@
       },
       "installation": {
         "method": "pip",
-        "package_name": "ansible-core / apt:ansible",
+        "package_name": "ansible-core",
         "container_image": "localhost/cuprum-infra",
         "container_tag": "latest",
         "container_digest": null
@@ -5530,7 +6250,13 @@
         "python",
         "openssh"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "ansible --version"
     },
     {
       "id": "opentofu",
@@ -5556,7 +6282,7 @@
       },
       "installation": {
         "method": "binary",
-        "package_name": "upstream deb / binary",
+        "package_name": "upstream",
         "container_image": "localhost/cuprum-infra",
         "container_tag": "latest",
         "container_digest": null
@@ -5574,7 +6300,13 @@
       },
       "license": "MPL-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "tofu --version"
     },
     {
       "id": "k3s",
@@ -5600,7 +6332,7 @@
       },
       "installation": {
         "method": "binary",
-        "package_name": "upstream binary",
+        "package_name": "upstream",
         "container_image": "localhost/cuprum-infra",
         "container_tag": "latest",
         "container_digest": null
@@ -5618,7 +6350,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "k3s --version"
     },
     {
       "id": "prometheus",
@@ -5644,7 +6382,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "prometheus / upstream tarball",
+        "package_name": "prometheus",
         "container_image": "localhost/cuprum-infra",
         "container_tag": "latest",
         "container_digest": null
@@ -5662,7 +6400,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "prometheus --version"
     },
     {
       "id": "grafana",
@@ -5688,7 +6432,7 @@
       },
       "installation": {
         "method": "binary",
-        "package_name": "upstream deb",
+        "package_name": "upstream",
         "container_image": "localhost/cuprum-infra",
         "container_tag": "latest",
         "container_digest": null
@@ -5706,7 +6450,13 @@
       },
       "license": "AGPL-3.0-only",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "grafana-server -v"
     },
     {
       "id": "tmux",
@@ -5750,7 +6500,13 @@
       },
       "license": "ISC",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "tmux -V"
     },
     {
       "id": "neovim",
@@ -5794,7 +6550,13 @@
       },
       "license": "Apache-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "nvim --version"
     },
     {
       "id": "vscode_server",
@@ -5820,7 +6582,7 @@
       },
       "installation": {
         "method": "manual",
-        "package_name": "Microsoft official installer",
+        "package_name": "Microsoft",
         "container_image": "localhost/cuprum-infra",
         "container_tag": "latest",
         "container_digest": null
@@ -5838,7 +6600,13 @@
       },
       "license": "Proprietary (Microsoft VS Code License)",
       "dependencies": [],
-      "verification_status": "requires_validation"
+      "verification_status": "requires_validation",
+      "proprietary_restrictions": {
+        "is_proprietary": true,
+        "redistribution_allowed": false,
+        "notes": "Microsoft VS Code Server binaries are proprietary; cannot be redistributed inside third-party OCI images."
+      },
+      "verification_command": null
     },
     {
       "id": "pandoc",
@@ -5882,7 +6650,13 @@
       },
       "license": "GPL-2.0-or-later",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "pandoc --version"
     },
     {
       "id": "texlive",
@@ -5926,7 +6700,13 @@
       },
       "license": "LPPL / GPL / Collection",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "pdflatex --version"
     },
     {
       "id": "typst",
@@ -5952,7 +6732,7 @@
       },
       "installation": {
         "method": "cargo",
-        "package_name": "typst-cli / upstream release",
+        "package_name": "typst-cli",
         "container_image": "localhost/cuprum-docs",
         "container_tag": "latest",
         "container_digest": null
@@ -5972,7 +6752,13 @@
       "dependencies": [
         "rust_cargo"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "typst --version"
     },
     {
       "id": "graphviz",
@@ -6016,7 +6802,13 @@
       },
       "license": "EPL-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "dot -V"
     },
     {
       "id": "mermaid_cli",
@@ -6062,7 +6854,13 @@
       "dependencies": [
         "nodejs"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "mmdc --version"
     },
     {
       "id": "libreoffice_headless",
@@ -6106,7 +6904,13 @@
       },
       "license": "MPL-2.0",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "soffice --version"
     },
     {
       "id": "sqlite",
@@ -6132,7 +6936,7 @@
       },
       "installation": {
         "method": "apt",
-        "package_name": "sqlite3 libsqlite3-dev",
+        "package_name": "sqlite3",
         "container_image": "localhost/cuprum-docs",
         "container_tag": "latest",
         "container_digest": null
@@ -6150,7 +6954,13 @@
       },
       "license": "Public Domain",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "sqlite3 --version"
     },
     {
       "id": "postgresql_client",
@@ -6194,7 +7004,13 @@
       },
       "license": "PostgreSQL",
       "dependencies": [],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "psql --version"
     },
     {
       "id": "duckdb",
@@ -6220,7 +7036,7 @@
       },
       "installation": {
         "method": "pip",
-        "package_name": "duckdb / upstream cli",
+        "package_name": "duckdb",
         "container_image": "localhost/cuprum-docs",
         "container_tag": "latest",
         "container_digest": null
@@ -6240,7 +7056,13 @@
       "dependencies": [
         "python"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "python3 -c 'import duckdb; print(duckdb.__version__)'"
     },
     {
       "id": "dvc",
@@ -6287,7 +7109,13 @@
         "python",
         "git"
       ],
-      "verification_status": "partially_verified"
+      "verification_status": "partially_verified",
+      "proprietary_restrictions": {
+        "is_proprietary": false,
+        "redistribution_allowed": true,
+        "notes": null
+      },
+      "verification_command": "dvc --version"
     }
   ]
 }

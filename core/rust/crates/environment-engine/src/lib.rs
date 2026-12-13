@@ -5,11 +5,58 @@ use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use thiserror::Error;
 
-pub const REQUIRED_WORKSPACE_FILES: [&str; 3] = [
+pub const REQUIRED_WORKSPACE_FILES: [&str; 2] = [
     "registry/data/electronics-tools.json",
     "registry/schema/tool-registry.schema.json",
-    "core/rust/Cargo.toml",
 ];
+
+fn run_output_with_timeout(bin: &str, args: &[&str], timeout_ms: u64) -> Option<std::process::Output> {
+    use std::io::Read;
+    let mut child = Command::new(bin)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .ok()?;
+    let out_p = child.stdout.take();
+    let err_p = child.stderr.take();
+    let out_t = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = out_p {
+            let _ = r.by_ref().take(1024 * 1024).read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_t = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut r) = err_p {
+            let _ = r.by_ref().take(1024 * 1024).read_to_end(&mut buf);
+        }
+        buf
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms.max(250));
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let stdout = out_t.join().unwrap_or_default();
+                let stderr = err_t.join().unwrap_or_default();
+                return Some(std::process::Output { status, stdout, stderr });
+            }
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_t.join();
+                    let _ = err_t.join();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(15));
+            }
+            Err(_) => return None,
+        }
+    }
+}
 
 #[derive(Debug, Error)]
 pub enum WorkspaceError {
@@ -201,11 +248,9 @@ fn platform_disk_info(display_path: &str, existing: &Path, is_wsl_mount: bool) -
 
 #[cfg(unix)]
 fn platform_disk_info(display_path: &str, existing: &Path, is_wsl_mount: bool) -> FilesystemDiskInfo {
-    let output = Command::new("df")
-        .args(["-B1", "--output=size,avail"])
-        .arg(existing)
-        .output();
-    let Ok(out) = output else {
+    let existing_str = existing.display().to_string();
+    let output = run_output_with_timeout("df", &["-B1", "--output=size,avail", &existing_str], 3000);
+    let Some(out) = output else {
         return FilesystemDiskInfo {
             path: display_path.to_string(),
             total_bytes: None,
@@ -274,8 +319,12 @@ pub fn discover_environment_for_paths(
     let (total_ram_mb, available_ram_mb) = read_meminfo_mb();
     let podman_version = probe_command_version("podman", &["--version"]);
     let buildah_available = probe_command_version("buildah", &["--version"]).is_some();
-    let gui_display_available =
-        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let wslg_x11 = Path::new("/mnt/wslg/.X11-unix/X0").exists();
+    let wslg_wayland = Path::new("/mnt/wslg/runtime-dir/wayland-0").exists();
+    let gui_display_available = std::env::var_os("DISPLAY").is_some()
+        || std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || wslg_x11
+        || wslg_wayland;
     let gpu = probe_nvidia_smi();
 
     let workspace_disk = probe_filesystem_disk(workspace_path);
@@ -316,12 +365,19 @@ pub fn discover_environment_for_paths(
 }
 
 pub fn discover_local_environment() -> LocalEnvironmentSnapshot {
-    let ws = std::env::var("CUPRUM_HOME")
+    let ws = std::env::var("CUPRUM_WORKSPACE_ROOT")
+        .or_else(|_| std::env::var("CUPRUM_HOME"))
         .map(PathBuf::from)
         .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let podman_path = std::env::var("CUPRUM_PODMAN_STORAGE")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| {
+        .ok()
+        .or_else(|| {
+            probe_command_version("podman", &["info", "--format", "{{.Store.GraphRoot}}"])
+                .map(|s| PathBuf::from(s.trim()))
+                .filter(|p| !p.as_os_str().is_empty())
+        })
+        .unwrap_or_else(|| {
             if cfg!(windows) {
                 PathBuf::from(r"D:\Electronics\podman\storage")
             } else {
@@ -358,7 +414,7 @@ fn read_meminfo_mb() -> (Option<u64>, Option<u64>) {
 }
 
 fn probe_command_version(bin: &str, args: &[&str]) -> Option<String> {
-    let output = Command::new(bin).args(args).output().ok()?;
+    let output = run_output_with_timeout(bin, args, 2000)?;
     if !output.status.success() {
         return None;
     }
@@ -370,7 +426,35 @@ fn probe_command_version(bin: &str, args: &[&str]) -> Option<String> {
     }
 }
 
+fn find_nvidia_smi_bin() -> &'static str {
+    if !cfg!(windows) && Path::new("/usr/lib/wsl/lib/nvidia-smi").exists() {
+        "/usr/lib/wsl/lib/nvidia-smi"
+    } else {
+        "nvidia-smi"
+    }
+}
+
+fn parse_cuda_version_from_smi(smi_out: &str) -> Option<String> {
+    for needle in ["CUDA Version:", "CUDA UMD Version:"] {
+        if let Some(idx) = smi_out.find(needle) {
+            let after = &smi_out[idx + needle.len()..];
+            if let Some(ver) = after.split_whitespace().next() {
+                if !ver.is_empty() && ver != "N/A" {
+                    return Some(ver.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
 fn probe_cuda_version() -> Option<String> {
+    let smi_bin = find_nvidia_smi_bin();
+    if let Some(smi_out) = probe_command_version(smi_bin, &[]) {
+        if let Some(ver) = parse_cuda_version_from_smi(&smi_out) {
+            return Some(ver);
+        }
+    }
     if let Some(nvcc_out) = probe_command_version("nvcc", &["--version"]) {
         for part in nvcc_out.split(',') {
             let trimmed = part.trim();
@@ -382,27 +466,19 @@ fn probe_cuda_version() -> Option<String> {
             }
         }
     }
-    if let Some(smi_out) = probe_command_version("nvidia-smi", &[]) {
-        if let Some(idx) = smi_out.find("CUDA Version:") {
-            let after = &smi_out[idx + "CUDA Version:".len()..];
-            if let Some(ver) = after.split_whitespace().next() {
-                if !ver.is_empty() && ver != "N/A" {
-                    return Some(ver.to_string());
-                }
-            }
-        }
-    }
     None
 }
 
 fn probe_nvidia_smi() -> Option<GpuInfo> {
-    let output = Command::new("nvidia-smi")
-        .args([
+    let smi_bin = find_nvidia_smi_bin();
+    let output = run_output_with_timeout(
+        smi_bin,
+        &[
             "--query-gpu=name,memory.total,driver_version",
             "--format=csv,noheader,nounits",
-        ])
-        .output()
-        .ok()?;
+        ],
+        3000,
+    )?;
     if !output.status.success() {
         return None;
     }
@@ -471,13 +547,28 @@ pub fn discover_workspace_info(
                     found = Some(d.to_path_buf());
                     break;
                 }
+                if d.join("registry").join("data").join("electronics-tools.json").exists() {
+                    found = Some(d.to_path_buf());
+                    break;
+                }
                 cur = d.parent();
             }
+            if found.is_none() {
+                if let Some(ws_root) = std::env::var_os("CUPRUM_WORKSPACE_ROOT").filter(|v| !v.is_empty()) {
+                    let wp = PathBuf::from(ws_root);
+                    if wp.exists() {
+                        found = Some(wp);
+                    }
+                }
+            }
             match found {
-                Some(p) => (p, "git_root".to_string()),
+                Some(p) => {
+                    let src = if p.join(".git").exists() { "git_root" } else { "standalone_workspace" };
+                    (p, src.to_string())
+                }
                 None => {
                     return Err(WorkspaceError::NotFound(
-                        "Unable to locate existing Cuprum Git repository; set CUPRUM_HOME.".to_string(),
+                        "Unable to locate existing Cuprum workspace or repository; set CUPRUM_HOME or CUPRUM_WORKSPACE_ROOT.".to_string(),
                     ));
                 }
             }
@@ -879,6 +970,10 @@ mod tests {
         let host = discover_host_diagnostics(Some(&repo_root));
         assert!(!host.architecture.is_empty());
         assert!(host.disk_total_bytes.unwrap_or(0) > 0);
+        assert_eq!(
+            parse_cuda_version_from_smi("| NVIDIA-SMI 615.78.05 KMD Version: 617.42 CUDA UMD Version: 13.4 |").as_deref(),
+            Some("13.4")
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

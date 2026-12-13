@@ -211,7 +211,7 @@ class GoogleDriveV3Backend:
         ).encode("utf-8") + content + f"\r\n--{boundary}--\r\n".encode("utf-8")
         url = (
             f"{DRIVE_UPLOAD_V3}/files?uploadType=multipart&supportsAllDrives=true"
-            "&fields=id,name,parents,modifiedTime,appProperties"
+            "&fields=id,name,parents,modifiedTime,sha256Checksum,appProperties"
         )
         return json.loads(
             self._request(
@@ -276,38 +276,39 @@ class GoogleDriveV3Backend:
         *,
         parent_id: str | None = None,
     ) -> RemoteDriveFile:
-        """Updates content and metadata of an existing Drive file ID without creating duplicates."""
-        media_url = f"{DRIVE_UPLOAD_V3}/files/{urllib.parse.quote(file_id)}?uploadType=media&supportsAllDrives=true&fields=id,name,parents,modifiedTime"
-        self._request(
-            "PATCH",
-            media_url,
-            token,
-            body=content,
-            headers={"Content-Type": "application/octet-stream"},
-        )
-        meta_url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(file_id)}?supportsAllDrives=true&fields=id,name,parents,modifiedTime,appProperties"
-        meta_body = json.dumps(
-            {
-                "appProperties": {
-                    "sha256": sha256,
-                    "version": version,
-                    "cuprum_managed": "true",
-                }
+        """Atomically updates media and metadata of an existing Drive file ID without duplicates."""
+        boundary = f"cuprum_{uuid.uuid4().hex}"
+        meta = {
+            "appProperties": {
+                "sha256": sha256,
+                "version": version,
+                "cuprum_managed": "true",
             }
-        ).encode("utf-8")
+        }
+        body = (
+            f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+            + json.dumps(meta)
+            + f"\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n"
+        ).encode("utf-8") + content + f"\r\n--{boundary}--\r\n".encode("utf-8")
+        patch_url = (
+            f"{DRIVE_UPLOAD_V3}/files/{urllib.parse.quote(file_id)}"
+            "?uploadType=multipart&supportsAllDrives=true"
+            "&fields=id,name,parents,modifiedTime,sha256Checksum,appProperties"
+        )
         updated = json.loads(
             self._request(
                 "PATCH",
-                meta_url,
+                patch_url,
                 token,
-                body=meta_body,
-                headers={"Content-Type": "application/json"},
+                body=body,
+                headers={"Content-Type": f"multipart/related; boundary={boundary}"},
             ).decode("utf-8")
         )
+        server_sha = updated.get("sha256Checksum") or sha256
         return RemoteDriveFile(
             file_id=updated["id"],
             name=updated["name"],
-            sha256=sha256,
+            sha256=server_sha,
             version=version,
             content=content,
             parent_id=parent_id or (updated.get("parents") or [None])[0],
@@ -360,7 +361,7 @@ class GoogleDriveV3Backend:
         return RemoteDriveFile(
             file_id=created["id"],
             name=created["name"],
-            sha256=sha256,
+            sha256=created.get("sha256Checksum") or sha256,
             version=version,
             content=content,
             parent_id=folder_id,
@@ -477,18 +478,40 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
 
         class _PickerHandler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:  # noqa: N802
+                parsed = urllib.parse.urlparse(self.path)
+                if parsed.path != "/picker":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+                self.send_header("Pragma", "no-cache")
                 self.end_headers()
                 self.wfile.write(html_payload)
 
             def do_POST(self) -> None:  # noqa: N802
+                if urllib.parse.urlparse(self.path).path != "/selected":
+                    self.send_response(404)
+                    self.end_headers()
+                    return
                 length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 65536:
+                    self.send_response(413)
+                    self.end_headers()
+                    return
                 raw = self.rfile.read(length)
                 data = json.loads(raw.decode("utf-8"))
+                if data.get("state") != csrf_state:
+                    self.send_response(403)
+                    self.end_headers()
+                    result_box.update({"state": data.get("state"), "error": "csrf_mismatch"})
+                    done.set()
+                    return
                 result_box.update(data)
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 self.wfile.write(b'{"ok":true}')
                 done.set()
@@ -498,7 +521,7 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
 
         server = http.server.HTTPServer(("127.0.0.1", 0), _PickerHandler)
         port = server.server_address[1]
-        picker_url = f"http://localhost:{port}/picker"
+        picker_url = f"http://127.0.0.1:{port}/picker"
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
         try:

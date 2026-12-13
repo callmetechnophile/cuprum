@@ -91,7 +91,7 @@ pub fn load_prior_state(
         .flatten()
         .or_else(|| {
             conn.query_row(
-                "SELECT version FROM installed_tools WHERE tool_id = ?1",
+                "SELECT installed_version FROM installed_tools WHERE tool_id = ?1",
                 params![tool_id],
                 |row| row.get(0),
             )

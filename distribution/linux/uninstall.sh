@@ -45,6 +45,10 @@ if [[ -z "${WORKSPACE_ROOT}" && -f "${HOME}/.config/cuprum/workspace_root" ]]; t
   WORKSPACE_ROOT="$(cat "${HOME}/.config/cuprum/workspace_root")"
 fi
 WORKSPACE_ROOT="${WORKSPACE_ROOT:-${HOME}/Cuprum}"
+if [[ -z "${WORKSPACE_ROOT}" || "${WORKSPACE_ROOT}" == "/" || "${WORKSPACE_ROOT}" == "/home" || "${WORKSPACE_ROOT}" == "/mnt" ]]; then
+  echo "SECURITY ERROR: Refusing unsafe uninstall workspace path '${WORKSPACE_ROOT}'." >&2
+  exit 4
+fi
 
 if [[ "${PURGE_DATA}" -eq 1 && "${ASSUME_YES}" -ne 1 ]]; then
   if [[ ! -t 0 ]]; then
