@@ -1,0 +1,372 @@
+<#
+.SYNOPSIS
+    Cuprum standalone Windows PowerShell bootstrapper.
+    Reuses or configures WSL2 Debian without installing Rust, Python, or compilers on Windows,
+    verifies signed Linux releases cryptographically, installs inside Debian, and creates a thin Windows launcher.
+#>
+[CmdletBinding(SupportsShouldProcess = $true)]
+param(
+    [string]$WslStorageRoot = "",
+    [string]$DebianWorkspaceRoot = "",
+    [string]$PackagesRoot = "D:\Packages",
+    [string]$DistroName = "Debian",
+    [string]$DebianRootfsPath = "",
+    [string]$ReleaseDir = "",
+    [string]$Version = "",
+    [string]$CertPath = "",
+    [string]$LauncherDir = "$env:LOCALAPPDATA\Cuprum\bin",
+    [switch]$AuthorizeWslInstall,
+    [switch]$AuthorizeDebianInstall,
+    [switch]$NonInteractive,
+    [switch]$Repair,
+    [switch]$VerifyOnly,
+    [switch]$SkipLauncherPath
+)
+
+$ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$RepoSlug = if ($env:CUPRUM_RELEASE_REPO) { $env:CUPRUM_RELEASE_REPO } else { "callmetechnophile/cuprum" }
+$StateDir = Join-Path $env:LOCALAPPDATA "Cuprum"
+$CheckpointFile = Join-Path $StateDir "install-checkpoint.json"
+$PinnedCertPem = if ($env:CUPRUM_PINNED_RELEASE_CERT_PEM) { $env:CUPRUM_PINNED_RELEASE_CERT_PEM } else { "" }
+
+function Convert-ToWslPath {
+    param([string]$WinPath)
+    $resolved = [System.IO.Path]::GetFullPath($WinPath)
+    if ($resolved -match "^([A-Za-z]):\\(.*)$") {
+        $drive = $Matches[1].ToLower()
+        $rest = ($Matches[2] -replace "\\", "/")
+        return "/mnt/$drive/$rest"
+    }
+    throw "Cannot convert non-drive Windows path '$WinPath' to WSL /mnt/ path."
+}
+
+function Test-IsAdministrator {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($id)
+    return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Save-Checkpoint {
+    param([string]$Stage, [hashtable]$Data = @{})
+    New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+    $payload = @{
+        stage = $Stage
+        updated_at = (Get-Date).ToUniversalTime().ToString("o")
+        distro = $DistroName
+        debian_workspace = $DebianWorkspaceRoot
+    } + $Data
+    $payload | ConvertTo-Json -Depth 4 | Set-Content -Path $CheckpointFile -Encoding UTF8
+}
+
+function Get-RegisteredWslDistros {
+    $lxssKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss"
+    if (-not (Test-Path $lxssKey)) { return @() }
+    $distros = @()
+    foreach ($item in (Get-ChildItem -Path $lxssKey -ErrorAction SilentlyContinue)) {
+        $props = Get-ItemProperty -Path $item.PSPath -ErrorAction SilentlyContinue
+        if ($props.DistributionName) {
+            $distros += [PSCustomObject]@{
+                Name     = $props.DistributionName
+                BasePath = $props.BasePath
+                Version  = $props.Version
+            }
+        }
+    }
+    return $distros
+}
+
+function Verify-SignedManifestAndArchive {
+    param(
+        [string]$ManifestPath,
+        [string]$SignaturePath,
+        [string]$ArtifactPath,
+        [string]$TargetArch,
+        [string]$TrustedCertPath
+    )
+    if (-not $TrustedCertPath -or -not (Test-Path $TrustedCertPath)) {
+        throw "SECURITY ERROR: Trusted release verification certificate is missing ('$TrustedCertPath'). Refusing unauthenticated release."
+    }
+    if (-not (Test-Path $ManifestPath) -or -not (Test-Path $SignaturePath) -or -not (Test-Path $ArtifactPath)) {
+        throw "ERROR: Missing manifest, signature, or release archive."
+    }
+
+    # Parse PEM or DER X.509 certificate in .NET Framework 4.8+ / .NET 6+ without third-party binaries
+    $certRaw = [System.IO.File]::ReadAllText($TrustedCertPath)
+    if ($certRaw -match "-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----") {
+        $b64 = ($Matches[1] -replace "\s+", "")
+        $certBytes = [Convert]::FromBase64String($b64)
+        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certBytes)
+    }
+    else {
+        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($TrustedCertPath)
+    }
+
+    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
+    if (-not $rsa) {
+        throw "SECURITY ERROR: Trusted certificate does not contain an RSA public key."
+    }
+
+    $manifestBytes = [System.IO.File]::ReadAllBytes($ManifestPath)
+    $sigBytes = [System.IO.File]::ReadAllBytes($SignaturePath)
+    $sigValid = $rsa.VerifyData(
+        $manifestBytes,
+        $sigBytes,
+        [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+        [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+    )
+    if (-not $sigValid) {
+        throw "SECURITY ERROR: Cryptographic signature verification FAILED for '$ManifestPath'."
+    }
+
+    # Parse expected filename & SHA-256 ONLY AFTER cryptographic signature succeeds
+    $manifestObj = (Get-Content -Raw -Path $ManifestPath -Encoding UTF8) | ConvertFrom-Json
+    $artEntry = $manifestObj.artifacts.$TargetArch
+    if (-not $artEntry) {
+        throw "SECURITY ERROR: Authenticated manifest does not define artifact for architecture '$TargetArch'."
+    }
+
+    $actualFile = [System.IO.Path]::GetFileName($ArtifactPath)
+    if ($actualFile -ne $artEntry.filename) {
+        throw "SECURITY ERROR: Artifact filename '$actualFile' does not match authenticated manifest '$($artEntry.filename)'."
+    }
+
+    $actualSha = (Get-FileHash -Path $ArtifactPath -Algorithm SHA256).Hash.ToLower()
+    $expectedSha = ([string]$artEntry.sha256).ToLower()
+    if ($actualSha -ne $expectedSha) {
+        throw "SECURITY ERROR: SHA-256 mismatch for '$actualFile' (expected $expectedSha, got $actualSha)."
+    }
+
+    return [PSCustomObject]@{
+        Version  = [string]$manifestObj.version
+        Filename = $actualFile
+        Sha256   = $actualSha
+    }
+}
+
+# 1. Detect Windows version & architecture
+$osVer = [System.Environment]::OSVersion.Version
+$osArchRaw = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
+$targetArch = switch ($osArchRaw) {
+    "x64"   { "amd64" }
+    "amd64" { "amd64" }
+    "arm64" { "arm64" }
+    default { throw "Unsupported Windows architecture '$osArchRaw'. Supported: x64 (amd64), arm64." }
+}
+Write-Host "[1/8] Host Windows $($osVer.Major).$($osVer.Minor).$($osVer.Build) | Target Debian arch: $targetArch"
+
+# Verification-only entrypoint for automated cryptographic tests without touching WSL2
+$artifactName = "cuprum-linux-$targetArch.tar.gz"
+$workTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("cuprum-win-install-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $workTmp | Out-Null
+
+try {
+    if (-not $CertPath -and $PinnedCertPem) {
+        $CertPath = Join-Path $workTmp "pinned-release-cert.pem"
+        Set-Content -Path $CertPath -Value $PinnedCertPem -Encoding ASCII
+    }
+
+    $manifestFile = Join-Path $workTmp "manifest.json"
+    $sigFile = Join-Path $workTmp "manifest.json.sig"
+    $artifactFile = Join-Path $workTmp $artifactName
+
+    if ($ReleaseDir) {
+        Copy-Item (Join-Path $ReleaseDir "manifest.json") $manifestFile -Force
+        Copy-Item (Join-Path $ReleaseDir "manifest.json.sig") $sigFile -Force
+        Copy-Item (Join-Path $ReleaseDir $artifactName) $artifactFile -Force
+    }
+    elseif (-not $VerifyOnly) {
+        $baseUrl = if ($Version) {
+            "https://github.com/$RepoSlug/releases/download/v$($Version.TrimStart('v'))"
+        }
+        else {
+            "https://github.com/$RepoSlug/releases/latest/download"
+        }
+        Write-Host "[2/8] Downloading signed manifest & Cuprum release from '$baseUrl'..."
+        Invoke-WebRequest -Uri "$baseUrl/manifest.json" -OutFile $manifestFile -UseBasicParsing
+        Invoke-WebRequest -Uri "$baseUrl/manifest.json.sig" -OutFile $sigFile -UseBasicParsing
+        Invoke-WebRequest -Uri "$baseUrl/$artifactName" -OutFile $artifactFile -UseBasicParsing
+    }
+
+    $verified = Verify-SignedManifestAndArchive `
+        -ManifestPath $manifestFile `
+        -SignaturePath $sigFile `
+        -ArtifactPath $artifactFile `
+        -TargetArch $targetArch `
+        -TrustedCertPath $CertPath
+
+    Write-Host "[2/8] Verified release v$($verified.Version) ($($verified.Filename), sha256=$($verified.Sha256))."
+    if ($VerifyOnly) {
+        return $verified
+    }
+
+    # 2. Check WSL2 availability
+    $wslCmd = Get-Command wsl.exe -ErrorAction SilentlyContinue
+    if (-not $wslCmd) {
+        if (-not $AuthorizeWslInstall) {
+            if ($NonInteractive) {
+                throw "WSL2 is not installed on this Windows host. Re-run with -AuthorizeWslInstall to install WSL2 with explicit elevation."
+            }
+            $ans = Read-Host "WSL2 is not installed. Request Administrator permission to run 'wsl --install --no-distribution'? [y/N]"
+            if ($ans -notmatch "^[Yy]$") {
+                throw "WSL2 installation declined by user. Cuprum requires WSL2 + Debian on Windows."
+            }
+        }
+        if ($PSCmdlet.ShouldProcess("WSL2", "Install WSL2 with explicit elevation")) {
+            if (Test-IsAdministrator) {
+                & wsl.exe --install --no-distribution
+                if ($LASTEXITCODE -ne 0) { throw "wsl --install failed ($LASTEXITCODE)" }
+            }
+            else {
+                Start-Process -FilePath "wsl.exe" -ArgumentList "--install --no-distribution" -Verb RunAs -Wait
+            }
+        }
+    }
+
+    # 3. Check & reuse existing compatible Debian WSL2 without overwriting
+    $distros = Get-RegisteredWslDistros
+    $compatible = $distros | Where-Object { $_.Name -eq $DistroName -and $_.Version -eq 2 } | Select-Object -First 1
+    if (-not $compatible) {
+        $compatible = $distros | Where-Object { $_.Name -match "^Debian" -and $_.Version -eq 2 } | Select-Object -First 1
+    }
+
+    if ($compatible) {
+        $DistroName = $compatible.Name
+        Write-Host "[3/8] Reusing existing compatible WSL2 Debian distribution '$DistroName' ($($compatible.BasePath))."
+    }
+    else {
+        $defaultWslDir = if (Test-Path "D:\") { "D:\Electronics\wsl\debian13" } else { Join-Path $StateDir "wsl\debian13" }
+        if (-not $WslStorageRoot) {
+            $WslStorageRoot = if ($NonInteractive) { $defaultWslDir } else {
+                $inp = Read-Host "Enter Windows directory for WSL2 Debian storage [$defaultWslDir]"
+                if ($inp) { $inp } else { $defaultWslDir }
+            }
+        }
+        if ($DebianRootfsPath) {
+            if ($DebianRootfsPath -match "\.iso$") {
+                throw "Refusing to import ISO '$DebianRootfsPath' into WSL2. Provide a verified Debian rootfs tarball (.tar, .tar.gz, .tar.xz, .wsl)."
+            }
+            if (-not $AuthorizeDebianInstall -and -not $NonInteractive) {
+                $ans = Read-Host "Import Debian rootfs '$DebianRootfsPath' into '$WslStorageRoot'? [y/N]"
+                if ($ans -notmatch "^[Yy]$") { throw "Debian installation declined." }
+            }
+            New-Item -ItemType Directory -Force -Path $WslStorageRoot | Out-Null
+            & wsl.exe --import $DistroName $WslStorageRoot $DebianRootfsPath --version 2
+            if ($LASTEXITCODE -ne 0) { throw "wsl --import failed ($LASTEXITCODE)" }
+        }
+        else {
+            if (-not $AuthorizeDebianInstall -and -not $NonInteractive) {
+                $ans = Read-Host "No Debian WSL2 found. Install official Debian WSL distro into '$DistroName'? [y/N]"
+                if ($ans -notmatch "^[Yy]$") { throw "Debian WSL installation declined." }
+            }
+            & wsl.exe --install -d Debian
+            if ($LASTEXITCODE -ne 0) { throw "wsl --install -d Debian failed ($LASTEXITCODE)" }
+            $DistroName = "Debian"
+        }
+    }
+
+    # 4. Ask user where Cuprum workspace should be stored inside Debian
+    $defaultDebWs = if (Test-Path "D:\") { "/mnt/d/Electronics" } else { "~/Cuprum" }
+    if (-not $DebianWorkspaceRoot) {
+        $DebianWorkspaceRoot = if ($NonInteractive) { $defaultDebWs } else {
+            $inp = Read-Host "Enter Cuprum workspace directory inside Debian [$defaultDebWs]"
+            if ($inp) { $inp } else { $defaultDebWs }
+        }
+    }
+    Save-Checkpoint -Stage "wsl_ready"
+
+    # 5. Delegate installation strictly inside Debian using the verified local bundle
+    Write-Host "[4/8] Provisioning Cuprum inside Debian distribution '$DistroName'..."
+    $wslBundleDir = Convert-ToWslPath $workTmp
+    $wslCert = Convert-ToWslPath $CertPath
+
+    $installShLocal = Join-Path $PSScriptRoot "..\linux\install.sh"
+    if (Test-Path $installShLocal) {
+        Copy-Item $installShLocal (Join-Path $workTmp "install.sh") -Force
+    }
+    else {
+        $baseUrl = if ($Version) {
+            "https://github.com/$RepoSlug/releases/download/v$($Version.TrimStart('v'))"
+        }
+        else {
+            "https://github.com/$RepoSlug/releases/latest/download"
+        }
+        Invoke-WebRequest -Uri "$baseUrl/install.sh" -OutFile (Join-Path $workTmp "install.sh") -UseBasicParsing
+    }
+
+    $repairFlag = if ($Repair) { "--repair" } else { "" }
+    $debCmd = "bash '$wslBundleDir/install.sh' --workspace '$DebianWorkspaceRoot' --release-dir '$wslBundleDir' --cert '$wslCert' --non-interactive $repairFlag"
+    & wsl.exe -d $DistroName -- bash -lc $debCmd
+    if ($LASTEXITCODE -ne 0) {
+        throw "Debian installation failed with exit code $LASTEXITCODE."
+    }
+    Save-Checkpoint -Stage "debian_installed"
+
+    # 6. Install thin Windows launcher forwarding commands into Debian (zero Rust/Python required on Windows)
+    Write-Host "[5/8] Creating Windows launcher at '$LauncherDir'..."
+    New-Item -ItemType Directory -Force -Path $LauncherDir | Out-Null
+
+    $winLauncherConfig = @{
+        version = $verified.Version
+        distro = $DistroName
+        debian_workspace = $DebianWorkspaceRoot
+        updated_at = (Get-Date).ToUniversalTime().ToString("o")
+    }
+    $winLauncherConfig | ConvertTo-Json | Set-Content -Path (Join-Path $StateDir "launcher.json") -Encoding UTF8
+
+    $launcherPs1 = @'
+<#
+.SYNOPSIS
+    Thin Windows Cuprum launcher delegating all execution strictly to Debian WSL2.
+#>
+param(
+    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
+    [string[]]$CuprumArgs
+)
+$ErrorActionPreference = "Stop"
+$cfgPath = Join-Path $env:LOCALAPPDATA "Cuprum\launcher.json"
+$distro = if ($env:CUPRUM_WSL_DISTRO) { $env:CUPRUM_WSL_DISTRO } else { "Debian" }
+$ws = $env:CUPRUM_WORKSPACE_ROOT
+if (Test-Path $cfgPath) {
+    $cfg = Get-Content -Raw $cfgPath | ConvertFrom-Json
+    if (-not $env:CUPRUM_WSL_DISTRO -and $cfg.distro) { $distro = $cfg.distro }
+    if (-not $ws -and $cfg.debian_workspace) { $ws = $cfg.debian_workspace }
+}
+if (-not $CuprumArgs -or $CuprumArgs.Count -eq 0) {
+    $CuprumArgs = @("status")
+}
+$joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -join " "
+$wsExport = if ($ws) { "export CUPRUM_WORKSPACE_ROOT='$ws';" } else { "" }
+$script = "$wsExport if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then nohup cuprumd >/tmp/cuprumd.log 2>&1 & sleep 1; fi; exec cuprum $joined"
+& wsl.exe -d $distro -- bash -lc $script
+exit $LASTEXITCODE
+'@
+    $launcherPs1Path = Join-Path $LauncherDir "cuprum.ps1"
+    Set-Content -Path $launcherPs1Path -Value $launcherPs1 -Encoding UTF8
+
+    $cmdWrapper = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"$launcherPs1Path`" %*`r`n"
+    Set-Content -Path (Join-Path $LauncherDir "cuprum.cmd") -Value $cmdWrapper -Encoding ASCII
+
+    if (-not $SkipLauncherPath) {
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        if (-not $userPath -or ($userPath -split ";" -notcontains $LauncherDir)) {
+            $nextPath = if ($userPath) { "$userPath;$LauncherDir" } else { $LauncherDir }
+            [Environment]::SetEnvironmentVariable("Path", $nextPath, "User")
+            Write-Host "[6/8] Added '$LauncherDir' to user PATH (open a new terminal to use 'cuprum')."
+        }
+    }
+
+    # 7. Run health verification through Windows launcher -> Debian daemon
+    Write-Host "[7/8] Running 'cuprum doctor' inside Debian..."
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $launcherPs1Path doctor
+    if ($LASTEXITCODE -ne 0) {
+        throw "cuprum doctor failed inside Debian ($LASTEXITCODE)."
+    }
+
+    Remove-Item -Path $CheckpointFile -Force -ErrorAction SilentlyContinue
+    Write-Host "[8/8] Cuprum v$($verified.Version) installed successfully! Run 'cuprum', 'cuprum doctor', 'cuprum status', or 'cuprum version'."
+}
+finally {
+    Remove-Item -Path $workTmp -Recurse -Force -ErrorAction SilentlyContinue
+}

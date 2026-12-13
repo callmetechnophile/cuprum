@@ -23,19 +23,27 @@ function Resolve-CuprumHome {
     if (Test-Path (Join-Path $fallback "registry\data\electronics-tools.json")) {
         return (Resolve-Path $fallback).Path
     }
-    throw "Could not locate Cuprum repository. Set CUPRUM_HOME to your workspace path."
+    return ""
 }
 
 $repoWin = Resolve-CuprumHome
-if ($repoWin -match "^([A-Za-z]):\\(.*)$") {
+$exportHome = ""
+if ($repoWin -and ($repoWin -match "^([A-Za-z]):\\(.*)$")) {
     $repoWsl = "/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\', '/')"
+    $exportHome = "export CUPRUM_HOME='$repoWsl'"
 }
 else {
-    throw "Unsupported workspace path format: $repoWin"
+    $launcherCfg = Join-Path $env:LOCALAPPDATA "Cuprum\launcher.json"
+    if (Test-Path $launcherCfg) {
+        $cfg = Get-Content -Raw $launcherCfg | ConvertFrom-Json
+        if ($cfg.debian_workspace) {
+            $exportHome = "export CUPRUM_WORKSPACE_ROOT='$($cfg.debian_workspace)'"
+        }
+    }
 }
 
 if (-not $CuprumArgs -or $CuprumArgs.Count -eq 0) {
-    $CuprumArgs = @("health")
+    $CuprumArgs = @("status")
 }
 
 # Check if Debian WSL2 distro exists before invoking
@@ -55,7 +63,7 @@ if (-not $hasDistro) {
 $joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -join " "
 $cmdLines = @(
     "set -euo pipefail"
-    "export CUPRUM_HOME='$repoWsl'"
+    "$exportHome"
     "if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then"
     "  nohup cuprumd >/tmp/cuprumd.log 2>&1 &"
     "  sleep 1"

@@ -1,0 +1,433 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Cuprum standalone Debian installer (`curl -fsSL ... | ...`).
+# Must run cleanly as a standalone file without cloning the git repository.
+
+REPO="${CUPRUM_RELEASE_REPO:-callmetechnophile/cuprum}"
+RELEASE_BASE_URL="${CUPRUM_RELEASE_BASE_URL:-https://github.com/${REPO}/releases/latest/download}"
+OS_RELEASE_PATH="${CUPRUM_OS_RELEASE_PATH:-/etc/os-release}"
+
+WORKSPACE_ROOT="${CUPRUM_WORKSPACE_ROOT:-}"
+RELEASE_DIR=""
+RELEASE_VERSION=""
+CERT_PATH="${CUPRUM_RELEASE_CERT:-}"
+BIN_DIR="${CUPRUM_BIN_DIR:-/usr/local/bin}"
+SYSTEMD_DIR="${CUPRUM_SYSTEMD_DIR:-/etc/systemd/system}"
+NON_INTERACTIVE=0
+SKIP_PACKAGES="${CUPRUM_SKIP_PACKAGES:-0}"
+SKIP_SYSTEMD="${CUPRUM_SKIP_SYSTEMD:-0}"
+SKIP_DOCTOR="${CUPRUM_SKIP_DOCTOR:-0}"
+REPAIR_MODE=0
+
+# Optional pinned release signing certificate PEM (populated by release CI when signing key is configured).
+PINNED_RELEASE_CERT_PEM="${CUPRUM_PINNED_RELEASE_CERT_PEM:-}"
+
+usage() {
+  cat <<'EOF'
+Cuprum Debian Installer
+Usage: ./install.sh [options]
+  --workspace <path>     Workspace root directory inside Debian
+  --release-dir <dir>    Use local signed release bundle directory instead of HTTPS download
+  --version <ver>        Install specific release tag (e.g. 0.1.0) instead of latest
+  --cert <path>          Trusted release verification X.509 PEM certificate
+  --bin-dir <path>       Target binary directory (default: /usr/local/bin)
+  --systemd-dir <path>   Target systemd unit directory (default: /etc/systemd/system)
+  --non-interactive      Use defaults/flags without interactive prompts
+  --repair               Resume or repair an interrupted/existing installation
+  --skip-packages        Skip apt-get dependency installation
+  --skip-systemd         Skip systemd service installation/reload
+  --skip-doctor          Skip post-install cuprum doctor check
+  -h, --help             Show this help message
+EOF
+  exit 0
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --workspace) WORKSPACE_ROOT="${2:?}"; shift 2 ;;
+    --release-dir) RELEASE_DIR="${2:?}"; shift 2 ;;
+    --version) RELEASE_VERSION="${2:?}"; shift 2 ;;
+    --cert) CERT_PATH="${2:?}"; shift 2 ;;
+    --bin-dir) BIN_DIR="${2:?}"; shift 2 ;;
+    --systemd-dir) SYSTEMD_DIR="${2:?}"; shift 2 ;;
+    --non-interactive) NON_INTERACTIVE=1; shift ;;
+    --repair) REPAIR_MODE=1; shift ;;
+    --skip-packages) SKIP_PACKAGES=1; shift ;;
+    --skip-systemd) SKIP_SYSTEMD=1; shift ;;
+    --skip-doctor) SKIP_DOCTOR=1; shift ;;
+    -h|--help) usage ;;
+    *)
+      echo "ERROR: Unknown option '$1'" >&2
+      exit 2
+      ;;
+  esac
+done
+
+run_priv() {
+  if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+    "$@"
+  elif command -v sudo >/dev/null 2>&1; then
+    sudo "$@"
+  else
+    echo "ERROR: Elevated permissions needed for '$*' but neither root nor sudo is available." >&2
+    exit 1
+  fi
+}
+
+# 1. Detect distribution from /etc/os-release (strict Debian only)
+if [[ ! -f "${OS_RELEASE_PATH}" ]]; then
+  echo "ERROR: Cannot read '${OS_RELEASE_PATH}'. Cuprum requires Debian 12 or Debian 13." >&2
+  exit 10
+fi
+
+# shellcheck disable=SC1090
+source "${OS_RELEASE_PATH}"
+if [[ "${ID:-}" != "debian" ]]; then
+  echo "ERROR: Unsupported Linux distribution '${PRETTY_NAME:-${ID:-unknown}}'." >&2
+  echo "Cuprum executes solely inside Debian (12 Bookworm / 13 Trixie) and does not install Debian over another Linux OS." >&2
+  exit 11
+fi
+
+DEB_VERSION_ID="${VERSION_ID:-unknown}"
+if [[ "${DEB_VERSION_ID}" != "12" && "${DEB_VERSION_ID}" != "13" ]]; then
+  echo "WARNING: Detected Debian '${PRETTY_NAME:-unknown}' (VERSION_ID=${DEB_VERSION_ID}); Cuprum targets Debian 12 or Debian 13." >&2
+fi
+
+# 2. Check architecture
+RAW_ARCH="$(uname -m)"
+case "${RAW_ARCH}" in
+  x86_64|amd64) ARCH="amd64" ;;
+  aarch64|arm64) ARCH="arm64" ;;
+  *)
+    echo "ERROR: Unsupported CPU architecture '${RAW_ARCH}'. Supported: amd64, arm64." >&2
+    exit 12
+    ;;
+esac
+
+echo "[1/9] Detected Debian ${DEB_VERSION_ID} (${PRETTY_NAME:-debian}) | Arch: ${ARCH}"
+
+# 3. Determine default & user-selected workspace path
+DEFAULT_WS="${HOME}/Cuprum"
+if [[ -z "${WORKSPACE_ROOT}" ]]; then
+  if [[ -f "${HOME}/.config/cuprum/workspace_root" ]]; then
+    DEFAULT_WS="$(cat "${HOME}/.config/cuprum/workspace_root")"
+  elif grep -qi "microsoft" /proc/version 2>/dev/null && [[ -d "/mnt/d" ]]; then
+    DEFAULT_WS="/mnt/d/Electronics"
+  fi
+  if [[ "${NON_INTERACTIVE}" -eq 0 && -t 0 ]]; then
+    printf "Enter Cuprum workspace directory [%s]: " "${DEFAULT_WS}"
+    read -r user_ws
+    WORKSPACE_ROOT="${user_ws:-${DEFAULT_WS}}"
+  else
+    WORKSPACE_ROOT="${DEFAULT_WS}"
+  fi
+fi
+
+# Detect existing installation / checkpoint
+CONFIG_DIR="${WORKSPACE_ROOT}/config"
+INSTALL_YAML="${CONFIG_DIR}/installation.yaml"
+CHECKPOINT_FILE="${WORKSPACE_ROOT}/metadata/install-checkpoint.json"
+EXISTING_MODE="fresh"
+if [[ -f "${INSTALL_YAML}" ]]; then
+  EXISTING_MODE="upgrade_or_repair"
+  echo "[2/9] Detected existing Cuprum workspace at '${WORKSPACE_ROOT}'."
+elif [[ -f "${CHECKPOINT_FILE}" ]]; then
+  EXISTING_MODE="recover_interrupted"
+  echo "[2/9] Detected incomplete installation checkpoint at '${CHECKPOINT_FILE}'; recovering..."
+else
+  echo "[2/9] Preparing fresh installation at '${WORKSPACE_ROOT}'."
+fi
+if [[ "${REPAIR_MODE}" -eq 1 ]]; then
+  EXISTING_MODE="repair"
+fi
+
+# 4. Check available storage (>= 500 MB recommended unless existing test workspace)
+mkdir -p "${WORKSPACE_ROOT}/metadata" "${CONFIG_DIR}"
+AVAIL_KB="$(df -Pk "${WORKSPACE_ROOT}" | awk 'NR==2 {print $4}')"
+if [[ -n "${AVAIL_KB}" && "${AVAIL_KB}" -lt 512000 && "${CUPRUM_IGNORE_DISK_MIN:-0}" != "1" ]]; then
+  echo "ERROR: Insufficient free disk space under '${WORKSPACE_ROOT}' (${AVAIL_KB} KB available; require >= 512000 KB)." >&2
+  exit 13
+fi
+
+write_checkpoint() {
+  local stage="$1"
+  cat > "${CHECKPOINT_FILE}" <<EOF
+{"stage":"${stage}","workspace":"${WORKSPACE_ROOT}","arch":"${ARCH}","mode":"${EXISTING_MODE}","updated_at":"$(date -u +"%Y-%m-%dT%H:%M:%SZ")"}
+EOF
+}
+
+write_checkpoint "workspace_verified"
+
+# 5. Acquire & cryptographically verify release archive (fail-closed)
+WORK_TMP="$(mktemp -d)"
+trap 'rm -rf "${WORK_TMP}"' EXIT
+
+if [[ -z "${CERT_PATH}" && -n "${PINNED_RELEASE_CERT_PEM}" ]]; then
+  CERT_PATH="${WORK_TMP}/pinned-release-cert.pem"
+  printf '%s\n' "${PINNED_RELEASE_CERT_PEM}" > "${CERT_PATH}"
+fi
+
+if [[ -z "${CERT_PATH}" || ! -f "${CERT_PATH}" ]]; then
+  echo "SECURITY ERROR: Trusted release verification certificate is missing." >&2
+  echo "Pass --cert <trusted-release-cert.pem> or set CUPRUM_RELEASE_CERT. Refusing unauthenticated binary download." >&2
+  exit 20
+fi
+
+MANIFEST_PATH="${WORK_TMP}/manifest.json"
+MANIFEST_SIG="${WORK_TMP}/manifest.json.sig"
+ARTIFACT_NAME="cuprum-linux-${ARCH}.tar.gz"
+ARTIFACT_PATH="${WORK_TMP}/${ARTIFACT_NAME}"
+
+if [[ -n "${RELEASE_DIR}" ]]; then
+  echo "[3/9] Loading signed release bundle from '${RELEASE_DIR}'..."
+  cp "${RELEASE_DIR}/manifest.json" "${MANIFEST_PATH}"
+  cp "${RELEASE_DIR}/manifest.json.sig" "${MANIFEST_SIG}"
+  cp "${RELEASE_DIR}/${ARTIFACT_NAME}" "${ARTIFACT_PATH}"
+else
+  BASE_URL="${RELEASE_BASE_URL}"
+  if [[ -n "${RELEASE_VERSION}" ]]; then
+    BASE_URL="https://github.com/${REPO}/releases/download/v${RELEASE_VERSION#v}"
+  fi
+  echo "[3/9] Downloading signed manifest & release from '${BASE_URL}'..."
+  curl -fsSL --proto '=https' --tlsv1.2 "${BASE_URL}/manifest.json" -o "${MANIFEST_PATH}"
+  curl -fsSL --proto '=https' --tlsv1.2 "${BASE_URL}/manifest.json.sig" -o "${MANIFEST_SIG}"
+  curl -fsSL --proto '=https' --tlsv1.2 "${BASE_URL}/${ARTIFACT_NAME}" -o "${ARTIFACT_PATH}"
+fi
+
+echo "[4/9] Verifying cryptographic signature and SHA-256 checksum..."
+PUBKEY_TMP="${WORK_TMP}/pubkey.pem"
+if ! openssl x509 -in "${CERT_PATH}" -pubkey -noout > "${PUBKEY_TMP}" 2>/dev/null; then
+  cp "${CERT_PATH}" "${PUBKEY_TMP}"
+fi
+
+if ! openssl dgst -sha256 -verify "${PUBKEY_TMP}" -signature "${MANIFEST_SIG}" "${MANIFEST_PATH}" >/dev/null 2>&1; then
+  echo "SECURITY ERROR: Manifest signature verification FAILED. Refusing to extract or execute release binaries." >&2
+  exit 21
+fi
+
+RELEASE_VER=""
+EXPECTED_SHA=""
+EXPECTED_FILE=""
+if command -v python3 >/dev/null 2>&1; then
+  parsed="$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1], "r", encoding="utf-8"))
+a = (d.get("artifacts") or {}).get(sys.argv[2])
+if not a: sys.exit(1)
+print(d.get("version", "0.1.0"))
+print(a.get("filename", ""))
+print(a.get("sha256", ""))
+' "${MANIFEST_PATH}" "${ARCH}" 2>/dev/null || true)"
+  RELEASE_VER="$(printf '%s\n' "${parsed}" | sed -n '1p')"
+  EXPECTED_FILE="$(printf '%s\n' "${parsed}" | sed -n '2p')"
+  EXPECTED_SHA="$(printf '%s\n' "${parsed}" | sed -n '3p')"
+else
+  RELEASE_VER="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${MANIFEST_PATH}" | head -n 1)"
+  block="$(awk -v arch="\"${ARCH}\"" '$0 ~ arch "[[:space:]]*:[[:space:]]*\\{" {b=1;next} b && /\}/ {b=0} b {print}' "${MANIFEST_PATH}")"
+  EXPECTED_FILE="$(printf '%s\n' "${block}" | sed -n 's/.*"filename"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+  EXPECTED_SHA="$(printf '%s\n' "${block}" | sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([a-f0-9]\{64\}\)".*/\1/p' | head -n 1)"
+fi
+
+if [[ -z "${EXPECTED_SHA}" || "${EXPECTED_FILE}" != "${ARTIFACT_NAME}" ]]; then
+  echo "SECURITY ERROR: Authenticated manifest missing valid entry for '${ARTIFACT_NAME}'." >&2
+  exit 22
+fi
+
+ACTUAL_SHA="$(sha256sum "${ARTIFACT_PATH}" | awk '{print $1}')"
+if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
+  echo "SECURITY ERROR: Checksum mismatch for '${ARTIFACT_NAME}' (expected ${EXPECTED_SHA}, got ${ACTUAL_SHA})." >&2
+  exit 23
+fi
+write_checkpoint "release_verified"
+
+# 6. Install Debian runtime dependencies (rootless Podman, Buildah, SQLite, OpenSSL, curl) via scoped sudo
+if [[ "${SKIP_PACKAGES}" -eq 0 ]]; then
+  echo "[5/9] Installing Debian runtime dependencies (podman, buildah, sqlite3, uidmap, fuse-overlayfs)..."
+  run_priv apt-get update -qq
+  run_priv DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    podman buildah skopeo uidmap passt slirp4netns fuse-overlayfs sqlite3 curl ca-certificates openssl
+fi
+write_checkpoint "dependencies_installed"
+
+# 7. Configure rootless Podman storage inside chosen workspace
+echo "[6/9] Configuring rootless Podman and Buildah..."
+mkdir -p \
+  "${WORKSPACE_ROOT}/projects" \
+  "${WORKSPACE_ROOT}/registry" \
+  "${WORKSPACE_ROOT}/metadata/sessions" \
+  "${WORKSPACE_ROOT}/metadata/events" \
+  "${WORKSPACE_ROOT}/metadata/tools" \
+  "${WORKSPACE_ROOT}/metadata/containers" \
+  "${WORKSPACE_ROOT}/backups" \
+  "${WORKSPACE_ROOT}/cache" \
+  "${WORKSPACE_ROOT}/logs" \
+  "${WORKSPACE_ROOT}/results" \
+  "${WORKSPACE_ROOT}/containers/storage" \
+  "${WORKSPACE_ROOT}/containers/runroot" \
+  "${HOME}/.config/containers" \
+  "${HOME}/.config/cuprum"
+
+cat > "${HOME}/.config/containers/storage.conf" <<EOF
+[storage]
+driver = "overlay"
+runroot = "${WORKSPACE_ROOT}/containers/runroot"
+graphroot = "${WORKSPACE_ROOT}/containers/storage"
+
+[storage.options.overlay]
+mount_program = "/usr/bin/fuse-overlayfs"
+EOF
+printf '%s' "${WORKSPACE_ROOT}" > "${HOME}/.config/cuprum/workspace_root"
+write_checkpoint "runtime_configured"
+
+# 8. Extract & install verified binaries and registry files
+echo "[7/9] Installing Cuprum ${RELEASE_VER} binaries & registry into workspace..."
+EXTRACT_DIR="${WORK_TMP}/extracted"
+mkdir -p "${EXTRACT_DIR}"
+tar -xzf "${ARTIFACT_PATH}" -C "${EXTRACT_DIR}"
+
+PAYLOAD_ROOT="${EXTRACT_DIR}/cuprum"
+if [[ ! -x "${PAYLOAD_ROOT}/bin/cuprum" || ! -x "${PAYLOAD_ROOT}/bin/cuprumd" ]]; then
+  echo "ERROR: Verified archive missing 'cuprum/bin/cuprum' or 'cuprum/bin/cuprumd'." >&2
+  exit 24
+fi
+
+if [[ -w "${BIN_DIR}" ]] || mkdir -p "${BIN_DIR}" 2>/dev/null; then
+  install -m 0755 "${PAYLOAD_ROOT}/bin/cuprum" "${BIN_DIR}/cuprum"
+  install -m 0755 "${PAYLOAD_ROOT}/bin/cuprumd" "${BIN_DIR}/cuprumd"
+else
+  run_priv install -d -m 0755 "${BIN_DIR}"
+  run_priv install -m 0755 "${PAYLOAD_ROOT}/bin/cuprum" "${BIN_DIR}/cuprum"
+  run_priv install -m 0755 "${PAYLOAD_ROOT}/bin/cuprumd" "${BIN_DIR}/cuprumd"
+fi
+
+# Preserve any existing sqlite database while updating schema/catalog manifests cleanly
+cp -r "${PAYLOAD_ROOT}/registry/"* "${WORKSPACE_ROOT}/registry/"
+mkdir -p "${WORKSPACE_ROOT}/bin"
+install -m 0755 "${PAYLOAD_ROOT}/bin/cuprum" "${WORKSPACE_ROOT}/bin/cuprum"
+install -m 0755 "${PAYLOAD_ROOT}/bin/cuprumd" "${WORKSPACE_ROOT}/bin/cuprumd"
+write_checkpoint "binaries_installed"
+
+# 9. Generate dynamic installation configuration YAML
+cat > "${INSTALL_YAML}" <<EOF
+installation:
+  version: "${RELEASE_VER}"
+  platform: debian
+  architecture: ${ARCH}
+
+  workspace:
+    root: "${WORKSPACE_ROOT}"
+    projects: "${WORKSPACE_ROOT}/projects"
+    registry: "${WORKSPACE_ROOT}/registry"
+    metadata: "${WORKSPACE_ROOT}/metadata"
+    backups: "${WORKSPACE_ROOT}/backups"
+    cache: "${WORKSPACE_ROOT}/cache"
+
+  runtime:
+    container_engine: podman
+    image_builder: buildah
+    rootless: true
+
+  updates:
+    application_updates: notify_only
+    tool_version_discovery_days: 14
+    tool_updates: user_authorized
+EOF
+
+# 10. Configure systemd daemon & 14-day metadata-only discovery timer (when enabled)
+TARGET_USER="$(id -un)"
+if [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
+  echo "[8/9] Configuring systemd units in '${SYSTEMD_DIR}'..."
+  SVC_TMP="${WORK_TMP}/cuprumd.service"
+  VER_SVC_TMP="${WORK_TMP}/cuprum-version-check.service"
+  VER_TMR_TMP="${WORK_TMP}/cuprum-version-check.timer"
+
+  cat > "${SVC_TMP}" <<EOF
+[Unit]
+Description=Cuprum Authoritative Rust Core Daemon
+After=network.target
+
+[Service]
+Type=simple
+User=${TARGET_USER}
+RuntimeDirectory=cuprum
+RuntimeDirectoryMode=0775
+Environment=CUPRUM_WORKSPACE_ROOT=${WORKSPACE_ROOT}
+Environment=CUPRUM_PROJECTS_ROOT=${WORKSPACE_ROOT}/projects
+Environment=CUPRUM_RESULTS_ROOT=${WORKSPACE_ROOT}/results
+Environment=CUPRUM_REGISTRY_PATH=${WORKSPACE_ROOT}/registry/data/electronics-tools.json
+Environment=CUPRUM_SQLITE_PATH=${WORKSPACE_ROOT}/registry/cuprum.sqlite
+Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
+ExecStart=${BIN_DIR}/cuprumd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  cat > "${VER_SVC_TMP}" <<EOF
+[Unit]
+Description=Cuprum metadata-only upstream version discovery
+After=network-online.target cuprumd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=${TARGET_USER}
+Environment=CUPRUM_WORKSPACE_ROOT=${WORKSPACE_ROOT}
+Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
+ExecStart=${BIN_DIR}/cuprum update check --trigger systemd-timer --timeout 15
+TimeoutStartSec=180
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  cat > "${VER_TMR_TMP}" <<EOF
+[Unit]
+Description=Cuprum 14-day upstream version discovery timer (metadata only)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=14d
+Persistent=true
+RandomizedDelaySec=30min
+Unit=cuprum-version-check.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
+  if [[ -w "${SYSTEMD_DIR}" ]] || mkdir -p "${SYSTEMD_DIR}" 2>/dev/null; then
+    install -m 0644 "${SVC_TMP}" "${SYSTEMD_DIR}/cuprumd.service"
+    install -m 0644 "${VER_SVC_TMP}" "${SYSTEMD_DIR}/cuprum-version-check.service"
+    install -m 0644 "${VER_TMR_TMP}" "${SYSTEMD_DIR}/cuprum-version-check.timer"
+  else
+    run_priv install -d -m 0755 "${SYSTEMD_DIR}"
+    run_priv install -m 0644 "${SVC_TMP}" "${SYSTEMD_DIR}/cuprumd.service"
+    run_priv install -m 0644 "${VER_SVC_TMP}" "${SYSTEMD_DIR}/cuprum-version-check.service"
+    run_priv install -m 0644 "${VER_TMR_TMP}" "${SYSTEMD_DIR}/cuprum-version-check.timer"
+  fi
+
+  if [[ "$(ps -p 1 -o comm= 2>/dev/null || true)" == "systemd" ]]; then
+    run_priv systemctl daemon-reload
+    run_priv systemctl enable --now cuprumd.service
+    run_priv systemctl restart cuprumd.service
+    run_priv systemctl enable --now cuprum-version-check.timer
+  fi
+fi
+
+# 11. Health check
+echo "[9/9] Running Cuprum verification health checks..."
+if [[ "${SKIP_DOCTOR}" -eq 0 ]]; then
+  CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}" "${BIN_DIR}/cuprum" doctor >/dev/null || true
+fi
+
+rm -f "${CHECKPOINT_FILE}"
+
+echo ""
+echo "Cuprum v${RELEASE_VER} (${ARCH}) installed cleanly into Debian workspace '${WORKSPACE_ROOT}'."
+echo "Configuration written to: ${INSTALL_YAML}"
+echo "Try: cuprum status | cuprum doctor | cuprum library list"

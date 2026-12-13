@@ -1040,14 +1040,25 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 Err(e) => serde_json::json!({ "found": false, "valid": false, "error": e.to_string() }),
             };
             let host = guard.host_diagnostics();
+            let layout = guard.get_workspace_layout();
+            let install_yaml = layout.workspace_root.join("config/installation.yaml");
             IpcResponse::success(
                 req_id,
                 serde_json::json!({
+                    "daemon_connected": true,
+                    "schema_version": guard.migration_report.current_version,
+                    "tools_loaded": guard.registry.sqlite_tool_count().unwrap_or(0),
+                    "podman_available": host.podman_available,
+                    "buildah_available": host.buildah_available,
+                    "installation_yaml_path": install_yaml,
+                    "installation_yaml_present": install_yaml.exists(),
                     "workspace": ws_val,
                     "host": host,
                 }),
             )
         }
+        "app_version" => IpcResponse::success(req_id, guard.app_version_info()),
+        "app_status" => IpcResponse::success(req_id, guard.installation_status_summary()),
         "discover_workspace" => match guard.discover_workspace() {
             Ok(w) => IpcResponse::success(req_id, serde_json::to_value(w).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),

@@ -1,0 +1,162 @@
+name: Cuprum Reproducible Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release semantic version (e.g. 0.1.0)"
+        required: true
+        default: "0.1.0"
+      channel:
+        description: "Release channel"
+        required: true
+        default: "stable"
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  verify-before-build:
+    name: Mandatory Test Gate (Rust + Python)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core/rust
+      - name: Run Rust workspace tests
+        run: cargo test --manifest-path core/rust/Cargo.toml --workspace
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest jsonschema PyYAML
+          python -m pip install -e interfaces/python
+      - name: Build binaries for CLI integration tests
+        run: cargo build --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+      - name: Run Python test suite
+        run: pytest tests -rs
+
+  build-linux-amd64:
+    name: Build Linux amd64 Release
+    needs: verify-before-build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core/rust
+      - name: Build reproducible release binaries (amd64)
+        run: |
+          CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path core/rust/Cargo.toml \
+            --target x86_64-unknown-linux-gnu -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cuprum-bin-amd64
+          path: |
+            core/rust/target/x86_64-unknown-linux-gnu/release/cuprum
+            core/rust/target/x86_64-unknown-linux-gnu/release/cuprumd
+
+  build-linux-arm64:
+    name: Build Linux arm64 Release
+    needs: verify-before-build
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core/rust
+      - name: Build reproducible release binaries (arm64)
+        run: |
+          CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path core/rust/Cargo.toml \
+            --target aarch64-unknown-linux-gnu -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cuprum-bin-arm64
+          path: |
+            core/rust/target/aarch64-unknown-linux-gnu/release/cuprum
+            core/rust/target/aarch64-unknown-linux-gnu/release/cuprumd
+
+  package-and-publish:
+    name: Package Signed Release & Publish
+    needs: [build-linux-amd64, build-linux-arm64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cuprum-bin-amd64
+          path: dist-stage/amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: cuprum-bin-arm64
+          path: dist-stage/arm64
+      - name: Resolve version & package release
+        env:
+          CUPRUM_SIGNING_PRIVATE_KEY: ${{ secrets.CUPRUM_SIGNING_PRIVATE_KEY }}
+        run: |
+          chmod +x dist-stage/amd64/* dist-stage/arm64/*
+          VERSION="${{ github.event.inputs.version || '' }}"
+          if [[ -z "${VERSION}" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          CHANNEL="${{ github.event.inputs.channel || 'stable' }}"
+          SIGN_ARGS=()
+          if [[ -n "${CUPRUM_SIGNING_PRIVATE_KEY:-}" ]]; then
+            printf '%s\n' "${CUPRUM_SIGNING_PRIVATE_KEY}" > /tmp/cuprum-signing.key
+            chmod 0600 /tmp/cuprum-signing.key
+            SIGN_ARGS=(--signing-key /tmp/cuprum-signing.key)
+          fi
+          bash distribution/common/package-release.sh \
+            --version "${VERSION}" \
+            --channel "${CHANNEL}" \
+            --amd64-bin-dir dist-stage/amd64 \
+            --arm64-bin-dir dist-stage/arm64 \
+            --out-dir distribution/release \
+            "${SIGN_ARGS[@]}"
+          rm -f /tmp/cuprum-signing.key
+      - name: Validate manifest against schema
+        run: |
+          python3 -c '
+          import json, jsonschema
+          schema = json.load(open("distribution/common/release-manifest.schema.json"))
+          manifest = json.load(open("distribution/release/manifest.json"))
+          jsonschema.validate(manifest, schema)
+          print("Validated release manifest:", manifest["version"])
+          '
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            distribution/release/cuprum-linux-amd64.tar.gz
+            distribution/release/cuprum-linux-arm64.tar.gz
+            distribution/release/manifest.json
+      - name: Publish GitHub Release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "Cuprum ${GITHUB_REF_NAME}" \
+            --notes-file distribution/release/checksums.txt \
+            distribution/release/cuprum-linux-amd64.tar.gz \
+            distribution/release/cuprum-linux-arm64.tar.gz \
+            distribution/release/manifest.json \
+            distribution/release/checksums.txt \
+            distribution/release/install.ps1 \
+            distribution/release/install.sh \
+            distribution/release/*.sig || true

@@ -1,0 +1,8 @@
+{
+  "track_id": "distribution-installer_20261213",
+  "type": "feature",
+  "status": "completed",
+  "created_at": "2026-12-13T15:25:00+05:30",
+  "updated_at": "2026-12-13T15:25:00+05:30",
+  "description": "Production one-command Windows PowerShell & Debian curl installers, signed GitHub Releases pipeline, and cross-platform CLI bootstrap."
+}

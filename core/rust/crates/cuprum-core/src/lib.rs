@@ -270,7 +270,9 @@ impl CuprumEngine {
                 "session_id": active_session.session_id,
             }),
         );
-        let tool_catalog = ToolCatalog::load_from_repo_root(&repo_root).ok();
+        let tool_catalog = ToolCatalog::load_from_repo_root(&repo_root)
+            .ok()
+            .or_else(|| ToolCatalog::load_from_repo_root(&layout.workspace_root).ok());
         Ok(Self {
             registry,
             storage: StorageManager::new(initial_storage),
@@ -979,7 +981,49 @@ impl CuprumEngine {
         if let Some(cat) = &self.tool_catalog {
             return Ok(cat.clone());
         }
-        Ok(ToolCatalog::load_from_repo_root(&self.repo_root)?)
+        if let Ok(cat) = ToolCatalog::load_from_repo_root(&self.repo_root) {
+            return Ok(cat);
+        }
+        Ok(ToolCatalog::load_from_repo_root(&self.layout.workspace_root)?)
+    }
+
+    pub fn app_version_info(&self) -> serde_json::Value {
+        let host = self.host_target_spec();
+        let install_yaml = self.layout.workspace_root.join("config/installation.yaml");
+        serde_json::json!({
+            "application": "cuprum",
+            "version": env!("CARGO_PKG_VERSION"),
+            "protocol_version": "1.0",
+            "schema_version": self.migration_report.current_version,
+            "platform": if cfg!(unix) { "debian" } else { "windows-host" },
+            "debian_release": host.debian_release,
+            "architecture": host.architecture,
+            "installation_yaml_present": install_yaml.exists(),
+            "release_repository": "https://github.com/callmetechnophile/cuprum",
+            "application_update_policy": "notify_only",
+            "tool_update_policy": "user_authorized",
+            "tool_discovery_interval_days": DEFAULT_DISCOVERY_INTERVAL_HOURS / 24,
+        })
+    }
+
+    pub fn installation_status_summary(&self) -> serde_json::Value {
+        let install_yaml = self.layout.workspace_root.join("config/installation.yaml");
+        let schedule = self.update_schedule_status().ok();
+        let notifications = self.startup_update_report().ok();
+        let host = self.host_diagnostics();
+        serde_json::json!({
+            "application": self.app_version_info(),
+            "session_id": self.active_session.session_id,
+            "tools_loaded": self.registry.sqlite_tool_count().unwrap_or(0),
+            "workspace": self.layout,
+            "installation_yaml_path": install_yaml,
+            "installation_yaml_present": install_yaml.exists(),
+            "podman_available": host.podman_available,
+            "buildah_available": host.buildah_available,
+            "storage_budget": self.storage_status(),
+            "tool_discovery_schedule": schedule,
+            "tool_update_notifications": notifications,
+        })
     }
 
     fn host_target_spec(&self) -> HostTargetSpec {

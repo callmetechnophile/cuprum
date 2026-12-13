@@ -171,8 +171,12 @@ Usage:
   cuprum [--socket <path> | --pipe <name>] <command> [args...]
 
 Commands:
+  cuprum                          Show workstation status & pending notifications
+  version                         Show Cuprum application version & update policy
+  status                          Show workspace, daemon, container & update status
   health                          Check Rust daemon health & schema version
   doctor                          Run local Rust workspace & host/WSL2 diagnostics
+  uninstall                       Show/guide data-preserving uninstallation command
   env                             Discover local OS, Debian, RAM, disk, Podman, CUDA
   storage                         Inspect 50 GB logical cache/staging budget
   category <category_id>          List tools in a registry category
@@ -224,17 +228,46 @@ pub async fn run_cli(
             _ => break,
         }
     }
+    let endpoint = explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt, pipe_opt));
     let rest = &raw_args[i..];
     if rest.is_empty() {
-        return Err(CliError::Usage(usage_text().to_string()));
+        return endpoint.call("app_status", json!({})).await;
     }
 
-    let endpoint = explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt, pipe_opt));
     let cmd = rest[0].as_str();
     let args = &rest[1..];
 
     match cmd {
         "health" => endpoint.call("health_check", json!({})).await,
+        "version" => match endpoint.call("app_version", json!({})).await {
+            Ok(v) => Ok(v),
+            Err(CliError::IpcConnection(_)) => Ok(json!({
+                "application": "cuprum",
+                "version": env!("CARGO_PKG_VERSION"),
+                "daemon_connected": false,
+                "application_update_policy": "notify_only",
+                "tool_update_policy": "user_authorized",
+                "release_repository": "https://github.com/callmetechnophile/cuprum",
+            })),
+            Err(e) => Err(e),
+        },
+        "status" => endpoint.call("app_status", json!({})).await,
+        "uninstall" => {
+            let status = endpoint.call("app_status", json!({})).await.ok();
+            let ws_root = status
+                .as_ref()
+                .and_then(|s| s.get("workspace").and_then(|w| w.get("workspace_root")).and_then(|v| v.as_str()))
+                .unwrap_or("~/Cuprum")
+                .to_string();
+            Ok(json!({
+                "uninstall_ready": true,
+                "preserves_user_data_by_default": ["projects", "registry", "metadata", "backups", "results"],
+                "workspace_root": ws_root,
+                "linux_command": format!("bash distribution/linux/uninstall.sh --workspace '{ws_root}'"),
+                "windows_command": ".\\distribution\\windows\\uninstall.ps1",
+                "note": "No files were deleted by `cuprum uninstall`. Run the platform uninstall script above to remove runtime binaries safely.",
+            }))
+        }
         "doctor" => match endpoint.call("doctor", json!({})).await {
             Ok(v) => Ok(v),
             Err(CliError::IpcConnection(_)) => {
@@ -361,9 +394,31 @@ pub async fn run_cli(
                     .call("update_tool", json!({ "tool_id": tid, "confirmed": confirmed }))
                     .await
             }
-            None => Err(CliError::Usage(
-                "Usage: cuprum update <check|list|inspect <tool>|all [--yes]|history|schedule|defer|ignore|<tool> [--yes]>".into(),
-            )),
+            None => {
+                let app_ver = endpoint.call("app_version", json!({})).await?;
+                let tool_plan = endpoint.call("update_list", json!({ "exclude": [] })).await?;
+                let sched = endpoint.call("update_schedule", json!({})).await?;
+                Ok(json!({
+                    "separation_enforced": true,
+                    "application_update": {
+                        "current_version": app_ver.get("version").cloned().unwrap_or(Value::Null),
+                        "policy": "notify_only",
+                        "command_linux": "bash distribution/linux/update.sh",
+                        "command_windows": ".\\distribution\\windows\\update.ps1",
+                    },
+                    "engineering_tool_updates": {
+                        "policy": "user_authorized",
+                        "discovery_schedule": sched,
+                        "eligible_plan": tool_plan,
+                        "commands": [
+                            "cuprum update check",
+                            "cuprum update list",
+                            "cuprum update <tool> --yes",
+                            "cuprum update all --yes"
+                        ]
+                    }
+                }))
+            }
         },
         "query" => {
             let q = args.first().map(String::as_str).unwrap_or("");
@@ -711,6 +766,22 @@ mod tests {
         let h = run_cli(&["health".into()], Some(endpoint.clone())).await.unwrap();
         assert_eq!(h["status"], "ok");
         assert!(h["schema_version"].as_i64().unwrap_or(0) >= 4);
+
+        let bare = run_cli(&[], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(bare["application"]["application"], "cuprum");
+
+        let ver = run_cli(&["version".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(ver["application_update_policy"], "notify_only");
+        assert_eq!(ver["tool_update_policy"], "user_authorized");
+
+        let st = run_cli(&["status".into()], Some(endpoint.clone())).await.unwrap();
+        assert!(st["tools_loaded"].as_u64().unwrap_or(0) >= 138);
+
+        let upd_overview = run_cli(&["update".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(upd_overview["separation_enforced"], true);
+
+        let uninst = run_cli(&["uninstall".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(uninst["uninstall_ready"], true);
 
         let lib_list = run_cli(&["library".into(), "list".into()], Some(endpoint.clone())).await.unwrap();
         assert_eq!(lib_list["total"].as_u64(), Some(138));

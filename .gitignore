@@ -25,3 +25,14 @@ drive_state.json
 # OS / Editor artifacts
 .DS_Store
 Thumbs.db
+
+# Generated distribution binaries, checksums, manifests, and signing keys
+distribution/release/*.tar.gz
+distribution/release/cuprum-linux-*
+distribution/release/checksums.txt
+distribution/release/manifest.json
+distribution/release/*.sig
+distribution/release/*.asc
+distribution/release/*.key
+distribution/release/*.pem
+distribution/release/*.crt

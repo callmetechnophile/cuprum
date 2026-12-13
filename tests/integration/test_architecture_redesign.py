@@ -82,6 +82,12 @@ def _spawn_cuprumd_ipc(tmp_path: Path, db_path: Path) -> tuple[subprocess.Popen[
         stderr_out = proc.stderr.read() if proc.stderr else ""
         proc.kill()
         raise RuntimeError(f"cuprumd failed to start: stdout={line!r}, stderr={stderr_out!r}")
+    if os.name != "nt":
+        import time
+
+        deadline = time.time() + 3.0
+        while time.time() < deadline and not Path(endpoint).exists():
+            time.sleep(0.05)
     return proc, transport, cli_flags
 
 

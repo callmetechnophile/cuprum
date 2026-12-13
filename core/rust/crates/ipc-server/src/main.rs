@@ -1,19 +1,54 @@
 //! Cuprum daemon binary (`cuprumd`) serving UDS on Linux/WSL2 and Named Pipes on Windows.
 
-use cuprum_core::CuprumEngine;
+use cuprum_core::{CuprumEngine, WorkspaceLayoutConfig};
 use std::path::PathBuf;
 use std::sync::Arc;
 use storage_manager::StorageUsage;
 use tokio::sync::Mutex;
 
+fn resolve_default_workspace_root() -> PathBuf {
+    if let Ok(ws) = std::env::var("CUPRUM_WORKSPACE_ROOT") {
+        if !ws.trim().is_empty() {
+            return PathBuf::from(ws);
+        }
+    }
+    #[cfg(unix)]
+    if let Ok(home) = std::env::var("HOME") {
+        let marker = PathBuf::from(home).join(".config/cuprum/workspace_root");
+        if let Ok(contents) = std::fs::read_to_string(marker) {
+            let trimmed = contents.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed);
+            }
+        }
+    }
+    WorkspaceLayoutConfig::discover_default().workspace_root
+}
+
 #[tokio::main]
 async fn main() {
+    let ws_root = resolve_default_workspace_root();
     let manifest_path = std::env::var("CUPRUM_REGISTRY_PATH")
         .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("registry/data/electronics-tools.json"));
+        .unwrap_or_else(|_| {
+            let repo_rel = PathBuf::from("registry/data/electronics-tools.json");
+            if repo_rel.exists() {
+                repo_rel
+            } else {
+                ws_root.join("registry/data/electronics-tools.json")
+            }
+        });
     let db_path = std::env::var("CUPRUM_SQLITE_PATH")
         .ok()
-        .map(PathBuf::from);
+        .map(PathBuf::from)
+        .or_else(|| {
+            let default_db = ws_root.join("registry/cuprum.sqlite");
+            if default_db.parent().is_some_and(|p| p.exists()) {
+                Some(default_db)
+            } else {
+                None
+            }
+        });
 
     let engine = match CuprumEngine::open(&manifest_path, db_path.as_deref(), StorageUsage::default()) {
         Ok(e) => Arc::new(Mutex::new(e)),
