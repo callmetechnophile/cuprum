@@ -681,6 +681,10 @@ pub async fn serve_unix_socket(
         std::fs::remove_file(socket_path)?;
     }
     let listener = UnixListener::bind(socket_path)?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o660));
+    }
 
     loop {
         tokio::select! {

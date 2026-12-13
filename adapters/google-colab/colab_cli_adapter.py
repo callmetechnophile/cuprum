@@ -110,7 +110,9 @@ class GoogleColabCliAdapter:
         return self._cli_bin
 
     def get_cli_version(self) -> tuple[int, int, int]:
-        res = self._runner.run([self._cli_bin, "--version"], timeout=10.0)
+        res = self._runner.run([self._cli_bin, "version"], timeout=10.0)
+        if res.returncode != 0:
+            res = self._runner.run([self._cli_bin, "--version"], timeout=10.0)
         if res.returncode != 0:
             raise UnsupportedColabCliVersionError(
                 redact_sensitive_text(f"Failed to query Colab CLI version: {res.stderr or res.stdout}")
@@ -119,7 +121,7 @@ class GoogleColabCliAdapter:
         match = _SEMVER_RE.search(text)
         if not match:
             raise UnsupportedColabCliVersionError(
-                f"Could not parse semantic version from `colab --version`: {text!r}"
+                f"Could not parse semantic version from `colab version`: {text!r}"
             )
         ver = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
         if ver < MIN_SUPPORTED_COLAB_CLI:
@@ -149,6 +151,10 @@ class GoogleColabCliAdapter:
             "log",
             "stop",
             "install",
+            "version",
+            "usage",
+            "status",
+            "logout",
         }
         lower_help = res.stdout.lower()
         found = {cmd for cmd in known if re.search(rf"(?m)^\s*{re.escape(cmd)}\b|\b{re.escape(cmd)}\b", lower_help)}
@@ -185,14 +191,23 @@ class GoogleColabCliAdapter:
     ) -> bool:
         if auth_mode not in {"oauth2", "adc"}:
             raise ColabAuthenticationError(f"Unsupported auth_mode `{auth_mode}`; expected 'oauth2' or 'adc'.")
-        self._require_subcommand("auth")
-        cmd = [self._cli_bin, "auth", "--auth", auth_mode]
-        if session:
-            cmd.extend(["-s", session])
-        if client_oauth_config is not None:
-            cmd.extend(["-c", str(client_oauth_config)])
-        res = self._run_checked(cmd, timeout=60.0)
-        return res.returncode == 0
+        caps = self.discover_capabilities()
+        if "auth" in caps:
+            cmd = [self._cli_bin, "auth", "--auth", auth_mode]
+            if session:
+                cmd.extend(["-s", session])
+            if client_oauth_config is not None:
+                cmd.extend(["-c", str(client_oauth_config)])
+            res = self._run_checked(cmd, timeout=60.0)
+            return res.returncode == 0
+        if "sessions" in caps:
+            cmd = [self._cli_bin, "--auth", auth_mode]
+            if client_oauth_config is not None:
+                cmd.extend(["-c", str(client_oauth_config)])
+            cmd.append("sessions")
+            res = self._run_checked(cmd, timeout=60.0)
+            return res.returncode == 0
+        raise UnsupportedColabCapabilityError("Installed Colab CLI exposes neither `auth` nor `sessions` verification.")
 
     def list_sessions(self) -> list[ColabRuntimeSpec]:
         self._require_subcommand("sessions")

@@ -1,12 +1,26 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Provisioning script for Cuprum inside Debian 13 (Trixie) Minimal WSL2.
-# Usage: provision-debian13.sh <repo_wsl_root> <install_wsl_root> <packages_wsl_root>
+# Non-destructive provisioning script for Cuprum inside Debian 13 (Trixie) Minimal WSL2.
+# Usage: provision-debian13.sh <repo_wsl_root> [install_wsl_root] [packages_wsl_root] [target_user]
 
 REPO_ROOT="${1:?Missing repo_wsl_root}"
 INSTALL_ROOT="${2:-/mnt/d/Electronics}"
 PACKAGES_ROOT="${3:-/mnt/d/Packages}"
+TARGET_USER="${4:-${SUDO_USER:-$(whoami)}}"
+
+SUDO_CMD=""
+if [[ "${EUID}" -ne 0 ]]; then
+  SUDO_CMD="sudo"
+fi
+
+run_priv() {
+  if [[ -n "${SUDO_CMD}" ]]; then
+    sudo "$@"
+  else
+    "$@"
+  fi
+}
 
 if [[ ! -f /etc/os-release ]]; then
   echo "ERROR: /etc/os-release not found; unsupported Linux distribution." >&2
@@ -19,29 +33,35 @@ if [[ "${ID:-}" != "debian" ]]; then
   echo "ERROR: Expected Debian distribution, detected ID=${ID:-unknown}." >&2
   exit 1
 fi
-echo "Detected Debian (${PRETTY_NAME:-unknown})."
+echo "Detected Debian (${PRETTY_NAME:-unknown}) | Target user: ${TARGET_USER}"
 
 # Enable systemd in WSL2 without overwriting unrelated settings
 if [[ ! -f /etc/wsl.conf ]] || ! grep -q "systemd=true" /etc/wsl.conf; then
-  sudo mkdir -p /etc
-  printf "[boot]\nsystemd=true\n" | sudo tee /etc/wsl.conf >/dev/null
+  run_priv mkdir -p /etc
+  printf "[boot]\nsystemd=true\n" | run_priv tee /etc/wsl.conf >/dev/null
   echo "Configured /etc/wsl.conf for systemd=true (a WSL restart may be required if PID 1 is not systemd)."
 fi
 
 mkdir -p \
   "${INSTALL_ROOT}/projects" \
-  "${INSTALL_ROOT}/cache" \
+  "${INSTALL_ROOT}/cache/rust-target-linux" \
   "${INSTALL_ROOT}/podman/storage" \
   "${INSTALL_ROOT}/registry" \
   "${INSTALL_ROOT}/results" \
   "${INSTALL_ROOT}/logs" \
   "${INSTALL_ROOT}/bin" \
-  "${PACKAGES_ROOT}/cargo" \
+  "${PACKAGES_ROOT}/apt-cache/archives/partial" \
+  "${PACKAGES_ROOT}/cargo-linux" \
+  "${PACKAGES_ROOT}/rustup-linux" \
   "${PACKAGES_ROOT}/pip" \
-  "${PACKAGES_ROOT}/uv"
+  "${PACKAGES_ROOT}/uv" \
+  "${PACKAGES_ROOT}/downloads"
 
-sudo mkdir -p /etc/cuprum /run/cuprum /etc/containers
-cat <<EOF | sudo tee /etc/cuprum/cuprum.yaml >/dev/null
+# Ensure registry data is present in D:\Electronics\registry even when provision script runs directly
+cp -rf "${REPO_ROOT}/registry/." "${INSTALL_ROOT}/registry/"
+
+run_priv mkdir -p /etc/cuprum /run/cuprum /etc/containers
+cat <<EOF | run_priv tee /etc/cuprum/cuprum.yaml >/dev/null
 install_root: ${INSTALL_ROOT}
 packages_cache_root: ${PACKAGES_ROOT}
 socket_path: /run/cuprum/cuprum.sock
@@ -52,65 +72,131 @@ storage_warn_gb: 40
 storage_critical_gb: 45
 EOF
 
-# Install Debian 13 prerequisites (Podman, Buildah, SQLite, Python, build deps)
+# Install Debian 13 prerequisites with APT package cache stored under D:\Packages\apt-cache
 export DEBIAN_FRONTEND=noninteractive
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
-  podman buildah uidmap slirp4netns fuse-overlayfs \
+run_priv apt-get -o Dir::Cache::Archives="${PACKAGES_ROOT}/apt-cache/archives" update
+run_priv apt-get -o Dir::Cache::Archives="${PACKAGES_ROOT}/apt-cache/archives" install -y --no-install-recommends \
+  podman buildah uidmap passt slirp4netns fuse-overlayfs \
   sqlite3 python3 python3-venv python3-pip \
-  git curl ca-certificates gcc pkg-config
+  git curl ca-certificates gcc g++ make pkg-config
 
-# Configure rootless Podman storage under D:\Electronics\podman\storage
+# Configure rootless subuid/subgid for target user
+if [[ "${TARGET_USER}" != "root" ]]; then
+  grep -q "^${TARGET_USER}:" /etc/subuid 2>/dev/null || echo "${TARGET_USER}:100000:65536" | run_priv tee -a /etc/subuid >/dev/null
+  grep -q "^${TARGET_USER}:" /etc/subgid 2>/dev/null || echo "${TARGET_USER}:100000:65536" | run_priv tee -a /etc/subgid >/dev/null
+fi
+
+# Configure Podman storage (native Linux overlay; avoid raw drvfs vfs which breaks rootless conmon)
 sed "s|/mnt/d/Electronics|${INSTALL_ROOT}|g" \
-  "${REPO_ROOT}/adapters/podman/storage.conf.template" | sudo tee /etc/containers/storage.conf >/dev/null
+  "${REPO_ROOT}/adapters/podman/storage.conf.template" | run_priv tee /etc/containers/storage.conf >/dev/null
 
-# Verify Podman & Buildah
+# Verify Podman & Buildah as target user
 podman --version
 buildah --version
-podman info >/dev/null
+TARGET_UID="$(id -u "${TARGET_USER}")"
+if [[ "${TARGET_USER}" != "root" ]] && [[ "$(ps -p 1 -o comm=)" == "systemd" ]]; then
+  run_priv loginctl enable-linger "${TARGET_USER}" || true
+  run_priv systemctl start "user@${TARGET_UID}.service" || true
+fi
+PODMAN_TEST_ENV=(-u XDG_RUNTIME_DIR -u TMPDIR)
+if [[ -d "/run/user/${TARGET_UID}" ]]; then
+  PODMAN_TEST_ENV=("XDG_RUNTIME_DIR=/run/user/${TARGET_UID}" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/${TARGET_UID}/bus")
+fi
+runuser -u "${TARGET_USER}" -- env "${PODMAN_TEST_ENV[@]}" podman info >/dev/null
 
-# Controlled Python venv inside Debian (independent of Windows shims)
-sudo mkdir -p /opt/cuprum
+# Controlled Python venv inside Debian (pip cache strictly in D:\Packages\pip)
+run_priv mkdir -p /opt/cuprum
 if [[ ! -d /opt/cuprum/venv ]]; then
-  sudo python3 -m venv /opt/cuprum/venv
+  run_priv python3 -m venv /opt/cuprum/venv
 fi
-sudo PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install --upgrade pip
-sudo PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install -e "${REPO_ROOT}/interfaces/python"
+export PIP_CACHE_DIR="${PACKAGES_ROOT}/pip"
+run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install --upgrade pip
+run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install -e "${REPO_ROOT}/interfaces/python" pytest google-colab-cli
+run_priv ln -sf /opt/cuprum/venv/bin/cuprum /usr/local/bin/cuprum
+run_priv ln -sf /opt/cuprum/venv/bin/colab /usr/local/bin/colab || true
 
-# Build & install cuprumd if cargo is present
+# Install Rust via rustup strictly inside D:\Packages\{rustup-linux,cargo-linux} if absent
+export RUSTUP_HOME="${PACKAGES_ROOT}/rustup-linux"
+export CARGO_HOME="${PACKAGES_ROOT}/cargo-linux"
+if [[ ! -x "${CARGO_HOME}/bin/cargo" ]] && ! command -v cargo >/dev/null 2>&1; then
+  echo "Installing Rust stable toolchain into RUSTUP_HOME=${RUSTUP_HOME} CARGO_HOME=${CARGO_HOME}..."
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+    RUSTUP_HOME="${RUSTUP_HOME}" CARGO_HOME="${CARGO_HOME}" sh -s -- -y --no-modify-path --profile minimal
+fi
+export PATH="${CARGO_HOME}/bin:${PATH}"
+
+# Expose cargo/rustc/rustup on /usr/local/bin so non-login WSL commands work seamlessly
+for rbin in cargo rustc rustup; do
+  cat <<WRAP | run_priv tee "/usr/local/bin/${rbin}" >/dev/null
+#!/usr/bin/env bash
+export RUSTUP_HOME="${RUSTUP_HOME}"
+export CARGO_HOME="${CARGO_HOME}"
+exec "${CARGO_HOME}/bin/${rbin}" "\$@"
+WRAP
+  run_priv chmod 0755 "/usr/local/bin/${rbin}"
+done
+
+# Build & install cuprumd (Linux ELF binary kept separate from Windows target/ via CARGO_TARGET_DIR)
 if command -v cargo >/dev/null 2>&1; then
-  (cd "${REPO_ROOT}/core/rust" && CARGO_HOME="${PACKAGES_ROOT}/cargo" cargo build --release -p ipc-server --bin cuprumd)
-  sudo install -m 0755 "${REPO_ROOT}/core/rust/target/release/cuprumd" /usr/local/bin/cuprumd
+  (
+    cd "${REPO_ROOT}/core/rust"
+    CARGO_HOME="${CARGO_HOME}" \
+    RUSTUP_HOME="${RUSTUP_HOME}" \
+    CARGO_TARGET_DIR="${INSTALL_ROOT}/cache/rust-target-linux" \
+    cargo build --release -p ipc-server --bin cuprumd
+  )
+  run_priv install -m 0755 "${INSTALL_ROOT}/cache/rust-target-linux/release/cuprumd" /usr/local/bin/cuprumd
+  install -m 0755 "${INSTALL_ROOT}/cache/rust-target-linux/release/cuprumd" "${INSTALL_ROOT}/bin/cuprumd"
 elif [[ -x "${INSTALL_ROOT}/bin/cuprumd" ]]; then
-  sudo install -m 0755 "${INSTALL_ROOT}/bin/cuprumd" /usr/local/bin/cuprumd
+  run_priv install -m 0755 "${INSTALL_ROOT}/bin/cuprumd" /usr/local/bin/cuprumd
 else
-  echo "WARNING: cargo not found in Debian and no prebuilt cuprumd at ${INSTALL_ROOT}/bin/cuprumd." >&2
+  echo "ERROR: cargo unavailable and no prebuilt cuprumd found." >&2
+  exit 1
 fi
 
-# Install systemd unit for cuprumd
-cat <<EOF | sudo tee /etc/systemd/system/cuprumd.service >/dev/null
+# System-wide profile exports so devgenius gets CARGO_HOME/RUSTUP_HOME/PIP_CACHE_DIR/CUPRUM_HOME
+cat <<EOF | run_priv tee /etc/profile.d/cuprum.sh >/dev/null
+export CUPRUM_HOME="${REPO_ROOT}"
+export CARGO_HOME="${PACKAGES_ROOT}/cargo-linux"
+export RUSTUP_HOME="${PACKAGES_ROOT}/rustup-linux"
+export PIP_CACHE_DIR="${PACKAGES_ROOT}/pip"
+export PATH="${PACKAGES_ROOT}/cargo-linux/bin:/opt/cuprum/venv/bin:\${PATH}"
+EOF
+
+# Install systemd unit for cuprumd running as target user (matches rootless Podman store)
+cat <<EOF | run_priv tee /etc/systemd/system/cuprumd.service >/dev/null
 [Unit]
 Description=Cuprum Authoritative Rust Core Daemon
 After=network.target
 
 [Service]
 Type=simple
+User=${TARGET_USER}
+Group=${TARGET_USER}
+RuntimeDirectory=cuprum
+RuntimeDirectoryMode=0775
 Environment=CUPRUM_HOME=${REPO_ROOT}
 Environment=CUPRUM_REGISTRY_PATH=${INSTALL_ROOT}/registry/data/electronics-tools.json
 Environment=CUPRUM_SQLITE_PATH=${INSTALL_ROOT}/registry/cuprum.sqlite
 Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
 ExecStart=/usr/local/bin/cuprumd
 Restart=on-failure
+RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
 if [[ "$(ps -p 1 -o comm=)" == "systemd" ]] && [[ -x /usr/local/bin/cuprumd ]]; then
-  sudo systemctl daemon-reload
-  sudo systemctl enable --now cuprumd.service
+  if [[ "${TARGET_USER}" != "root" ]]; then
+    run_priv loginctl enable-linger "${TARGET_USER}" || true
+  fi
+  run_priv systemctl daemon-reload
+  run_priv systemctl enable --now cuprumd.service
+  run_priv systemctl restart cuprumd.service
   sleep 1
-  CUPRUM_HOME="${REPO_ROOT}" /opt/cuprum/venv/bin/python -m cli.main health
+  systemctl status cuprumd.service --no-pager || true
+  su - "${TARGET_USER}" -c "CUPRUM_HOME='${REPO_ROOT}' /opt/cuprum/venv/bin/python -m cli.main health"
 fi
 
 echo "Cuprum Debian 13 WSL2 provisioning completed."

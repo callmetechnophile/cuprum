@@ -24,6 +24,8 @@ from cuprum_api.diagnostics import inspect_wsl_state  # noqa: E402
 
 
 def _has_debian13_wsl() -> bool:
+    if os.name != "nt":
+        return False
     wsl = inspect_wsl_state()
     return wsl.state == "ready" and wsl.debian_status == "compatible"
 
@@ -44,27 +46,44 @@ def test_live_podman_and_buildah_integration(tmp_path: Path) -> None:
         cf = tmp_path / "Containerfile"
         cf.write_text("FROM docker.io/library/debian:trixie-slim\nRUN echo cuprum-live-ok\n", encoding="utf-8")
         build_res = subprocess.run(
-            [buildah, "bud", "-f", str(cf), "-t", "cuprum-live-smoke:test", str(tmp_path)],
+            [buildah, "bud", "-f", str(cf), "-t", "localhost/cuprum-live-smoke:test", str(tmp_path)],
             capture_output=True,
             text=True,
             check=False,
         )
         assert build_res.returncode == 0, build_res.stderr
         run_res = subprocess.run(
-            [podman, "run", "--rm", "cuprum-live-smoke:test", "echo", "ok"],
+            [podman, "run", "--rm", "localhost/cuprum-live-smoke:test", "echo", "ok"],
             capture_output=True,
             text=True,
             check=False,
         )
         assert run_res.returncode == 0 and "ok" in run_res.stdout
     else:
+        script = "\n".join(
+            [
+                "set -euo pipefail",
+                "podman --version",
+                "buildah --version",
+                "mkdir -p /tmp/cuprum_pytest_podman",
+                'printf "FROM docker.io/library/debian:trixie-slim\\nRUN echo cuprum-live-ok\\n" > /tmp/cuprum_pytest_podman/Containerfile',
+                "buildah bud -f /tmp/cuprum_pytest_podman/Containerfile -t localhost/cuprum-live-smoke:test /tmp/cuprum_pytest_podman",
+                "podman run --rm localhost/cuprum-live-smoke:test echo podman-live-ok",
+                "rm -rf /tmp/cuprum_pytest_podman",
+            ]
+        )
         res = subprocess.run(
-            ["wsl.exe", "-d", "Debian", "--", "bash", "-lc", "podman --version && buildah --version"],
+            ["wsl.exe", "-d", "Debian", "--", "bash", "-s"],
+            input=script.encode("utf-8"),
             capture_output=True,
-            text=True,
             check=False,
         )
-        assert res.returncode == 0, res.stderr
+        stdout = res.stdout.decode("utf-8", errors="replace")
+        stderr = res.stderr.decode("utf-8", errors="replace")
+        if res.returncode == 127 and "not found" in stderr:
+            pytest.skip("BLOCKED: Debian 13 WSL2 exists, but Podman/Buildah are not provisioned inside it.")
+        assert res.returncode == 0, f"stdout={stdout}\nstderr={stderr}"
+        assert "podman-live-ok" in stdout
 
 
 def test_live_google_drive_integration() -> None:
@@ -75,38 +94,92 @@ def test_live_google_drive_integration() -> None:
             "BLOCKED: Live Google OAuth client JSON (CUPRUM_GOOGLE_OAUTH_CLIENT) or "
             "test folder URL (CUPRUM_TEST_DRIVE_FOLDER) not configured."
         )
-    # When configured cleanly, perform a real OAuth2 PKCE + Drive v3 test run via CLI.
-    raise pytest.skip("BLOCKED: Interactive OAuth browser test requires manual user invocation.")
+    pytest.skip("BLOCKED: Interactive OAuth browser consent flow requires manual user authorization.")
 
 
 def test_live_google_colab_integration() -> None:
     colab_bin = shutil.which("colab")
-    if not colab_bin:
+    if not colab_bin and not _has_debian13_wsl():
         pytest.skip(
             "BLOCKED: Official `colab` CLI binary (`google-colab-cli`) not found on PATH. "
             "Install inside Debian 13 WSL2 and authenticate before re-running."
         )
-    from colab_cli_adapter import GoogleColabCliAdapter  # noqa: E402
 
-    adapter = GoogleColabCliAdapter(colab_binary=colab_bin)
-    info = adapter.detect_cli()
-    assert info.available
+    from colab_cli_adapter import ColabAuthenticationError, GoogleColabCliAdapter  # noqa: E402
+
+    if not colab_bin:
+        # Verify real CLI installation and version inside Debian WSL2; report auth block honestly.
+        probe = subprocess.run(
+            ["wsl.exe", "-d", "Debian", "--", "colab", "version"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if probe.returncode != 0:
+            pytest.skip("BLOCKED: Official `colab` CLI not installed inside Debian 13 WSL2.")
+        assert "0." in probe.stdout
+        pytest.skip(
+            f"BLOCKED: Official google-colab-cli ({probe.stdout.strip()}) is installed inside Debian WSL2, "
+            "but live Colab execution requires an authenticated user account (`colab new` / browser OAuth)."
+        )
+
+    adapter = GoogleColabCliAdapter(cli_bin=colab_bin)
+    assert adapter.detect_cli() is not None
+    ver = adapter.get_cli_version()
+    assert ver >= (0, 8, 0)
+    caps = adapter.discover_capabilities()
+    assert {"new", "run", "exec", "sessions", "upload", "download", "ls", "log", "stop"} <= caps
+
+    token_file = Path.home() / ".config" / "colab-cli"
+    if not token_file.exists() or not any(token_file.iterdir()):
+        pytest.skip(
+            f"BLOCKED: Official google-colab-cli {'.'.join(map(str, ver))} verified, "
+            "but no live Colab OAuth credentials are configured on host."
+        )
+
     with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as tf:
         tf.write("print('cuprum-colab-live-ok')\n")
         script_path = Path(tf.name)
     try:
-        sess = adapter.create_session(accelerator="cpu")
+        sess = adapter.create_session()
         res = adapter.execute_script(sess.session_id, script_path)
         assert res.exit_code == 0
         adapter.stop_session(sess.session_id)
+    except ColabAuthenticationError:
+        pytest.skip(
+            f"BLOCKED: Official google-colab-cli {'.'.join(map(str, ver))} verified, "
+            "but live Colab runtime execution requires interactive browser OAuth login (`colab new`)."
+        )
     finally:
         script_path.unlink(missing_ok=True)
 
 
 def test_live_unix_socket_daemon_integration() -> None:
-    if os.name == "nt" and not _has_debian13_wsl():
-        pytest.skip(
-            "BLOCKED: Unix Domain Socket daemon test requires Linux or provisioned Debian 13 WSL2."
+    if os.name == "nt":
+        if not _has_debian13_wsl():
+            pytest.skip(
+                "BLOCKED: Unix Domain Socket daemon test requires Linux or provisioned Debian 13 WSL2."
+            )
+        res = subprocess.run(
+            [
+                "wsl.exe",
+                "-d",
+                "Debian",
+                "--",
+                "/opt/cuprum/venv/bin/python",
+                "-c",
+                "from cuprum_api.ipc import UnixSocketTransport; "
+                "print(UnixSocketTransport('/run/cuprum/cuprum.sock').call('health_check', {}))",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
         )
-    if os.name != "nt":
+        assert res.returncode == 0, res.stderr
+        assert "'status': 'ok'" in res.stdout or '"status": "ok"' in res.stdout
+    else:
         assert hasattr(sys.modules["socket"], "AF_UNIX")
+        from cuprum_api.ipc import UnixSocketTransport  # noqa: E402
+
+        resp = UnixSocketTransport("/run/cuprum/cuprum.sock").call("health_check", {})
+        assert resp["status"] == "ok"

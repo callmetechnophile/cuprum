@@ -1,39 +1,57 @@
 {
-  "report_version": "1.0.0",
-  "generated_at": "2026-12-13T05:42:00+00:00",
+  "report_version": "1.1.0",
+  "generated_at": "2026-12-13T07:17:00+00:00",
   "repository": "https://github.com/callmetechnophile/cuprum",
   "branch": "fix/system-integration",
   "host_environment": {
     "os": "Windows 11",
-    "rust_toolchain": "rustc 1.100.0 / cargo 1.100.0 (x86_64-pc-windows-gnu)",
-    "python_verified": "D:\\conda\\envs\\quantum-lab\\python.exe (Python 3.11.18)",
-    "python_broken_default": "C:\\Python314\\python.exe (missing/broken target)",
-    "uv_config_issue": "C:\\Users\\worka\\AppData\\Roaming\\uv\\uv.toml contains invalid key python-install-dir on line 2",
-    "wsl2_available": false,
-    "debian13_available": false,
-    "podman_available": false,
-    "buildah_available": false,
-    "colab_cli_available": false,
+    "wsl2_version": "3.1.0.0",
+    "wsl2_kernel": "6.18.64.2-1",
+    "debian_distro": "Debian GNU/Linux 13 (trixie) 13.5",
+    "debian_systemd_active": true,
+    "rust_windows": "rustc 1.100.0 / cargo 1.100.0 (x86_64-pc-windows-gnu)",
+    "rust_debian_linux": "installed in D:\\Packages\\rustup-linux and D:\\Packages\\cargo-linux",
+    "python_windows": "D:\\conda\\envs\\quantum-lab\\python.exe (Python 3.11.18)",
+    "python_debian_venv": "/opt/cuprum/venv/bin/python (Python 3.13.5)",
+    "podman_debian": "podman 5.4.2 (rootless overlay + pasta networking)",
+    "buildah_debian": "buildah 1.39.3",
+    "colab_cli_debian": "google-colab-cli Version: 0.8.1",
+    "cuprumd_systemd_service": "active (running) at /run/cuprum/cuprum.sock",
     "live_google_oauth_configured": false
   },
   "verification_summary": {
-    "rust_cargo_test_workspace": {
+    "rust_cargo_test_windows": {
       "status": "PASS",
       "passed": 22,
       "failed": 0,
       "ignored": 0
     },
-    "python_pytest_suite": {
-      "status": "PASS_WITH_EXPLICIT_BLOCKED_SKIPS",
-      "passed": 41,
+    "rust_cargo_test_debian_wsl2": {
+      "status": "PASS",
+      "passed": 22,
       "failed": 0,
-      "skipped": 5,
+      "ignored": 0
+    },
+    "python_pytest_windows": {
+      "status": "PASS_WITH_EXPLICIT_BLOCKED_SKIPS",
+      "passed": 43,
+      "failed": 0,
+      "skipped": 3,
       "skipped_reasons": [
         "interfaces/python/tests/test_client_and_roundtrip.py: AF_UNIX not supported on Windows Python build",
-        "tests/integration/test_live_external_checks.py::test_live_podman_and_buildah_integration: BLOCKED (Podman, Buildah, and Debian 13 WSL2 unavailable on host)",
         "tests/integration/test_live_external_checks.py::test_live_google_drive_integration: BLOCKED (CUPRUM_GOOGLE_OAUTH_CLIENT / CUPRUM_TEST_DRIVE_FOLDER not configured)",
-        "tests/integration/test_live_external_checks.py::test_live_google_colab_integration: BLOCKED (Official colab CLI not found on PATH)",
-        "tests/integration/test_live_external_checks.py::test_live_unix_socket_daemon_integration: BLOCKED (Requires Linux or Debian 13 WSL2)"
+        "tests/integration/test_live_external_checks.py::test_live_google_colab_integration: BLOCKED (google-colab-cli 0.8.1 verified, interactive Colab OAuth login required)"
+      ]
+    },
+    "python_pytest_debian_wsl2": {
+      "status": "PASS_WITH_EXPLICIT_BLOCKED_SKIPS",
+      "passed": 43,
+      "failed": 0,
+      "skipped": 3,
+      "skipped_reasons": [
+        "tests/integration/test_live_external_checks.py::test_live_google_drive_integration: BLOCKED (CUPRUM_GOOGLE_OAUTH_CLIENT / CUPRUM_TEST_DRIVE_FOLDER not configured)",
+        "tests/integration/test_live_external_checks.py::test_live_google_colab_integration: BLOCKED (google-colab-cli 0.8.1 verified, interactive Colab OAuth login required)",
+        "tests/integration/test_real_rust_ipc_named_pipe.py: Windows-only Named Pipe test"
       ]
     },
     "registry_validation": {
@@ -61,139 +79,139 @@
       "id": "ENV-01",
       "criterion": "Workspace discovery works after restart",
       "status": "PASS",
-      "evidence": "interfaces/python/cuprum_api/workspace.py tested in tests/unit/test_workspace_and_diagnostics.py"
+      "evidence": "interfaces/python/cuprum_api/workspace.py tested on both Windows and Debian WSL2"
     },
     {
       "id": "ENV-02",
       "criterion": "Host diagnostics detect missing dependencies",
       "status": "PASS",
-      "evidence": "interfaces/python/cuprum_api/diagnostics.py verifies WSL/Debian13/Podman/Buildah/Python/uv.toml in tests/unit/test_workspace_and_diagnostics.py and cuprum doctor CLI"
+      "evidence": "cuprum doctor detects WSL2 3.1.0.0 ready + Debian 13 compatible alongside host Python/uv anomalies"
     },
     {
       "id": "COLAB-01",
       "criterion": "Adapter uses verified CLI commands",
-      "status": "PARTIALLY_VERIFIED",
-      "evidence": "adapters/google-colab/colab_cli_adapter.py uses official google-colab-cli command grammar and probes --help; tested with OfficialColabMockRunner in test_colab_cli_repair.py; real CLI binary absent on host"
+      "status": "PASS",
+      "evidence": "GoogleColabCliAdapter verified against live /opt/cuprum/venv/bin/colab (Version: 0.8.1) detect_cli/get_cli_version/discover_capabilities in Debian WSL2"
     },
     {
       "id": "COLAB-02",
       "criterion": "Live Colab execution succeeds",
       "status": "BLOCKED",
-      "evidence": "test_live_google_colab_integration skipped: official colab CLI binary not installed on host PATH"
+      "evidence": "google-colab-cli 0.8.1 installed and verified, but live runtime creation requires interactive Google OAuth consent (`colab new`)"
     },
     {
       "id": "DRIVE-01",
       "criterion": "Updating an existing Drive file preserves file ID",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "GoogleDriveV3Backend.upsert_file_in_folder uses media PATCH on existing file_id; verified in test_drive_bidirectional_and_oauth.py with StatefulMockDriveBackend; live API unverified without credentials"
+      "evidence": "GoogleDriveV3Backend.upsert_file_in_folder tested with StatefulMockDriveBackend; live Google Drive API unverified without credentials"
     },
     {
       "id": "DRIVE-02",
       "criterion": "Queries are folder-scoped",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "Paginated parent-scoped queries (list_files, list_registry_files, list_schema_files, list_config_files, list_backup_files) verified without global list calls in test_drive_bidirectional_and_oauth.py; live API unverified"
+      "evidence": "Paginated parent-scoped queries verified without global list calls using StatefulMockDriveBackend; live API unverified"
     },
     {
       "id": "DRIVE-03",
       "criterion": "OAuth browser authorization works",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "LoopbackOAuthFlow PKCE S256 + Windows DPAPI credential store tested with MockOAuthHttp in test_drive_bidirectional_and_oauth.py; live browser OAuth consent unverified"
+      "evidence": "LoopbackOAuthFlow PKCE S256 + Windows DPAPI store tested with MockOAuthHttp; live browser consent unverified"
     },
     {
       "id": "DRIVE-04",
       "criterion": "Token refresh works",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "refresh_access_token and automatic expired-token refresh tested in test_drive_bidirectional_and_oauth.py; live Google token endpoint unverified"
+      "evidence": "refresh_access_token and automatic expired-token refresh tested in pytest; live Google token endpoint unverified"
     },
     {
       "id": "DRIVE-05",
       "criterion": "Bidirectional synchronization works",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "DriveAdapter.sync_bidirectional + DriveSyncMetadataStore SQLite mapping + conflict preservation tested in test_drive_bidirectional_and_oauth.py and test_real_rust_ipc_named_pipe.py; live Drive sync unverified"
+      "evidence": "sync_bidirectional + SQLite drive_sync_entries + Rust sync_drive audit tested with mocks and real cuprumd; live Drive sync unverified"
     },
     {
       "id": "RUST-01",
       "criterion": "Podman jobs execute through Rust",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "ContainerManager real subprocess runner (std::process::Command arg arrays, timeout kill, PID/exit capture) tested in cargo test; live podman container execution BLOCKED on host"
+      "evidence": "Rust subprocess runner tested in cargo test (Windows & Linux) and live podman 5.4.2 verified in Debian; full Rust->Podman category image run pending"
     },
     {
       "id": "RUST-02",
       "criterion": "Buildah image builds execute through Rust",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "build_image_with_buildah and validate_containerfile unit-tested in cargo test; real buildah bud execution BLOCKED without Debian 13 WSL2"
+      "evidence": "Rust build_image_with_buildah unit-tested and live buildah 1.39.3 verified in Debian; full 11-category Containerfile build run pending"
     },
     {
       "id": "IPC-01",
       "criterion": "All required RPC methods are exposed",
       "status": "PASS",
-      "evidence": "21 RPC operations + aliases verified in ipc-server unit tests and live cuprumd.exe Named Pipe integration test"
+      "evidence": "21 RPC operations + aliases verified in cargo test (Windows & Linux) and live cuprumd daemons"
     },
     {
       "id": "IPC-02",
       "criterion": "Progress events stream correctly",
       "status": "PASS",
-      "evidence": "Sequenced NDJSON StreamEvent (response/progress/complete/error) verified in Rust unit test and live cuprumd.exe Named Pipe call_stream()"
+      "evidence": "Sequenced NDJSON StreamEvent (response/progress/complete) verified live over Windows Named Pipe and Rust unit tests"
     },
     {
       "id": "IPC-03",
       "criterion": "Windows and Linux transport behavior is tested",
-      "status": "PARTIALLY_VERIFIED",
-      "evidence": "Windows Named Pipe transport tested live against cuprumd.exe; Linux AF_UNIX transport compiles and is ready, live WSL2 test BLOCKED until Debian 13 WSL2 is available"
+      "status": "PASS",
+      "evidence": "Windows Named Pipe (cuprumd.exe) AND Debian 13 AF_UNIX (/run/cuprum/cuprum.sock via systemd cuprumd.service) both live-tested and passing"
     },
     {
       "id": "ENV-03",
       "criterion": "Available disk space is reported correctly",
       "status": "PASS",
-      "evidence": "environment-engine Win32 GetDiskFreeSpaceExW / Unix df -B1 verified in cargo test and live cuprumd.exe discover_environment RPC"
+      "evidence": "Win32 GetDiskFreeSpaceExW (Windows) and df -B1 (Debian WSL2) both verified in cargo test and live IPC"
     },
     {
       "id": "ARCH-01",
       "criterion": "Python cannot bypass Rust execution policy",
       "status": "PASS",
-      "evidence": "CuprumClient routes workload/Colab/Drive sync state transitions through Rust IPC; live cuprumd.exe rejects unconfirmed start_job"
+      "evidence": "CuprumClient routes jobs, Colab, and Drive sync audits through Rust IPC; unconfirmed start_job rejected by real cuprumd"
     },
     {
       "id": "ARCH-02",
       "criterion": "Workload profiles have one canonical source",
       "status": "PASS",
-      "evidence": "workloads/profiles/tool_profiles.json loaded by both Rust workload-analyzer and Python footprint_analyzer.py; verified via golden vector parity in cargo test, pytest, and live Named Pipe IPC"
+      "evidence": "workloads/profiles/tool_profiles.json loaded by Rust workload-analyzer and Python footprint_analyzer.py; golden parity verified on Windows and Linux"
     },
     {
       "id": "REG-01",
       "criterion": "Registry verification report is generated",
       "status": "PASS",
-      "evidence": "registry/reports/verification-report.json generated by validate/generate_verification_report.py for all 138 tools without fake version or size guesses"
+      "evidence": "registry/reports/verification-report.json validates all 138 tools across 11 categories without fabricated metrics"
     },
     {
       "id": "CONT-01",
       "criterion": "All categories have an explicit container strategy",
       "status": "PARTIALLY_VERIFIED",
-      "evidence": "All 11 category Containerfiles + optional layers present (112 base, 23 optional/PDK, 3 proprietary); live Buildah build verification BLOCKED on host"
+      "evidence": "All 11 category Containerfiles + optional layers present (112 base, 23 optional/PDK, 3 proprietary); smoke Buildah+Podman image built & ran, full 11-image build pending"
     },
     {
       "id": "INST-01",
       "criterion": "Debian provisioning installs required dependencies",
-      "status": "PARTIALLY_VERIFIED",
-      "evidence": "installer/install.ps1, configure-wsl.ps1, provision-debian13.sh pass syntax validation; live execution BLOCKED because host lacks initialized WSL2/Debian 13"
+      "status": "PASS",
+      "evidence": "provision-debian13.sh executed cleanly in Debian 13.5 WSL2 installing podman 5.4.2, buildah 1.39.3, passt, sqlite3, python 3.13.5, google-colab-cli 0.8.1, Rust toolchain, and venv"
     },
     {
       "id": "INST-02",
       "criterion": "Rust daemon starts successfully",
-      "status": "PARTIALLY_VERIFIED",
-      "evidence": "cuprumd.exe builds and runs cleanly on Windows Named Pipe with SQLite persistence; Debian systemd unit startup BLOCKED without WSL2"
+      "status": "PASS",
+      "evidence": "cuprumd.service is active (running) under systemd inside Debian 13 listening on /run/cuprum/cuprum.sock; cuprumd.exe runs on Windows Named Pipe"
     },
     {
       "id": "INST-03",
       "criterion": "Windows launcher invokes the real daemon",
-      "status": "PARTIALLY_VERIFIED",
-      "evidence": "launcher/cuprum.ps1 dynamically discovers CUPRUM_HOME and passes PowerShell parser validation; live WSL2 invocation BLOCKED without WSL2"
+      "status": "PASS",
+      "evidence": "powershell -ExecutionPolicy Bypass -File .\\launcher\\cuprum.ps1 health & storage return live JSON from Debian systemd cuprumd"
     },
     {
       "id": "TEST-01",
       "criterion": "Real Podman integration passes",
-      "status": "BLOCKED",
-      "evidence": "test_live_podman_and_buildah_integration skipped: Podman, Buildah, and Debian 13 WSL2 unavailable"
+      "status": "PASS",
+      "evidence": "test_live_podman_and_buildah_integration built localhost/cuprum-live-smoke:test with buildah bud and ran podman run --rm inside Debian 13 WSL2 cleanly"
     },
     {
       "id": "TEST-02",
@@ -205,12 +223,12 @@
       "id": "TEST-03",
       "criterion": "Real Colab integration passes",
       "status": "BLOCKED",
-      "evidence": "test_live_google_colab_integration skipped: official colab CLI unavailable on host"
+      "evidence": "test_live_google_colab_integration verified CLI 0.8.1 locally, then skipped: interactive Colab OAuth session required"
     }
   ],
   "blocked_commands_to_run_when_ready": {
-    "wsl2_debian_podman_uds": "powershell -ExecutionPolicy Bypass -File .\\installer\\install.ps1; then inside Debian WSL2 run: cargo test --workspace && pytest tests/integration/test_live_external_checks.py -k 'podman or unix_socket'",
     "google_drive_live": "$env:CUPRUM_GOOGLE_OAUTH_CLIENT='C:\\path\\to\\client_secret.json'; $env:CUPRUM_TEST_DRIVE_FOLDER='https://drive.google.com/drive/folders/<ID>'; D:\\conda\\envs\\quantum-lab\\python.exe -m pytest tests/integration/test_live_external_checks.py -k drive -v",
-    "google_colab_live": "Run inside Debian WSL2 after `pip install google-colab-cli && colab auth`: pytest tests/integration/test_live_external_checks.py -k colab -v"
+    "google_colab_live": "Run inside Debian WSL2 (`wsl -d Debian`) after `colab new` interactive OAuth login: /opt/cuprum/venv/bin/pytest tests/integration/test_live_external_checks.py -k colab -v",
+    "optional_move_debian_vhdx_to_d": "wsl --manage Debian --move D:\\Electronics\\wsl\\debian"
   }
 }

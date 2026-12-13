@@ -2,10 +2,10 @@
 .SYNOPSIS
     Dynamic Cuprum workstation launcher locating CUPRUM_HOME / Git root and Debian WSL2 daemon.
 #>
-[CmdletBinding()]
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [string]$DistroName = "Debian",
-    [Parameter(ValueFromRemainingArguments = $true)]
+    [string]$DistroName = $(if ($env:CUPRUM_WSL_DISTRO) { $env:CUPRUM_WSL_DISTRO } else { "Debian" }),
+    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
     [string[]]$CuprumArgs
 )
 
@@ -53,17 +53,19 @@ if (-not $hasDistro) {
 }
 
 $joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -join " "
-$cmd = @"
-set -euo pipefail
-export CUPRUM_HOME="$repoWsl"
-export PYTHONPATH="$repoWsl/interfaces/python:$repoWsl"
-if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then
-  nohup cuprumd >/tmp/cuprumd.log 2>&1 &
-  sleep 1
-fi
-PY_BIN="python3"
-if [ -x /opt/cuprum/venv/bin/python ]; then PY_BIN="/opt/cuprum/venv/bin/python"; fi
-"\$PY_BIN" -m cli.main $joined
-"@
-& wsl.exe -d $DistroName -- bash -lc $cmd
+$cmdLines = @(
+    "set -euo pipefail"
+    "export CUPRUM_HOME='$repoWsl'"
+    "export PYTHONPATH='$repoWsl/interfaces/python:$repoWsl'"
+    "if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then"
+    "  nohup cuprumd >/tmp/cuprumd.log 2>&1 &"
+    "  sleep 1"
+    "fi"
+    "PY_BIN=python3"
+    "if [ -x /opt/cuprum/venv/bin/python ]; then PY_BIN=/opt/cuprum/venv/bin/python; fi"
+    "`"`$PY_BIN`" -m cli.main $joined"
+)
+$cmdLf = ($cmdLines -join "`n")
+$b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($cmdLf))
+& wsl.exe -d $DistroName -- bash -lc "echo '$b64' | base64 -d | bash -s"
 exit $LASTEXITCODE

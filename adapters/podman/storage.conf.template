@@ -1,7 +1,11 @@
+# Rootless Podman uses Linux native overlay for POSIX xattr/socket correctness.
+# Note: Raw drvfs (/mnt/d NTFS) lacks overlay/xattr support and fails conmon/rootless mounts.
+# Keep Debian's WSL2 VHDX on D:\Electronics\wsl via `wsl --manage Debian --move D:\Electronics\wsl\debian`
+# so container overlay layers physically reside on D:\ with full POSIX ext4 semantics.
 [storage]
 driver = "overlay"
 runroot = "/run/containers/storage"
-graphroot = "/mnt/d/Electronics/podman/storage"
+graphroot = "/var/lib/containers/storage"
 
 [storage.options]
 mount_program = "/usr/bin/fuse-overlayfs"

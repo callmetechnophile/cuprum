@@ -37,7 +37,7 @@ class OfficialColabMockRunner:
 
     def run(self, args: list[str], timeout: float = 60.0) -> CliResult:
         self.calls.append(args)
-        if args[1:] == ["--version"]:
+        if args[1:] in (["version"], ["--version"]):
             return CliResult(0, self.version_text, "")
         if args[1:] == ["--help"]:
             return CliResult(0, self.help_text, "")

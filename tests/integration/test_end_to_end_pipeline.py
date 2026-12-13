@@ -56,7 +56,8 @@ def test_all_eleven_category_containerfiles_and_verification_report() -> None:
     assert report["container_recipe_coverage"]["all_11_categories_have_containerfile"] is True
 
     storage_conf = build_storage_conf("/mnt/d/Electronics")
-    assert 'graphroot = "/mnt/d/Electronics/podman/storage"' in storage_conf
+    assert 'driver = "overlay"' in storage_conf
+    assert 'graphroot = "/var/lib/containers/storage"' in storage_conf
     cmd = format_buildah_command(
         "cuprum-tcad",
         ROOT_DIR / "environments" / "tcad" / "Containerfile",
