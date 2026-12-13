@@ -337,6 +337,14 @@ if [[ -d "${PAYLOAD_ROOT}/environments" ]]; then
   rm -rf "${WORKSPACE_ROOT}/environments"
   cp -r "${PAYLOAD_ROOT}/environments" "${WORKSPACE_ROOT}/environments"
 fi
+if [[ -d "${PAYLOAD_ROOT}/dependencies" ]]; then
+  rm -rf "${WORKSPACE_ROOT}/dependencies"
+  cp -r "${PAYLOAD_ROOT}/dependencies" "${WORKSPACE_ROOT}/dependencies"
+fi
+if [[ -d "${PAYLOAD_ROOT}/reports" ]]; then
+  mkdir -p "${WORKSPACE_ROOT}/reports"
+  cp -r "${PAYLOAD_ROOT}/reports/"* "${WORKSPACE_ROOT}/reports/"
+fi
 
 # 10. Generate dynamic installation configuration YAML
 cat > "${INSTALL_YAML}" <<EOF

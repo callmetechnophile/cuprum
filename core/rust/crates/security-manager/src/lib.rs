@@ -36,7 +36,7 @@ pub fn validate_relative_path(path: &Path) -> Result<(), SecurityError> {
     Ok(())
 }
 
-/// Redacts OAuth bearer tokens, refresh tokens, client secrets, API keys, and raw token patterns.
+/// Redacts OAuth bearer tokens, refresh tokens, auth codes, client secrets, API keys, and raw token patterns.
 pub fn redact_secrets(input: &str) -> String {
     let mut output = String::with_capacity(input.len());
     for line in input.lines() {
@@ -52,20 +52,43 @@ pub fn redact_secrets(input: &str) -> String {
             || lower.contains("authorization: bearer")
             || lower.contains("bearer ")
             || lower.contains("oauth_token")
+            || lower.contains("code=")
+            || lower.contains("token=")
+            || lower.contains("\"code\"")
+            || lower.contains("'code'")
             || line.contains("ya29.")
             || line.contains("1//")
             || line.contains("GOCSPX-")
             || line.contains("AIza");
         if has_sensitive_key {
-            if let Some((prefix, _)) = line.split_once(':') {
-                output.push_str(prefix);
-                output.push_str(": [REDACTED]");
-            } else if let Some((prefix, _)) = line.split_once('=') {
-                output.push_str(prefix);
-                output.push_str("=[REDACTED]");
-            } else {
-                output.push_str("[REDACTED]");
+            let mut scrubbed = line.to_string();
+            for marker in ["ya29.", "1//", "GOCSPX-", "AIza"] {
+                while let Some(pos) = scrubbed.find(marker) {
+                    let end = scrubbed[pos..]
+                        .find(|c: char| {
+                            !(c.is_ascii_alphanumeric()
+                                || c == '-'
+                                || c == '_'
+                                || c == '.'
+                                || c == '/')
+                        })
+                        .map(|o| pos + o)
+                        .unwrap_or(scrubbed.len());
+                    scrubbed.replace_range(pos..end, "[REDACTED]");
+                }
             }
+            if let Some((prefix, _)) = scrubbed.split_once("code=") {
+                scrubbed = format!("{prefix}code=[REDACTED]");
+            } else if let Some((prefix, _)) = scrubbed.split_once("token=") {
+                scrubbed = format!("{prefix}token=[REDACTED]");
+            } else if let Some((prefix, _)) = scrubbed.split_once(':') {
+                scrubbed = format!("{prefix}: [REDACTED]");
+            } else if let Some((prefix, _)) = scrubbed.split_once('=') {
+                scrubbed = format!("{prefix}=[REDACTED]");
+            } else {
+                scrubbed = "[REDACTED]".to_string();
+            }
+            output.push_str(&scrubbed);
         } else {
             output.push_str(line);
         }

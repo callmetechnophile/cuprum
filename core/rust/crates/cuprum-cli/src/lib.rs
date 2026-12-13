@@ -61,16 +61,49 @@ impl ClientEndpoint {
         };
         let encoded = serde_json::to_string(&req)? + "\n";
 
+        let wait_ms = std::env::var("CUPRUM_IPC_WAIT_MS")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or_else(|| {
+                let is_default = match self {
+                    Self::UnixSocket(p) => {
+                        p == std::path::Path::new(ipc_server::DEFAULT_SOCKET_PATH)
+                    }
+                    Self::WindowsNamedPipe(n) => n == ipc_server::DEFAULT_WINDOWS_PIPE,
+                };
+                if is_default {
+                    2500
+                } else {
+                    0
+                }
+            });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_millis(wait_ms);
+
         let raw_line = match self {
             #[cfg(unix)]
             Self::UnixSocket(path) => {
                 use tokio::net::UnixStream;
-                let mut stream = UnixStream::connect(path).await.map_err(|e| {
-                    CliError::IpcConnection(format!(
-                        "Failed connecting to Unix socket `{}`: {e}",
-                        path.display()
-                    ))
-                })?;
+                let mut stream = loop {
+                    match UnixStream::connect(path).await {
+                        Ok(s) => break s,
+                        Err(e) => {
+                            if std::time::Instant::now() < deadline
+                                && matches!(
+                                    e.kind(),
+                                    std::io::ErrorKind::NotFound
+                                        | std::io::ErrorKind::ConnectionRefused
+                                )
+                            {
+                                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                                continue;
+                            }
+                            return Err(CliError::IpcConnection(format!(
+                                "Failed connecting to Unix socket `{}`: {e}",
+                                path.display()
+                            )));
+                        }
+                    }
+                };
                 stream.write_all(encoded.as_bytes()).await?;
                 stream.flush().await?;
                 let mut reader = TokioBufReader::new(stream);
@@ -88,11 +121,20 @@ impl ClientEndpoint {
             #[cfg(windows)]
             Self::WindowsNamedPipe(pipe) => {
                 use tokio::net::windows::named_pipe::ClientOptions;
-                let mut client = ClientOptions::new().open(pipe).map_err(|e| {
-                    CliError::IpcConnection(format!(
-                        "Failed opening Windows named pipe `{pipe}`: {e}"
-                    ))
-                })?;
+                let mut client = loop {
+                    match ClientOptions::new().open(pipe) {
+                        Ok(c) => break c,
+                        Err(e) => {
+                            if std::time::Instant::now() < deadline {
+                                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                                continue;
+                            }
+                            return Err(CliError::IpcConnection(format!(
+                                "Failed opening Windows named pipe `{pipe}`: {e}"
+                            )));
+                        }
+                    }
+                };
                 client.write_all(encoded.as_bytes()).await?;
                 client.flush().await?;
                 let mut reader = TokioBufReader::new(client);
@@ -192,7 +234,8 @@ Commands:
   preflight [<pod|tool>]          Check common, pod, conflict & runtime readiness
   uninstall                       Show/guide data-preserving uninstallation command
   env                             Discover local OS, Debian, RAM, disk, Podman, CUDA
-  storage                         Inspect 50 GB logical cache/staging budget
+  storage [cleanup ...]           Inspect 50 GB cache budget or preview/clean cache buckets
+  diagnostics [--out <file>]      Export secret-redacted workstation diagnostic bundle
   category <category_id>          List tools in a registry category
   library list|search|categories|inspect
                                   Browse the 11-category inbuilt tool library
@@ -203,6 +246,8 @@ Commands:
   notifications [--banner]        Inspect startup update availability banner
   query <search>                  Search registry tools
   resolve <tool_id>...            Resolve topological dependency order
+  resolve-pod <pod> [--tools a,b] [--offline]
+                                  Resolve pod APT/Python packages & lockfile conflicts
   analyze <tool_id>               Analyze workload footprint & routing options
   route <tool_id>                 Evaluate routing and require explicit confirmation
   cancel <job_id>                 Cancel job & terminate child PID if running
@@ -215,8 +260,12 @@ Commands:
   restore <archive> [--sha256 ..] [--target-workspace ..]
   shutdown [--no-backup]          Clean shutdown flushing SQLite session + backup
   provision                       Inspect non-destructive Debian/WSL2 provisioning status
-  drive <subcmd>                  External Google Drive adapter commands via Rust core
-  colab <subcmd>                  External Google Colab CLI adapter commands via Rust core"
+  auth <login|status|accounts|switch|logout|revoke|configure>
+                                  User-owned OAuth2/OIDC multi-account management
+  drive <status|account|history|auth|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>
+                                  External Google Drive adapter commands via Rust core
+  colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>
+                                  External Google Colab CLI adapter commands via Rust core"
 }
 
 pub async fn run_cli(
@@ -328,7 +377,38 @@ pub async fn run_cli(
             }
         }
         "env" => endpoint.call("discover_environment", json!({})).await,
-        "storage" => endpoint.call("get_storage_status", json!({})).await,
+        "storage" => match args.first().map(String::as_str) {
+            Some("cleanup") => {
+                let buckets: Vec<String> = flag_value(args, "--bucket")
+                    .map(|s| s.split(',').map(|b| b.trim().to_string()).filter(|b| !b.is_empty()).collect())
+                    .unwrap_or_default();
+                let confirmed = has_flag(args, "--confirm");
+                if confirmed {
+                    endpoint
+                        .call(
+                            "storage_cleanup",
+                            json!({ "buckets": buckets, "confirmed": true }),
+                        )
+                        .await
+                } else {
+                    endpoint
+                        .call("storage_cleanup_preview", json!({ "buckets": buckets }))
+                        .await
+                }
+            }
+            _ => endpoint
+                .call(
+                    "get_storage_status",
+                    json!({ "refresh": has_flag(args, "--refresh") }),
+                )
+                .await,
+        },
+        "diagnostics" => endpoint
+            .call(
+                "diagnostics_bundle",
+                json!({ "output_path": flag_value(args, "--out") }),
+            )
+            .await,
         "category" => {
             let cid = args.first().ok_or_else(|| CliError::Usage("Missing <category_id>".into()))?;
             endpoint.call("get_category", json!({ "category_id": cid })).await
@@ -476,6 +556,69 @@ pub async fn run_cli(
                 return Err(CliError::Usage("Provide at least one <tool_id>".into()));
             }
             endpoint.call("resolve_dependencies", json!({ "tool_ids": args })).await
+        }
+        "resolve-pod" => {
+            let pod = args
+                .iter()
+                .find(|a| !a.starts_with('-'))
+                .ok_or_else(|| {
+                    CliError::Usage(
+                        "Usage: cuprum resolve-pod <pod> [--tools <a,b>] [--repo-root <path>] [--offline]".into(),
+                    )
+                })?;
+            let tools: Option<Vec<String>> = flag_value(args, "--tools").map(|raw| {
+                raw.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToString::to_string)
+                    .collect()
+            });
+            let offline = has_flag(args, "--offline");
+            if !offline {
+                match endpoint
+                    .call(
+                        "resolve_pod_dependencies",
+                        json!({
+                            "pod": pod,
+                            "tool_ids": tools,
+                        }),
+                    )
+                    .await
+                {
+                    Ok(resp) => return Ok(resp),
+                    Err(CliError::IpcConnection(_)) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+            let repo_root = match flag_value(args, "--repo-root") {
+                Some(p) => PathBuf::from(p),
+                None => environment_engine::discover_workspace_info(None, None, false)
+                    .map(|w| w.root)
+                    .map_err(|e| CliError::Rpc {
+                        code: "WORKSPACE_ERROR".to_string(),
+                        message: e.to_string(),
+                    })?,
+            };
+            let manifest = repo_root
+                .join("registry")
+                .join("data")
+                .join("electronics-tools.json");
+            let store = registry_engine::RegistryStore::from_json_file(&manifest, None)
+                .map_err(|e| CliError::Rpc {
+                    code: "REGISTRY_ERROR".to_string(),
+                    message: e.to_string(),
+                })?;
+            let plan = resolver_engine::resolve_pod_dependencies(
+                &store,
+                &repo_root,
+                pod,
+                tools.as_deref(),
+            )
+            .map_err(|e| CliError::Rpc {
+                code: "RESOLVER_ERROR".to_string(),
+                message: e.to_string(),
+            })?;
+            Ok(serde_json::to_value(plan)?)
         }
         "analyze" => {
             let tid = args.first().ok_or_else(|| CliError::Usage("Missing <tool_id>".into()))?;
@@ -664,12 +807,124 @@ pub async fn run_cli(
             )
             .await,
         "provision" => endpoint.call("provision_plan", json!({})).await,
+        "auth" => match args.first().map(String::as_str) {
+            Some("login") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_oauth",
+                        "operation": "authenticate",
+                        "idempotent": false,
+                        "timeout_secs": 180,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--email"),
+                            "print_url_only": has_flag(args, "--print-url-only"),
+                            "open_browser": !has_flag(args, "--no-browser"),
+                            "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                        }
+                    }),
+                )
+                .await,
+            Some("status") => endpoint
+                .call(
+                    "auth_status",
+                    json!({
+                        "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                    }),
+                )
+                .await,
+            Some("accounts") => endpoint
+                .call(
+                    "auth_accounts",
+                    json!({
+                        "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                    }),
+                )
+                .await,
+            Some("switch") => {
+                let target = args
+                    .get(1)
+                    .ok_or_else(|| CliError::Usage("Usage: cuprum auth switch <email_or_sub>".into()))?;
+                endpoint
+                    .call(
+                        "auth_switch",
+                        json!({
+                            "account": target,
+                            "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                        }),
+                    )
+                    .await
+            }
+            Some("logout") => endpoint
+                .call(
+                    "auth_logout",
+                    json!({
+                        "account": flag_value(args, "--account"),
+                        "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                        "revoke_tokens": !has_flag(args, "--keep-tokens"),
+                    }),
+                )
+                .await,
+            Some("revoke") => endpoint
+                .call(
+                    "auth_revoke",
+                    json!({
+                        "account": flag_value(args, "--account"),
+                        "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                    }),
+                )
+                .await,
+            Some("configure") => {
+                let env_name = flag_value(args, "--env").unwrap_or_else(|| "prod".to_string());
+                let suffix = format!("_{}", env_name.to_ascii_uppercase());
+                let client_configured = std::env::var(format!("CUPRUM_GOOGLE_CLIENT_ID{suffix}"))
+                    .ok()
+                    .filter(|v| !v.is_empty())
+                    .or_else(|| std::env::var("CUPRUM_GOOGLE_CLIENT_ID").ok().filter(|v| !v.is_empty()))
+                    .is_some();
+                let picker_configured = std::env::var(format!("CUPRUM_GOOGLE_PICKER_API_KEY{suffix}"))
+                    .ok()
+                    .filter(|v| !v.is_empty())
+                    .or_else(|| std::env::var("CUPRUM_GOOGLE_PICKER_API_KEY").ok().filter(|v| !v.is_empty()))
+                    .is_some();
+                Ok(json!({
+                    "environment": env_name,
+                    "oauth_client_configured": client_configured,
+                    "picker_api_key_configured": picker_configured,
+                    "required_env_vars": [
+                        "CUPRUM_GOOGLE_CLIENT_ID",
+                        "CUPRUM_GOOGLE_PICKER_API_KEY",
+                    ],
+                    "note": "Each builder authenticates via `cuprum auth login` with their own Google identity; secrets are stored only in OS-backed credential stores.",
+                }))
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum auth <login|status|accounts|switch|logout|revoke|configure>".into(),
+            )),
+        },
         "drive" => match args.first().map(String::as_str) {
             Some("status") => endpoint.call("google_sync_status", json!({})).await,
             Some("account") => endpoint.call("google_account_status", json!({})).await,
             Some("history") => endpoint.call("google_sync_history", json!({})).await,
-            Some("disconnect") => endpoint.call("google_disconnect", json!({})).await,
-            Some("revoke") => endpoint.call("google_revoke_access", json!({})).await,
+            Some("conflicts") => endpoint.call("google_sync_history", json!({ "limit": 100 })).await,
+            Some("disconnect") => endpoint
+                .call(
+                    "google_disconnect",
+                    json!({
+                        "account_email": flag_value(args, "--account"),
+                        "revoke_tokens": true,
+                    }),
+                )
+                .await,
+            Some("revoke") => endpoint
+                .call(
+                    "google_revoke_access",
+                    json!({
+                        "account_email": flag_value(args, "--account"),
+                        "revoke_tokens": true,
+                    }),
+                )
+                .await,
             Some("resolve-conflict") => {
                 let cid = args.get(1).ok_or_else(|| CliError::Usage("Missing <conflict_id>".into()))?;
                 let res = args.get(2).ok_or_else(|| CliError::Usage("Missing <keep_local|keep_remote|keep_both>".into()))?;
@@ -684,8 +939,27 @@ pub async fn run_cli(
                         "service": "google_oauth",
                         "operation": "authenticate",
                         "idempotent": false,
+                        "timeout_secs": 180,
                         "adapter_payload": {
+                            "account_email": flag_value(args, "--email"),
                             "print_url_only": has_flag(args, "--print-url-only"),
+                            "open_browser": !has_flag(args, "--no-browser"),
+                            "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                        }
+                    }),
+                )
+                .await,
+            Some("picker") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_drive",
+                        "operation": "open_picker",
+                        "idempotent": false,
+                        "timeout_secs": 240,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account"),
+                            "open_browser": !has_flag(args, "--no-browser"),
                             "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
                         }
                     }),
@@ -702,9 +976,48 @@ pub async fn run_cli(
                             "idempotent": true,
                             "adapter_payload": {
                                 "folder_url": url,
+                                "account_email": flag_value(args, "--account"),
                                 "allow_public_link": has_flag(args, "--allow-public-link"),
                                 "sync_projects": has_flag(args, "--sync-projects"),
                                 "sync_results": has_flag(args, "--sync-results"),
+                            }
+                        }),
+                    )
+                    .await
+            }
+            Some("initialize") => {
+                let url = args.get(1).ok_or_else(|| CliError::Usage("Missing <folder_url>".into()))?;
+                endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_drive",
+                            "operation": "initialize_folder",
+                            "idempotent": false,
+                            "adapter_payload": {
+                                "folder_url": url,
+                                "account_email": flag_value(args, "--account"),
+                                "verify_write": !has_flag(args, "--no-verify-write"),
+                                "allow_public_link": has_flag(args, "--allow-public-link"),
+                                "sync_projects": has_flag(args, "--sync-projects"),
+                                "sync_results": has_flag(args, "--sync-results"),
+                            }
+                        }),
+                    )
+                    .await
+            }
+            Some("list") => {
+                let fid = args.get(1).ok_or_else(|| CliError::Usage("Missing <folder_id>".into()))?;
+                endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_drive",
+                            "operation": "list_files",
+                            "idempotent": true,
+                            "adapter_payload": {
+                                "folder_id": fid,
+                                "account_email": flag_value(args, "--account"),
                             }
                         }),
                     )
@@ -723,12 +1036,13 @@ pub async fn run_cli(
                             "adapter_payload": {
                                 "local_path": path,
                                 "target_subfolder": sub,
+                                "account_email": flag_value(args, "--account"),
                             }
                         }),
                     )
                     .await
             }
-            _ => Err(CliError::Usage("Usage: cuprum drive <status|account|history|auth|connect|sync|resolve-conflict|disconnect|revoke>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum drive <status|account|history|auth|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>".into())),
         },
         "colab" => match args.first().map(String::as_str) {
             Some("detect") => endpoint
@@ -742,6 +1056,33 @@ pub async fn run_cli(
                     }),
                 )
                 .await,
+            Some("capabilities") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_colab",
+                        "operation": "discover_capabilities",
+                        "idempotent": true,
+                        "adapter_payload": {}
+                    }),
+                )
+                .await,
+            Some("auth") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_colab",
+                        "operation": "authenticate",
+                        "idempotent": false,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account"),
+                            "session_id": flag_value(args, "--session"),
+                            "auth_mode": flag_value(args, "--mode").unwrap_or_else(|| "oauth2".to_string()),
+                            "client_oauth_config": flag_value(args, "--client-config"),
+                        }
+                    }),
+                )
+                .await,
             Some("sessions") => endpoint
                 .call(
                     "adapter_external_op",
@@ -749,11 +1090,161 @@ pub async fn run_cli(
                         "service": "google_colab",
                         "operation": "list_sessions",
                         "idempotent": true,
-                        "adapter_payload": {}
+                        "adapter_payload": { "account_email": flag_value(args, "--account") }
                     }),
                 )
                 .await,
-            _ => Err(CliError::Usage("Usage: cuprum colab <detect|sessions>".into())),
+            Some("new") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_colab",
+                        "operation": "create_session",
+                        "idempotent": false,
+                        "timeout_secs": 120,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account"),
+                            "name": flag_value(args, "--name").or_else(|| args.get(1).cloned().filter(|s| !s.starts_with('-'))),
+                            "gpu": flag_value(args, "--gpu"),
+                            "tpu": flag_value(args, "--tpu"),
+                            "high_mem": has_flag(args, "--high-mem"),
+                        }
+                    }),
+                )
+                .await,
+            Some("exec") => {
+                let script = args.get(1).ok_or_else(|| CliError::Usage("Usage: cuprum colab exec <script_path>".into()))?;
+                let timeout = flag_value(args, "--timeout").and_then(|s| s.parse::<f64>().ok()).unwrap_or(300.0);
+                endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_colab",
+                            "operation": "execute_script",
+                            "idempotent": false,
+                            "timeout_secs": (timeout as u64).max(60),
+                            "adapter_payload": {
+                                "account_email": flag_value(args, "--account"),
+                                "script_path": script,
+                                "session_id": flag_value(args, "--session"),
+                                "timeout_seconds": timeout,
+                            }
+                        }),
+                    )
+                    .await
+            }
+            Some("notebook") => {
+                let nb = args.get(1).ok_or_else(|| CliError::Usage("Usage: cuprum colab notebook <notebook_path>".into()))?;
+                let timeout = flag_value(args, "--timeout").and_then(|s| s.parse::<f64>().ok()).unwrap_or(300.0);
+                endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_colab",
+                            "operation": "execute_notebook",
+                            "idempotent": false,
+                            "timeout_secs": (timeout as u64).max(60),
+                            "adapter_payload": {
+                                "account_email": flag_value(args, "--account"),
+                                "notebook_path": nb,
+                                "session_id": flag_value(args, "--session"),
+                                "timeout_seconds": timeout,
+                            }
+                        }),
+                    )
+                    .await
+            }
+            Some("upload") => {
+                let local = args.get(1).ok_or_else(|| CliError::Usage("Usage: cuprum colab upload <local> <remote> --authorize".into()))?;
+                let remote = args.get(2).ok_or_else(|| CliError::Usage("Usage: cuprum colab upload <local> <remote> --authorize".into()))?;
+                endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_colab",
+                            "operation": "upload_file",
+                            "idempotent": true,
+                            "adapter_payload": {
+                                "account_email": flag_value(args, "--account"),
+                                "local_path": local,
+                                "remote_path": remote,
+                                "session_id": flag_value(args, "--session"),
+                                "user_authorized": has_flag(args, "--authorize"),
+                            }
+                        }),
+                    )
+                    .await
+            }
+            Some("download") => {
+                let remote = args.get(1).ok_or_else(|| CliError::Usage("Usage: cuprum colab download <remote> <local>".into()))?;
+                let local = args.get(2).ok_or_else(|| CliError::Usage("Usage: cuprum colab download <remote> <local>".into()))?;
+                endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_colab",
+                            "operation": "download_file",
+                            "idempotent": true,
+                            "adapter_payload": {
+                                "account_email": flag_value(args, "--account"),
+                                "remote_path": remote,
+                                "local_path": local,
+                                "session_id": flag_value(args, "--session"),
+                            }
+                        }),
+                    )
+                    .await
+            }
+            Some("ls") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_colab",
+                        "operation": "list_remote_files",
+                        "idempotent": true,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account"),
+                            "remote_dir": args.get(1).cloned().filter(|s| !s.starts_with('-')).unwrap_or_else(|| "/content".to_string()),
+                            "session_id": flag_value(args, "--session"),
+                        }
+                    }),
+                )
+                .await,
+            Some("logs") => {
+                let out_path = args.get(1).ok_or_else(|| CliError::Usage("Usage: cuprum colab logs <output_path>".into()))?;
+                endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_colab",
+                            "operation": "get_job_logs",
+                            "idempotent": true,
+                            "adapter_payload": {
+                                "account_email": flag_value(args, "--account"),
+                                "output_path": out_path,
+                                "session_id": flag_value(args, "--session"),
+                                "lines": flag_value(args, "--lines").and_then(|s| s.parse::<u64>().ok()),
+                                "log_type": flag_value(args, "--type"),
+                            }
+                        }),
+                    )
+                    .await
+            }
+            Some("stop") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_colab",
+                        "operation": "stop_session",
+                        "idempotent": true,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account"),
+                            "session_id": flag_value(args, "--session").or_else(|| args.get(1).cloned().filter(|s| !s.starts_with('-'))),
+                        }
+                    }),
+                )
+                .await,
+            _ => Err(CliError::Usage("Usage: cuprum colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>".into())),
         },
         other => Err(CliError::Usage(format!("Unknown command `{other}`\n\n{}", usage_text()))),
     }

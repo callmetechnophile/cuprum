@@ -180,8 +180,8 @@ pub fn inspect_tool_readiness(
             _ => false,
         };
         let digest_matches = match (&rec.image_digest, &img.digest) {
-            (Some(d1), Some(d2)) => d1 == d2,
-            (None, _) | (_, None) => true,
+            (Some(d1), Some(d2)) => !d1.trim().is_empty() && !d2.trim().is_empty() && d1 == d2,
+            _ => false,
         };
         if ver_matches && digest_matches && rec.install_state == "installed" {
             return Ok(ToolEnsureOutcome {
@@ -372,4 +372,78 @@ pub fn ensure_tool_installed(
         verification_passed: true,
         notes: "Built container layer cleanly with Buildah, verified tool binary inside container, and recorded digest in SQLite.".to_string(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::migrations::apply_migrations;
+    use std::path::PathBuf;
+
+    fn test_registry() -> RegistryStore {
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        RegistryStore::from_json_file(&p, None).expect("load registry")
+    }
+
+    #[test]
+    fn probe_requires_non_empty_matching_digest_for_reuse() {
+        let conn = Connection::open_in_memory().expect("sqlite");
+        apply_migrations(&conn, None, None).expect("schema");
+        let reg = test_registry();
+        let rec = ToolInstallationRecord {
+            tool_id: "yosys".to_string(),
+            installed_version: reg
+                .get_tool("yosys")
+                .unwrap()
+                .version
+                .pinned_version
+                .clone()
+                .or_else(|| reg.get_tool("yosys").unwrap().version.latest_stable.clone())
+                .or_else(|| Some("0.40".to_string())),
+            approved_version: None,
+            container_image: "localhost/cuprum-fpga:latest".to_string(),
+            image_digest: None,
+            dependencies: vec!["yosys".to_string()],
+            installation_source: Some("apt".to_string()),
+            install_state: "installed".to_string(),
+            update_state: "up_to_date".to_string(),
+            project_associations: vec![],
+            verified_at: None,
+        };
+        save_tool_installation(&conn, &rec).expect("save");
+        let imgs_with_digest = vec![LocalImageInfo {
+            image_name: "localhost/cuprum-fpga:latest".to_string(),
+            digest: Some("sha256:abc123".to_string()),
+            size_bytes: Some(1024),
+        }];
+        let out_missing_rec_digest =
+            inspect_tool_readiness(&conn, &reg, "yosys", &imgs_with_digest, None).expect("probe");
+        assert_eq!(out_missing_rec_digest.action, "update_required");
+        assert!(!out_missing_rec_digest.verification_passed);
+
+        let mut rec_with_digest = rec.clone();
+        rec_with_digest.image_digest = Some("sha256:abc123".to_string());
+        save_tool_installation(&conn, &rec_with_digest).expect("save digest");
+        let imgs_no_digest = vec![LocalImageInfo {
+            image_name: "localhost/cuprum-fpga:latest".to_string(),
+            digest: None,
+            size_bytes: Some(1024),
+        }];
+        let out_missing_img_digest =
+            inspect_tool_readiness(&conn, &reg, "yosys", &imgs_no_digest, None).expect("probe");
+        assert_eq!(out_missing_img_digest.action, "update_required");
+        assert!(!out_missing_img_digest.verification_passed);
+
+        let out_matching =
+            inspect_tool_readiness(&conn, &reg, "yosys", &imgs_with_digest, None).expect("probe");
+        assert_eq!(out_matching.action, "reused");
+        assert!(out_matching.verification_passed);
+    }
 }

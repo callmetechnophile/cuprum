@@ -97,30 +97,32 @@ fn end_to_end_simulation_pipeline_storage_and_recovery() {
     let completed = engine.scheduler.complete_job(job.job_id).expect("complete");
     assert_eq!(completed.state, JobState::Completed);
 
-    engine.record_provenance(
-        job.job_id,
-        ExecutionProvenance {
-            job_id: job.job_id.to_string(),
-            tool_id: "pytorch".to_string(),
-            execution_environment: "colab_gpu".to_string(),
-            container_image: None,
-            completed_at: Utc::now(),
-            exit_code: 0,
-            artifacts: vec![ArtifactRecord {
-                name: "model.pt".to_string(),
-                path: PathBuf::from("results/model.pt"),
-                size_bytes: 1_048_576,
-                sha256: None,
-            }],
-            measured_consumption: MeasuredConsumption {
-                peak_ram_mb: Some(3800),
-                elapsed_seconds: Some(42.5),
-                output_bytes: Some(1_048_576),
-                measured: true,
+    engine
+        .record_provenance(
+            job.job_id,
+            ExecutionProvenance {
+                job_id: job.job_id.to_string(),
+                tool_id: "pytorch".to_string(),
+                execution_environment: "colab_gpu".to_string(),
+                container_image: None,
+                completed_at: Utc::now(),
+                exit_code: 0,
+                artifacts: vec![ArtifactRecord {
+                    name: "model.pt".to_string(),
+                    path: PathBuf::from("results/model.pt"),
+                    size_bytes: 1_048_576,
+                    sha256: None,
+                }],
+                measured_consumption: MeasuredConsumption {
+                    peak_ram_mb: Some(3800),
+                    elapsed_seconds: Some(42.5),
+                    output_bytes: Some(1_048_576),
+                    measured: true,
+                },
+                log_path: Some(PathBuf::from("logs/job.log")),
             },
-            log_path: Some(PathBuf::from("logs/job.log")),
-        },
-    );
+        )
+        .expect("record provenance");
     assert!(engine.get_provenance(job.job_id).is_some());
 
     // 4. Hybrid staged workflow validation

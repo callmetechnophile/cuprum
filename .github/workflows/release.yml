@@ -22,14 +22,20 @@ permissions:
 
 jobs:
   verify-before-build:
-    name: Mandatory Test Gate (Rust + Python)
+    name: Mandatory Test Gate (Rust + Python + Lint)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: core/rust
+      - name: Check formatting and clippy
+        run: |
+          cargo fmt --manifest-path core/rust/Cargo.toml --all -- --check
+          cargo clippy --manifest-path core/rust/Cargo.toml --workspace --all-targets -- -D warnings
       - name: Run Rust workspace tests
         run: cargo test --manifest-path core/rust/Cargo.toml --workspace
       - uses: actions/setup-python@v5
@@ -38,16 +44,38 @@ jobs:
       - name: Install Python test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest jsonschema PyYAML
+          python -m pip install pytest jsonschema PyYAML cryptography secretstorage
           python -m pip install -e interfaces/python
       - name: Build binaries for CLI integration tests
         run: cargo build --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
-      - name: Run Python test suite
-        run: pytest tests -rs
+      - name: Run full Python test suite
+        run: pytest -ra tests interfaces/python/tests
+
+  verify-windows-before-build:
+    name: Windows Bootstrapper & Named Pipe Gate
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core/rust
+      - name: Build & test Rust workspace on Windows
+        run: |
+          cargo test --manifest-path core/rust/Cargo.toml --workspace
+          cargo build --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install Python dependencies & run Windows installer/security suite
+        run: |
+          python -m pip install --upgrade pip pytest jsonschema PyYAML cryptography
+          python -m pip install -e interfaces/python
+          python -m pytest -ra tests/integration/test_windows_admin_installer.py tests/security/test_adversarial_readiness.py
 
   build-linux-amd64:
     name: Build Linux amd64 Release
-    needs: verify-before-build
+    needs: [verify-before-build, verify-windows-before-build]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +98,7 @@ jobs:
 
   build-linux-arm64:
     name: Build Linux arm64 Release
-    needs: verify-before-build
+    needs: [verify-before-build, verify-windows-before-build]
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
@@ -160,6 +188,7 @@ jobs:
             distribution/release/cuprum-linux-amd64.tar.gz
             distribution/release/cuprum-linux-arm64.tar.gz
             distribution/release/manifest.json
+            distribution/release/sbom.cdx.json
       - name: Publish GitHub Release on version tags
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -172,6 +201,8 @@ jobs:
             distribution/release/cuprum-linux-arm64.tar.gz \
             distribution/release/manifest.json \
             distribution/release/manifest.json.sig \
+            distribution/release/sbom.cdx.json \
+            distribution/release/sbom.cdx.json.sig \
             distribution/release/checksums.txt \
             distribution/release/install.ps1 \
             distribution/release/install.ps1.sig \

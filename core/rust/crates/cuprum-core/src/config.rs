@@ -79,16 +79,69 @@ impl WorkspaceLayoutConfig {
     }
 
     pub fn validate(&self) -> Result<(), ConfigError> {
-        for (label, path) in [
+        let mut checks: Vec<(&str, &PathBuf)> = vec![
             ("workspace_root", &self.workspace_root),
             ("projects_root", &self.projects_root),
             ("results_root", &self.results_root),
             ("backups_root", &self.backups_root),
-        ] {
+            ("containers_root", &self.containers_root),
+            ("cache_root", &self.cache_root),
+            ("metadata_root", &self.metadata_root),
+        ];
+        if let Some(wsl) = &self.wsl_storage_root {
+            checks.push(("wsl_storage_root", wsl));
+        }
+        for (label, path) in checks {
             if path.as_os_str().is_empty() {
                 return Err(ConfigError::InvalidPath(
                     label.to_string(),
                     "path must not be empty".to_string(),
+                ));
+            }
+            if !path.is_absolute() {
+                return Err(ConfigError::InvalidPath(
+                    label.to_string(),
+                    format!("path `{}` must be absolute", path.display()),
+                ));
+            }
+            for comp in path.components() {
+                if matches!(comp, std::path::Component::ParentDir) {
+                    return Err(ConfigError::InvalidPath(
+                        label.to_string(),
+                        format!("parent traversal `..` forbidden in `{}`", path.display()),
+                    ));
+                }
+            }
+            let norm = path
+                .to_string_lossy()
+                .replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase();
+            if matches!(
+                norm.as_str(),
+                "" | "/"
+                    | "/bin"
+                    | "/sbin"
+                    | "/usr"
+                    | "/etc"
+                    | "/var"
+                    | "/lib"
+                    | "/lib64"
+                    | "/boot"
+                    | "/dev"
+                    | "/proc"
+                    | "/sys"
+                    | "c:"
+                    | "c:/windows"
+                    | "c:/program files"
+                    | "c:/program files (x86)"
+            ) {
+                return Err(ConfigError::InvalidPath(
+                    label.to_string(),
+                    format!(
+                        "system directory `{}` cannot be used as a Cuprum storage path",
+                        path.display()
+                    ),
                 ));
             }
         }

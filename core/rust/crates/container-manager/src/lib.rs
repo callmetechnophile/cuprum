@@ -370,6 +370,14 @@ impl ContainerManager {
             args.push("--cap-drop=ALL".to_string());
             args.push("--security-opt=no-new-privileges".to_string());
         }
+        let allows_network = tool
+            .container
+            .environment_variables
+            .iter()
+            .any(|v| v == "CUPRUM_ALLOW_NETWORK=1");
+        if !allows_network {
+            args.push("--network=none".to_string());
+        }
 
         for env_var in &tool.container.environment_variables {
             args.push("-e".to_string());
@@ -642,7 +650,7 @@ impl ContainerManager {
                 .get("Digest")
                 .and_then(|v| v.as_str())
                 .map(ToString::to_string)
-                .filter(|s| !s.is_empty());
+                .filter(|s| !s.is_empty() && s != "<none>");
             let size_bytes = item.get("Size").and_then(|v| v.as_u64());
             for n in names {
                 if n.contains("<none>") {
@@ -989,7 +997,21 @@ mod tests {
             .join("tcad")
             .join("Containerfile");
         let warnings = validate_containerfile(&tcad_cf).expect("valid Containerfile");
-        assert!(!warnings.is_empty());
+        assert!(
+            warnings.is_empty(),
+            "pinned tcad Containerfile should have zero warnings: {warnings:?}"
+        );
+
+        let unpinned_cf =
+            std::env::temp_dir().join(format!("cuprum_unpinned_{}.cf", std::process::id()));
+        std::fs::write(
+            &unpinned_cf,
+            "FROM docker.io/library/debian:trixie-slim\nRUN true\n",
+        )
+        .unwrap();
+        let unpinned_warnings = validate_containerfile(&unpinned_cf).expect("valid unpinned cf");
+        let _ = std::fs::remove_file(&unpinned_cf);
+        assert!(!unpinned_warnings.is_empty());
     }
 
     #[test]

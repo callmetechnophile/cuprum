@@ -179,6 +179,8 @@ pub struct PodResolutionPlan {
     pub ordered_tool_ids: Vec<String>,
     pub pod_apt_packages: Vec<String>,
     pub pod_python_packages: Vec<String>,
+    #[serde(default)]
+    pub pinned_python_packages: Vec<String>,
     pub skipped_license_restricted: Vec<String>,
     pub missing_apt_or_source_built: Vec<String>,
     pub conflicts: Vec<ConflictFinding>,
@@ -295,6 +297,197 @@ fn known_conflict_catalog() -> Vec<ConflictRule> {
     ]
 }
 
+#[derive(Debug, Clone)]
+struct ConflictRuleOwned {
+    id: String,
+    severity: String,
+    tools: Vec<String>,
+    packages: Vec<String>,
+    description: String,
+    resolution: String,
+}
+
+fn strip_yaml_quotes(raw: &str) -> String {
+    let t = raw.trim();
+    if t.len() >= 2
+        && ((t.starts_with('\'') && t.ends_with('\'')) || (t.starts_with('"') && t.ends_with('"')))
+    {
+        t[1..t.len() - 1].to_string()
+    } else {
+        t.to_string()
+    }
+}
+
+fn load_conflict_catalog(repo_root: &Path) -> Result<Vec<ConflictRuleOwned>, ResolverError> {
+    let yaml_path = repo_root
+        .join("dependencies")
+        .join("dependency-conflicts.yaml");
+    if !yaml_path.exists() {
+        return Ok(known_conflict_catalog()
+            .into_iter()
+            .map(|r| ConflictRuleOwned {
+                id: r.id.to_string(),
+                severity: r.severity.to_string(),
+                tools: r.tools.iter().map(|s| (*s).to_string()).collect(),
+                packages: r.packages.iter().map(|s| (*s).to_string()).collect(),
+                description: r.description.to_string(),
+                resolution: r.resolution.to_string(),
+            })
+            .collect());
+    }
+    let raw =
+        std::fs::read_to_string(&yaml_path).map_err(|e| ResolverError::SourceIntegrityFailed {
+            tool_id: "dependency-conflicts.yaml".to_string(),
+            reason: format!("failed to read `{}`: {e}", yaml_path.display()),
+        })?;
+
+    let mut rules: Vec<ConflictRuleOwned> = Vec::new();
+    let mut current: Option<ConflictRuleOwned> = None;
+    let mut active_list: Option<&'static str> = None;
+    let mut active_scalar: Option<&'static str> = None;
+    let mut in_conflicts = false;
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.starts_with("conflicts:") {
+            in_conflicts = true;
+            continue;
+        }
+        if !in_conflicts {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("- id:") {
+            if let Some(prev) = current.take() {
+                rules.push(prev);
+            }
+            active_list = None;
+            active_scalar = None;
+            current = Some(ConflictRuleOwned {
+                id: strip_yaml_quotes(rest),
+                severity: String::new(),
+                tools: Vec::new(),
+                packages: Vec::new(),
+                description: String::new(),
+                resolution: String::new(),
+            });
+            continue;
+        }
+        let Some(item) = current.as_mut() else {
+            continue;
+        };
+        if trimmed == "tools:" {
+            active_list = Some("tools");
+            active_scalar = None;
+        } else if trimmed == "packages:" {
+            active_list = Some("packages");
+            active_scalar = None;
+        } else if let Some(val) = trimmed.strip_prefix("severity:") {
+            active_list = None;
+            active_scalar = None;
+            item.severity = strip_yaml_quotes(val);
+        } else if let Some(val) = trimmed.strip_prefix("description:") {
+            active_list = None;
+            active_scalar = Some("description");
+            item.description = strip_yaml_quotes(val);
+        } else if let Some(val) = trimmed.strip_prefix("resolution:") {
+            active_list = None;
+            active_scalar = Some("resolution");
+            item.resolution = strip_yaml_quotes(val);
+        } else if let Some(entry) = trimmed.strip_prefix("- ") {
+            match active_list {
+                Some("tools") => item.tools.push(strip_yaml_quotes(entry)),
+                Some("packages") => item.packages.push(strip_yaml_quotes(entry)),
+                _ => {}
+            }
+        } else if line.starts_with("    ") || line.starts_with("  ") {
+            let cont = strip_yaml_quotes(trimmed);
+            match active_scalar {
+                Some("description") => {
+                    if !item.description.is_empty() {
+                        item.description.push(' ');
+                    }
+                    item.description.push_str(&cont);
+                }
+                Some("resolution") => {
+                    if !item.resolution.is_empty() {
+                        item.resolution.push(' ');
+                    }
+                    item.resolution.push_str(&cont);
+                }
+                _ => {}
+            }
+        }
+    }
+    if let Some(prev) = current.take() {
+        rules.push(prev);
+    }
+    if rules.is_empty() {
+        return Err(ResolverError::SourceIntegrityFailed {
+            tool_id: "dependency-conflicts.yaml".to_string(),
+            reason: "conflict catalog parsed zero rules".to_string(),
+        });
+    }
+    Ok(rules)
+}
+
+fn normalize_pep503(name: &str) -> String {
+    name.trim().to_ascii_lowercase().replace('_', "-")
+}
+
+fn load_python_lock_pins(repo_root: &Path) -> Result<HashMap<String, String>, ResolverError> {
+    let lock_path = repo_root
+        .join("dependencies")
+        .join("python-requirements.lock");
+    if !lock_path.exists() {
+        return Ok(HashMap::new());
+    }
+    let raw =
+        std::fs::read_to_string(&lock_path).map_err(|e| ResolverError::SourceIntegrityFailed {
+            tool_id: "python-requirements.lock".to_string(),
+            reason: format!("failed to read `{}`: {e}", lock_path.display()),
+        })?;
+
+    let mut pins = HashMap::new();
+    for (idx, line) in raw.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let spec_part = trimmed.split('#').next().unwrap_or("").trim();
+        let Some((pkg, ver)) = spec_part.split_once("==") else {
+            return Err(ResolverError::SourceIntegrityFailed {
+                tool_id: "python-requirements.lock".to_string(),
+                reason: format!(
+                    "malformed pinned requirement at line {}: `{trimmed}`",
+                    idx + 1
+                ),
+            });
+        };
+        let valid_pkg = !pkg.is_empty()
+            && pkg
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'));
+        let valid_ver = !ver.is_empty()
+            && ver
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'_' | b'-'));
+        if !valid_pkg || !valid_ver {
+            return Err(ResolverError::SourceIntegrityFailed {
+                tool_id: "python-requirements.lock".to_string(),
+                reason: format!(
+                    "invalid package or version token at line {}: `{spec_part}`",
+                    idx + 1
+                ),
+            });
+        }
+        pins.insert(normalize_pep503(pkg), format!("{pkg}=={ver}"));
+    }
+    Ok(pins)
+}
+
 fn load_matrix_index(repo_root: &Path) -> HashMap<String, MatrixEntry> {
     let matrix_path = repo_root
         .join("reports")
@@ -371,9 +564,12 @@ pub fn resolve_pod_dependencies(
     warnings.extend(plan.warnings);
 
     let matrix = load_matrix_index(repo_root);
+    let lock_pins = load_python_lock_pins(repo_root)?;
+    let conflict_rules = load_conflict_catalog(repo_root)?;
     let absent_trixie_apt = ["elmerfem-csc", "magic", "openems"];
     let mut pod_apt = BTreeSet::new();
     let mut pod_py = BTreeSet::new();
+    let mut pinned_py = BTreeSet::new();
     let mut missing_apt = BTreeSet::new();
     let tool_map = store.tool_map();
 
@@ -413,6 +609,9 @@ pub fn resolve_pod_dependencies(
                     continue;
                 }
                 pod_py.insert(py_tok.to_string());
+                if let Some(pinned) = lock_pins.get(&normalize_pep503(py_tok)) {
+                    pinned_py.insert(pinned.clone());
+                }
             }
         }
     }
@@ -426,21 +625,21 @@ pub fn resolve_pod_dependencies(
         .map(String::as_str)
         .collect();
     let mut conflicts = Vec::new();
-    for rule in known_conflict_catalog() {
+    for rule in conflict_rules {
         let matched: Vec<String> = rule
             .tools
             .iter()
-            .filter(|t| all_seen_tools.contains(**t))
-            .map(|t| (*t).to_string())
+            .filter(|t| all_seen_tools.contains(t.as_str()))
+            .cloned()
             .collect();
         if !matched.is_empty() {
             conflicts.push(ConflictFinding {
-                id: rule.id.to_string(),
-                severity: rule.severity.to_string(),
+                id: rule.id,
+                severity: rule.severity,
                 matched_tools: matched,
-                packages: rule.packages.iter().map(|s| (*s).to_string()).collect(),
-                description: rule.description.to_string(),
-                resolution: rule.resolution.to_string(),
+                packages: rule.packages,
+                description: rule.description,
+                resolution: rule.resolution,
             });
         }
     }
@@ -457,6 +656,7 @@ pub fn resolve_pod_dependencies(
         ordered_tool_ids: plan.ordered_tool_ids,
         pod_apt_packages: pod_apt.into_iter().collect(),
         pod_python_packages: pod_py.into_iter().collect(),
+        pinned_python_packages: pinned_py.into_iter().collect(),
         skipped_license_restricted,
         missing_apt_or_source_built: missing_apt.into_iter().collect(),
         conflicts,
@@ -526,6 +726,10 @@ mod tests {
         assert!(fpga.ordered_tool_ids.contains(&"yosys".to_string()));
         assert!(fpga.pod_apt_packages.contains(&"yosys".to_string()));
         assert!(fpga.pod_python_packages.contains(&"cocotb".to_string()));
+        assert!(fpga
+            .pinned_python_packages
+            .iter()
+            .any(|p| p.starts_with("cocotb==")));
 
         let pcb = resolve_pod_dependencies(&store, &repo_root, "cuprum-pcb", None)
             .expect("resolve pcb pod");
@@ -543,6 +747,39 @@ mod tests {
         );
         assert!(matches!(
             restricted,
+            Err(ResolverError::SourceIntegrityFailed { .. })
+        ));
+    }
+
+    #[test]
+    fn parses_dependency_conflicts_yaml_and_rejects_malformed_lockfile() {
+        let store = load_store();
+        let tmp =
+            std::env::temp_dir().join(format!("cuprum_resolver_lock_test_{}", std::process::id()));
+        let deps = tmp.join("dependencies");
+        std::fs::create_dir_all(&deps).unwrap();
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..");
+        std::fs::copy(
+            repo_root
+                .join("dependencies")
+                .join("dependency-conflicts.yaml"),
+            deps.join("dependency-conflicts.yaml"),
+        )
+        .unwrap();
+        std::fs::write(
+            deps.join("python-requirements.lock"),
+            "numpy==2.5.5\n        Copyright (c) 2\n",
+        )
+        .unwrap();
+
+        let err = resolve_pod_dependencies(&store, &tmp, "fpga", None);
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(matches!(
+            err,
             Err(ResolverError::SourceIntegrityFailed { .. })
         ));
     }

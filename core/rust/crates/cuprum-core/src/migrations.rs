@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 4;
+pub const CURRENT_SCHEMA_VERSION: i64 = 5;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -272,6 +272,44 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(4);
+    }
+
+    if prev < 5 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS storage_reservations (
+                reservation_id TEXT PRIMARY KEY,
+                bucket TEXT NOT NULL,
+                bytes INTEGER NOT NULL,
+                reason TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            ",
+        )?;
+        let has_prov_uid = {
+            let mut stmt = tx.prepare("PRAGMA table_info(job_provenance)")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            let mut found = false;
+            for r in rows {
+                if r?.eq_ignore_ascii_case("os_user_id") {
+                    found = true;
+                }
+            }
+            found
+        };
+        if !has_prov_uid {
+            tx.execute(
+                "ALTER TABLE job_provenance ADD COLUMN os_user_id TEXT NOT NULL DEFAULT ''",
+                [],
+            )?;
+        }
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (5, 'storage_reservations, job_provenance os_user_id', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(5);
     }
 
     Ok(MigrationReport {

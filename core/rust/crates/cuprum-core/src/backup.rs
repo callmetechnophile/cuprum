@@ -33,6 +33,8 @@ pub enum BackupError {
     UnsafeArchiveEntry { path: String, reason: String },
     #[error("missing required manifest inside backup archive")]
     MissingManifest,
+    #[error("refusing overwrite of active live database `{0}`; restore into a staging/stopped workspace path")]
+    ActiveDatabaseConflict(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -87,14 +89,102 @@ pub fn compute_sha256_file(path: &Path) -> Result<String, BackupError> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+fn is_forbidden_credential_entry(rel_path: &str) -> bool {
+    let lower = rel_path.to_ascii_lowercase().replace('\\', "/");
+    lower.ends_with(".token.json")
+        || lower.ends_with(".dpapi.bin")
+        || lower.ends_with(".enc.json")
+        || lower.ends_with(".pkce.enc")
+        || lower.ends_with("secrets.env")
+        || lower.contains("/secrets/")
+        || lower.starts_with("secrets/")
+        || lower.contains("oauth-client")
+        || lower.contains("google-oauth-client")
+}
+
+fn open_restricted_file(path: &Path) -> Result<File, BackupError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        Ok(std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?)
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(File::create(path)?)
+    }
+}
+
+fn write_atomic_staging_file(
+    staging_dir: &Path,
+    dest: &Path,
+    data: &[u8],
+) -> Result<(), BackupError> {
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = staging_dir.join(format!("obj_{}.tmp", Uuid::new_v4()));
+    {
+        use std::io::Write;
+        #[cfg(unix)]
+        let mut f = {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .custom_flags(libc_o_nofollow())
+                .open(&tmp)?
+        };
+        #[cfg(not(unix))]
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, dest)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+fn libc_o_nofollow() -> i32 {
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0o100000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0o400000
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        0
+    }
+}
+
 fn append_bytes_to_tar<W: std::io::Write>(
     builder: &mut Builder<W>,
     rel_path: &str,
     data: &[u8],
 ) -> Result<(), BackupError> {
+    if is_forbidden_credential_entry(rel_path) {
+        return Err(BackupError::UnsafeArchiveEntry {
+            path: rel_path.to_string(),
+            reason: "credentials and secrets must never be included in backups".to_string(),
+        });
+    }
     let mut header = Header::new_gnu();
     header.set_size(data.len() as u64);
-    header.set_mode(0o644);
+    header.set_mode(0o600);
     header.set_mtime(Utc::now().timestamp().max(0) as u64);
     header.set_cksum();
     builder.append_data(&mut header, rel_path, data)?;
@@ -166,7 +256,8 @@ pub fn create_session_backup(
     let manifest_json = serde_json::to_vec_pretty(&manifest)?;
 
     {
-        let out_file = File::create(&archive_path)?;
+        let tmp_archive = archive_path.with_extension("tar.gz.tmp");
+        let out_file = open_restricted_file(&tmp_archive)?;
         let enc = GzEncoder::new(out_file, Compression::default());
         let mut tar_builder = Builder::new(enc);
         append_bytes_to_tar(&mut tar_builder, "manifest.json", &manifest_json)?;
@@ -175,6 +266,7 @@ pub fn create_session_backup(
         }
         let enc = tar_builder.into_inner()?;
         enc.finish()?;
+        std::fs::rename(&tmp_archive, &archive_path)?;
     }
 
     let archive_sha256 = compute_sha256_file(&archive_path)?;
@@ -353,6 +445,12 @@ pub fn restore_session_backup(
                     reason: format!("archive entry exceeds max {MAX_BACKUP_ENTRY_BYTES} bytes"),
                 });
             }
+            if is_forbidden_credential_entry(&clean_rel.to_string_lossy()) {
+                return Err(BackupError::UnsafeArchiveEntry {
+                    path: clean_rel.display().to_string(),
+                    reason: "archive contains forbidden secret/credential file".to_string(),
+                });
+            }
             if clean_rel == Path::new("manifest.json") {
                 parsed_manifest = Some(serde_json::from_slice(&buf)?);
             }
@@ -361,6 +459,18 @@ pub fn restore_session_backup(
     }
 
     let manifest = parsed_manifest.ok_or(BackupError::MissingManifest)?;
+    if let Some(c) = conn {
+        if let Some(live_db) = c.path().map(PathBuf::from) {
+            for (rel, _) in &extracted_files {
+                let candidate = target_layout.workspace_root.join(rel);
+                if candidate == live_db {
+                    return Err(BackupError::ActiveDatabaseConflict(
+                        live_db.display().to_string(),
+                    ));
+                }
+            }
+        }
+    }
     for (rel, data) in &extracted_files {
         let rel_norm = rel.to_string_lossy().replace('\\', "/");
         if rel_norm != "manifest.json" && !manifest.file_checksums.contains_key(&rel_norm) {
@@ -388,22 +498,37 @@ pub fn restore_session_backup(
         }
     }
 
-    // Pass 2: verify target paths contain no pre-existing symlink escape, then write files cleanly
+    // Pass 2: verify target paths contain no pre-existing symlink escape, then write atomically via private staging
     for (rel, _) in &extracted_files {
         let dest = target_layout.workspace_root.join(rel);
         ensure_no_symlink_components(&target_layout.workspace_root, &dest)?;
     }
 
-    let mut count = 0usize;
-    for (rel, data) in extracted_files {
-        let dest = target_layout.workspace_root.join(&rel);
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        ensure_no_symlink_components(&target_layout.workspace_root, &dest)?;
-        std::fs::write(dest, data)?;
-        count += 1;
+    let staging_dir = target_layout
+        .workspace_root
+        .join(format!(".cuprum_restore_stage_{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&staging_dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&staging_dir, std::fs::Permissions::from_mode(0o700));
     }
+
+    let mut count = 0usize;
+    let write_res: Result<(), BackupError> = (|| {
+        for (rel, data) in extracted_files {
+            let dest = target_layout.workspace_root.join(&rel);
+            if let Some(parent) = dest.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            ensure_no_symlink_components(&target_layout.workspace_root, &dest)?;
+            write_atomic_staging_file(&staging_dir, &dest, &data)?;
+            count += 1;
+        }
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&staging_dir);
+    write_res?;
 
     let restore_id = Uuid::new_v4().to_string();
     if let Some(c) = conn {

@@ -15,6 +15,10 @@ param(
     [string]$Version = "",
     [string]$CertPath = "",
     [string]$LauncherDir = "$env:LOCALAPPDATA\Cuprum\bin",
+    [string]$Pod = "",
+    [string[]]$Tools = @(),
+    [switch]$DryRun,
+    [switch]$NoElevate,
     [switch]$AuthorizeWslInstall,
     [switch]$AuthorizeDebianInstall,
     [switch]$NonInteractive,
@@ -25,6 +29,23 @@ param(
 
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$canonicalInstaller = Join-Path $PSScriptRoot "..\..\installer\windows\Install-Cuprum.ps1"
+if (-not $VerifyOnly -and -not $ReleaseDir -and -not $Version -and (Test-Path $canonicalInstaller)) {
+    $fwd = @{
+        PackagesRoot = $PackagesRoot
+        DryRun       = [bool]$DryRun
+        NoElevate    = [bool]$NoElevate
+    }
+    if ($DebianWorkspaceRoot) { $fwd.WorkspaceRoot = $DebianWorkspaceRoot }
+    if ($WslStorageRoot) { $fwd.WslStorageRoot = $WslStorageRoot }
+    if ($DebianRootfsPath) { $fwd.DebianTarballPath = $DebianRootfsPath }
+    if ($Pod) { $fwd.Pod = $Pod }
+    if ($Tools.Count -gt 0) { $fwd.Tools = $Tools }
+    if ($AuthorizeDebianInstall) { $fwd.AuthorizeDebianInstall = $true }
+    & $canonicalInstaller @fwd
+    exit $LASTEXITCODE
+}
 
 $RepoSlug = if ($env:CUPRUM_RELEASE_REPO) { $env:CUPRUM_RELEASE_REPO } else { "callmetechnophile/cuprum" }
 $StateDir = Join-Path $env:LOCALAPPDATA "Cuprum"

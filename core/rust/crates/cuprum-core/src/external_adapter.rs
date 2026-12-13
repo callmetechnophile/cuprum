@@ -293,7 +293,11 @@ pub fn is_permitted_external_operation(service: &str, operation: &str) -> bool {
         ),
         "google_drive" => matches!(
             operation,
-            "validate_folder" | "initialize_folder" | "sync_bidirectional" | "list_files"
+            "open_picker"
+                | "validate_folder"
+                | "initialize_folder"
+                | "sync_bidirectional"
+                | "list_files"
         ),
         "google_colab" => matches!(
             operation,

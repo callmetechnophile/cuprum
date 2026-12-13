@@ -78,7 +78,8 @@ pub enum StreamEvent {
         request_id: String,
         sequence: u64,
         stage: String,
-        percentage: u8,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        percentage: Option<u8>,
         message: String,
     },
     Complete {
@@ -113,6 +114,7 @@ impl IpcResponse {
         code: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
+        let scrubbed = security_manager::redact_secrets(&message.into());
         Self {
             protocol_version: PROTOCOL_VERSION.to_string(),
             request_id: request_id.into(),
@@ -120,7 +122,7 @@ impl IpcResponse {
             data: None,
             error: Some(IpcErrorBody {
                 code: code.into(),
-                message: message.into(),
+                message: scrubbed,
             }),
         }
     }
@@ -139,11 +141,16 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         | "update_all"
         | "update_check"
         | "start_job" => base.max(Duration::from_secs(600)),
-        "backup_create" | "restore_archive" | "adapter_external_op" | "google_sync_now" => {
-            base.max(Duration::from_secs(120))
-        }
+        "backup_create"
+        | "restore_archive"
+        | "adapter_external_op"
+        | "google_sync_now"
+        | "auth_logout"
+        | "auth_revoke" => base.max(Duration::from_secs(120)),
         "app_status"
         | "doctor"
+        | "preflight_check"
+        | "resolve_pod_dependencies"
         | "inspect_environment"
         | "discover_environment"
         | "analyze_workload" => base.max(Duration::from_secs(60)),
@@ -373,7 +380,7 @@ async fn dispatch_request_stream_tx(
                 request_id: req_id.clone(),
                 sequence: 2,
                 stage: "preparing".to_string(),
-                percentage: 20,
+                percentage: None,
                 message: format!("Preparing {op}"),
             },
             StreamEvent::Progress {
@@ -381,15 +388,15 @@ async fn dispatch_request_stream_tx(
                 request_id: req_id.clone(),
                 sequence: 3,
                 stage: "running".to_string(),
-                percentage: 65,
+                percentage: None,
                 message: format!("Executing {op}"),
             },
             StreamEvent::Progress {
                 protocol_version: PROTOCOL_VERSION.to_string(),
                 request_id: req_id.clone(),
                 sequence: 4,
-                stage: "collecting".to_string(),
-                percentage: 90,
+                stage: "finalizing".to_string(),
+                percentage: None,
                 message: "Finalizing metadata".to_string(),
             },
             StreamEvent::Complete {
@@ -426,6 +433,61 @@ async fn dispatch_request_stream_tx(
             if tx.send(ev).is_err() {
                 break;
             }
+        }
+    }
+}
+
+struct StreamJobCleanupGuard {
+    job_id: Uuid,
+    container_name: String,
+    pid_handle: Arc<std::sync::Mutex<HashMap<Uuid, u32>>>,
+    engine: Arc<Mutex<CuprumEngine>>,
+    armed: bool,
+}
+
+impl Drop for StreamJobCleanupGuard {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let pid = self
+            .pid_handle
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(&self.job_id));
+        if let Some(p) = pid {
+            let _ = ContainerManager::terminate_pid(p);
+        }
+        let cname = self.container_name.clone();
+        let job_id = self.job_id;
+        let engine = Arc::clone(&self.engine);
+        if let Ok(rt) = tokio::runtime::Handle::try_current() {
+            rt.spawn(async move {
+                if ContainerManager::probe_podman_version().is_some() {
+                    let _ = tokio::task::spawn_blocking(move || {
+                        let _ = container_manager::execute_command_with_timeout(
+                            "podman",
+                            &["rm".to_string(), "-f".to_string(), cname],
+                            None,
+                            &[],
+                            Duration::from_secs(5),
+                        );
+                    })
+                    .await;
+                }
+                let mut guard = engine.lock().await;
+                let _ = guard.cancel_job(job_id);
+            });
+        } else if ContainerManager::probe_podman_version().is_some() {
+            std::thread::spawn(move || {
+                let _ = container_manager::execute_command_with_timeout(
+                    "podman",
+                    &["rm".to_string(), "-f".to_string(), cname],
+                    None,
+                    &[],
+                    Duration::from_secs(5),
+                );
+            });
         }
     }
 }
@@ -480,6 +542,14 @@ async fn stream_podman_job_tx(
         }
     };
 
+    let mut cleanup_guard = StreamJobCleanupGuard {
+        job_id: params.job_id,
+        container_name: format!("cuprum-{}", params.job_id),
+        pid_handle: Arc::clone(&pid_handle),
+        engine: Arc::clone(&engine),
+        armed: true,
+    };
+
     let _ = tx.send(StreamEvent::Response {
         protocol_version: PROTOCOL_VERSION.to_string(),
         request_id: req_id.clone(),
@@ -495,9 +565,9 @@ async fn stream_podman_job_tx(
         protocol_version: PROTOCOL_VERSION.to_string(),
         request_id: req_id.clone(),
         sequence: 2,
-        stage: "preparing".to_string(),
-        percentage: 10,
-        message: format!("Prepared Podman container execution for `{}`", tool.tool_id),
+        stage: "running".to_string(),
+        percentage: None,
+        message: format!("Started rootless Podman execution for `{}`", tool.tool_id),
     });
 
     let (line_tx, mut line_rx) = tokio::sync::mpsc::unbounded_channel::<(bool, String)>();
@@ -529,8 +599,8 @@ async fn stream_podman_job_tx(
             request_id: req_id.clone(),
             sequence: seq,
             stage: if is_stderr { "stderr" } else { "stdout" }.to_string(),
-            percentage: 50,
-            message: line,
+            percentage: None,
+            message: security_manager::redact_secrets(&line),
         });
         seq += 1;
     }
@@ -539,6 +609,7 @@ async fn stream_podman_job_tx(
     let mut guard = engine.lock().await;
     match exec_res {
         Ok(Ok(outcome)) => {
+            cleanup_guard.armed = false;
             let was_cancelled = guard
                 .job_status(params.job_id)
                 .is_ok_and(|j| j.state == JobState::Cancelled);
@@ -571,8 +642,8 @@ async fn stream_podman_job_tx(
                 protocol_version: PROTOCOL_VERSION.to_string(),
                 request_id: req_id.clone(),
                 sequence: seq,
-                stage: "collecting".to_string(),
-                percentage: 95,
+                stage: "finalizing".to_string(),
+                percentage: None,
                 message: "Finalized execution provenance".to_string(),
             });
             seq += 1;
@@ -595,6 +666,7 @@ async fn stream_podman_job_tx(
             });
         }
         Ok(Err(e)) => {
+            cleanup_guard.armed = false;
             if let Ok(mut m) = pid_handle.lock() {
                 m.remove(&params.job_id);
             }
@@ -614,9 +686,12 @@ async fn stream_podman_job_tx(
             });
         }
         Err(join_err) => {
+            cleanup_guard.armed = false;
             if let Ok(mut m) = pid_handle.lock() {
                 m.remove(&params.job_id);
             }
+            guard.cleanup_local_container(params.job_id);
+            let _ = guard.complete_job(params.job_id, -1);
             let _ = tx.send(StreamEvent::Error {
                 protocol_version: PROTOCOL_VERSION.to_string(),
                 request_id: req_id,
@@ -670,6 +745,13 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                     Err(e) => return map_core_error(req_id, e),
                 }
             };
+            let mut cleanup_guard = StreamJobCleanupGuard {
+                job_id: params.job_id,
+                container_name: format!("cuprum-{}", params.job_id),
+                pid_handle: Arc::clone(&pid_handle),
+                engine: Arc::clone(&engine),
+                armed: true,
+            };
             let plan_clone = plan.clone();
             let pid_map = std::sync::Arc::clone(&pid_handle);
             let job_id = params.job_id;
@@ -688,6 +770,7 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             })
             .await;
 
+            cleanup_guard.armed = false;
             let mut guard = engine.lock().await;
             return match exec_res {
                 Ok(Ok(outcome)) => {
@@ -739,6 +822,8 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                     if let Ok(mut m) = pid_handle.lock() {
                         m.remove(&params.job_id);
                     }
+                    guard.cleanup_local_container(params.job_id);
+                    let _ = guard.complete_job(params.job_id, -1);
                     IpcResponse::failure(
                         req_id,
                         "INTERNAL_ERROR",
@@ -1179,8 +1264,59 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             IpcResponse::success(req_id, serde_json::to_value(snap).unwrap_or_default())
         }
         "storage_status" | "get_storage_status" => {
-            let status = guard.storage_status();
+            let refresh = req
+                .payload
+                .get("refresh")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let status = if refresh {
+                guard.refresh_storage_usage()
+            } else {
+                guard.storage_status()
+            };
             IpcResponse::success(req_id, serde_json::to_value(status).unwrap_or_default())
+        }
+        "storage_cleanup_preview" => {
+            let buckets: Vec<String> = req
+                .payload
+                .get("buckets")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            match guard.cleanup_storage_preview(&buckets) {
+                Ok(prev) => {
+                    IpcResponse::success(req_id, serde_json::to_value(prev).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "storage_cleanup" => {
+            let buckets: Vec<String> = req
+                .payload
+                .get("buckets")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.cleanup_storage_execute(&buckets, confirmed) {
+                Ok(out) => {
+                    IpcResponse::success(req_id, serde_json::to_value(out).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "diagnostics_bundle" => {
+            let out_path = req
+                .payload
+                .get("output_path")
+                .and_then(|v| v.as_str())
+                .map(std::path::PathBuf::from);
+            match guard.generate_diagnostic_bundle(out_path.as_deref()) {
+                Ok(bundle) => IpcResponse::success(req_id, bundle),
+                Err(e) => map_core_error(req_id, e),
+            }
         }
         "reserve_staging" => {
             let bytes = req
@@ -1355,11 +1491,13 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                     );
                 }
             };
-            guard.record_provenance(job_id, prov);
-            IpcResponse::success(
-                req_id,
-                serde_json::json!({"recorded": true, "job_id": job_id.to_string()}),
-            )
+            match guard.record_provenance(job_id, prov) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({"recorded": true, "job_id": job_id.to_string()}),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
         }
         "collect_results" => {
             let job_id = match parse_uuid_field(&req.payload, "job_id") {
@@ -1368,9 +1506,9 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             };
             let _ = guard.scheduler.transition(
                 job_id,
-                JobState::Collecting,
+                JobState::Finalizing,
                 90,
-                "Collecting artifacts",
+                "Finalizing artifacts",
             );
             match guard.get_provenance(job_id) {
                 Some(prov) => {
@@ -1393,6 +1531,16 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                     );
                 }
             };
+            let allow_test_override = std::env::var("CUPRUM_ALLOW_TEST_COLAB_OVERRIDE")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false);
+            if !allow_test_override && (caps.authenticated || caps.session_active) {
+                return IpcResponse::failure(
+                    req_id,
+                    "POLICY_REJECTED",
+                    "Direct Colab authentication/capability spoofing over IPC is prohibited; authenticate via `adapter_external_op` (`google_colab.authenticate` / `google_colab.list_sessions`).",
+                );
+            }
             guard.update_colab_capabilities(caps);
             IpcResponse::success(
                 req_id,
@@ -1439,6 +1587,8 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 sync_id: Uuid::new_v4(),
                 direction,
                 folder_id,
+                os_user_id: guard.drive_store.os_user_id().to_string(),
+                provider_sub: None,
                 account_email,
                 uploaded_count,
                 downloaded_count,
@@ -1447,8 +1597,12 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 error_message: None,
                 recorded_at: Utc::now().to_rfc3339(),
             };
-            guard.record_drive_sync(audit.clone());
-            IpcResponse::success(req_id, serde_json::to_value(audit).unwrap_or_default())
+            match guard.record_drive_sync(audit.clone()) {
+                Ok(()) => {
+                    IpcResponse::success(req_id, serde_json::to_value(audit).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
         }
         "google_auth_start" => {
             if let Err(e) = ensure_no_secret_fields(&req.payload) {
@@ -1504,10 +1658,22 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .get("credential_store_backend")
                 .and_then(|v| v.as_str())
                 .unwrap_or("windows_dpapi");
-            match guard.drive_store.auth_complete(
+            let provider_sub = req
+                .payload
+                .get("provider_sub")
+                .or_else(|| req.payload.get("account_sub"))
+                .and_then(|v| v.as_str());
+            let email_verified = req
+                .payload
+                .get("email_verified")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            match guard.drive_store.auth_complete_with_identity(
                 env,
                 session_id,
                 email,
+                provider_sub,
+                email_verified,
                 display_name,
                 &scopes,
                 expires_at,
@@ -1516,6 +1682,145 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             ) {
                 Ok(acct) => {
                     IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "auth_status" => {
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
+            match guard.drive_store.account_status(env) {
+                Ok(acct) => {
+                    IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "auth_accounts" => {
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
+            match guard.drive_store.list_accounts(env) {
+                Ok(list) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({
+                        "environment": env,
+                        "os_user_id": guard.drive_store.os_user_id(),
+                        "accounts": list
+                    }),
+                ),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "auth_switch" => {
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
+            let Some(account) = req
+                .payload
+                .get("account")
+                .or_else(|| req.payload.get("account_sub"))
+                .or_else(|| req.payload.get("account_email"))
+                .and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Missing `account` email or provider subject ID",
+                );
+            };
+            match guard.drive_store.switch_account(env, account) {
+                Ok(acct) => {
+                    IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "auth_logout" | "auth_revoke" => {
+            let env = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
+            let requested = req
+                .payload
+                .get("account")
+                .or_else(|| req.payload.get("account_sub"))
+                .or_else(|| req.payload.get("account_email"))
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string);
+            let resolved_ident = guard
+                .drive_store
+                .resolve_account_identity(env, requested.as_deref())
+                .ok()
+                .flatten();
+            let is_revoke = req.operation.as_str() == "auth_revoke";
+            let revoke_remote = is_revoke
+                || req
+                    .payload
+                    .get("revoke_tokens")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+            let mut token_revoked_remote = false;
+            if revoke_remote {
+                if let Some((ref target_email, ref target_sub)) = resolved_ident {
+                    let bridge = SubprocessPythonAdapter::discover(&guard.repo_root);
+                    let mut revoke_payload =
+                        serde_json::json!({ "environment": env, "account_email": target_email });
+                    if let Some(sub) = target_sub {
+                        if let Some(obj) = revoke_payload.as_object_mut() {
+                            obj.insert(
+                                "account_sub".to_string(),
+                                serde_json::Value::String(sub.clone()),
+                            );
+                        }
+                    }
+                    match guard.invoke_external_service(
+                        &bridge,
+                        "google_oauth",
+                        "revoke",
+                        false,
+                        revoke_payload,
+                        Duration::from_secs(30),
+                        1,
+                    ) {
+                        Ok(r) => {
+                            token_revoked_remote = r
+                                .data
+                                .get("revoked")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false);
+                        }
+                        Err(e) => return map_core_error(req_id, e),
+                    }
+                }
+            }
+            let target_arg = resolved_ident
+                .as_ref()
+                .map(|(e, _)| e.as_str())
+                .or(requested.as_deref());
+            let res = if is_revoke {
+                guard.drive_store.revoke_access(env, target_arg)
+            } else {
+                guard.drive_store.disconnect(env, target_arg)
+            };
+            match res {
+                Ok(acct) => {
+                    let mut val = serde_json::to_value(acct).unwrap_or_default();
+                    if let Some(obj) = val.as_object_mut() {
+                        obj.insert(
+                            "tokens_revoked".to_string(),
+                            serde_json::Value::Bool(token_revoked_remote),
+                        );
+                    }
+                    IpcResponse::success(req_id, val)
                 }
                 Err(e) => map_core_error(req_id, e.into()),
             }
@@ -1540,6 +1845,50 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| v.as_str())
                 .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            if req
+                .payload
+                .get("revoke_tokens")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
+                let ident = guard
+                    .drive_store
+                    .resolve_account_identity(env, email)
+                    .ok()
+                    .flatten();
+                let mut revoke_payload = serde_json::json!({ "environment": env });
+                if let Some(obj) = revoke_payload.as_object_mut() {
+                    if let Some((ref e, ref s)) = ident {
+                        obj.insert(
+                            "account_email".to_string(),
+                            serde_json::Value::String(e.clone()),
+                        );
+                        if let Some(sub) = s {
+                            obj.insert(
+                                "account_sub".to_string(),
+                                serde_json::Value::String(sub.clone()),
+                            );
+                        }
+                    } else if let Some(e) = email {
+                        obj.insert(
+                            "account_email".to_string(),
+                            serde_json::Value::String(e.to_string()),
+                        );
+                    }
+                }
+                let bridge = SubprocessPythonAdapter::discover(&guard.repo_root);
+                if let Err(e) = guard.invoke_external_service(
+                    &bridge,
+                    "google_oauth",
+                    "revoke",
+                    false,
+                    revoke_payload,
+                    Duration::from_secs(30),
+                    1,
+                ) {
+                    return map_core_error(req_id, e);
+                }
+            }
             match guard.drive_store.disconnect(env, email) {
                 Ok(acct) => {
                     IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
@@ -1554,6 +1903,50 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| v.as_str())
                 .unwrap_or("prod");
             let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            if req
+                .payload
+                .get("revoke_tokens")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
+                let ident = guard
+                    .drive_store
+                    .resolve_account_identity(env, email)
+                    .ok()
+                    .flatten();
+                let mut revoke_payload = serde_json::json!({ "environment": env });
+                if let Some(obj) = revoke_payload.as_object_mut() {
+                    if let Some((ref e, ref s)) = ident {
+                        obj.insert(
+                            "account_email".to_string(),
+                            serde_json::Value::String(e.clone()),
+                        );
+                        if let Some(sub) = s {
+                            obj.insert(
+                                "account_sub".to_string(),
+                                serde_json::Value::String(sub.clone()),
+                            );
+                        }
+                    } else if let Some(e) = email {
+                        obj.insert(
+                            "account_email".to_string(),
+                            serde_json::Value::String(e.to_string()),
+                        );
+                    }
+                }
+                let bridge = SubprocessPythonAdapter::discover(&guard.repo_root);
+                if let Err(e) = guard.invoke_external_service(
+                    &bridge,
+                    "google_oauth",
+                    "revoke",
+                    false,
+                    revoke_payload,
+                    Duration::from_secs(30),
+                    1,
+                ) {
+                    return map_core_error(req_id, e);
+                }
+            }
             match guard.drive_store.revoke_access(env, email) {
                 Ok(acct) => {
                     IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default())
@@ -2300,7 +2693,58 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::LibraryRegistry(_) => "LIBRARY_REGISTRY_ERROR",
         CoreError::PendingDecisionNotFound(_) => "PENDING_DECISION_NOT_FOUND",
     };
-    IpcResponse::failure(request_id, code, err.to_string())
+    IpcResponse::failure(
+        request_id,
+        code,
+        security_manager::redact_secrets(&err.to_string()),
+    )
+}
+
+enum BoundedLineRead {
+    Line(String),
+    Eof,
+    TooLarge,
+}
+
+async fn read_bounded_line<R: tokio::io::AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> std::io::Result<BoundedLineRead> {
+    use tokio::io::AsyncBufReadExt;
+    let mut buf = Vec::new();
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(BoundedLineRead::Eof);
+            }
+            return Ok(BoundedLineRead::Line(
+                String::from_utf8_lossy(&buf).to_string(),
+            ));
+        }
+        if let Some(nl_pos) = available.iter().position(|&b| b == b'\n') {
+            if buf.len().saturating_add(nl_pos + 1) > max_bytes {
+                reader.consume(nl_pos + 1);
+                return Ok(BoundedLineRead::TooLarge);
+            }
+            buf.extend_from_slice(&available[..nl_pos]);
+            reader.consume(nl_pos + 1);
+            if buf.last() == Some(&b'\r') {
+                buf.pop();
+            }
+            return Ok(BoundedLineRead::Line(
+                String::from_utf8_lossy(&buf).to_string(),
+            ));
+        }
+        if buf.len().saturating_add(available.len()) > max_bytes {
+            let take_len = available.len();
+            reader.consume(take_len);
+            return Ok(BoundedLineRead::TooLarge);
+        }
+        buf.extend_from_slice(available);
+        let consumed = available.len();
+        reader.consume(consumed);
+    }
 }
 
 async fn handle_stream_rw<R, W>(reader: R, mut writer: W, engine: Arc<Mutex<CuprumEngine>>)
@@ -2308,10 +2752,27 @@ where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
-    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::io::{AsyncWriteExt, BufReader};
 
-    let mut lines = BufReader::new(reader.take((MAX_IPC_LINE_BYTES as u64) * 8)).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    let mut buf_reader = BufReader::new(reader);
+    loop {
+        let line = match read_bounded_line(&mut buf_reader, MAX_IPC_LINE_BYTES).await {
+            Ok(BoundedLineRead::Line(l)) => l,
+            Ok(BoundedLineRead::Eof) | Err(_) => return,
+            Ok(BoundedLineRead::TooLarge) => {
+                let err_resp = IpcResponse::failure(
+                    "oversized",
+                    "REQUEST_TOO_LARGE",
+                    format!("IPC request line exceeds max size of {MAX_IPC_LINE_BYTES} bytes"),
+                );
+                if let Ok(encoded) = serde_json::to_string(&err_resp) {
+                    let _ = writer.write_all(encoded.as_bytes()).await;
+                    let _ = writer.write_all(b"\n").await;
+                    let _ = writer.flush().await;
+                }
+                return;
+            }
+        };
         let is_stream = serde_json::from_str::<serde_json::Value>(&line)
             .ok()
             .and_then(|v| v.get("stream").and_then(|s| s.as_bool()))
@@ -2362,6 +2823,20 @@ where
 }
 
 #[cfg(unix)]
+fn current_daemon_euid() -> Option<u32> {
+    let raw = std::fs::read_to_string("/proc/self/status").ok()?;
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("Uid:") {
+            let mut cols = rest.split_whitespace();
+            let _real = cols.next();
+            let eff = cols.next()?;
+            return eff.parse::<u32>().ok();
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
 pub async fn serve_unix_socket(
     socket_path: &std::path::Path,
     engine: Arc<Mutex<CuprumEngine>>,
@@ -2391,6 +2866,7 @@ pub async fn serve_unix_socket(
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600));
     }
+    let daemon_uid = current_daemon_euid();
     println!("cuprumd listening on {}", socket_path.display());
     {
         use std::io::Write;
@@ -2406,12 +2882,133 @@ pub async fn serve_unix_socket(
             }
             accepted = listener.accept() => {
                 let (stream, _) = accepted?;
+                match stream.peer_cred() {
+                    Ok(cred) => {
+                        if let Some(expected_uid) = daemon_uid {
+                            let peer_uid = cred.uid();
+                            if peer_uid != expected_uid && peer_uid != 0 {
+                                eprintln!(
+                                    "cuprumd rejected unauthorized IPC peer uid={peer_uid} (expected uid={expected_uid})"
+                                );
+                                drop(stream);
+                                continue;
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("cuprumd rejected IPC peer without SO_PEERCRED: {e}");
+                        drop(stream);
+                        continue;
+                    }
+                }
                 let engine_cloned = Arc::clone(&engine);
                 tokio::spawn(async move {
                     let (reader, writer) = stream.into_split();
                     handle_stream_rw(reader, writer, engine_cloned).await;
                 });
             }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn verify_named_pipe_client_same_user(
+    pipe: &tokio::net::windows::named_pipe::NamedPipeServer,
+) -> Result<(), String> {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_USER_CLASS: u32 = 1;
+
+    #[repr(C)]
+    struct SidAndAttributes {
+        sid: *mut c_void,
+        attributes: u32,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetNamedPipeClientProcessId(pipe: *mut c_void, client_pid: *mut u32) -> i32;
+        fn OpenProcess(desired_access: u32, inherit_handle: i32, pid: u32) -> *mut c_void;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(proc_h: *mut c_void, access: u32, token_h: *mut *mut c_void) -> i32;
+        fn GetTokenInformation(
+            token_h: *mut c_void,
+            info_class: u32,
+            info: *mut c_void,
+            len: u32,
+            ret_len: *mut u32,
+        ) -> i32;
+        fn IsValidSid(sid: *mut c_void) -> i32;
+        fn GetLengthSid(sid: *mut c_void) -> u32;
+        fn CopySid(buf_len: u32, dst_sid: *mut c_void, src_sid: *mut c_void) -> i32;
+        fn EqualSid(sid1: *mut c_void, sid2: *mut c_void) -> i32;
+    }
+
+    unsafe fn token_user_sid(proc_h: *mut c_void) -> Result<Vec<u8>, String> {
+        let mut tok_h: *mut c_void = std::ptr::null_mut();
+        if OpenProcessToken(proc_h, TOKEN_QUERY, &mut tok_h) == 0 || tok_h.is_null() {
+            return Err("OpenProcessToken failed".to_string());
+        }
+        // Aligned stack scratch buffer (256 bytes); SID bytes are copied out to heap `Vec<u8>`
+        // before returning so no self-referential stack pointers ever escape this frame.
+        let mut scratch: [u64; 32] = [0u64; 32];
+        let mut ret_len: u32 = 0;
+        let ok = GetTokenInformation(
+            tok_h,
+            TOKEN_USER_CLASS,
+            scratch.as_mut_ptr().cast::<c_void>(),
+            std::mem::size_of_val(&scratch) as u32,
+            &mut ret_len,
+        );
+        CloseHandle(tok_h);
+        if ok == 0 || (ret_len as usize) < std::mem::size_of::<SidAndAttributes>() {
+            return Err("GetTokenInformation(TokenUser) failed".to_string());
+        }
+        let user_ptr = scratch.as_ptr().cast::<SidAndAttributes>();
+        let sid_ptr = (*user_ptr).sid;
+        if sid_ptr.is_null() || IsValidSid(sid_ptr) == 0 {
+            return Err("TokenUser returned invalid SID".to_string());
+        }
+        let sid_len = GetLengthSid(sid_ptr);
+        if sid_len == 0 || sid_len > 256 {
+            return Err("TokenUser returned unexpected SID length".to_string());
+        }
+        let mut owned = vec![0u8; sid_len as usize];
+        if CopySid(sid_len, owned.as_mut_ptr().cast::<c_void>(), sid_ptr) == 0 {
+            return Err("CopySid failed".to_string());
+        }
+        Ok(owned)
+    }
+
+    unsafe {
+        let mut client_pid: u32 = 0;
+        if GetNamedPipeClientProcessId(pipe.as_raw_handle(), &mut client_pid) == 0
+            || client_pid == 0
+        {
+            return Err("GetNamedPipeClientProcessId failed".to_string());
+        }
+        let client_proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, client_pid);
+        if client_proc.is_null() {
+            return Err("OpenProcess denied for client PID (cross-user peer rejected)".to_string());
+        }
+        let client_sid = token_user_sid(client_proc);
+        CloseHandle(client_proc);
+        let mut client_sid = client_sid?;
+        let mut self_sid = token_user_sid(GetCurrentProcess())?;
+        if EqualSid(
+            client_sid.as_mut_ptr().cast::<c_void>(),
+            self_sid.as_mut_ptr().cast::<c_void>(),
+        ) == 0
+        {
+            return Err("Windows Named Pipe client SID does not match daemon user SID".to_string());
         }
     }
     Ok(())
@@ -2448,6 +3045,11 @@ pub async fn serve_windows_named_pipe(
                 server = ServerOptions::new()
                     .reject_remote_clients(true)
                     .create(pipe_name)?;
+                if let Err(reason) = verify_named_pipe_client_same_user(&connected) {
+                    eprintln!("cuprumd rejected unauthorized named-pipe client: {reason}");
+                    drop(connected);
+                    continue;
+                }
                 let engine_cloned = Arc::clone(&engine);
                 tokio::spawn(async move {
                     let (reader, writer) = tokio::io::split(connected);
@@ -2897,6 +3499,131 @@ mod tests {
         }
         assert_eq!(seqs, vec![1, 2]);
         server_task.await.unwrap();
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn adversarial_ipc_frame_size_spoofing_redaction_and_cleanup_guards() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-ipc-adv-{}", Uuid::new_v4()));
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let engine = Arc::new(Mutex::new(
+            CuprumEngine::open(&reg_path, None, StorageUsage::default()).unwrap(),
+        ));
+
+        // 1. Oversized frame (>2 MiB) over duplex returns REQUEST_TOO_LARGE cleanly without crashing stream
+        let (client, server) = tokio::io::duplex(65536);
+        let (s_read, s_write) = tokio::io::split(server);
+        let server_task = tokio::spawn(handle_stream_rw(s_read, s_write, Arc::clone(&engine)));
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let (c_read, mut c_write) = tokio::io::split(client);
+        let oversized = vec![b'x'; MAX_IPC_LINE_BYTES + 128];
+        let writer_handle = tokio::spawn(async move {
+            let _ = c_write.write_all(&oversized).await;
+            let _ = c_write.write_all(b"\n").await;
+            let _ = c_write.flush().await;
+            let _ = c_write.shutdown().await;
+        });
+
+        let mut reader = BufReader::new(c_read).lines();
+        let first_line = reader.next_line().await.unwrap().unwrap();
+        let first_resp: serde_json::Value = serde_json::from_str(&first_line).unwrap();
+        assert_eq!(first_resp["status"], "error");
+        assert_eq!(first_resp["error"]["code"], "REQUEST_TOO_LARGE");
+        // Poisoned oversized connection closes cleanly after sending the error frame
+        assert!(reader.next_line().await.unwrap().is_none());
+        writer_handle.await.unwrap();
+        server_task.await.unwrap();
+
+        // Subsequent fresh connection against the same engine remains healthy
+        let (c2, s2) = tokio::io::duplex(8192);
+        let (s2_r, s2_w) = tokio::io::split(s2);
+        let s2_task = tokio::spawn(handle_stream_rw(s2_r, s2_w, Arc::clone(&engine)));
+        let (c2_r, mut c2_w) = tokio::io::split(c2);
+        let valid = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "after-oversized",
+            "operation": "health",
+            "payload": {}
+        })
+        .to_string();
+        c2_w.write_all(valid.as_bytes()).await.unwrap();
+        c2_w.write_all(b"\n").await.unwrap();
+        c2_w.flush().await.unwrap();
+        c2_w.shutdown().await.unwrap();
+        drop(c2_w);
+        let second_line = BufReader::new(c2_r)
+            .lines()
+            .next_line()
+            .await
+            .unwrap()
+            .unwrap();
+        let second_resp: serde_json::Value = serde_json::from_str(&second_line).unwrap();
+        assert_eq!(second_resp["status"], "success");
+        s2_task.await.unwrap();
+
+        // 2. Spoofed Colab capability override is blocked by policy when env var unset
+        let orig_override = std::env::var_os("CUPRUM_ALLOW_TEST_COLAB_OVERRIDE");
+        std::env::remove_var("CUPRUM_ALLOW_TEST_COLAB_OVERRIDE");
+        let caps_payload = colab_manager::ColabCapabilities {
+            authenticated: true,
+            gpu_available: true,
+            ..Default::default()
+        };
+        let spoof_resp = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adv-colab-spoof",
+                "operation": "update_colab_capabilities",
+                "payload": caps_payload
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        if let Some(v) = orig_override {
+            std::env::set_var("CUPRUM_ALLOW_TEST_COLAB_OVERRIDE", v);
+        }
+        assert_eq!(spoof_resp.status, "error");
+        assert_eq!(spoof_resp.error.as_ref().unwrap().code, "POLICY_REJECTED");
+
+        // 3. Protected bucket cleanup refused
+        let clean_resp = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adv-cleanup-projects",
+                "operation": "storage_cleanup",
+                "payload": { "buckets": ["projects"], "confirmed": true }
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(clean_resp.status, "error");
+        assert_eq!(
+            clean_resp.error.as_ref().unwrap().code,
+            "STORAGE_BUDGET_ERROR"
+        );
+
+        // 4. Secret scrubbing in IPC failures
+        let fail = IpcResponse::failure(
+            "redact-1",
+            "TEST_ERR",
+            "url=https://127.0.0.1/?code=4/0Asecret_auth_code&token=ya29.supersecret key=AIzaSySecretKey123",
+        );
+        let msg = &fail.error.as_ref().unwrap().message;
+        assert!(!msg.contains("4/0Asecret_auth_code"));
+        assert!(!msg.contains("ya29.supersecret"));
+        assert!(!msg.contains("AIzaSySecretKey123"));
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

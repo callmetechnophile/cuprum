@@ -77,6 +77,7 @@ def test_router_rejects_incompatible_choice_and_never_falls_back_silently(tmp_pa
     env = os.environ.copy()
     env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
     env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
+    env["CUPRUM_ALLOW_TEST_COLAB_OVERRIDE"] = "1"
     env["CUPRUM_WINDOWS_PIPE" if os.name == "nt" else "CUPRUM_SOCKET_PATH"] = endpoint
 
     proc = subprocess.Popen(
@@ -159,6 +160,7 @@ def test_hybrid_workflow_validation_via_rust_ipc(tmp_path: Path) -> None:
     env = os.environ.copy()
     env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
     env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
+    env["CUPRUM_ALLOW_TEST_COLAB_OVERRIDE"] = "1"
     env["CUPRUM_WINDOWS_PIPE" if os.name == "nt" else "CUPRUM_SOCKET_PATH"] = endpoint
 
     proc = subprocess.Popen(

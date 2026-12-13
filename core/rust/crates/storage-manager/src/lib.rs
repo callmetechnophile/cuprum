@@ -113,9 +113,125 @@ pub struct StorageManager {
     usage: StorageUsage,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupBucketPlan {
+    pub bucket: String,
+    pub reclaimable_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupPreview {
+    pub buckets: Vec<CleanupBucketPlan>,
+    pub total_reclaimable_bytes: u64,
+    pub confirmation_required: bool,
+    pub protected_paths_untouched: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CleanupOutcome {
+    pub cleaned_buckets: Vec<String>,
+    pub reclaimed_bytes: u64,
+    pub report_after: StorageBudgetReport,
+}
+
 impl StorageManager {
     pub fn new(usage: StorageUsage) -> Self {
         Self { usage }
+    }
+
+    pub fn usage(&self) -> &StorageUsage {
+        &self.usage
+    }
+
+    pub fn update_measured_usage(&mut self, usage: StorageUsage) {
+        self.usage = usage;
+    }
+
+    pub fn cleanup_preview(&self, buckets: &[String]) -> Result<CleanupPreview, StorageError> {
+        let selected: Vec<String> = if buckets.is_empty() {
+            vec![
+                "apt_cache".to_string(),
+                "git_build_cache".to_string(),
+                "language_package_caches".to_string(),
+                "simulation_temp".to_string(),
+                "installer_staging".to_string(),
+                "colab_staging".to_string(),
+            ]
+        } else {
+            buckets.to_vec()
+        };
+        let mut plans = Vec::new();
+        let mut total = 0u64;
+        for b in &selected {
+            let norm = b.trim().to_ascii_lowercase();
+            let bytes = match norm.as_str() {
+                "projects" | "results" | "simulation_results" | "backups" | "registry" => {
+                    return Err(StorageError::ProtectedDataDeletionRefused(norm));
+                }
+                "podman_cache" => self.usage.podman_cache_bytes,
+                "apt_cache" => self.usage.apt_cache_bytes,
+                "git_build_cache" => self.usage.git_build_cache_bytes,
+                "language_package_caches" | "package_cache" => self.usage.package_cache_bytes,
+                "colab_staging" => self.usage.colab_staging_bytes,
+                "simulation_temp" | "staging" => self.usage.staging_bytes,
+                "installer_staging" => self.usage.installer_staging_bytes,
+                other => {
+                    return Err(StorageError::ProtectedDataDeletionRefused(
+                        other.to_string(),
+                    ))
+                }
+            };
+            total = total.saturating_add(bytes);
+            plans.push(CleanupBucketPlan {
+                bucket: norm,
+                reclaimable_bytes: bytes,
+            });
+        }
+        Ok(CleanupPreview {
+            buckets: plans,
+            total_reclaimable_bytes: total,
+            confirmation_required: true,
+            protected_paths_untouched: vec![
+                "projects".to_string(),
+                "simulation_results".to_string(),
+                "backups".to_string(),
+                "registry".to_string(),
+            ],
+        })
+    }
+
+    pub fn execute_cleanup(
+        &mut self,
+        buckets: &[String],
+        confirmed: bool,
+    ) -> Result<CleanupOutcome, StorageError> {
+        let preview = self.cleanup_preview(buckets)?;
+        if !confirmed {
+            return Err(StorageError::ProtectedDataDeletionRefused(
+                "confirmation required (--confirm) before clearing cache buckets".to_string(),
+            ));
+        }
+        let mut cleaned = Vec::new();
+        let mut reclaimed = 0u64;
+        for plan in preview.buckets {
+            match plan.bucket.as_str() {
+                "podman_cache" => self.usage.podman_cache_bytes = 0,
+                "apt_cache" => self.usage.apt_cache_bytes = 0,
+                "git_build_cache" => self.usage.git_build_cache_bytes = 0,
+                "language_package_caches" | "package_cache" => self.usage.package_cache_bytes = 0,
+                "colab_staging" => self.usage.colab_staging_bytes = 0,
+                "simulation_temp" | "staging" => self.usage.staging_bytes = 0,
+                "installer_staging" => self.usage.installer_staging_bytes = 0,
+                _ => {}
+            }
+            reclaimed = reclaimed.saturating_add(plan.reclaimable_bytes);
+            cleaned.push(plan.bucket);
+        }
+        Ok(CleanupOutcome {
+            cleaned_buckets: cleaned,
+            reclaimed_bytes: reclaimed,
+            report_after: self.evaluate(),
+        })
     }
 
     pub fn evaluate(&self) -> StorageBudgetReport {

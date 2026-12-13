@@ -8,4 +8,4 @@ ENV PATH="/opt/cuprum/venv/bin:$PATH"
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libxc-dev openmpi-bin libopenmpi-dev gcc g++ gfortran \
     && rm -rf /var/lib/apt/lists/* \
-    && /opt/cuprum/venv/bin/pip install --no-cache-dir gpaw
+    && /opt/cuprum/venv/bin/pip install --no-cache-dir gpaw==26.11.0

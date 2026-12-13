@@ -158,6 +158,8 @@ dependencies = [
  "cuprum-core",
  "environment-engine",
  "ipc-server",
+ "registry-engine",
+ "resolver-engine",
  "serde",
  "serde_json",
  "storage-manager",

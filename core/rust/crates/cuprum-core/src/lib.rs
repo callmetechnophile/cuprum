@@ -16,9 +16,9 @@ pub use backup::{
 };
 pub use config::{ConfigError, WorkspaceLayoutConfig};
 pub use drive::{
-    ensure_no_secret_fields, DriveAccountStatus, DriveConflictRecord, DriveControlError,
-    DriveControlStore, DriveFolderBinding, DriveSyncAuditRecord, DriveSyncCheckpointRecord,
-    DriveSyncEntryRecord, DriveSyncStatusReport, IncomingConflictInput,
+    current_rust_os_user_id, ensure_no_secret_fields, DriveAccountStatus, DriveConflictRecord,
+    DriveControlError, DriveControlStore, DriveFolderBinding, DriveSyncAuditRecord,
+    DriveSyncCheckpointRecord, DriveSyncEntryRecord, DriveSyncStatusReport, IncomingConflictInput,
 };
 pub use external_adapter::{
     invoke_with_rust_retry_policy, is_permitted_external_operation, validate_adapter_response,
@@ -76,8 +76,184 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use storage_manager::{StorageBudgetReport, StorageError, StorageManager, StorageUsage};
+use storage_manager::{
+    CleanupOutcome, CleanupPreview, StorageBudgetReport, StorageError, StorageManager, StorageUsage,
+};
 use telemetry_engine::{TelemetryLevel, TelemetryLog};
+
+pub use storage_manager::{
+    CleanupBucketPlan as CoreCleanupBucketPlan, CleanupOutcome as CoreCleanupOutcome,
+    CleanupPreview as CoreCleanupPreview,
+};
+
+fn dir_bytes_bounded(path: &Path, max_entries: usize) -> u64 {
+    if !path.exists() {
+        return 0;
+    }
+    let mut stack = vec![path.to_path_buf()];
+    let mut total = 0u64;
+    let mut visited = 0usize;
+    while let Some(cur) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&cur) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > max_entries {
+                return total;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if meta.is_file() {
+                total = total.saturating_add(meta.len());
+            } else if meta.is_dir() && !meta.file_type().is_symlink() {
+                stack.push(entry.path());
+            }
+        }
+    }
+    total
+}
+
+fn find_wsl_vhdx_bytes(layout: &WorkspaceLayoutConfig) -> u64 {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if let Some(wsl) = &layout.wsl_storage_root {
+        roots.push(wsl.clone());
+    }
+    if cfg!(windows) {
+        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            roots.push(PathBuf::from(&local_app).join("wsl"));
+            roots.push(PathBuf::from(&local_app).join("Packages"));
+        }
+        roots.push(PathBuf::from(r"D:\Electronics\wsl"));
+    } else {
+        roots.push(PathBuf::from("/mnt/d/Electronics/wsl"));
+    }
+    let mut total = 0u64;
+    for root in roots {
+        if !root.exists() {
+            continue;
+        }
+        let candidate = root.join("ext4.vhdx");
+        if candidate.is_file() {
+            if let Ok(m) = std::fs::metadata(&candidate) {
+                total = total.saturating_add(m.len());
+            }
+            continue;
+        }
+        if let Ok(entries) = std::fs::read_dir(&root) {
+            for ent in entries.flatten() {
+                let p = ent.path();
+                if p.is_dir() {
+                    let sub = p.join("ext4.vhdx");
+                    if sub.is_file() {
+                        if let Ok(m) = std::fs::metadata(&sub) {
+                            total = total.saturating_add(m.len());
+                        }
+                    }
+                    let local_state = p.join("LocalState").join("ext4.vhdx");
+                    if local_state.is_file() {
+                        if let Ok(m) = std::fs::metadata(&local_state) {
+                            total = total.saturating_add(m.len());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    total
+}
+
+pub fn measure_startup_storage_usage(
+    layout: &WorkspaceLayoutConfig,
+    state_conn: &rusqlite::Connection,
+) -> StorageUsage {
+    let reserved_staging: u64 = state_conn
+        .query_row(
+            "SELECT COALESCE(SUM(bytes), 0) FROM storage_reservations WHERE bucket = 'simulation_temp'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        .max(0) as u64;
+    let reserved_colab: u64 = state_conn
+        .query_row(
+            "SELECT COALESCE(SUM(bytes), 0) FROM storage_reservations WHERE bucket = 'colab_staging'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        .max(0) as u64;
+
+    StorageUsage {
+        colab_staging_bytes: reserved_colab,
+        staging_bytes: reserved_staging,
+        wsl_vhdx_bytes: find_wsl_vhdx_bytes(layout),
+        ..StorageUsage::default()
+    }
+}
+
+pub fn measure_workspace_storage_usage(
+    layout: &WorkspaceLayoutConfig,
+    state_conn: &rusqlite::Connection,
+) -> StorageUsage {
+    let reserved_staging: u64 = state_conn
+        .query_row(
+            "SELECT COALESCE(SUM(bytes), 0) FROM storage_reservations WHERE bucket = 'simulation_temp'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        .max(0) as u64;
+    let reserved_colab: u64 = state_conn
+        .query_row(
+            "SELECT COALESCE(SUM(bytes), 0) FROM storage_reservations WHERE bucket = 'colab_staging'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        .max(0) as u64;
+
+    StorageUsage {
+        podman_cache_bytes: dir_bytes_bounded(&layout.containers_root, 20_000),
+        apt_cache_bytes: dir_bytes_bounded(&layout.cache_root.join("apt"), 10_000),
+        git_build_cache_bytes: dir_bytes_bounded(&layout.cache_root.join("git"), 15_000)
+            .saturating_add(dir_bytes_bounded(
+                &layout.cache_root.join("rust-target-linux"),
+                15_000,
+            )),
+        package_cache_bytes: dir_bytes_bounded(&layout.cache_root.join("pip"), 15_000)
+            .saturating_add(dir_bytes_bounded(&layout.cache_root.join("uv"), 15_000)),
+        colab_staging_bytes: dir_bytes_bounded(&layout.cache_root.join("colab"), 5_000)
+            .saturating_add(reserved_colab),
+        staging_bytes: dir_bytes_bounded(&layout.cache_root.join("tmp"), 10_000)
+            .saturating_add(reserved_staging),
+        installer_staging_bytes: dir_bytes_bounded(&layout.cache_root.join("downloads"), 5_000),
+        wsl_vhdx_bytes: find_wsl_vhdx_bytes(layout),
+        user_projects_bytes: dir_bytes_bounded(&layout.projects_root, 20_000),
+        simulation_results_bytes: dir_bytes_bounded(&layout.results_root, 20_000),
+    }
+}
+
+pub fn telemetry_opt_in_enabled(conn: &rusqlite::Connection) -> bool {
+    if let Ok(val) = std::env::var("CUPRUM_TELEMETRY_OPT_IN") {
+        let low = val.trim().to_ascii_lowercase();
+        if matches!(low.as_str(), "1" | "true" | "yes") {
+            return true;
+        }
+        if matches!(low.as_str(), "0" | "false" | "no") {
+            return false;
+        }
+    }
+    conn.query_row(
+        "SELECT value_json FROM system_config WHERE key = 'telemetry_opt_in'",
+        [],
+        |r| r.get::<_, String>(0),
+    )
+    .ok()
+    .and_then(|s| serde_json::from_str::<bool>(&s).ok())
+    .unwrap_or(false)
+}
 use thiserror::Error;
 pub use tool_library::{
     build_startup_update_report, defer_tool_update, ensure_library_schema, execute_tool_update,
@@ -315,12 +491,24 @@ impl CuprumEngine {
                 "session_id": active_session.session_id,
             }),
         );
+        let effective_storage = if initial_storage.logical_cache_bytes() == 0
+            && initial_storage.user_projects_bytes == 0
+            && initial_storage.simulation_results_bytes == 0
+        {
+            let mut measured = measure_startup_storage_usage(&layout, &state_conn);
+            if initial_storage.wsl_vhdx_bytes > 0 {
+                measured.wsl_vhdx_bytes = initial_storage.wsl_vhdx_bytes;
+            }
+            measured
+        } else {
+            initial_storage
+        };
         let tool_catalog = ToolCatalog::load_from_repo_root(&repo_root)
             .ok()
             .or_else(|| ToolCatalog::load_from_repo_root(&layout.workspace_root).ok());
         Ok(Self {
             registry,
-            storage: StorageManager::new(initial_storage),
+            storage: StorageManager::new(effective_storage),
             containers: ContainerManager::new(),
             scheduler,
             telemetry,
@@ -695,12 +883,151 @@ impl CuprumEngine {
         self.storage.evaluate()
     }
 
+    pub fn refresh_storage_usage(&mut self) -> StorageBudgetReport {
+        let measured = measure_workspace_storage_usage(&self.layout, &self.state_conn);
+        self.storage.update_measured_usage(measured);
+        self.storage.evaluate()
+    }
+
     pub fn reserve_staging(&mut self, bytes: u64) -> Result<StorageBudgetReport, CoreError> {
-        Ok(self.storage.reserve_staging(bytes)?)
+        let rep = self.storage.reserve_staging(bytes)?;
+        let res_id = Uuid::new_v4().to_string();
+        let now = chrono::Utc::now().to_rfc3339();
+        self.state_conn.execute(
+            "INSERT INTO storage_reservations (reservation_id, bucket, bytes, reason, created_at) VALUES (?1, 'simulation_temp', ?2, 'staging_reservation', ?3)",
+            rusqlite::params![res_id, bytes as i64, now],
+        )?;
+        Ok(rep)
     }
 
     pub fn release_staging(&mut self, bytes: u64) -> StorageBudgetReport {
+        let mut to_release = bytes as i64;
+        let list: Vec<(String, i64)> = self
+            .state_conn
+            .prepare("SELECT reservation_id, bytes FROM storage_reservations WHERE bucket = 'simulation_temp' ORDER BY created_at DESC")
+            .ok()
+            .and_then(|mut stmt| {
+                stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+                    .ok()
+                    .map(|rows| rows.flatten().collect())
+            })
+            .unwrap_or_default();
+        for (rid, rbytes) in list {
+            if to_release <= 0 {
+                break;
+            }
+            if rbytes <= to_release {
+                let _ = self.state_conn.execute(
+                    "DELETE FROM storage_reservations WHERE reservation_id = ?1",
+                    rusqlite::params![rid],
+                );
+                to_release -= rbytes;
+            } else {
+                let _ = self.state_conn.execute(
+                    "UPDATE storage_reservations SET bytes = ?2 WHERE reservation_id = ?1",
+                    rusqlite::params![rid, rbytes - to_release],
+                );
+                to_release = 0;
+            }
+        }
         self.storage.release_staging(bytes)
+    }
+
+    pub fn cleanup_storage_preview(&self, buckets: &[String]) -> Result<CleanupPreview, CoreError> {
+        Ok(self.storage.cleanup_preview(buckets)?)
+    }
+
+    pub fn cleanup_storage_execute(
+        &mut self,
+        buckets: &[String],
+        confirmed: bool,
+    ) -> Result<CleanupOutcome, CoreError> {
+        let out = self.storage.execute_cleanup(buckets, confirmed)?;
+        for b in &out.cleaned_buckets {
+            match b.as_str() {
+                "apt_cache" => {
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("apt"));
+                }
+                "git_build_cache" => {
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("git"));
+                }
+                "language_package_caches" | "package_cache" => {
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("pip"));
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("uv"));
+                }
+                "colab_staging" => {
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("colab"));
+                    let _ = self.state_conn.execute(
+                        "DELETE FROM storage_reservations WHERE bucket = 'colab_staging'",
+                        [],
+                    );
+                }
+                "simulation_temp" | "staging" => {
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("tmp"));
+                    let _ = self.state_conn.execute(
+                        "DELETE FROM storage_reservations WHERE bucket = 'simulation_temp'",
+                        [],
+                    );
+                }
+                "installer_staging" => {
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("downloads"));
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn telemetry_opt_in(&self) -> bool {
+        telemetry_opt_in_enabled(&self.state_conn)
+    }
+
+    pub fn set_telemetry_opt_in(&mut self, enabled: bool) -> Result<(), CoreError> {
+        let now = chrono::Utc::now().to_rfc3339();
+        self.state_conn.execute(
+            "INSERT OR REPLACE INTO system_config (key, value_json, updated_at) VALUES ('telemetry_opt_in', ?1, ?2)",
+            rusqlite::params![serde_json::to_string(&enabled).unwrap_or_else(|_| "false".into()), now],
+        )?;
+        Ok(())
+    }
+
+    pub fn generate_diagnostic_bundle(
+        &self,
+        out_path: Option<&Path>,
+    ) -> Result<serde_json::Value, CoreError> {
+        let (host, env_snap) = self.host_and_env_diagnostics();
+        let events =
+            list_session_events(&self.state_conn, Some(&self.active_session.session_id), 50)
+                .unwrap_or_default();
+        let raw_bundle = serde_json::json!({
+            "generated_at": chrono::Utc::now().to_rfc3339(),
+            "application": self.app_version_info(),
+            "os_user_id": current_rust_os_user_id(),
+            "telemetry_opt_in": self.telemetry_opt_in(),
+            "schema_version": self.migration_report.current_version,
+            "workspace": self.layout,
+            "host_diagnostics": host,
+            "environment_snapshot": env_snap,
+            "storage_budget": self.storage_status(),
+            "recent_events": events,
+        });
+        let redacted_str = security_manager::redact_secrets(
+            &serde_json::to_string_pretty(&raw_bundle).unwrap_or_default(),
+        );
+        let bundle_json: serde_json::Value =
+            serde_json::from_str(&redacted_str).unwrap_or(raw_bundle);
+        if let Some(p) = out_path {
+            if let Some(parent) = p.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::write(p, redacted_str).map_err(|e| CoreError::Config(ConfigError::Io(e)))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600));
+            }
+        }
+        Ok(bundle_json)
     }
 
     pub fn analyze_and_route(
@@ -730,8 +1057,12 @@ impl CuprumEngine {
             &colab_input,
             hybrid_supported,
         );
-        self.scheduler
-            .record_analyzed_job(routing.job_id, tool.tool_id.clone(), false);
+        self.scheduler.record_analyzed_job_for_user(
+            routing.job_id,
+            tool.tool_id.clone(),
+            current_rust_os_user_id(),
+            false,
+        );
         self.pending_decisions
             .insert(routing.job_id, (tool.tool_id.clone(), routing.clone()));
         self.telemetry.record(
@@ -828,6 +1159,12 @@ impl CuprumEngine {
         CoreError,
     > {
         let job = self.scheduler.get_job(job_id)?.clone();
+        self.scheduler.transition(
+            job_id,
+            JobState::Validating,
+            10,
+            "Validating tool policy, hardware requirements, and container plan",
+        )?;
         let tool = self.registry.get_tool(&job.tool_id)?.clone();
         ContainerManager::enforce_hardware_access(&tool, explicit_privilege_grant)?;
         self.scheduler.transition(
@@ -878,11 +1215,31 @@ impl CuprumEngine {
             .ok()
             .and_then(|mut guard| guard.remove(&job_id));
         let _ = self.scheduler.attach_process(job_id, res.pid);
-        self.scheduler
-            .complete_job_with_exit(job_id, res.exit_code)?;
+        let is_terminal = self
+            .scheduler
+            .get_job(job_id)
+            .is_ok_and(|j| j.state.is_terminal());
+        if !is_terminal {
+            let _ = self.scheduler.transition(
+                job_id,
+                JobState::Finalizing,
+                90,
+                "Finalizing artifacts and execution provenance",
+            );
+            self.scheduler
+                .complete_job_with_exit(job_id, res.exit_code)?;
+        }
+        let os_user_id = self
+            .scheduler
+            .get_job(job_id)
+            .ok()
+            .map(|j| j.os_user_id.clone())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(current_rust_os_user_id);
         let persistent = PersistentExecutionProvenance {
             job_id: job_id.to_string(),
             session_id: self.active_session.session_id.clone(),
+            os_user_id,
             tool_id: tool.tool_id.clone(),
             tool_version: tool
                 .version
@@ -910,7 +1267,7 @@ impl CuprumEngine {
             exit_code: res.exit_code,
             completed_at: chrono::Utc::now().to_rfc3339(),
         };
-        let _ = save_sqlite_provenance(&self.state_conn, &persistent);
+        save_sqlite_provenance(&self.state_conn, &persistent)?;
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -967,6 +1324,7 @@ impl CuprumEngine {
                 if let Ok(mut guard) = self.shared_active_pids.lock() {
                     guard.remove(&job_id);
                 }
+                self.cleanup_local_container(job_id);
                 let _ = self.scheduler.complete_job_with_exit(job_id, -1);
                 Err(err.into())
             }
@@ -1023,10 +1381,15 @@ impl CuprumEngine {
         Ok(self.scheduler.get_job(job_id)?.clone())
     }
 
-    pub fn record_provenance(&mut self, job_id: Uuid, provenance: ExecutionProvenance) {
+    pub fn record_provenance(
+        &mut self,
+        job_id: Uuid,
+        provenance: ExecutionProvenance,
+    ) -> Result<(), CoreError> {
         let persistent = PersistentExecutionProvenance {
             job_id: job_id.to_string(),
             session_id: self.active_session.session_id.clone(),
+            os_user_id: current_rust_os_user_id(),
             tool_id: provenance.tool_id.clone(),
             tool_version: self
                 .registry
@@ -1062,8 +1425,9 @@ impl CuprumEngine {
             exit_code: provenance.exit_code,
             completed_at: provenance.completed_at.to_rfc3339(),
         };
-        let _ = save_sqlite_provenance(&self.state_conn, &persistent);
+        save_sqlite_provenance(&self.state_conn, &persistent)?;
         self.provenance_records.insert(job_id, provenance);
+        Ok(())
     }
 
     pub fn get_provenance(&self, job_id: Uuid) -> Option<&ExecutionProvenance> {
@@ -1280,7 +1644,7 @@ impl CuprumEngine {
         }
     }
 
-    pub fn record_drive_sync(&mut self, audit: DriveSyncAuditRecord) {
+    pub fn record_drive_sync(&mut self, audit: DriveSyncAuditRecord) -> Result<(), CoreError> {
         self.telemetry.record(
             TelemetryLevel::Info,
             "drive-sync",
@@ -1293,7 +1657,7 @@ impl CuprumEngine {
                 "conflicts": audit.conflict_count,
             }),
         );
-        let _ = self.drive_store.record_sync_run(
+        self.drive_store.record_sync_run(
             "prod",
             audit.account_email.as_deref(),
             &audit.direction,
@@ -1306,7 +1670,8 @@ impl CuprumEngine {
             audit.error_message.as_deref(),
             &[],
             false,
-        );
+        )?;
+        Ok(())
     }
 
     pub fn drive_sync_history(&self) -> Vec<DriveSyncAuditRecord> {
@@ -1399,10 +1764,75 @@ impl CuprumEngine {
         service: &str,
         operation: &str,
         idempotent: bool,
-        payload: serde_json::Value,
+        mut payload: serde_json::Value,
         timeout: Duration,
         max_retries: usize,
     ) -> Result<ExternalAdapterResponse, CoreError> {
+        let env_name = payload
+            .get("environment")
+            .and_then(|v| v.as_str())
+            .unwrap_or("prod")
+            .to_string();
+
+        // Enforce account scoping & prevent cross-account substitution inside Rust core
+        let requested_email = payload
+            .get("account_email")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let requested_sub = payload
+            .get("account_sub")
+            .or_else(|| payload.get("provider_sub"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        if let Some(email) = requested_email.as_deref() {
+            if email.eq_ignore_ascii_case("default") {
+                return Err(DriveControlError::PolicyViolation(
+                    "Anonymous 'default' account identifier is forbidden.".to_string(),
+                )
+                .into());
+            }
+        }
+
+        let requires_account_match = matches!(service, "google_drive" | "google_colab")
+            || (service == "google_oauth" && matches!(operation, "refresh" | "revoke"));
+
+        if requires_account_match && (requested_email.is_some() || requested_sub.is_some()) {
+            let (active_email, active_sub) = self.drive_store.require_active_identity(
+                &env_name,
+                requested_email.as_deref(),
+                requested_sub.as_deref(),
+            )?;
+            if let Some(obj) = payload.as_object_mut() {
+                obj.entry("account_email".to_string())
+                    .or_insert_with(|| serde_json::Value::String(active_email));
+                if let Some(sub) = active_sub {
+                    obj.entry("account_sub".to_string())
+                        .or_insert_with(|| serde_json::Value::String(sub));
+                }
+            }
+        } else if let Ok(acct) = self.drive_store.account_status(&env_name) {
+            if acct.connected {
+                if let Some(obj) = payload.as_object_mut() {
+                    if !obj.contains_key("account_email") {
+                        if let Some(email) = acct.account_email {
+                            obj.insert(
+                                "account_email".to_string(),
+                                serde_json::Value::String(email),
+                            );
+                        }
+                    }
+                    if !obj.contains_key("account_sub") {
+                        if let Some(sub) = acct.provider_sub {
+                            obj.insert("account_sub".to_string(), serde_json::Value::String(sub));
+                        }
+                    }
+                }
+            }
+        }
+
         // 1-2. Validate service boundary, secrets, and storage budget on uploads/sync
         if service == "google_drive" && operation == "sync_bidirectional" {
             let budget = self.storage_status();
@@ -1426,106 +1856,144 @@ impl CuprumEngine {
             max_retries,
         );
 
-        // 7-8. Update SQLite state and log secret-redacted activity events without corrupting Rust on failure
-        match &result {
-            Ok(resp) => {
-                if service == "google_oauth" && matches!(operation, "authenticate" | "refresh") {
-                    if let Some(email) = resp.data.get("account_email").and_then(|v| v.as_str()) {
-                        let env_name = resp
-                            .data
-                            .get("environment")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("prod");
-                        let scopes: Vec<String> = resp
-                            .data
-                            .get("scopes")
-                            .and_then(|v| serde_json::from_value(v.clone()).ok())
-                            .unwrap_or_else(|| {
-                                vec!["https://www.googleapis.com/auth/drive.file".to_string()]
-                            });
-                        let expires_at = resp.data.get("expires_at").and_then(|v| v.as_str());
-                        let has_refresh = resp
-                            .data
-                            .get("has_refresh_token")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(true);
-                        let backend = resp
-                            .data
-                            .get("credential_store_backend")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("secure_store");
-                        let _ = self.drive_store.auth_complete(
-                            env_name,
-                            None,
-                            email,
-                            resp.data.get("display_name").and_then(|v| v.as_str()),
-                            &scopes,
-                            expires_at,
-                            has_refresh,
-                            backend,
-                        );
-                    }
-                } else if service == "google_oauth" && operation == "revoke" {
-                    let env_name = resp
+        // 7-8. Update SQLite state and log secret-redacted activity events; propagate DB errors cleanly
+        let resp = match result {
+            Ok(resp) => resp,
+            Err(err) => {
+                let _ = record_activity_event(
+                    &self.state_conn,
+                    &self.active_session.session_id,
+                    "error",
+                    "external-adapter",
+                    "external_service_failed",
+                    &format!("External service `{service}.{operation}` failed: {err}"),
+                    &serde_json::json!({ "service": service, "operation": operation }),
+                );
+                return Err(err.into());
+            }
+        };
+
+        let resp_env = resp
+            .data
+            .get("environment")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&env_name);
+
+        if service == "google_oauth" && matches!(operation, "authenticate" | "refresh") {
+            if let Some(email) = resp.data.get("account_email").and_then(|v| v.as_str()) {
+                let scopes: Vec<String> = resp
+                    .data
+                    .get("scopes")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_else(|| {
+                        vec!["https://www.googleapis.com/auth/drive.file".to_string()]
+                    });
+                let provider_sub = resp.data.get("provider_sub").and_then(|v| v.as_str());
+                let email_verified = resp
+                    .data
+                    .get("email_verified")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let expires_at = resp.data.get("expires_at").and_then(|v| v.as_str());
+                let has_refresh = resp
+                    .data
+                    .get("has_refresh_token")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(true);
+                let backend = resp
+                    .data
+                    .get("credential_store_backend")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("secure_store");
+                self.drive_store.auth_complete_with_identity(
+                    resp_env,
+                    None,
+                    email,
+                    provider_sub,
+                    email_verified,
+                    resp.data.get("display_name").and_then(|v| v.as_str()),
+                    &scopes,
+                    expires_at,
+                    has_refresh,
+                    backend,
+                )?;
+            }
+        } else if service == "google_oauth" && operation == "revoke" {
+            self.drive_store.revoke_access(
+                resp_env,
+                resp.data.get("account_email").and_then(|v| v.as_str()),
+            )?;
+        } else if service == "google_drive" && operation == "open_picker" {
+            if let Some(fid) = resp.data.get("folder_id").and_then(|v| v.as_str()) {
+                let fname = resp
+                    .data
+                    .get("folder_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Cuprum");
+                let furl = resp
+                    .data
+                    .get("folder_url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                self.drive_store.select_folder(
+                    resp_env,
+                    resp.data.get("account_email").and_then(|v| v.as_str()),
+                    fid,
+                    fname,
+                    furl,
+                    "picker",
+                )?;
+            }
+        } else if service == "google_drive" && operation == "validate_folder" {
+            if let Some(fid) = resp.data.get("folder_id").and_then(|v| v.as_str()) {
+                let acct = resp.data.get("account_email").and_then(|v| v.as_str());
+                let fname = resp
+                    .data
+                    .get("folder_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Cuprum");
+                let furl = resp
+                    .data
+                    .get("folder_url")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                self.drive_store
+                    .select_folder(resp_env, acct, fid, fname, furl, "manual_url")?;
+                self.drive_store.validate_folder(
+                    resp_env,
+                    acct,
+                    fid,
+                    resp.data
+                        .get("can_read")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    resp.data
+                        .get("can_create")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    resp.data
+                        .get("can_update")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    resp.data
+                        .get("can_delete")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    resp.data
+                        .get("trashed")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                )?;
+                if let Some(root_id) = resp.data.get("cuprum_root_id").and_then(|v| v.as_str()) {
+                    let subfolders: HashMap<String, String> = resp
                         .data
-                        .get("environment")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or("prod");
-                    let _ = self.drive_store.revoke_access(
-                        env_name,
-                        resp.data.get("account_email").and_then(|v| v.as_str()),
-                    );
-                } else if service == "google_drive" && operation == "validate_folder" {
-                    if let Some(fid) = resp.data.get("folder_id").and_then(|v| v.as_str()) {
-                        let env_name = resp
-                            .data
-                            .get("environment")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("prod");
-                        let _ = self.drive_store.validate_folder(
-                            env_name,
-                            resp.data.get("account_email").and_then(|v| v.as_str()),
-                            fid,
-                            resp.data
-                                .get("can_read")
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(false),
-                            resp.data
-                                .get("can_create")
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(false),
-                            resp.data
-                                .get("can_update")
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(false),
-                            resp.data
-                                .get("can_delete")
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(false),
-                            resp.data
-                                .get("trashed")
-                                .and_then(|v| v.as_bool())
-                                .unwrap_or(false),
-                        );
-                    }
-                } else if service == "google_drive" && operation == "initialize_folder" {
-                    if let (Some(fid), Some(root_id)) = (
-                        resp.data.get("folder_id").and_then(|v| v.as_str()),
-                        resp.data.get("cuprum_root_id").and_then(|v| v.as_str()),
-                    ) {
-                        let env_name = resp
-                            .data
-                            .get("environment")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("prod");
-                        let subfolders: HashMap<String, String> = resp
-                            .data
-                            .get("subfolders")
-                            .and_then(|v| serde_json::from_value(v.clone()).ok())
-                            .unwrap_or_default();
-                        let _ = self.drive_store.initialize_folder(
-                            env_name,
-                            resp.data.get("account_email").and_then(|v| v.as_str()),
+                        .get("subfolders")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok())
+                        .unwrap_or_default();
+                    if !subfolders.is_empty() {
+                        self.drive_store.initialize_folder(
+                            resp_env,
+                            acct,
                             fid,
                             root_id,
                             &subfolders,
@@ -1537,67 +2005,208 @@ impl CuprumEngine {
                                 .get("sync_results")
                                 .and_then(|v| v.as_bool())
                                 .unwrap_or(false),
-                        );
+                        )?;
                     }
-                } else if service == "google_drive" && operation == "sync_bidirectional" {
-                    let uploaded = resp
-                        .data
-                        .get("uploaded_count")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(0) as usize;
-                    let downloaded = resp
-                        .data
-                        .get("downloaded_count")
-                        .and_then(|v| v.as_u64())
-                        .unwrap_or(0) as usize;
-                    let conflicts: Vec<IncomingConflictInput> = resp
-                        .data
-                        .get("conflicts")
-                        .and_then(|v| serde_json::from_value(v.clone()).ok())
-                        .unwrap_or_default();
-                    let _ = self.drive_store.record_sync_run(
-                        "prod",
-                        resp.data.get("account_email").and_then(|v| v.as_str()),
-                        "bidirectional",
-                        resp.data.get("folder_id").and_then(|v| v.as_str()),
-                        uploaded,
-                        downloaded,
-                        0,
-                        0,
-                        if conflicts.is_empty() {
-                            "completed"
-                        } else {
-                            "completed_with_conflicts"
-                        },
-                        None,
-                        &conflicts,
-                        false,
-                    );
                 }
-                let _ = record_activity_event(
-                    &self.state_conn,
-                    &self.active_session.session_id,
-                    "info",
-                    "external-adapter",
-                    "external_service_succeeded",
-                    &format!("External service `{service}.{operation}` completed cleanly"),
-                    &serde_json::json!({ "service": service, "operation": operation }),
-                );
             }
-            Err(err) => {
-                let _ = record_activity_event(
-                    &self.state_conn,
-                    &self.active_session.session_id,
-                    "error",
-                    "external-adapter",
-                    "external_service_failed",
-                    &format!("External service `{service}.{operation}` failed: {err}"),
-                    &serde_json::json!({ "service": service, "operation": operation }),
-                );
+        } else if service == "google_drive" && operation == "initialize_folder" {
+            if let (Some(fid), Some(root_id)) = (
+                resp.data.get("folder_id").and_then(|v| v.as_str()),
+                resp.data.get("cuprum_root_id").and_then(|v| v.as_str()),
+            ) {
+                let subfolders: HashMap<String, String> = resp
+                    .data
+                    .get("subfolders")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                    .unwrap_or_default();
+                self.drive_store.initialize_folder(
+                    resp_env,
+                    resp.data.get("account_email").and_then(|v| v.as_str()),
+                    fid,
+                    root_id,
+                    &subfolders,
+                    resp.data
+                        .get("sync_projects")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    resp.data
+                        .get("sync_results")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                )?;
+            }
+        } else if service == "google_drive" && operation == "sync_bidirectional" {
+            let uploaded = resp
+                .data
+                .get("uploaded_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let downloaded = resp
+                .data
+                .get("downloaded_count")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as usize;
+            let conflicts: Vec<IncomingConflictInput> = resp
+                .data
+                .get("conflicts")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            self.drive_store.record_sync_run(
+                resp_env,
+                resp.data.get("account_email").and_then(|v| v.as_str()),
+                "bidirectional",
+                resp.data.get("folder_id").and_then(|v| v.as_str()),
+                uploaded,
+                downloaded,
+                0,
+                0,
+                if conflicts.is_empty() {
+                    "completed"
+                } else {
+                    "completed_with_conflicts"
+                },
+                None,
+                &conflicts,
+                false,
+            )?;
+            if let Some(entries_val) = resp.data.get("sync_entries").and_then(|v| v.as_array()) {
+                let acct = resp
+                    .data
+                    .get("account_email")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                for entry_v in entries_val {
+                    if let Some(logical_path) = entry_v.get("logical_path").and_then(|v| v.as_str())
+                    {
+                        self.drive_store.upsert_sync_entry(&DriveSyncEntryRecord {
+                            environment: resp_env.to_string(),
+                            account_email: acct.to_string(),
+                            logical_path: logical_path.to_string(),
+                            drive_file_id: entry_v
+                                .get("drive_file_id")
+                                .and_then(|v| v.as_str())
+                                .map(ToString::to_string),
+                            parent_folder_id: entry_v
+                                .get("parent_folder_id")
+                                .and_then(|v| v.as_str())
+                                .map(ToString::to_string),
+                            local_sha256: entry_v
+                                .get("local_sha256")
+                                .and_then(|v| v.as_str())
+                                .map(ToString::to_string),
+                            remote_sha256: entry_v
+                                .get("remote_sha256")
+                                .and_then(|v| v.as_str())
+                                .map(ToString::to_string),
+                            local_mtime: entry_v
+                                .get("local_mtime")
+                                .and_then(|v| v.as_str())
+                                .map(ToString::to_string),
+                            remote_mtime: entry_v
+                                .get("remote_mtime")
+                                .and_then(|v| v.as_str())
+                                .map(ToString::to_string),
+                            last_sync_at: entry_v
+                                .get("last_sync_at")
+                                .and_then(|v| v.as_str())
+                                .map(ToString::to_string),
+                            sync_status: entry_v
+                                .get("sync_status")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("in_sync")
+                                .to_string(),
+                            file_version: entry_v
+                                .get("file_version")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("1.0.0")
+                                .to_string(),
+                        })?;
+                    }
+                }
+            }
+        } else if service == "google_colab" {
+            match operation {
+                "discover_capabilities" => {
+                    if resp
+                        .data
+                        .get("cli_available")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false)
+                    {
+                        self.colab_caps.cpu_available = resp
+                            .data
+                            .get("cpu_available")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(true);
+                    }
+                }
+                "authenticate" => {
+                    let ok = resp
+                        .data
+                        .get("authenticated")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    self.colab_caps.authenticated = ok;
+                    self.colab_caps.cpu_available = ok;
+                }
+                "list_sessions" => {
+                    if let Some(arr) = resp.data.get("sessions").and_then(|v| v.as_array()) {
+                        self.colab_caps.session_active = !arr.is_empty();
+                        if !arr.is_empty() {
+                            self.colab_caps.authenticated = true;
+                            self.colab_caps.cpu_available = true;
+                        }
+                        self.colab_caps.gpu_available = arr.iter().any(|s| {
+                            s.get("accelerator")
+                                .and_then(|a| a.as_str())
+                                .is_some_and(|a| a.eq_ignore_ascii_case("gpu"))
+                        });
+                        self.colab_caps.tpu_available = arr.iter().any(|s| {
+                            s.get("accelerator")
+                                .and_then(|a| a.as_str())
+                                .is_some_and(|a| a.eq_ignore_ascii_case("tpu"))
+                        });
+                        self.colab_caps.gpu_model = arr
+                            .iter()
+                            .find_map(|s| s.get("gpu_model").and_then(|v| v.as_str()))
+                            .map(ToString::to_string);
+                    }
+                }
+                "create_session" => {
+                    if let Some(sess) = resp.data.get("session") {
+                        self.colab_caps.authenticated = true;
+                        self.colab_caps.session_active = true;
+                        self.colab_caps.cpu_available = true;
+                        let accel = sess
+                            .get("accelerator")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("cpu");
+                        self.colab_caps.gpu_available = accel.eq_ignore_ascii_case("gpu");
+                        self.colab_caps.tpu_available = accel.eq_ignore_ascii_case("tpu");
+                        self.colab_caps.gpu_model = sess
+                            .get("gpu_model")
+                            .and_then(|v| v.as_str())
+                            .map(ToString::to_string);
+                    }
+                }
+                "stop_session" => {
+                    self.colab_caps.session_active = false;
+                }
+                _ => {}
             }
         }
 
-        Ok(result?)
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "external-adapter",
+            "external_service_succeeded",
+            &format!("External service `{service}.{operation}` completed cleanly"),
+            &serde_json::json!({ "service": service, "operation": operation }),
+        );
+
+        Ok(resp)
     }
 
     pub fn library_catalog(&self) -> Result<ToolCatalog, CoreError> {
@@ -2101,7 +2710,9 @@ mod tests {
             },
             log_path: None,
         };
-        engine.record_provenance(jid, prov);
+        engine
+            .record_provenance(jid, prov)
+            .expect("record provenance");
         drop(engine);
 
         let reopened =

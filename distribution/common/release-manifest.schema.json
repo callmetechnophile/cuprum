@@ -28,6 +28,15 @@
     "minimum_installer_version": { "type": "string", "minLength": 1 },
     "signature_algorithm": { "type": "string", "enum": ["rsa-sha256-x509", "gpg-detach-sha256"] },
     "signature_file": { "type": "string" },
+    "sbom": {
+      "type": "object",
+      "required": ["filename", "format", "sha256"],
+      "properties": {
+        "filename": { "type": "string", "minLength": 1 },
+        "format": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
     "artifacts": {
       "type": "object",
       "minProperties": 1,

@@ -46,6 +46,8 @@ pub struct ActivityEventRecord {
 pub struct PersistentExecutionProvenance {
     pub job_id: String,
     pub session_id: String,
+    #[serde(default)]
+    pub os_user_id: String,
     pub tool_id: String,
     pub tool_version: Option<String>,
     pub execution_environment: String,
@@ -216,15 +218,16 @@ pub fn save_provenance(
     conn.execute(
         "
         INSERT OR REPLACE INTO job_provenance (
-            job_id, session_id, tool_id, tool_version, execution_environment,
+            job_id, session_id, os_user_id, tool_id, tool_version, execution_environment,
             container_id, container_image, image_digest, podman_version,
             dependencies_json, execution_config_json, hardware_json,
             inputs_json, outputs_json, exit_code, completed_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
         ",
         params![
             prov.job_id,
             prov.session_id,
+            prov.os_user_id,
             prov.tool_id,
             prov.tool_version,
             prov.execution_environment,
@@ -249,31 +252,32 @@ pub fn get_provenance(
     job_id: &str,
 ) -> Result<Option<PersistentExecutionProvenance>, SessionError> {
     conn.query_row(
-        "SELECT job_id, session_id, tool_id, tool_version, execution_environment, container_id, container_image, image_digest, podman_version, dependencies_json, execution_config_json, hardware_json, inputs_json, outputs_json, exit_code, completed_at FROM job_provenance WHERE job_id = ?1",
+        "SELECT job_id, session_id, os_user_id, tool_id, tool_version, execution_environment, container_id, container_image, image_digest, podman_version, dependencies_json, execution_config_json, hardware_json, inputs_json, outputs_json, exit_code, completed_at FROM job_provenance WHERE job_id = ?1",
         params![job_id],
         |r| {
-            let deps_raw: String = r.get(9)?;
-            let cfg_raw: String = r.get(10)?;
-            let hw_raw: String = r.get(11)?;
-            let in_raw: String = r.get(12)?;
-            let out_raw: String = r.get(13)?;
+            let deps_raw: String = r.get(10)?;
+            let cfg_raw: String = r.get(11)?;
+            let hw_raw: String = r.get(12)?;
+            let in_raw: String = r.get(13)?;
+            let out_raw: String = r.get(14)?;
             Ok(PersistentExecutionProvenance {
                 job_id: r.get(0)?,
                 session_id: r.get(1)?,
-                tool_id: r.get(2)?,
-                tool_version: r.get(3)?,
-                execution_environment: r.get(4)?,
-                container_id: r.get(5)?,
-                container_image: r.get(6)?,
-                image_digest: r.get(7)?,
-                podman_version: r.get(8)?,
+                os_user_id: r.get(2)?,
+                tool_id: r.get(3)?,
+                tool_version: r.get(4)?,
+                execution_environment: r.get(5)?,
+                container_id: r.get(6)?,
+                container_image: r.get(7)?,
+                image_digest: r.get(8)?,
+                podman_version: r.get(9)?,
                 dependencies: serde_json::from_str(&deps_raw).unwrap_or_default(),
                 execution_config: serde_json::from_str(&cfg_raw).unwrap_or(serde_json::Value::Null),
                 hardware: serde_json::from_str(&hw_raw).unwrap_or(serde_json::Value::Null),
                 inputs: serde_json::from_str(&in_raw).unwrap_or(serde_json::Value::Null),
                 outputs: serde_json::from_str(&out_raw).unwrap_or(serde_json::Value::Null),
-                exit_code: r.get(14)?,
-                completed_at: r.get(15)?,
+                exit_code: r.get(15)?,
+                completed_at: r.get(16)?,
             })
         },
     )

@@ -270,6 +270,8 @@ class FolderConnectionConfig:
     sync_projects: bool = False
     sync_results: bool = False
     account_email: str | None = None
+    provider_sub: str | None = None
+    os_user_id: str | None = None
 
     def to_safe_yaml_dict(self) -> dict[str, Any]:
         return {
@@ -284,6 +286,8 @@ class FolderConnectionConfig:
             "sync_projects": self.sync_projects,
             "sync_results": self.sync_results,
             "account_email": self.account_email,
+            "provider_sub": self.provider_sub,
+            "os_user_id": self.os_user_id,
         }
 
 
@@ -429,6 +433,8 @@ class DriveAdapter:
             sync_projects=bool(raw.get("sync_projects", False)),
             sync_results=bool(raw.get("sync_results", False)),
             account_email=raw.get("account_email"),
+            provider_sub=raw.get("provider_sub"),
+            os_user_id=raw.get("os_user_id"),
         )
 
     def save_folder_config(self, config: FolderConnectionConfig, path: Path | None = None) -> Path | None:
@@ -541,6 +547,9 @@ class DriveAdapter:
                 account_email=email,
                 display_name=display,
                 environment=token.environment,
+                provider_sub=token.provider_sub,
+                email_verified=token.email_verified,
+                os_user_id=token.os_user_id,
             )
             self._credential_store.save_token(self._profile, updated)
         return info
@@ -656,6 +665,8 @@ class DriveAdapter:
             sync_projects=sync_projects,
             sync_results=sync_results,
             account_email=acct_email,
+            provider_sub=token.provider_sub,
+            os_user_id=token.os_user_id,
         )
         self.save_folder_config(conn_cfg, path=config_path)
 

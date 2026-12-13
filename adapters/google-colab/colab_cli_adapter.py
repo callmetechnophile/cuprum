@@ -11,7 +11,10 @@ never assumes nested Podman inside Colab, and never logs credentials.
 
 from __future__ import annotations
 
+import hashlib
+import inspect
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -65,9 +68,25 @@ class CliRunner(Protocol):
 
 
 class SubprocessCliRunner:
-    def run(self, args: list[str], timeout: float = 60.0) -> CliResult:
+    def run(
+        self,
+        args: list[str],
+        timeout: float = 60.0,
+        env_overrides: dict[str, str] | None = None,
+    ) -> CliResult:
         try:
-            proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
+            proc_env = None
+            if env_overrides:
+                proc_env = os.environ.copy()
+                proc_env.update(env_overrides)
+            proc = subprocess.run(
+                args,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=proc_env,
+                check=False,
+            )
             return CliResult(returncode=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
         except subprocess.TimeoutExpired as exc:
             raise ColabTimeoutError(
@@ -97,13 +116,48 @@ class ColabJobResult:
 
 
 class GoogleColabCliAdapter:
-    """Version-aware adapter around official `google-colab-cli`."""
+    """Version-aware adapter around official `google-colab-cli` with per-account config isolation."""
 
-    def __init__(self, runner: CliRunner | None = None, cli_bin: str = "colab") -> None:
+    def __init__(
+        self,
+        runner: CliRunner | None = None,
+        cli_bin: str = "colab",
+        *,
+        account_id: str | None = None,
+        config_root: Path | None = None,
+    ) -> None:
         self._runner: CliRunner = runner or SubprocessCliRunner()
         self._cli_bin = cli_bin
+        self._account_id = account_id
+        self._config_root = config_root
         self._cached_capabilities: set[str] | None = None
         self._cached_subcommand_flags: dict[str, set[str]] = {}
+
+    def _isolated_env(self) -> dict[str, str] | None:
+        if not self._account_id:
+            return None
+        acct_hash = hashlib.sha256(self._account_id.strip().lower().encode("utf-8")).hexdigest()[:16]
+        base = self._config_root or (
+            Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config")))
+            / "cuprum"
+            / "colab_accounts"
+        )
+        acct_cfg = base / acct_hash
+        acct_cfg.mkdir(parents=True, exist_ok=True)
+        if os.name != "nt":
+            os.chmod(acct_cfg, 0o700)
+        return {"XDG_CONFIG_HOME": str(acct_cfg), "COLAB_CONFIG_DIR": str(acct_cfg)}
+
+    def _exec_runner(self, args: list[str], *, timeout: float) -> CliResult:
+        iso_env = self._isolated_env()
+        if iso_env is not None:
+            try:
+                sig = inspect.signature(self._runner.run)
+                if "env_overrides" in sig.parameters:
+                    return self._runner.run(args, timeout=timeout, env_overrides=iso_env)  # type: ignore[call-arg]
+            except (TypeError, ValueError):
+                pass
+        return self._runner.run(args, timeout=timeout)
 
     def detect_cli(self) -> str | None:
         if isinstance(self._runner, SubprocessCliRunner):
@@ -111,9 +165,9 @@ class GoogleColabCliAdapter:
         return self._cli_bin
 
     def get_cli_version(self) -> tuple[int, int, int]:
-        res = self._runner.run([self._cli_bin, "version"], timeout=10.0)
+        res = self._exec_runner([self._cli_bin, "version"], timeout=10.0)
         if res.returncode != 0:
-            res = self._runner.run([self._cli_bin, "--version"], timeout=10.0)
+            res = self._exec_runner([self._cli_bin, "--version"], timeout=10.0)
         if res.returncode != 0:
             raise UnsupportedColabCliVersionError(
                 redact_sensitive_text(f"Failed to query Colab CLI version: {res.stderr or res.stdout}")
@@ -134,7 +188,7 @@ class GoogleColabCliAdapter:
     def discover_capabilities(self, *, force_refresh: bool = False) -> set[str]:
         if self._cached_capabilities is not None and not force_refresh:
             return set(self._cached_capabilities)
-        res = self._runner.run([self._cli_bin, "--help"], timeout=10.0)
+        res = self._exec_runner([self._cli_bin, "--help"], timeout=10.0)
         if res.returncode != 0:
             raise ColabAdapterError(
                 redact_sensitive_text(f"Failed inspecting `colab --help`: {res.stderr}")
@@ -173,7 +227,7 @@ class GoogleColabCliAdapter:
     def _discover_subcommand_flags(self, subcommand: str) -> set[str]:
         if subcommand in self._cached_subcommand_flags:
             return set(self._cached_subcommand_flags[subcommand])
-        res = self._runner.run([self._cli_bin, subcommand, "--help"], timeout=10.0)
+        res = self._exec_runner([self._cli_bin, subcommand, "--help"], timeout=10.0)
         if res.returncode != 0:
             self._cached_subcommand_flags[subcommand] = set()
             return set()
@@ -182,7 +236,7 @@ class GoogleColabCliAdapter:
         return set(flags)
 
     def _run_checked(self, args: list[str], *, timeout: float = 60.0) -> CliResult:
-        res = self._runner.run(args, timeout=timeout)
+        res = self._exec_runner(args, timeout=timeout)
         combined = f"{res.stdout}\n{res.stderr}".lower()
         if res.returncode != 0:
             if any(

@@ -11,6 +11,8 @@ path = "src/main.rs"
 [dependencies]
 environment-engine = { path = "../environment-engine" }
 ipc-server = { path = "../ipc-server" }
+registry-engine = { path = "../registry-engine" }
+resolver-engine = { path = "../resolver-engine" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

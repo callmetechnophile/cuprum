@@ -28,6 +28,8 @@ for _p in (str(DRIVE_DIR), str(COLAB_DIR)):
         sys.path.insert(0, _p)
 
 from dataclasses import asdict
+from datetime import datetime, timezone
+import hashlib
 from colab_cli_adapter import (  # noqa: E402
     ColabAdapterError,
     ColabAuthenticationError,
@@ -35,13 +37,21 @@ from colab_cli_adapter import (  # noqa: E402
     UnsupportedColabCapabilityError,
 )
 from cuprum_api.authentication import (  # noqa: E402
+    DEFAULT_AUTH_SCOPES,
     AuthenticationError,
+    CredentialStore,
     LoopbackOAuthFlow,
     OAuth2ClientConfig,
+    PickerSelectionGrant,
     TokenExpiredError,
-    WindowsDpapiCredentialStore,
+    authorize_folder_via_picker,
+    build_platform_credential_store,
+    current_os_user_id,
     generate_pkce_challenge,
+    pop_pending_pkce_state,
     redact_sensitive_text,
+    save_pending_pkce_state,
+    validate_explicit_account_identifier,
 )
 from cuprum_api.colab_adapter import ColabAdapter  # noqa: E402
 from cuprum_api.drive_adapter import (  # noqa: E402
@@ -58,7 +68,13 @@ PROTOCOL_VERSION = "1.0"
 
 PERMITTED_OPERATIONS: dict[str, set[str]] = {
     "google_oauth": {"build_auth_url", "authenticate", "refresh", "revoke", "account_status"},
-    "google_drive": {"validate_folder", "initialize_folder", "sync_bidirectional", "list_files"},
+    "google_drive": {
+        "open_picker",
+        "validate_folder",
+        "initialize_folder",
+        "sync_bidirectional",
+        "list_files",
+    },
     "google_colab": {
         "detect_cli",
         "discover_capabilities",
@@ -76,14 +92,8 @@ PERMITTED_OPERATIONS: dict[str, set[str]] = {
 }
 
 
-def _default_credential_store(environment: str = "prod") -> WindowsDpapiCredentialStore:
-    if os.name == "nt":
-        store_dir = Path(os.environ.get("LOCALAPPDATA", r"D:\Electronics")) / "Cuprum" / "secrets" / "tokens"
-        return WindowsDpapiCredentialStore(store_dir, environment=environment, allow_linux_file_fallback=False)
-    # In WSL2 / Linux, store encrypted DPAPI blobs or 0600 Linux secrets strictly on POSIX ext4 filesystem
-    xdg_data = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
-    store_dir = xdg_data / "cuprum" / "secrets" / "tokens"
-    return WindowsDpapiCredentialStore(store_dir, environment=environment, allow_linux_file_fallback=True)
+def _default_credential_store(environment: str = "prod") -> CredentialStore:
+    return build_platform_credential_store(environment=environment)
 
 
 def _assert_workspace_path_contained(candidate: Path, *, allow_missing: bool = False) -> Path:
@@ -97,11 +107,47 @@ def _assert_workspace_path_contained(candidate: Path, *, allow_missing: bool = F
     return resolved
 
 
-def _pending_pkce_path(state: str, env_name: str) -> Path:
-    safe = "".join(ch for ch in state if ch.isalnum() or ch in "-_")
-    base = Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local" / "state"))) / "cuprum" / "pkce"
-    base.mkdir(parents=True, exist_ok=True)
-    return base / f"{env_name}_{safe}.json"
+def _resolve_account_key(payload: dict[str, Any], *, required: bool = True) -> str:
+    raw = str(
+        payload.get("account_sub")
+        or payload.get("provider_sub")
+        or payload.get("account_email")
+        or ""
+    ).strip()
+    if not raw:
+        if required:
+            raise AuthenticationError(
+                "Explicit account identifier (`account_sub` or verified `account_email`) is required."
+            )
+        return ""
+    return validate_explicit_account_identifier(raw)
+
+
+def _load_account_token(store: CredentialStore, payload: dict[str, Any]):
+    candidates = [
+        str(payload[k]).strip()
+        for k in ("account_sub", "provider_sub", "account_email")
+        if payload.get(k)
+    ]
+    for cand in candidates:
+        validate_explicit_account_identifier(cand)
+        tok = store.load_token(cand)
+        if tok is not None:
+            return cand, tok
+    return (candidates[0] if candidates else ""), None
+
+
+def _account_config_path(ws_dir: Path, account_key: str) -> Path:
+    sub_hash = hashlib.sha256(account_key.strip().lower().encode("utf-8")).hexdigest()[:16]
+    # Avoid double `metadata/metadata` when ws_dir already ends in `metadata`
+    meta_dir = ws_dir if ws_dir.name == "metadata" else (ws_dir / "metadata")
+    return meta_dir / "drive" / f"drive_{sub_hash}.yaml"
+
+
+def _epoch_to_iso(epoch: float | None) -> str | None:
+    if epoch is None:
+        return None
+    return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
 
 
 def _error_response(
@@ -147,19 +193,24 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
     env_name = str(payload.get("environment") or os.environ.get("CUPRUM_ENV") or "prod").strip().lower()
 
     try:
+        os_user = current_os_user_id()
         if service == "google_oauth":
             store = _default_credential_store(environment=env_name)
-            account_key = str(payload.get("account_email") or "default").strip() or "default"
+            backend_name = getattr(store, "backend_name", "secure_store")
             if operation == "account_status":
-                tok = store.load_token(account_key)
+                account_key = _resolve_account_key(payload, required=True)
+                _, tok = _load_account_token(store, payload)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
                     "data": {
                         "authenticated": tok is not None,
-                        "account_email": (tok.account_email if tok else None) or (None if account_key == "default" else account_key),
-                        "credential_store_backend": store.backend_name,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else None,
+                        "account_email": (tok.account_email if tok else None),
+                        "email_verified": tok.email_verified if tok else False,
+                        "credential_store_backend": backend_name,
                         "summary": tok.to_safe_summary() if tok else None,
                     },
                 }
@@ -169,32 +220,47 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
             if operation == "build_auth_url" or (operation == "authenticate" and payload.get("print_url_only")):
                 pkce = generate_pkce_challenge()
                 redirect_uri = str(payload.get("redirect_uri") or "http://127.0.0.1:0/callback")
-                auth_url = flow.build_authorization_url(redirect_uri=redirect_uri, pkce=pkce)
-                pkce_file = _pending_pkce_path(pkce.state, env_name)
-                pkce_file.write_text(
-                    json.dumps({"code_verifier": pkce.code_verifier, "redirect_uri": redirect_uri}),
-                    encoding="utf-8",
+                login_hint = str(payload.get("account_email") or "").strip() or None
+                auth_url = flow.build_authorization_url(
+                    redirect_uri=redirect_uri,
+                    pkce=pkce,
+                    scopes=DEFAULT_AUTH_SCOPES,
+                    login_hint=login_hint,
                 )
-                try:
-                    os.chmod(pkce_file, 0o600)
-                except OSError:
-                    pass
+                save_pending_pkce_state(
+                    pkce.state,
+                    {"code_verifier": pkce.code_verifier, "redirect_uri": redirect_uri},
+                    environment=env_name,
+                )
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
                     "data": {
                         "environment": env_name,
+                        "os_user_id": os_user,
                         "client_id": cfg.client_id,
                         "auth_url": auth_url,
                         "state": pkce.state,
+                        "scopes": list(DEFAULT_AUTH_SCOPES),
                         "scope": "https://www.googleapis.com/auth/drive.file",
                     },
                 }
             if operation == "authenticate":
-                token = flow.run_local_browser_flow(open_browser=bool(payload.get("open_browser", True)))
-                resolved_key = token.account_email or account_key
-                store.save_token(resolved_key, token)
+                login_hint = str(payload.get("account_email") or "").strip() or None
+                token = flow.run_local_browser_flow(
+                    open_browser=bool(payload.get("open_browser", True)),
+                    login_hint=login_hint,
+                    require_verified_oidc=True,
+                )
+                primary_key = token.provider_sub or token.account_email
+                if not primary_key:
+                    raise AuthenticationError(
+                        "OIDC authentication completed without verified `sub` or `account_email`."
+                    )
+                store.save_token(primary_key, token)
+                if token.account_email and token.account_email != primary_key:
+                    store.save_token(token.account_email, token)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
@@ -202,20 +268,30 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "data": {
                         "authenticated": True,
                         "environment": env_name,
-                        "account_email": token.account_email or resolved_key,
+                        "os_user_id": token.os_user_id or os_user,
+                        "provider_sub": token.provider_sub,
+                        "account_email": token.account_email,
+                        "email_verified": token.email_verified,
+                        "display_name": token.display_name,
                         "scopes": list(token.scopes),
                         "has_refresh_token": bool(token.refresh_token),
-                        "credential_store_backend": store.backend_name,
+                        "expires_at": _epoch_to_iso(token.expires_at_epoch),
+                        "credential_store_backend": backend_name,
                         "summary": token.to_safe_summary(),
                     },
                 }
             if operation == "refresh":
-                tok = store.load_token(account_key)
+                account_key = _resolve_account_key(payload, required=True)
+                matched_key, tok = _load_account_token(store, payload)
                 if tok is None or not tok.refresh_token:
                     return _error_response(request_id, "OAUTH_NO_REFRESH_TOKEN", "No stored refresh token.")
+                if payload.get("account_sub") and tok.provider_sub and payload["account_sub"] != tok.provider_sub:
+                    raise AuthenticationError("Cross-account refresh mismatch (`account_sub` differs).")
                 refreshed = flow.refresh_access_token(tok)
-                resolved_key = refreshed.account_email or account_key
-                store.save_token(resolved_key, refreshed)
+                canonical = refreshed.provider_sub or refreshed.account_email or matched_key or account_key
+                store.save_token(canonical, refreshed)
+                if refreshed.account_email and refreshed.account_email != canonical:
+                    store.save_token(refreshed.account_email, refreshed)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
@@ -223,33 +299,110 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "data": {
                         "refreshed": True,
                         "environment": env_name,
-                        "account_email": refreshed.account_email or resolved_key,
+                        "os_user_id": refreshed.os_user_id or os_user,
+                        "provider_sub": refreshed.provider_sub,
+                        "account_email": refreshed.account_email or account_key,
+                        "email_verified": refreshed.email_verified,
                         "scopes": list(refreshed.scopes),
                         "has_refresh_token": bool(refreshed.refresh_token),
-                        "credential_store_backend": store.backend_name,
+                        "expires_at": _epoch_to_iso(refreshed.expires_at_epoch),
+                        "credential_store_backend": backend_name,
                         "summary": refreshed.to_safe_summary(),
                     },
                 }
             if operation == "revoke":
-                revoked = flow.revoke_and_logout(store, account_key)
+                account_key = _resolve_account_key(payload, required=True)
+                matched_key, tok = _load_account_token(store, payload)
+                revoked = False
+                if tok is not None:
+                    revoked = flow.revoke_and_logout(store, matched_key or account_key)
+                if tok and tok.account_email and tok.account_email != matched_key:
+                    store.delete_token(tok.account_email)
+                if tok and tok.provider_sub and tok.provider_sub != matched_key:
+                    store.delete_token(tok.provider_sub)
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
-                    "data": {"revoked": revoked, "environment": env_name, "account_email": account_key},
+                    "data": {
+                        "revoked": revoked,
+                        "environment": env_name,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else payload.get("account_sub"),
+                        "account_email": (tok.account_email if tok else None) or payload.get("account_email") or account_key,
+                    },
                 }
 
         if service == "google_drive":
             store = _default_credential_store(environment=env_name)
-            account_key = str(payload.get("account_email") or "default").strip() or "default"
+            account_key = _resolve_account_key(payload, required=True)
+            matched_key, tok = _load_account_token(store, payload)
+            effective_profile = matched_key or account_key
+            flow = None
+            try:
+                cfg = OAuth2ClientConfig.from_env(environment=env_name)
+                flow = LoopbackOAuthFlow(cfg)
+            except AuthenticationError:
+                cfg = None
+
+            if operation == "open_picker":
+                if tok is None:
+                    raise AuthenticationError("Authenticate with `cuprum auth login` before opening Google Picker.")
+                if tok.is_expired():
+                    if flow is None or not tok.refresh_token:
+                        raise TokenExpiredError("Access token expired before opening Google Picker.")
+                    tok = flow.refresh_access_token(tok)
+                    store.save_token(effective_profile, tok)
+                if cfg is None:
+                    cfg = OAuth2ClientConfig.from_env(environment=env_name)
+                picker = LocalGooglePickerFlow(
+                    app_id=cfg.project_number,
+                    developer_key=cfg.picker_api_key,
+                )
+                selection = picker.run_picker(
+                    tok,
+                    open_browser=bool(payload.get("open_browser", True)),
+                )
+                updated_tok = authorize_folder_via_picker(
+                    tok,
+                    PickerSelectionGrant(
+                        folder_id=selection["folder_id"],
+                        granted_by_picker=True,
+                    ),
+                )
+                store.save_token(effective_profile, updated_tok)
+                if updated_tok.account_email and updated_tok.account_email != effective_profile:
+                    store.save_token(updated_tok.account_email, updated_tok)
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": {
+                        "environment": env_name,
+                        "os_user_id": os_user,
+                        "provider_sub": updated_tok.provider_sub,
+                        "account_email": updated_tok.account_email or payload.get("account_email") or account_key,
+                        "selection_method": "picker",
+                        "folder_id": selection["folder_id"],
+                        "folder_name": selection["folder_name"],
+                        "folder_url": selection["folder_url"],
+                    },
+                }
+
             backend = GoogleDriveV3Backend()
-            ws_dir = Path(os.environ.get("CUPRUM_WORKSPACE_ROOT") or (REPO_ROOT / "metadata"))
-            drive_cfg = payload.get("config_path") or (ws_dir / "metadata" / "drive.yaml")
+            ws_dir = Path(os.environ.get("CUPRUM_WORKSPACE_ROOT") or REPO_ROOT)
+            raw_cfg = payload.get("config_path")
+            drive_cfg = (
+                _assert_workspace_path_contained(Path(str(raw_cfg)), allow_missing=True)
+                if raw_cfg
+                else _account_config_path(ws_dir, tok.provider_sub or account_key if tok else account_key)
+            )
             adapter = DriveAdapter(
                 backend=backend,
                 credential_store=store,
-                config_path=Path(drive_cfg) if drive_cfg else None,
-                account_profile=account_key,
+                config_path=drive_cfg,
+                profile=effective_profile,
+                oauth_flow=flow,
             )
             if payload.get("folder_url") and operation == "sync_bidirectional":
                 adapter.connect_folder(
@@ -302,12 +455,18 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "data": {
                         "connected": res.connected,
                         "environment": env_name,
-                        "account_email": account_key,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else res.config.provider_sub,
+                        "account_email": (tok.account_email if tok else None) or res.config.account_email or account_key,
                         "folder_id": res.config.folder_id,
-                        "can_read": res.permissions.can_read,
-                        "can_create": res.permissions.can_create,
-                        "can_update": res.permissions.can_update,
-                        "can_delete": res.permissions.can_delete,
+                        "folder_name": res.config.folder_name,
+                        "folder_url": res.config.folder_url,
+                        "cuprum_root_id": res.config.cuprum_root_id,
+                        "subfolders": res.config.subfolders,
+                        "can_read": res.permissions.can_read if hasattr(res, "permissions") else res.config.capabilities.can_read,
+                        "can_create": res.permissions.can_create if hasattr(res, "permissions") else res.config.capabilities.can_create,
+                        "can_update": res.permissions.can_update if hasattr(res, "permissions") else res.config.capabilities.can_update,
+                        "can_delete": res.permissions.can_delete if hasattr(res, "permissions") else res.config.capabilities.can_delete,
                         "trashed": False,
                         "message": res.message,
                         "security_warnings": res.security_warnings,
@@ -321,6 +480,8 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     verify_write=bool(payload.get("verify_write", True)),
                     require_picker_grant=not bool(payload.get("allow_public_link", False)),
                     allow_public_link=bool(payload.get("allow_public_link", False)),
+                    sync_projects=bool(payload.get("sync_projects", False)),
+                    sync_results=bool(payload.get("sync_results", False)),
                 )
                 return {
                     "protocol_version": PROTOCOL_VERSION,
@@ -328,10 +489,14 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "status": "success",
                     "data": {
                         "environment": env_name,
-                        "account_email": account_key,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else res.config.provider_sub,
+                        "account_email": (tok.account_email if tok else None) or res.config.account_email or account_key,
                         "folder_id": res.config.folder_id,
                         "cuprum_root_id": res.config.cuprum_root_id,
                         "subfolders": res.config.subfolders,
+                        "sync_projects": res.config.sync_projects,
+                        "sync_results": res.config.sync_results,
                         "initialized_subfolders": res.initialized_subfolders,
                         "config": res.config.to_safe_yaml_dict(),
                     },
@@ -346,7 +511,9 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     "status": "success",
                     "data": {
                         "environment": env_name,
-                        "account_email": account_key,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else None,
+                        "account_email": (tok.account_email if tok else None) or account_key,
                         "folder_id": adapter._folder_config.folder_id if adapter._folder_config else None,
                         "uploaded_count": len(res.get("uploaded", [])),
                         "downloaded_count": len(res.get("downloaded", [])),
@@ -356,7 +523,11 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                 }
 
         if service == "google_colab":
-            cli = GoogleColabCliAdapter()
+            acct_key = _resolve_account_key(
+                payload,
+                required=operation not in {"detect_cli", "discover_capabilities"},
+            )
+            cli = GoogleColabCliAdapter(account_id=acct_key or None)
             if operation == "detect_cli":
                 detected = cli.detect_cli()
                 return {

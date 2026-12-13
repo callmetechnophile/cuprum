@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import hashlib
 import http.server
 import json
@@ -472,6 +473,9 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
         if token.is_expired():
             raise TokenExpiredError("Cannot open Google Picker with an expired access token.")
         csrf_state = secrets.token_urlsafe(24)
+        picker_nonce = secrets.token_urlsafe(24)
+        nonce_lock = threading.Lock()
+        nonce_consumed = {"used": False}
         html_payload = self.build_picker_html(access_token=token.access_token, csrf_state=csrf_state).encode("utf-8")
         result_box: dict[str, Any] = {}
         done = threading.Event()
@@ -482,6 +486,23 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
                 if parsed.path != "/picker":
                     self.send_response(404)
                     self.end_headers()
+                    return
+                qs = urllib.parse.parse_qs(parsed.query)
+                supplied_nonce = (qs.get("token") or [""])[0]
+                with nonce_lock:
+                    valid_nonce = (
+                        not nonce_consumed["used"]
+                        and bool(supplied_nonce)
+                        and hmac.compare_digest(supplied_nonce, picker_nonce)
+                    )
+                    if valid_nonce:
+                        nonce_consumed["used"] = True
+                if not valid_nonce:
+                    self.send_response(403)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Cache-Control", "no-store")
+                    self.end_headers()
+                    self.wfile.write(b'{"error":"invalid_or_replayed_picker_token"}')
                     return
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -502,7 +523,7 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
                     return
                 raw = self.rfile.read(length)
                 data = json.loads(raw.decode("utf-8"))
-                if data.get("state") != csrf_state:
+                if not hmac.compare_digest(str(data.get("state", "")), csrf_state):
                     self.send_response(403)
                     self.end_headers()
                     result_box.update({"state": data.get("state"), "error": "csrf_mismatch"})
@@ -521,7 +542,7 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
 
         server = http.server.HTTPServer(("127.0.0.1", 0), _PickerHandler)
         port = server.server_address[1]
-        picker_url = f"http://127.0.0.1:{port}/picker"
+        picker_url = f"http://127.0.0.1:{port}/picker?token={urllib.parse.quote(picker_nonce)}"
         srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
         srv_thread.start()
         try:
@@ -707,6 +728,7 @@ class StatefulMockDriveBackend:
         parent = self.folders.get(parent_id)
         if parent is None or not parent.capabilities.can_create or not parent.capabilities.can_update:
             raise DriveInsufficientPermissionsError(f"Folder `{parent_id}` lacks create/update permissions.")
+        self._check_owner(token, parent)
         fid = f"probe_{uuid.uuid4().hex[:10]}"
         self.probes_created.append(fid)
         return fid
@@ -721,6 +743,7 @@ class StatefulMockDriveBackend:
         node = self.folders.get(folder_id)
         if node is None or not node.accessible:
             raise DriveFolderNotFoundError(f"Folder `{folder_id}` does not exist or is inaccessible.")
+        self._check_owner(token, node)
         if not node.capabilities.can_read:
             raise DriveAccessDeniedError(f"Read permission denied on folder `{folder_id}`.")
         return [rf for rf in self.files_by_id.values() if rf.parent_id == folder_id]
@@ -747,6 +770,7 @@ class StatefulMockDriveBackend:
         parent = self.folders.get(folder_id)
         if parent is None or not parent.accessible:
             raise DriveAccessDeniedError(f"Target folder `{folder_id}` inaccessible.")
+        self._check_owner(token, parent)
 
         now = datetime.now(timezone.utc).isoformat()
         target_id = existing_file_id

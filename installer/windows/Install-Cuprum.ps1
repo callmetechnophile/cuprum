@@ -9,6 +9,8 @@
 param(
     [string]$InstallRoot = "D:\Electronics",
     [string]$WorkspaceRoot = "",
+    [string]$ProjectsRoot = "",
+    [string]$ResultsRoot = "",
     [string]$PackagesRoot = "D:\Packages",
     [string]$RepoRoot = "",
     [string]$WslStorageRoot = "",
@@ -127,6 +129,8 @@ if (-not $DryRun) {
     $cfgDir = Join-Path $WorkspaceRoot "config"
     New-Item -ItemType Directory -Force -Path $cfgDir | Out-Null
     $wsWsl = ConvertTo-CuprumWslPath -WinPath $WorkspaceRoot
+    $projWsl = if ($ProjectsRoot) { ConvertTo-CuprumWslPath -WinPath $ProjectsRoot } else { "$wsWsl/projects" }
+    $resWsl = if ($ResultsRoot) { ConvertTo-CuprumWslPath -WinPath $ResultsRoot } else { "$wsWsl/results" }
     $pkgWsl = ConvertTo-CuprumWslPath -WinPath $PackagesRoot
     $repoWsl = ConvertTo-CuprumWslPath -WinPath $RepoRoot
     $archStr = if ($env:PROCESSOR_ARCHITECTURE -match 'ARM64') { "arm64" } else { "amd64" }
@@ -137,8 +141,8 @@ installation:
   architecture: $archStr
   workspace:
     root: "$wsWsl"
-    projects: "$wsWsl/projects"
-    results: "$wsWsl/results"
+    projects: "$projWsl"
+    results: "$resWsl"
     registry: "$wsWsl/registry"
     metadata: "$wsWsl/metadata"
     backups: "$wsWsl/backups"

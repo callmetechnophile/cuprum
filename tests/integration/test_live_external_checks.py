@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -93,14 +94,31 @@ def test_live_podman_and_buildah_integration(tmp_path: Path) -> None:
 
 
 def test_live_google_drive_integration() -> None:
-    client_json = os.environ.get("CUPRUM_GOOGLE_OAUTH_CLIENT")
+    access_token = os.environ.get("CUPRUM_TEST_DRIVE_ACCESS_TOKEN")
     folder_url = os.environ.get("CUPRUM_TEST_DRIVE_FOLDER")
-    if not client_json or not folder_url:
+    if not access_token or not folder_url:
         pytest.skip(
-            "BLOCKED: Live Google OAuth client JSON (CUPRUM_GOOGLE_OAUTH_CLIENT) or "
-            "test folder URL (CUPRUM_TEST_DRIVE_FOLDER) not configured."
+            "BLOCKED_EXTERNAL: Live Google Drive test requires CUPRUM_TEST_DRIVE_ACCESS_TOKEN "
+            "and CUPRUM_TEST_DRIVE_FOLDER environment variables."
         )
-    pytest.skip("BLOCKED: Interactive OAuth browser consent flow requires manual user authorization.")
+    sys.path.insert(0, str(ROOT_DIR / "adapters" / "google-drive"))
+    from cuprum_api.authentication import OAuthTokenBundle  # noqa: E402
+    from cuprum_api.drive_adapter import parse_drive_folder_url  # noqa: E402
+    from google_drive_v3 import GoogleDriveV3Backend  # noqa: E402
+
+    folder_id = parse_drive_folder_url(folder_url)
+    bundle = OAuthTokenBundle(
+        access_token=access_token,
+        refresh_token=None,
+        expires_at_epoch=time.time() + 3600,
+        account_email=os.environ.get("CUPRUM_TEST_DRIVE_EMAIL", "live-test@example.com"),
+    )
+    backend = GoogleDriveV3Backend()
+    meta = backend.get_folder_metadata(bundle, folder_id)
+    assert meta.folder_id == folder_id
+    assert not meta.trashed
+    files = backend.list_files_in_folder(bundle, folder_id)
+    assert isinstance(files, list)
 
 
 def test_live_google_colab_integration() -> None:
@@ -148,12 +166,12 @@ def test_live_google_colab_integration() -> None:
         script_path = Path(tf.name)
     try:
         sess = adapter.create_session()
-        res = adapter.execute_script(sess.session_id, script_path)
+        res = adapter.execute_script(script_path, session=sess.session_name)
         assert res.exit_code == 0
-        adapter.stop_session(sess.session_id)
+        adapter.stop_session(session=sess.session_name)
     except ColabAuthenticationError:
         pytest.skip(
-            f"BLOCKED: Official google-colab-cli {'.'.join(map(str, ver))} verified, "
+            f"BLOCKED_EXTERNAL: Official google-colab-cli {'.'.join(map(str, ver))} verified, "
             "but live Colab runtime execution requires interactive browser OAuth login (`colab new`)."
         )
     finally:

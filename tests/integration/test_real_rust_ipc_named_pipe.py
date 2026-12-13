@@ -108,7 +108,7 @@ def test_real_cuprumd_named_pipe_rpc_streaming_and_persistence(tmp_path: Path) -
         events = list(transport.call_stream("start_job", {"job_id": job_id}))
         assert [e["sequence"] for e in events] == [1, 2, 3, 4, 5]
         assert events[0]["type"] == "response"
-        assert [e["stage"] for e in events if e["type"] == "progress"] == ["preparing", "running", "collecting"]
+        assert [e["stage"] for e in events if e["type"] == "progress"] == ["preparing", "running", "finalizing"]
         assert events[-1]["type"] == "complete"
         assert events[-1]["data"]["state"] == "running"
 

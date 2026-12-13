@@ -31,7 +31,8 @@ pub enum JobState {
     Preparing,
     Queued,
     Running,
-    Collecting,
+    #[serde(alias = "collecting")]
+    Finalizing,
     Completed,
     Failed,
     Cancelled,
@@ -48,7 +49,7 @@ impl JobState {
             Self::Preparing => "preparing",
             Self::Queued => "queued",
             Self::Running => "running",
-            Self::Collecting => "collecting",
+            Self::Finalizing => "finalizing",
             Self::Completed => "completed",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -65,7 +66,7 @@ impl JobState {
             "preparing" => Self::Preparing,
             "queued" => Self::Queued,
             "running" => Self::Running,
-            "collecting" => Self::Collecting,
+            "finalizing" | "collecting" => Self::Finalizing,
             "completed" => Self::Completed,
             "failed" => Self::Failed,
             "cancelled" => Self::Cancelled,
@@ -105,6 +106,8 @@ pub struct HybridWorkflowGraph {
 pub struct ScheduledJob {
     pub job_id: Uuid,
     pub tool_id: String,
+    #[serde(default)]
+    pub os_user_id: String,
     pub environment: ExecutionEnvironment,
     pub state: JobState,
     pub progress_percent: u8,
@@ -147,6 +150,7 @@ impl SchedulerEngine {
             CREATE TABLE IF NOT EXISTS jobs (
                 job_id TEXT PRIMARY KEY,
                 tool_id TEXT NOT NULL,
+                os_user_id TEXT NOT NULL DEFAULT '',
                 environment TEXT NOT NULL,
                 state TEXT NOT NULL,
                 progress_percent INTEGER NOT NULL,
@@ -159,6 +163,23 @@ impl SchedulerEngine {
             );
             ",
         )?;
+        let has_os_user = {
+            let mut stmt = conn.prepare("PRAGMA table_info(jobs)")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            let mut found = false;
+            for r in rows {
+                if r?.eq_ignore_ascii_case("os_user_id") {
+                    found = true;
+                }
+            }
+            found
+        };
+        if !has_os_user {
+            conn.execute(
+                "ALTER TABLE jobs ADD COLUMN os_user_id TEXT NOT NULL DEFAULT ''",
+                [],
+            )?;
+        }
 
         let mut engine = Self {
             jobs: HashMap::new(),
@@ -170,20 +191,21 @@ impl SchedulerEngine {
 
     fn load_from_sqlite(&mut self) -> Result<(), SchedulerError> {
         let mut stmt = self.conn.prepare(
-            "SELECT job_id, tool_id, environment, state, progress_percent, status_message, pid, exit_code, idempotent, created_at, updated_at FROM jobs",
+            "SELECT job_id, tool_id, os_user_id, environment, state, progress_percent, status_message, pid, exit_code, idempotent, created_at, updated_at FROM jobs",
         )?;
         let rows = stmt.query_map([], |row| {
             let job_id_str: String = row.get(0)?;
             let tool_id: String = row.get(1)?;
-            let env_str: String = row.get(2)?;
-            let state_str: String = row.get(3)?;
-            let progress: i64 = row.get(4)?;
-            let status_message: String = row.get(5)?;
-            let pid: Option<i64> = row.get(6)?;
-            let exit_code: Option<i64> = row.get(7)?;
-            let idempotent: i64 = row.get(8)?;
-            let created_str: String = row.get(9)?;
-            let updated_str: String = row.get(10)?;
+            let os_user_id: String = row.get(2)?;
+            let env_str: String = row.get(3)?;
+            let state_str: String = row.get(4)?;
+            let progress: i64 = row.get(5)?;
+            let status_message: String = row.get(6)?;
+            let pid: Option<i64> = row.get(7)?;
+            let exit_code: Option<i64> = row.get(8)?;
+            let idempotent: i64 = row.get(9)?;
+            let created_str: String = row.get(10)?;
+            let updated_str: String = row.get(11)?;
 
             let job_id = Uuid::parse_str(&job_id_str).unwrap_or_else(|_| Uuid::nil());
             let environment = match env_str.as_str() {
@@ -203,6 +225,7 @@ impl SchedulerEngine {
             Ok(ScheduledJob {
                 job_id,
                 tool_id,
+                os_user_id,
                 environment,
                 state: JobState::from_db(&state_str),
                 progress_percent: (progress as u8).min(100),
@@ -232,12 +255,13 @@ impl SchedulerEngine {
         };
         self.conn.execute(
             "INSERT OR REPLACE INTO jobs (
-                job_id, tool_id, environment, state, progress_percent, status_message,
+                job_id, tool_id, os_user_id, environment, state, progress_percent, status_message,
                 pid, exit_code, idempotent, created_at, updated_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 job.job_id.to_string(),
                 job.tool_id,
+                job.os_user_id,
                 env_str,
                 job.state.as_str(),
                 job.progress_percent as i64,
@@ -265,7 +289,7 @@ impl SchedulerEngine {
                     JobState::Validating
                         | JobState::Preparing
                         | JobState::Running
-                        | JobState::Collecting
+                        | JobState::Finalizing
                 )
             })
             .map(|(id, _)| *id)
@@ -294,10 +318,21 @@ impl SchedulerEngine {
         tool_id: impl Into<String>,
         idempotent: bool,
     ) -> ScheduledJob {
+        self.record_analyzed_job_for_user(job_id, tool_id, "", idempotent)
+    }
+
+    pub fn record_analyzed_job_for_user(
+        &mut self,
+        job_id: Uuid,
+        tool_id: impl Into<String>,
+        os_user_id: impl Into<String>,
+        idempotent: bool,
+    ) -> ScheduledJob {
         let now = Utc::now();
         let job = ScheduledJob {
             job_id,
             tool_id: tool_id.into(),
+            os_user_id: os_user_id.into(),
             environment: ExecutionEnvironment::Local,
             state: JobState::AwaitingConfirmation,
             progress_percent: 0,
@@ -339,15 +374,14 @@ impl SchedulerEngine {
         environment: ExecutionEnvironment,
     ) -> ScheduledJob {
         let now = Utc::now();
-        let created_at = self.jobs.get(&job_id).map(|j| j.created_at).unwrap_or(now);
-        let idempotent = self
-            .jobs
-            .get(&job_id)
-            .map(|j| j.idempotent)
-            .unwrap_or(false);
+        let existing = self.jobs.get(&job_id);
+        let created_at = existing.map(|j| j.created_at).unwrap_or(now);
+        let idempotent = existing.map(|j| j.idempotent).unwrap_or(false);
+        let os_user_id = existing.map(|j| j.os_user_id.clone()).unwrap_or_default();
         let job = ScheduledJob {
             job_id,
             tool_id: tool_id.into(),
+            os_user_id,
             environment,
             state: JobState::Queued,
             progress_percent: 10,
@@ -440,7 +474,7 @@ impl SchedulerEngine {
                 .ok_or(SchedulerError::JobNotFound(job_id))?;
             if job.state != JobState::Running
                 && job.state != JobState::Preparing
-                && job.state != JobState::Collecting
+                && job.state != JobState::Finalizing
             {
                 return Err(SchedulerError::InvalidTransition(
                     job_id, job.state, job.state,
@@ -469,7 +503,7 @@ impl SchedulerEngine {
                 .jobs
                 .get_mut(&job_id)
                 .ok_or(SchedulerError::JobNotFound(job_id))?;
-            if job.state != JobState::Running && job.state != JobState::Collecting {
+            if job.state != JobState::Running && job.state != JobState::Finalizing {
                 return Err(SchedulerError::InvalidTransition(
                     job_id,
                     job.state,

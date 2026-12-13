@@ -4,35 +4,45 @@
 
 Only the Cuprum maintainer performs this once:
 
-1. **Create / Select Google Cloud Project** and enable **Google Drive API** (and **Google Picker API** if using Option A Picker).
+1. **Create / Select Google Cloud Project** and enable **Google Drive API** and **Google Picker API**.
 2. **Configure OAuth Consent Screen:**
    - App name: `Cuprum Workstation`
-   - Scopes: add **only** non-sensitive `https://www.googleapis.com/auth/drive.file` (never request Gmail scopes or unrestricted `drive` scope).
-   - **Testing vs. Production Publishing:**
-     - In *Testing* mode, only up to 100 explicitly listed test users can sign in, and refresh tokens expire after 7 days.
-     - For public distribution across independent builders, submit the consent screen for **Production / Google OAuth verification** with homepage URL, privacy policy (`docs/google-drive-security.md` / privacy statement), and OAuth consent rationale showing `drive.file` only accesses files/folders explicitly selected or created by Cuprum.
+   - Scopes: request **only** `openid`, `https://www.googleapis.com/auth/userinfo.email`, `https://www.googleapis.com/auth/userinfo.profile`, and non-sensitive `https://www.googleapis.com/auth/drive.file` (never request Gmail scopes or unrestricted `drive` scope).
+   - **Testing vs. Production Publishing:** Submit for Google OAuth Verification before wide distribution; document `drive.file` per-folder consent.
 3. **Create Desktop OAuth 2.0 Client ID:**
-   - Type: **Desktop app**.
-   - Distribute `CUPRUM_GOOGLE_CLIENT_ID` (and `CUPRUM_ENV=dev|prod` separated client configs). Never commit real credentials or secrets into Git. Note that Google's Desktop `token` endpoint requires the Desktop client's `client_secret` parameter alongside PKCE `S256` (`code_verifier`), which Google classifies as non-confidential for installed desktop apps.
+   - Type: **Desktop app** (non-confidential client with mandatory PKCE `S256`).
+   - Distribute `CUPRUM_GOOGLE_CLIENT_ID` (and `CUPRUM_ENV=dev|prod` separated configs via `cuprum auth configure` outside Git). Never hardcode user tokens or commit OAuth secrets into Git.
 
-## Part 2: Builder Onboarding (No Cloud Console or API Key Required)
+## Part 2: Independent Builder Multi-Account Workflow
 
-Independent builders install Cuprum and never create a Google Cloud project, API key, or OAuth secret:
+Every builder authenticates independently with their own Google account and Drive folder:
 
-1. Ensure Cuprum has the application client config configured (`CUPRUM_GOOGLE_CLIENT_ID` or external `google-oauth-client.json` outside Git).
-2. Authenticate via default system browser (PKCE `S256` + loopback `http://127.0.0.1:<port>`):
+1. Configure local OAuth client metadata (outside source control):
    ```powershell
-   cuprum drive auth
+   cuprum auth configure --client-id <CLIENT_ID>
    ```
-3. Choose or connect a Drive folder:
-   - **Option A (Google Picker):** `cuprum drive picker`
+2. Sign in via default system browser (OIDC + PKCE `S256` + encrypted pending state + loopback `http://127.0.0.1:<port>`):
+   ```powershell
+   cuprum auth login
+   ```
+   Cuprum validates the verified OIDC `sub` identifier and `email_verified=true`, isolating credentials per `(os_user_id, environment, provider_sub)`.
+3. Manage multiple connected accounts safely:
+   ```powershell
+   cuprum auth status
+   cuprum auth accounts
+   cuprum auth switch <account_email_or_sub>
+   ```
+4. Select or connect a Drive folder for the active account:
+   - **Option A (Google Picker, single-use nonce + CSRF gated):** `cuprum drive picker`
    - **Option B (Manual URL):** `cuprum drive connect https://drive.google.com/drive/folders/<FOLDER_ID>`
-4. Inspect status (never displays tokens):
+5. Initialize & synchronize without duplicates:
    ```powershell
-   cuprum drive status
+   cuprum drive initialize
+   cuprum drive sync
+   cuprum drive conflicts
    ```
-5. Disconnect or revoke at any time:
+6. Disconnect or revoke tokens cleanly at any time:
    ```powershell
-   cuprum drive disconnect
-   cuprum drive revoke
+   cuprum auth logout <account>
+   cuprum auth revoke <account>
    ```

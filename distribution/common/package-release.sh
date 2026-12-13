@@ -46,7 +46,8 @@ build_arch_archive() {
   trap 'rm -rf "${stage}"' RETURN
 
   mkdir -p "${stage}/cuprum/bin" "${stage}/cuprum/registry" "${stage}/cuprum/systemd" \
-    "${stage}/cuprum/adapters" "${stage}/cuprum/interfaces/python" "${stage}/cuprum/environments"
+    "${stage}/cuprum/adapters" "${stage}/cuprum/interfaces/python" "${stage}/cuprum/environments" \
+    "${stage}/cuprum/dependencies" "${stage}/cuprum/reports/dependency-audit"
   cp "${bin_dir}/cuprum" "${stage}/cuprum/bin/cuprum"
   cp "${bin_dir}/cuprumd" "${stage}/cuprum/bin/cuprumd"
   chmod 0755 "${stage}/cuprum/bin/cuprum" "${stage}/cuprum/bin/cuprumd"
@@ -55,6 +56,12 @@ build_arch_archive() {
   cp -r "${REPO_ROOT}/registry/data" "${stage}/cuprum/registry/"
   if [[ -d "${REPO_ROOT}/registry/catalog" ]]; then
     cp -r "${REPO_ROOT}/registry/catalog" "${stage}/cuprum/registry/"
+  fi
+  if [[ -d "${REPO_ROOT}/dependencies" ]]; then
+    cp -r "${REPO_ROOT}/dependencies/"* "${stage}/cuprum/dependencies/"
+  fi
+  if [[ -f "${REPO_ROOT}/reports/dependency-audit/tool-dependency-matrix.json" ]]; then
+    cp "${REPO_ROOT}/reports/dependency-audit/tool-dependency-matrix.json" "${stage}/cuprum/reports/dependency-audit/"
   fi
   if [[ -d "${REPO_ROOT}/adapters" ]]; then
     rsync -a --exclude='__pycache__' --exclude='*.pyc' "${REPO_ROOT}/adapters/" "${stage}/cuprum/adapters/" 2>/dev/null || \
@@ -133,6 +140,71 @@ fi
 cp "${REPO_ROOT}/distribution/windows/install.ps1" "${OUT_DIR}/install.ps1"
 cp "${REPO_ROOT}/distribution/linux/install.sh" "${OUT_DIR}/install.sh"
 
+# Generate CycloneDX 1.5 SBOM covering Rust Cargo.lock, Python lockfile, and release artifacts
+SBOM_FILE="${OUT_DIR}/sbom.cdx.json"
+python3 - "${REPO_ROOT}" "${SBOM_FILE}" "${VERSION}" "${RELEASE_DATE}" <<'PYEOF'
+import hashlib, json, pathlib, re, sys, uuid
+
+repo = pathlib.Path(sys.argv[1])
+sbom_out = pathlib.Path(sys.argv[2])
+version = sys.argv[3]
+release_date = sys.argv[4]
+
+components = []
+cargo_lock = repo / "core" / "rust" / "Cargo.lock"
+if cargo_lock.exists():
+    txt = cargo_lock.read_text(encoding="utf-8", errors="replace")
+    for block in txt.split("[[package]]")[1:]:
+        name_m = re.search(r'^name\s*=\s*"([^"]+)"', block, re.M)
+        ver_m = re.search(r'^version\s*=\s*"([^"]+)"', block, re.M)
+        chk_m = re.search(r'^checksum\s*=\s*"([^"]+)"', block, re.M)
+        if name_m and ver_m:
+            comp = {
+                "type": "library",
+                "name": name_m.group(1),
+                "version": ver_m.group(1),
+                "purl": f"pkg:cargo/{name_m.group(1)}@{ver_m.group(1)}",
+            }
+            if chk_m:
+                comp["hashes"] = [{"alg": "SHA-256", "content": chk_m.group(1)}]
+            components.append(comp)
+
+py_lock = repo / "dependencies" / "python-requirements.lock"
+if py_lock.exists():
+    for raw in py_lock.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        spec = line.split("#", 1)[0].strip()
+        if "==" in spec:
+            pkg, pver = spec.split("==", 1)
+            components.append({
+                "type": "library",
+                "name": pkg,
+                "version": pver,
+                "purl": f"pkg:pypi/{pkg.lower()}@{pver}",
+            })
+
+bom = {
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.5",
+    "serialNumber": f"urn:uuid:{uuid.uuid5(uuid.NAMESPACE_URL, f'https://github.com/callmetechnophile/cuprum/releases/v{version}')}",
+    "version": 1,
+    "metadata": {
+        "timestamp": release_date,
+        "component": {
+            "type": "application",
+            "name": "cuprum",
+            "version": version,
+        },
+    },
+    "components": components,
+}
+sbom_out.write_text(json.dumps(bom, indent=2) + "\n", encoding="utf-8")
+PYEOF
+SBOM_SHA="$(sha256sum "${SBOM_FILE}" | awk '{print $1}')"
+echo "${SBOM_SHA}  sbom.cdx.json" >> "${OUT_DIR}/checksums.txt"
+
 if [[ -n "${PUBLIC_CERT_PATH}" && -f "${PUBLIC_CERT_PATH}" ]] && command -v python3 >/dev/null 2>&1; then
   python3 -c '
 import pathlib, sys
@@ -165,6 +237,11 @@ cat > "${OUT_DIR}/manifest.json" <<EOF
   "minimum_installer_version": "0.1.0",
   "signature_algorithm": "rsa-sha256-x509",
   "signature_file": "manifest.json.sig",
+  "sbom": {
+    "filename": "sbom.cdx.json",
+    "format": "CycloneDX-1.5",
+    "sha256": "${SBOM_SHA}"
+  },
   "artifacts": {
 ${ARTIFACTS_JSON}
   }
@@ -175,7 +252,8 @@ if [[ -n "${SIGNING_KEY}" ]]; then
   openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/manifest.json.sig" "${OUT_DIR}/manifest.json"
   openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/install.sh.sig" "${OUT_DIR}/install.sh"
   openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/install.ps1.sig" "${OUT_DIR}/install.ps1"
-  echo "Signed release manifest and installers written to ${OUT_DIR}"
+  openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/sbom.cdx.json.sig" "${OUT_DIR}/sbom.cdx.json"
+  echo "Signed release manifest, SBOM, and installers written to ${OUT_DIR}"
 else
-  echo "Release artifacts and manifest written to ${OUT_DIR} (unsigned; pass --signing-key in CI to sign)."
+  echo "Release artifacts, SBOM, and manifest written to ${OUT_DIR} (unsigned; pass --signing-key in CI to sign)."
 fi

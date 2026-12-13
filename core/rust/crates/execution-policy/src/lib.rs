@@ -145,6 +145,9 @@ fn evaluate_local(
         };
     }
 
+    let gpu_demanded = tool.hardware_requirements.gpu_required
+        || footprint.estimated_gpu_vram_mb.value.is_some()
+        || footprint.estimated_gpu_vram_mb.estimation_method == "unverified_gpu_acceleration";
     if let (Some(req_vram), Some(gpu)) = (footprint.estimated_gpu_vram_mb.value, &local_env.gpu) {
         if let Some(avail_vram) = gpu.vram_total_mb {
             if avail_vram < req_vram {
@@ -157,12 +160,29 @@ fn evaluate_local(
                 };
             }
         }
-    } else if tool.hardware_requirements.gpu_required && local_env.gpu.is_none() {
+    } else if gpu_demanded && local_env.gpu.is_none() {
         return EnvironmentOption {
             environment: ExecutionEnvironment::Local,
             compatible: false,
-            reason: "Tool requires a GPU, but no local NVIDIA/CUDA GPU was detected.".to_string(),
+            reason:
+                "GPU acceleration requested or required, but no local NVIDIA/CUDA GPU was detected."
+                    .to_string(),
         };
+    }
+
+    if let (Some(req_disk_mb), Some(avail_disk_mb)) = (
+        footprint.total_expected_storage_mb.value,
+        local_env.available_disk_mb,
+    ) {
+        if (avail_disk_mb as f64) < req_disk_mb {
+            return EnvironmentOption {
+                environment: ExecutionEnvironment::Local,
+                compatible: false,
+                reason: format!(
+                    "Insufficient local workspace disk space ({avail_disk_mb} MB available, {req_disk_mb:.1} MB estimated)."
+                ),
+            };
+        }
     }
 
     if let (Some(req_ram), Some(avail_ram)) =

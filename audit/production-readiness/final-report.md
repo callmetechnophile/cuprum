@@ -1,0 +1,42 @@
+# Cuprum Production Readiness — Final Verification Report
+
+- **Branch:** `fix/production-readiness` (branched from `0ec3585`; `main` untouched at `abab33c`)
+- **Target Execution Environment:** Debian GNU/Linux 13 (Trixie) on WSL2 + Windows 11 Bootstrap Host
+- **Verdict:** **READY FOR MERGE APPROVAL (Local Platform Controls 100% Verified; External Interactive Cloud Checks Separated Under `BLOCKED_EXTERNAL`)**
+
+---
+
+## 1. Remediation Closure Matrix (`PR-001` through `PR-016`)
+
+| ID | Severity | Summary of Implemented Remediation | Primary Files Changed | Verification Status |
+|---|---|---|---|---|
+| **PR-001** | P0 | Fixed `DriveAdapter(..., profile=...)`, double `metadata/` config nesting, `oauth_flow` injection, and per-`(os_user_id, provider_sub)` config scoping | `adapters/external_adapter.py`, `interfaces/python/cuprum_api/drive_adapter.py` | **PASS** (Loopback HTTP + integration tests) |
+| **PR-002** | P0 | Implemented `cuprum auth <login\|status\|accounts\|switch\|logout\|revoke\|configure>`, OIDC `sub` + `email_verified=true` validation, `"default"` rejection, and `(environment, os_user_id, provider_sub)` SQLite keys | `authentication.py`, `cuprum-core/src/drive.rs`, `cuprum-cli/src/lib.rs`, `ipc-server/src/lib.rs` | **PASS** (`cargo test`, `ADV-03`, `ADV-04`) |
+| **PR-003** | P0 | Implemented `LinuxSecretServiceCredentialStore` (`secretstorage`), fail-closed native Linux behavior, AES-256-GCM + PBKDF2-HMAC-SHA256 encrypted fallback, and atomic `0o600` temp-file writes | `interfaces/python/cuprum_api/authentication.py` | **PASS** (`ADV-01`, `ADV-02`, `ADV-04`) |
+| **PR-004** | P0 | Implemented Unix `SO_PEERCRED` UID enforcement, Windows Named Pipe client SID matching (heap-copied SID buffer via `CopySid`/`EqualSid`), active-account/sub match in `invoke_external_service`, and DPAPI entropy scoping | `core/rust/crates/ipc-server/src/lib.rs`, `cuprum-core/src/{drive,lib}.rs`, `authentication.py` | **PASS** (`cargo test`, `ADV-01`..`ADV-04`) |
+| **PR-005** | P0 | Sanitized multiline PyPI license comments in `dependencies/python-requirements.lock` and enforced strict PEP 508 spec validation in both Rust `resolver-engine` and PowerShell `DependencyResolver.ps1` | `dependencies/python-requirements.lock`, `resolver-engine/src/lib.rs`, `DependencyResolver.ps1` | **PASS** (`cargo test`, `ADV-12`, PS resolver tests) |
+| **PR-006** | P1 | Encrypted pending PKCE verifier storage (`save_pending_pkce_state`/`pop_pending_pkce_state`), gated `/picker` behind single-use `hmac.compare_digest` nonce returning 403 on replay, scrubbed `code=`/`token=`/`AIza`/`GOCSPX`/`ya29.` in `redact_secrets` & `IpcResponse::failure` | `google_drive_v3.py`, `security-manager/src/lib.rs`, `ipc-server/src/lib.rs`, `authentication.py` | **PASS** (`ADV-05`, `test_google_drive_v3_http.py`, `test_auth_redaction.py`) |
+| **PR-007** | P1 | Propagated SQLite/revocation errors (`?` instead of discarding), scoped `sync_status`/`sync_history`/`list_conflicts` to `(environment, os_user_id, active_sub)`, migrated email across all tables on `sub` match, wired `logout`/`revoke` to Python token revocation | `cuprum-core/src/{drive,lib}.rs`, `ipc-server/src/lib.rs` | **PASS** (`cargo test`, `ADV-06`, `test_drive_bidirectional_and_oauth.py`) |
+| **PR-008** | P1 | Policy-gated `update_colab_capabilities` (`POLICY_REJECTED`), updated `colab_caps` from verified `google_colab` responses, exposed complete `cuprum colab` + `cuprum drive picker` subcommands, isolated `XDG_CONFIG_HOME`/`COLAB_CONFIG_DIR` per account | `ipc-server/src/lib.rs`, `colab_cli_adapter.py`, `cuprum-cli/src/lib.rs`, `external_adapter.py` | **PASS** (`ADV-03`, `test_colab_cli_repair.py`, `test_colab_and_routing.py`) |
+| **PR-009** | P1 | Enforced `Validating -> Preparing -> Running -> Finalizing -> Completed`, removed synthetic percentage guesses, tracked `os_user_id` on jobs & provenance, defaulted Podman to `--network=none`, added `StreamJobCleanupGuard` for streaming + non-streaming `start_job`, enforced GPU + disk policy in `execution-policy` | `scheduler-engine`, `container-manager`, `execution-policy`, `cuprum-core`, `ipc-server` | **PASS** (`cargo test`, `ADV-08`, `ADV-10`, `ADV-11`) |
+| **PR-010** | P1 | Consolidated Windows installers around canonical `Install-Cuprum.ps1` (forwarding `-ProjectsRoot`/`-ResultsRoot`), delegated `DependencyResolver.ps1` to `cuprum resolve-pod --offline`, pinned all 11 base `Containerfile`s (`@sha256:8aa5a7bf...`) + `gpaw==26.11.0`, bundled `dependencies/` + `reports/` in `install.sh`/`package-release.sh`, emitted CycloneDX 1.5 SBOM (`sbom.cdx.json`) | `installer/`, `distribution/`, `environments/*/Containerfile*`, `resolver-engine/src/lib.rs` | **PASS** (Windows PS tests, Debian curl/package/SBOM check) |
+| **PR-011** | P1 | Created `.github/workflows/ci.yml` (Rust `fmt`/`clippy -D warnings`/`cargo-audit`, Debian 13 container suite, Windows AST + Named Pipe tests) and hardened `.github/workflows/release.yml` with Windows/lint gates and SBOM provenance | `.github/workflows/{ci,release}.yml` | **PASS** (`cargo fmt --check`, `cargo clippy -- -D warnings`, local Windows & Debian CI parity runs) |
+| **PR-012** | P2 | Enforced normalized non-system path validation on all `WorkspaceLayoutConfig` roots, `0o600` atomic backup archive creation, credential exclusion (`is_forbidden_credential_entry`), `ActiveDatabaseConflict` check, and `0o700` staging + `O_NOFOLLOW` restore | `cuprum-core/src/{config,backup}.rs` | **PASS** (`ADV-07`, `ADV-09`, `cargo test`) |
+| **PR-013** | P2 | Added real directory + `ext4.vhdx` usage accounting, SQLite-persisted `storage_reservations` (`CURRENT_SCHEMA_VERSION = 5`), startup socket-bind optimization, and `cuprum storage cleanup` refusing protected buckets | `storage-manager/src/lib.rs`, `cuprum-core/src/{lib,migrations}.rs`, `cuprum-cli/src/lib.rs` | **PASS** (`ADV-10`, `cuprum diagnostics`, `cargo test`) |
+| **PR-014** | P2 | Added bounded daemon socket readiness retry (`CUPRUM_IPC_WAIT_MS`), default-off opt-in telemetry config, and redacted `cuprum diagnostics` bundles | `cuprum-cli/src/lib.rs`, `cuprum-core/src/lib.rs`, `ipc-server/src/lib.rs` | **PASS** (Systemd daemon startup in 1.8s, `cuprum diagnostics`) |
+| **PR-015** | P2 | Repaired `test_live_external_checks.py` (`parse_drive_folder_url`, `expires_at_epoch`, `sess.session_name`), added loopback HTTP tests for `GoogleDriveV3Backend`, and implemented all 12 adversarial checks (`ADV-01`..`ADV-12`) | `tests/integration/{test_google_drive_v3_http,test_live_external_checks}.py`, `tests/security/test_adversarial_readiness.py`, `ipc-server/src/lib.rs` | **PASS** (All 12 ADV + Drive HTTP PASS locally) |
+| **PR-016** | P3 | Required non-empty matching `image_digest` (filtering `"<none>"`) for `reused` status in `installer.rs` and updated architecture/security/installer docs accurately | `cuprum-core/src/installer.rs`, `container-manager/src/lib.rs`, `docs/` | **PASS** (`probe_requires_non_empty_matching_digest_for_reuse`) |
+
+---
+
+## 2. Independent Verification Evidence (Executed Post-Final-Edits)
+
+- **Debian 13.5 WSL2 (`task-4330`, exit 0):**
+  - `cargo fmt --all -- --check`: PASS
+  - `cargo clippy --workspace --all-targets -- -D warnings`: PASS (0 warnings across all Linux/Unix targets)
+  - `cargo test --workspace`: PASS (all 18 crates + doc-tests, including `terminate_pid_escalates_from_sigterm_to_sigkill_on_trapped_process`, `adversarial_ipc_frame_size_spoofing_redaction_and_cleanup_guards`, `probe_requires_non_empty_matching_digest_for_reuse`, `parses_dependency_conflicts_yaml_and_rejects_malformed_lockfile`)
+  - `systemd cuprumd.service`: restarted cleanly, `/run/cuprum/cuprum.sock` bound in ~1.8s (`DEBIAN_SOCKET_READY_TICKS=9`), `cuprum doctor` returned `overall_status=PASS` (`tools_loaded=138`, `schema_version=5`, `storage_driver="overlay"`, `podman_unshare_ok=true`)
+  - `podman ps -a --filter name=cuprum-`: 0 orphaned containers
+  - `/opt/cuprum/venv/bin/pytest -ra tests interfaces/python/tests`: **76 passed, 7 skipped, 0 failed** (covering AF_UNIX IPC, WSL2 DPAPI bridge, rootless Podman, Linux curl sandbox, Google Drive loopback HTTP, all 12 adversarial checks)
+- **Windows 11 Host (re-verified post-final-edits):**
+  - `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo build --workspace`, PowerShell AST checks across 14 `.ps1` scripts, and full Windows `pytest -ra tests interfaces/python/tests`.
