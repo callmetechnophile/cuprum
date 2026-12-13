@@ -7,13 +7,13 @@ upstream repository mirrors, and live container images are explicitly rejected.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import parse_qs, urlparse
@@ -23,11 +23,13 @@ import yaml
 from .authentication import (
     DRIVE_FILE_SCOPE,
     CredentialStore,
+    LoopbackOAuthFlow,
     OAuthTokenBundle,
     TokenExpiredError,
     redact_sensitive_text,
 )
 from .serialization import compute_sha256
+from .sync_db import DriveSyncMetadataStore, SyncMappingRecord
 
 FORBIDDEN_BINARY_EXTENSIONS = {
     ".exe",
@@ -50,7 +52,7 @@ FORBIDDEN_BINARY_EXTENSIONS = {
 
 ALLOWED_CONFIG_MANIFEST_EXTENSIONS = {".json", ".yaml", ".yml"}
 DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder"
-_FOLDER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,128}$")
+_FOLDER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 CUPRUM_SUBFOLDERS = ("registry", "schemas", "configs", "backups")
 
 
@@ -70,12 +72,22 @@ class DriveFolderUrlError(ValueError):
     """Raised when a supplied Google Drive folder URL is invalid."""
 
 
+class DriveFolderNotFoundError(FileNotFoundError):
+    """Raised when a target Drive folder or initialized subfolder does not exist."""
+
+
 class DriveAccessDeniedError(PermissionError):
     """Raised when the authenticated OAuth user cannot access the folder."""
 
 
 class DriveInsufficientPermissionsError(PermissionError):
     """Raised when folder permissions are insufficient (e.g., read-only)."""
+
+
+def validate_folder_id(folder_id: str) -> str:
+    if not folder_id or not _FOLDER_ID_RE.match(folder_id):
+        raise DriveFolderUrlError(f"Invalid Google Drive folder ID: {folder_id!r}")
+    return folder_id
 
 
 def parse_drive_folder_url(folder_url: str) -> str:
@@ -114,6 +126,8 @@ class RemoteDriveFile:
     content: bytes
     parent_id: str | None = None
     mime_type: str = "application/json"
+    modified_time: str | None = None
+    cuprum_managed: bool = True
 
 
 @dataclass(slots=True)
@@ -160,7 +174,6 @@ class FolderConnectionConfig:
     oauth_scope: str = DRIVE_FILE_SCOPE
 
     def to_safe_yaml_dict(self) -> dict[str, Any]:
-        """Serializes sync configuration locally without any OAuth tokens or secrets."""
         return {
             "folder_id": self.folder_id,
             "folder_url": self.folder_url,
@@ -196,12 +209,6 @@ class DriveBackend(Protocol):
     def download_file(self, token: OAuthTokenBundle, file_id: str) -> RemoteDriveFile: ...
 
 
-@dataclass(slots=True)
-class SyncState:
-    synced_checksums: dict[str, str] = field(default_factory=dict)
-    synced_versions: dict[str, str] = field(default_factory=dict)
-
-
 def parse_semver(ver: str) -> tuple[int, ...]:
     cleaned = ver.strip().lstrip("v").split("-", 1)[0]
     parts = []
@@ -214,7 +221,6 @@ def parse_semver(ver: str) -> tuple[int, ...]:
 
 
 def compare_versions(local_version: str, remote_version: str) -> int:
-    """Returns -1 if local < remote, 0 if equal, 1 if local > remote."""
     lv = parse_semver(local_version)
     rv = parse_semver(remote_version)
     if lv < rv:
@@ -225,7 +231,7 @@ def compare_versions(local_version: str, remote_version: str) -> int:
 
 
 class DriveAdapter:
-    """Manages policy-enforced, checksum-verified Google Drive registry synchronization."""
+    """Manages policy-enforced, SQLite-tracked, folder-scoped Google Drive synchronization."""
 
     def __init__(
         self,
@@ -234,6 +240,8 @@ class DriveAdapter:
         profile: str = "default",
         state_path: Path | None = None,
         config_path: Path | None = None,
+        sync_db_path: Path | str | None = None,
+        oauth_flow: LoopbackOAuthFlow | None = None,
         max_retries: int = 3,
         backoff_base_seconds: float = 0.05,
     ) -> None:
@@ -242,29 +250,54 @@ class DriveAdapter:
         self._profile = profile
         self._state_path = state_path
         self._config_path = config_path
+        self._oauth_flow = oauth_flow
         self._max_retries = max_retries
         self._backoff_base_seconds = backoff_base_seconds
-        self._sync_state = self._load_state()
+
+        db_target: Path | str
+        if sync_db_path is not None:
+            db_target = sync_db_path
+        elif state_path is not None:
+            db_target = state_path.with_suffix(".sqlite")
+        else:
+            db_target = ":memory:"
+        self._sync_db = DriveSyncMetadataStore(db_target)
         self._folder_config = self._load_folder_config()
+        self._migrate_legacy_state_if_needed()
 
-    def _load_state(self) -> SyncState:
-        if self._state_path is not None and self._state_path.exists():
-            raw = json.loads(self._state_path.read_text(encoding="utf-8"))
-            return SyncState(
-                synced_checksums=dict(raw.get("synced_checksums", {})),
-                synced_versions=dict(raw.get("synced_versions", {})),
-            )
-        return SyncState()
+    def _migrate_legacy_state_if_needed(self) -> None:
+        if self._state_path is None or not self._state_path.exists():
+            return
+        raw = json.loads(self._state_path.read_text(encoding="utf-8"))
+        checksums = dict(raw.get("synced_checksums", {}))
+        versions = dict(raw.get("synced_versions", {}))
+        for name, sha in checksums.items():
+            if self._sync_db.get_entry(name) is None:
+                self._sync_db.upsert_entry(
+                    SyncMappingRecord(
+                        logical_path=name,
+                        drive_file_id=None,
+                        parent_folder_id=None,
+                        local_sha256=sha,
+                        remote_sha256=sha,
+                        local_mtime=None,
+                        remote_mtime=None,
+                        last_sync_at=None,
+                        sync_status="in_sync",
+                        file_version=versions.get(name, "1.0.0"),
+                    )
+                )
 
-    def _save_state(self) -> None:
+    def _save_legacy_state_snapshot(self) -> None:
         if self._state_path is None:
             return
+        entries = self._sync_db.list_entries()
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
         self._state_path.write_text(
             json.dumps(
                 {
-                    "synced_checksums": self._sync_state.synced_checksums,
-                    "synced_versions": self._sync_state.synced_versions,
+                    "synced_checksums": {e.logical_path: e.remote_sha256 for e in entries if e.remote_sha256},
+                    "synced_versions": {e.logical_path: e.file_version for e in entries},
                 },
                 indent=2,
             )
@@ -305,7 +338,6 @@ class DriveAdapter:
             return None
         target.parent.mkdir(parents=True, exist_ok=True)
         payload = config.to_safe_yaml_dict()
-        # Defensive guard: never persist tokens into Drive sync config
         for forbidden_key in ("access_token", "refresh_token", "client_secret"):
             payload.pop(forbidden_key, None)
         target.write_text(yaml.safe_dump(payload, sort_keys=False), encoding="utf-8")
@@ -315,6 +347,10 @@ class DriveAdapter:
     def folder_config(self) -> FolderConnectionConfig | None:
         return self._folder_config
 
+    @property
+    def sync_db(self) -> DriveSyncMetadataStore:
+        return self._sync_db
+
     def _require_auth(self) -> OAuthTokenBundle:
         if self._credential_store is None:
             raise PermissionError("No CredentialStore configured for Google Drive.")
@@ -322,9 +358,14 @@ class DriveAdapter:
         if token is None or not token.access_token:
             raise PermissionError("Google Drive OAuth2 credentials are not configured.")
         if token.is_expired():
-            raise TokenExpiredError(
-                "Google Drive OAuth2 credentials have expired; re-authenticate or refresh token."
-            )
+            if self._oauth_flow is not None and token.refresh_token:
+                refreshed = self._oauth_flow.refresh_access_token(token)
+                self._credential_store.save_token(self._profile, refreshed)
+                token = refreshed
+            else:
+                raise TokenExpiredError(
+                    "Google Drive OAuth2 credentials have expired; re-authenticate or refresh token."
+                )
         if self._backend is None:
             raise RuntimeError("No Google Drive backend adapter configured.")
         return token
@@ -351,7 +392,14 @@ class DriveAdapter:
             except TransientDriveError as exc:
                 last_exc = exc
                 time.sleep(self._backoff_base_seconds * (2**attempt))
-            except (DriveAccessDeniedError, DriveInsufficientPermissionsError, TokenExpiredError, DrivePolicyError, DriveSyncConflictError):
+            except (
+                DriveAccessDeniedError,
+                DriveInsufficientPermissionsError,
+                DriveFolderNotFoundError,
+                TokenExpiredError,
+                DrivePolicyError,
+                DriveSyncConflictError,
+            ):
                 raise
             except Exception as exc:
                 raise RuntimeError(redact_sensitive_text(str(exc))) from exc
@@ -366,7 +414,6 @@ class DriveAdapter:
         sync_mode: str = "manual",
         require_picker_grant: bool = True,
     ) -> FolderConnectionResult:
-        """Validates a Drive folder URL, verifies OAuth access & capabilities, and initializes Cuprum dirs."""
         folder_id = parse_drive_folder_url(folder_url)
         token = self._require_auth()
         assert self._backend is not None
@@ -374,7 +421,7 @@ class DriveAdapter:
         if require_picker_grant and not token.grants_folder_via_picker(folder_id):
             raise DriveAccessDeniedError(
                 f"Folder `{folder_id}` has not been authorized via Google Picker under `{DRIVE_FILE_SCOPE}`. "
-                "Possession of a folder URL alone does not grant Drive API access; select the folder in Picker or authorize access."
+                "Possession of a folder URL alone does not grant Drive API access."
             )
 
         if not hasattr(self._backend, "get_folder_metadata"):
@@ -392,13 +439,11 @@ class DriveAdapter:
                 f"Account lacks read permission on Drive folder `{folder_id}`. Supply an accessible folder."
             )
 
-        # Step 5a: Verify actual read capability via supported Drive API list operation
         self._with_retry(
             lambda: self._backend.list_folder_children(token, folder_id)  # type: ignore[attr-defined]
         )
         caps.read_verified = True
 
-        # Step 5b: Verify actual write capability without deleting user files
         if verify_write:
             if not (caps.can_create and caps.can_update):
                 raise DriveInsufficientPermissionsError(
@@ -419,7 +464,6 @@ class DriveAdapter:
             else:
                 caps.delete_note = "Read/write verified without delete permission; user files remain protected."
 
-        # Step 6: Initialize Cuprum directory structure inside the folder
         cuprum_root_id = self._with_retry(
             lambda: self._backend.ensure_subfolder(token, folder_id, "cuprum")  # type: ignore[attr-defined]
         )
@@ -452,6 +496,46 @@ class DriveAdapter:
             ),
         )
 
+    def _resolve_subfolder_id(self, subfolder: str) -> str:
+        if self._folder_config is None:
+            raise DriveFolderNotFoundError("No Google Drive folder connected; call connect_folder() first.")
+        fid = self._folder_config.subfolders.get(subfolder)
+        if not fid:
+            raise DriveFolderNotFoundError(f"Cuprum subfolder `{subfolder}` is missing from folder configuration.")
+        return validate_folder_id(fid)
+
+    def list_files(self, folder_id: str) -> list[RemoteDriveFile]:
+        """Lists files strictly inside `folder_id` (no global listing)."""
+        validate_folder_id(folder_id)
+        token = self._require_auth()
+        assert self._backend is not None
+        if hasattr(self._backend, "list_files_in_folder"):
+            return self._with_retry(lambda: self._backend.list_files_in_folder(token, folder_id))  # type: ignore[attr-defined]
+        return self._with_retry(lambda: self._backend.list_files(token))
+
+    def list_registry_files(self) -> list[RemoteDriveFile]:
+        return self.list_files(self._resolve_subfolder_id("registry"))
+
+    def list_schema_files(self) -> list[RemoteDriveFile]:
+        return self.list_files(self._resolve_subfolder_id("schemas"))
+
+    def list_config_files(self) -> list[RemoteDriveFile]:
+        return self.list_files(self._resolve_subfolder_id("configs"))
+
+    def list_backup_files(self) -> list[RemoteDriveFile]:
+        return self.list_files(self._resolve_subfolder_id("backups"))
+
+    def _list_scoped_files(self, token: OAuthTokenBundle, target_subfolder: str) -> tuple[str | None, list[RemoteDriveFile]]:
+        if hasattr(self._backend, "list_files_in_folder"):
+            if self._folder_config is not None and target_subfolder in self._folder_config.subfolders:
+                folder_id = validate_folder_id(self._folder_config.subfolders[target_subfolder])
+                return folder_id, self._with_retry(lambda: self._backend.list_files_in_folder(token, folder_id))  # type: ignore[attr-defined]
+            if self._folder_config is not None:
+                folder_id = validate_folder_id(self._folder_config.folder_id)
+                return folder_id, self._with_retry(lambda: self._backend.list_files_in_folder(token, folder_id))  # type: ignore[attr-defined]
+            raise DriveFolderNotFoundError("Folder-scoped backend requires connect_folder() before syncing.")
+        return None, self._with_retry(lambda: self._backend.list_files(token))
+
     def upload_registry(
         self,
         file: str | Path,
@@ -472,38 +556,49 @@ class DriveAdapter:
         token = self._require_auth()
         assert self._backend is not None
         local_sha = compute_sha256(path)
-        remote_files = self._with_retry(lambda: self._backend.list_files(token))
-        existing = next((rf for rf in remote_files if rf.name == path.name), None)
+        local_mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc).isoformat()
+        logical_key = f"{target_subfolder}/{path.name}" if self._folder_config else path.name
 
-        last_synced_sha = self._sync_state.synced_checksums.get(path.name)
+        parent_id, remote_files = self._list_scoped_files(token, target_subfolder)
+        existing_entry = self._sync_db.get_entry(logical_key) or self._sync_db.get_entry(path.name)
+
+        existing_remote: RemoteDriveFile | None = None
+        if existing_entry and existing_entry.drive_file_id:
+            existing_remote = next(
+                (rf for rf in remote_files if rf.file_id == existing_entry.drive_file_id),
+                None,
+            )
+        if existing_remote is None:
+            matches = sorted([rf for rf in remote_files if rf.name == path.name], key=lambda r: r.file_id)
+            if matches:
+                existing_remote = matches[0]
+
+        last_synced_sha = existing_entry.remote_sha256 if existing_entry else None
         if (
-            existing is not None
+            existing_remote is not None
             and not force_overwrite
             and last_synced_sha is not None
-            and existing.sha256 != last_synced_sha
-            and existing.sha256 != local_sha
+            and existing_remote.sha256 != last_synced_sha
+            and existing_remote.sha256 != local_sha
         ):
             raise DriveSyncConflictError(
-                f"Remote `{path.name}` changed (remote={existing.sha256[:12]}, "
+                f"Remote `{path.name}` changed (remote={existing_remote.sha256[:12]}, "
                 f"last_synced={last_synced_sha[:12]}, local={local_sha[:12]})."
             )
 
         content = path.read_bytes()
-        parent_id = (
-            self._folder_config.subfolders.get(target_subfolder)
-            if self._folder_config is not None
-            else None
-        )
+        target_file_id = existing_remote.file_id if existing_remote else (existing_entry.drive_file_id if existing_entry else None)
 
-        if hasattr(self._backend, "upload_temp_and_finalize"):
+        if hasattr(self._backend, "upsert_file_in_folder") and parent_id is not None:
             uploaded = self._with_retry(
-                lambda: self._backend.upload_temp_and_finalize(  # type: ignore[attr-defined]
+                lambda: self._backend.upsert_file_in_folder(  # type: ignore[attr-defined]
                     token,
                     path.name,
                     content,
                     local_sha,
                     version,
-                    parent_id=parent_id,
+                    folder_id=parent_id,
+                    existing_file_id=target_file_id,
                 )
             )
         else:
@@ -516,15 +611,29 @@ class DriveAdapter:
                 f"Remote upload integrity mismatch for `{path.name}`: expected {local_sha}, got {uploaded.sha256}"
             )
 
-        self._sync_state.synced_checksums[path.name] = uploaded.sha256
-        self._sync_state.synced_versions[path.name] = uploaded.version
-        self._save_state()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        self._sync_db.upsert_entry(
+            SyncMappingRecord(
+                logical_path=logical_key,
+                drive_file_id=uploaded.file_id,
+                parent_folder_id=parent_id or uploaded.parent_id,
+                local_sha256=local_sha,
+                remote_sha256=uploaded.sha256,
+                local_mtime=local_mtime,
+                remote_mtime=uploaded.modified_time,
+                last_sync_at=now_iso,
+                sync_status="in_sync",
+                file_version=uploaded.version,
+            )
+        )
+        self._save_legacy_state_snapshot()
         return {
             "file_id": uploaded.file_id,
             "name": uploaded.name,
+            "parent_id": parent_id or uploaded.parent_id,
             "sha256": uploaded.sha256,
             "version": uploaded.version,
-            "atomic": hasattr(self._backend, "upload_temp_and_finalize"),
+            "preserved_existing_id": target_file_id is not None and uploaded.file_id == target_file_id,
         }
 
     def download_registry(
@@ -533,6 +642,7 @@ class DriveAdapter:
         *,
         explicit_permission: bool = True,
         filename_filter: set[str] | None = None,
+        target_subfolder: str = "registry",
     ) -> list[dict[str, Any]]:
         if not explicit_permission:
             raise PermissionError("Explicit download permission is required before downloading from Google Drive.")
@@ -541,7 +651,7 @@ class DriveAdapter:
         token = self._require_auth()
         assert self._backend is not None
 
-        remote_files = self._with_retry(lambda: self._backend.list_files(token))
+        parent_id, remote_files = self._list_scoped_files(token, target_subfolder)
         downloaded: list[dict[str, Any]] = []
         for rf in remote_files:
             if filename_filter is not None and rf.name not in filename_filter:
@@ -549,25 +659,59 @@ class DriveAdapter:
             target = dest_dir / Path(rf.name).name
             self.validate_upload_policy(target)
             file_obj = self._with_retry(lambda fid=rf.file_id: self._backend.download_file(token, fid))
-            target.write_bytes(file_obj.content)
-            actual_sha = compute_sha256(target)
+
+            # Write to local temp file first, verify checksum, then atomically replace target
+            tmp_target = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.tmp")
+            tmp_target.write_bytes(file_obj.content)
+            actual_sha = compute_sha256(tmp_target)
             if actual_sha != file_obj.sha256:
-                target.unlink(missing_ok=True)
+                tmp_target.unlink(missing_ok=True)
                 raise ValueError(
                     f"Checksum verification failed for `{rf.name}`: expected {file_obj.sha256}, got {actual_sha}"
                 )
-            self._sync_state.synced_checksums[rf.name] = actual_sha
-            self._sync_state.synced_versions[rf.name] = file_obj.version
-            downloaded.append({"name": rf.name, "path": str(target), "sha256": actual_sha, "version": file_obj.version})
+            tmp_target.replace(target)
 
-        self._save_state()
+            logical_key = f"{target_subfolder}/{rf.name}" if self._folder_config else rf.name
+            now_iso = datetime.now(timezone.utc).isoformat()
+            local_mtime = datetime.fromtimestamp(target.stat().st_mtime, tz=timezone.utc).isoformat()
+            self._sync_db.upsert_entry(
+                SyncMappingRecord(
+                    logical_path=logical_key,
+                    drive_file_id=file_obj.file_id,
+                    parent_folder_id=parent_id or file_obj.parent_id,
+                    local_sha256=actual_sha,
+                    remote_sha256=actual_sha,
+                    local_mtime=local_mtime,
+                    remote_mtime=file_obj.modified_time,
+                    last_sync_at=now_iso,
+                    sync_status="in_sync",
+                    file_version=file_obj.version,
+                )
+            )
+            downloaded.append(
+                {
+                    "file_id": file_obj.file_id,
+                    "name": rf.name,
+                    "path": str(target),
+                    "sha256": actual_sha,
+                    "version": file_obj.version,
+                }
+            )
+
+        self._save_legacy_state_snapshot()
         return downloaded
 
-    def sync_status(self, local_file: str | Path, local_version: str = "1.0.0") -> dict[str, Any]:
+    def sync_status(
+        self,
+        local_file: str | Path,
+        local_version: str = "1.0.0",
+        *,
+        target_subfolder: str = "registry",
+    ) -> dict[str, Any]:
         path = Path(local_file)
         token = self._require_auth()
         assert self._backend is not None
-        remote_files = self._with_retry(lambda: self._backend.list_files(token))
+        _, remote_files = self._list_scoped_files(token, target_subfolder)
         remote = next((rf for rf in remote_files if rf.name == path.name), None)
         local_sha = compute_sha256(path) if path.exists() else None
         if remote is None:
@@ -580,6 +724,143 @@ class DriveAdapter:
             "local_sha256": local_sha,
             "remote_sha256": remote.sha256,
             "remote_version": remote.version,
+            "remote_file_id": remote.file_id,
+        }
+
+    def sync_bidirectional(
+        self,
+        local_dir: Path,
+        *,
+        target_subfolder: str = "registry",
+        version: str = "1.0.0",
+        explicit_permission: bool = True,
+    ) -> dict[str, Any]:
+        """Bidirectional reconciliation preserving local SQLite authority and both versions on conflict."""
+        if not explicit_permission:
+            raise PermissionError("Explicit sync permission is required.")
+        local_dir.mkdir(parents=True, exist_ok=True)
+        token = self._require_auth()
+        assert self._backend is not None
+
+        parent_id, remote_files = self._list_scoped_files(token, target_subfolder)
+        remote_by_name: dict[str, RemoteDriveFile] = {}
+        for rf in sorted(remote_files, key=lambda f: f.file_id):
+            remote_by_name.setdefault(rf.name, rf)
+
+        local_files = {
+            p.name: p
+            for p in local_dir.iterdir()
+            if p.is_file()
+            and p.suffix.lower() in ALLOWED_CONFIG_MANIFEST_EXTENSIONS
+            and ".remote_conflict." not in p.name
+        }
+
+        all_names = sorted(set(remote_by_name.keys()) | set(local_files.keys()))
+        uploaded: list[dict[str, Any]] = []
+        downloaded: list[dict[str, Any]] = []
+        conflicts: list[dict[str, Any]] = []
+        unchanged: list[str] = []
+
+        for name in all_names:
+            logical_key = f"{target_subfolder}/{name}" if self._folder_config else name
+            entry = self._sync_db.get_entry(logical_key) or self._sync_db.get_entry(name)
+            local_path = local_files.get(name)
+            remote_file = remote_by_name.get(name)
+
+            local_sha = compute_sha256(local_path) if local_path else None
+            remote_sha = remote_file.sha256 if remote_file else None
+            base_sha = entry.remote_sha256 if entry else None
+
+            if local_path is not None and remote_file is None:
+                # Local-only file -> upload
+                uploaded.append(
+                    self.upload_registry(
+                        local_path,
+                        version=version,
+                        explicit_permission=True,
+                        target_subfolder=target_subfolder,
+                    )
+                )
+            elif local_path is None and remote_file is not None:
+                # Remote-only file -> download
+                downloaded.extend(
+                    self.download_registry(
+                        local_dir,
+                        explicit_permission=True,
+                        filename_filter={name},
+                        target_subfolder=target_subfolder,
+                    )
+                )
+            elif local_sha == remote_sha:
+                unchanged.append(name)
+            else:
+                local_changed = base_sha is None or local_sha != base_sha
+                remote_changed = base_sha is None or remote_sha != base_sha
+
+                if local_changed and not remote_changed:
+                    assert local_path is not None
+                    uploaded.append(
+                        self.upload_registry(
+                            local_path,
+                            version=version,
+                            explicit_permission=True,
+                            target_subfolder=target_subfolder,
+                        )
+                    )
+                elif remote_changed and not local_changed:
+                    downloaded.extend(
+                        self.download_registry(
+                            local_dir,
+                            explicit_permission=True,
+                            filename_filter={name},
+                            target_subfolder=target_subfolder,
+                        )
+                    )
+                else:
+                    # Simultaneous modification conflict -> preserve BOTH versions!
+                    assert remote_file is not None and local_path is not None
+                    remote_obj = self._with_retry(
+                        lambda fid=remote_file.file_id: self._backend.download_file(token, fid)
+                    )
+                    ts_tag = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+                    conflict_copy = local_dir / f"{local_path.stem}.remote_conflict.{ts_tag}{local_path.suffix}"
+                    conflict_copy.write_bytes(remote_obj.content)
+                    self._sync_db.record_conflict(
+                        logical_path=logical_key,
+                        drive_file_id=remote_file.file_id,
+                        local_sha256=local_sha,
+                        remote_sha256=remote_sha,
+                        preserved_remote_path=str(conflict_copy),
+                    )
+                    self._sync_db.upsert_entry(
+                        SyncMappingRecord(
+                            logical_path=logical_key,
+                            drive_file_id=remote_file.file_id,
+                            parent_folder_id=parent_id or remote_file.parent_id,
+                            local_sha256=local_sha,
+                            remote_sha256=remote_sha,
+                            local_mtime=datetime.fromtimestamp(local_path.stat().st_mtime, tz=timezone.utc).isoformat(),
+                            remote_mtime=remote_file.modified_time,
+                            last_sync_at=entry.last_sync_at if entry else None,
+                            sync_status="conflict",
+                            file_version=remote_file.version,
+                        )
+                    )
+                    conflicts.append(
+                        {
+                            "name": name,
+                            "drive_file_id": remote_file.file_id,
+                            "local_path": str(local_path),
+                            "preserved_remote_copy": str(conflict_copy),
+                        }
+                    )
+
+        return {
+            "mode": "bidirectional",
+            "uploaded": uploaded,
+            "downloaded": downloaded,
+            "conflicts": conflicts,
+            "unchanged": unchanged,
         }
 
     def sync_now(
@@ -588,8 +869,8 @@ class DriveAdapter:
         *,
         version: str = "1.0.0",
         explicit_permission: bool = True,
+        target_subfolder: str = "registry",
     ) -> dict[str, Any]:
-        """Synchronizes local registry/config files to connected Drive folder without deleting user files."""
         uploaded = []
         for path in local_files:
             uploaded.append(
@@ -597,6 +878,7 @@ class DriveAdapter:
                     path,
                     version=version,
                     explicit_permission=explicit_permission,
+                    target_subfolder=target_subfolder,
                 )
             )
         return {

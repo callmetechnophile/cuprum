@@ -130,6 +130,7 @@ name = "environment-engine"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "windows-sys",
 ]
 
 [[package]]
@@ -255,10 +256,14 @@ dependencies = [
 name = "ipc-server"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "colab-manager",
+ "container-manager",
  "cuprum-core",
  "environment-engine",
  "execution-policy",
  "registry-engine",
+ "result-manager",
  "scheduler-engine",
  "security-manager",
  "serde",
@@ -434,6 +439,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "execution-policy",
+ "rusqlite",
  "serde",
  "thiserror",
  "uuid",
@@ -776,6 +782,7 @@ version = "0.1.0"
 dependencies = [
  "registry-engine",
  "serde",
+ "serde_json",
  "thiserror",
  "uuid",
 ]

@@ -76,43 +76,31 @@ class MockColabCliRunner:
 
     def run(self, args: list[str], timeout: float = 60.0) -> CliResult:
         self.invocations.append(args)
-        if args[1:3] == ["auth", "status"]:
-            return CliResult(0, json.dumps({"authenticated": True}), "")
-        if args[1:3] == ["runtime", "list"]:
+        if args[1:] == ["--version"]:
+            return CliResult(0, "colab 0.2.1", "")
+        if args[1:] == ["--help"]:
+            return CliResult(0, "auth new run exec sessions upload download ls log stop", "")
+        if args[1] == "auth":
+            return CliResult(0, "authenticated", "")
+        if args[1] == "sessions":
             return CliResult(
                 0,
-                json.dumps(
-                    {
-                        "runtimes": [
-                            {
-                                "runtime_id": "rt-t4-01",
-                                "accelerator": "gpu",
-                                "gpu_model": "Tesla T4",
-                                "vram_mb": 15360,
-                                "ram_mb": 12800,
-                                "connected": True,
-                            }
-                        ]
-                    }
-                ),
+                json.dumps({"sessions": [{"name": "rt-t4-01", "accelerator": "gpu", "gpu": "T4"}]}),
                 "",
             )
-        if args[1:3] == ["runtime", "create"]:
-            return CliResult(
-                0,
-                json.dumps({"runtime_id": "rt-created", "accelerator": "gpu", "vram_mb": 15360}),
-                "",
-            )
-        if args[1] == "cp":
-            dest = Path(args[3])
-            if ":" not in args[3]:
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_text("artifact-data", encoding="utf-8")
-            return CliResult(0, "copied", "")
+        if args[1] == "new":
+            return CliResult(0, "created", "")
+        if args[1] == "upload":
+            return CliResult(0, "uploaded", "")
+        if args[1] == "download":
+            dest = Path(args[-1])
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text("artifact-data", encoding="utf-8")
+            return CliResult(0, "downloaded", "")
         if args[1] == "exec":
             return CliResult(0, "simulation finished", "")
-        if args[1:3] == ["runtime", "delete"]:
-            return CliResult(0, "deleted", "")
+        if args[1] == "stop":
+            return CliResult(0, "stopped", "")
         return CliResult(1, "", f"unexpected command: {args}")
 
 
@@ -142,9 +130,10 @@ def test_mocked_colab_cli_lifecycle_and_bootstrap_rules(tmp_path: Path) -> None:
     runner = MockColabCliRunner()
     adapter = GoogleColabCliAdapter(runner=runner)
 
-    assert adapter.check_authentication() is True
-    rt = adapter.discover_runtime()
-    assert rt is not None and rt.gpu_model == "Tesla T4"
+    assert adapter.authenticate() is True
+    sessions = adapter.list_sessions()
+    assert sessions and sessions[0].gpu_model == "T4"
+    rt = adapter.create_session(session="rt-t4-01", gpu="T4")
 
     manifest_tools = json.loads((ROOT_DIR / "registry" / "data" / "electronics-tools.json").read_text(encoding="utf-8"))
     kicad = next(
@@ -165,24 +154,18 @@ def test_mocked_colab_cli_lifecycle_and_bootstrap_rules(tmp_path: Path) -> None:
     input_file.write_text("print('ok')\n", encoding="utf-8")
 
     with pytest.raises(PermissionError):
-        adapter.upload_inputs(rt.runtime_id, [input_file], "/content/work", user_authorized=False)
+        adapter.upload_file(input_file, "/content/work/train.py", session=rt.session_name, user_authorized=False)
 
-    upload_res = adapter.upload_inputs(rt.runtime_id, [input_file], "/content/work", user_authorized=True)
-    assert upload_res["uploaded"][0]["size_bytes"] > 0
+    upload_res = adapter.upload_file(input_file, "/content/work/train.py", session=rt.session_name, user_authorized=True)
+    assert upload_res["size_bytes"] > 0
 
-    exec_res = adapter.execute_script(rt.runtime_id, "/content/work/train.py")
+    exec_res = adapter.execute_script(input_file, session=rt.session_name)
     assert exec_res.exit_code == 0
 
-    dl_res = adapter.retrieve_artifacts(
-        rt.runtime_id,
-        ["/content/work/model.pt"],
-        tmp_path / "artifacts",
-        checkpoint_paths=["/content/work/ckpt.pt"],
-    )
-    assert len(dl_res.retrieved_artifacts) == 1
-    assert len(dl_res.checkpoints) == 1
+    out_file = adapter.download_file("/content/work/model.pt", tmp_path / "artifacts" / "model.pt", session=rt.session_name)
+    assert out_file.exists()
 
-    adapter.cleanup_runtime(rt.runtime_id)
+    adapter.stop_session(session=rt.session_name)
 
 
 def test_hybrid_workflow_validation_via_rust_ipc() -> None:

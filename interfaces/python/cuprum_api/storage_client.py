@@ -15,3 +15,9 @@ class StorageClient:
 
     def status(self) -> dict[str, Any]:
         return self._transport.call("storage_status", {})
+
+    def reserve_staging(self, size_bytes: int) -> dict[str, Any]:
+        return self._transport.call("reserve_staging", {"bytes": size_bytes})
+
+    def release_staging(self, size_bytes: int) -> dict[str, Any]:
+        return self._transport.call("release_staging", {"bytes": size_bytes})

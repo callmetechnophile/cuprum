@@ -6,11 +6,17 @@ from .authentication import (
     AuthenticationError,
     CredentialStore,
     FileCredentialStore,
+    LoopbackOAuthFlow,
+    OAuth2ClientConfig,
+    OAuthStateMismatchError,
     OAuthTokenBundle,
     PickerSelectionGrant,
+    PkceChallenge,
     ScopeAuthorizationError,
     TokenExpiredError,
+    WindowsDpapiCredentialStore,
     authorize_folder_via_picker,
+    generate_pkce_challenge,
     redact_sensitive_text,
     validate_requested_scopes,
 )
@@ -22,6 +28,7 @@ from .drive_adapter import (
     DriveAccessDeniedError,
     DriveAdapter,
     DriveBackend,
+    DriveFolderNotFoundError,
     DriveFolderUrlError,
     DriveInsufficientPermissionsError,
     DrivePolicyError,
@@ -34,8 +41,17 @@ from .drive_adapter import (
     TransientDriveError,
     compare_versions,
     parse_drive_folder_url,
+    validate_folder_id,
 )
-from .ipc import DEFAULT_SOCKET_PATH, IpcTransport, IpcTransportError, UnixSocketTransport
+from .ipc import (
+    DEFAULT_SOCKET_PATH,
+    DEFAULT_WINDOWS_PIPE,
+    IpcTransport,
+    IpcTransportError,
+    UnixSocketTransport,
+    WindowsNamedPipeTransport,
+    create_default_transport,
+)
 from .job_client import JobClient
 from .registry_client import RegistryClient
 from .router_client import ComputeRouterClient, RoutingAbortedError, format_routing_prompt
@@ -59,6 +75,7 @@ __all__ = [
     "CuprumClient",
     "CuprumSerializationError",
     "DEFAULT_SOCKET_PATH",
+    "DEFAULT_WINDOWS_PIPE",
     "DRIVE_FILE_SCOPE",
     "DRIVE_FULL_SCOPE",
     "DriveAccessDeniedError",
@@ -89,9 +106,11 @@ __all__ = [
     "TokenExpiredError",
     "TransientDriveError",
     "UnixSocketTransport",
+    "WindowsNamedPipeTransport",
     "authorize_folder_via_picker",
     "compare_versions",
     "compute_sha256",
+    "create_default_transport",
     "format_routing_prompt",
     "parse_drive_folder_url",
     "redact_sensitive_text",

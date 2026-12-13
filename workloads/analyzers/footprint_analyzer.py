@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
-
-DEFAULT_PROFILES_PATH = Path(__file__).resolve().parents[1] / "profiles" / "tool_profiles.yaml"
+DEFAULT_PROFILES_PATH = Path(__file__).resolve().parents[1] / "profiles" / "tool_profiles.json"
 
 
 @dataclass(slots=True)
@@ -72,7 +71,7 @@ class FootprintReport:
 
 
 def load_tool_profiles(profiles_path: Path = DEFAULT_PROFILES_PATH) -> dict[str, dict[str, Any]]:
-    raw = yaml.safe_load(profiles_path.read_text(encoding="utf-8"))
+    raw = json.loads(profiles_path.read_text(encoding="utf-8"))
     return dict(raw.get("profiles", {}))
 
 

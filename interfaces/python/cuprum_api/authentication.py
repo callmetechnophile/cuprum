@@ -1,18 +1,33 @@
-"""OAuth2 credential management, least-privilege Drive scopes, and log redaction."""
+"""OAuth2 PKCE + loopback flow, Windows DPAPI credential storage, and log redaction."""
 
 from __future__ import annotations
 
+import base64
+import ctypes
+import ctypes.wintypes
+import hashlib
+import http.server
 import json
 import os
 import re
+import secrets
+import threading
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 DRIVE_READONLY_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 DRIVE_FULL_SCOPE = "https://www.googleapis.com/auth/drive"
+
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 
 BROAD_DRIVE_SCOPES = {
     DRIVE_FULL_SCOPE,
@@ -31,6 +46,10 @@ class TokenExpiredError(AuthenticationError):
 
 class ScopeAuthorizationError(AuthenticationError):
     """Raised when a broader Drive scope is requested without explicit user consent."""
+
+
+class OAuthStateMismatchError(AuthenticationError):
+    """Raised when the OAuth callback `state` fails CSRF verification."""
 
 
 _SECRET_PATTERNS = [
@@ -68,6 +87,48 @@ def validate_requested_scopes(
 
 
 @dataclass(slots=True)
+class OAuth2ClientConfig:
+    """Google Desktop OAuth2 client configuration loaded from external JSON/env (never hardcoded)."""
+
+    client_id: str
+    client_secret: str | None = None
+    auth_uri: str = GOOGLE_AUTH_URL
+    token_uri: str = GOOGLE_TOKEN_URL
+    revoke_uri: str = GOOGLE_REVOKE_URL
+
+    @classmethod
+    def from_installed_json(cls, path: Path) -> OAuth2ClientConfig:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        section = raw.get("installed") or raw.get("web") or raw
+        client_id = section.get("client_id")
+        if not client_id:
+            raise AuthenticationError(f"OAuth client JSON `{path}` missing `client_id`.")
+        return cls(
+            client_id=client_id,
+            client_secret=section.get("client_secret"),
+            auth_uri=section.get("auth_uri", GOOGLE_AUTH_URL),
+            token_uri=section.get("token_uri", GOOGLE_TOKEN_URL),
+        )
+
+
+@dataclass(slots=True)
+class PkceChallenge:
+    code_verifier: str
+    code_challenge: str
+    state: str
+    method: str = "S256"
+
+
+def generate_pkce_challenge() -> PkceChallenge:
+    """Generates RFC 7636 PKCE S256 verifier/challenge and cryptographic state."""
+    verifier = secrets.token_urlsafe(64)[:96]
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+    state = secrets.token_urlsafe(32)
+    return PkceChallenge(code_verifier=verifier, code_challenge=challenge, state=state)
+
+
+@dataclass(slots=True)
 class PickerSelectionGrant:
     """Represents an explicit user folder/file selection via Google Picker."""
 
@@ -80,7 +141,7 @@ class PickerSelectionGrant:
 class OAuthTokenBundle:
     access_token: str
     refresh_token: str | None = None
-    token_uri: str = "https://oauth2.googleapis.com/token"
+    token_uri: str = GOOGLE_TOKEN_URL
     scopes: tuple[str, ...] = (DRIVE_FILE_SCOPE,)
     expires_at_epoch: float | None = None
     picker_granted_folder_ids: tuple[str, ...] = ()
@@ -114,7 +175,6 @@ def authorize_folder_via_picker(
     bundle: OAuthTokenBundle,
     grant: PickerSelectionGrant,
 ) -> OAuthTokenBundle:
-    """Records an explicit Google Picker folder selection on the active token bundle."""
     if not grant.granted_by_picker or not grant.folder_id:
         raise AuthenticationError("Google Picker folder selection was cancelled or incomplete.")
     if grant.folder_id in bundle.picker_granted_folder_ids:
@@ -129,6 +189,204 @@ def authorize_folder_via_picker(
     )
 
 
+class OAuthHttpTransport(Protocol):
+    def post_form(self, url: str, data: dict[str, str]) -> tuple[int, dict[str, Any]]: ...
+
+
+class UrllibOAuthTransport:
+    def post_form(self, url: str, data: dict[str, str]) -> tuple[int, dict[str, Any]]:
+        encoded = urllib.parse.urlencode(data).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=encoded,
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw = resp.read().decode("utf-8")
+                return resp.status, json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                parsed = {"error": body}
+            return exc.code, parsed
+        except urllib.error.URLError as exc:
+            raise AuthenticationError(f"OAuth network request failed: {exc.reason}") from exc
+
+
+class LoopbackOAuthFlow:
+    """Authorization-code + PKCE desktop OAuth2 flow with local 127.0.0.1 callback."""
+
+    def __init__(
+        self,
+        client_config: OAuth2ClientConfig,
+        http_transport: OAuthHttpTransport | None = None,
+    ) -> None:
+        self._config = client_config
+        self._http: OAuthHttpTransport = http_transport or UrllibOAuthTransport()
+
+    def build_authorization_url(
+        self,
+        *,
+        redirect_uri: str,
+        pkce: PkceChallenge,
+        scopes: tuple[str, ...] = (DRIVE_FILE_SCOPE,),
+        explicit_broad_scope_authorized: bool = False,
+    ) -> str:
+        validated = validate_requested_scopes(
+            scopes,
+            explicit_broad_scope_authorized=explicit_broad_scope_authorized,
+        )
+        params = {
+            "client_id": self._config.client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": " ".join(validated),
+            "state": pkce.state,
+            "code_challenge": pkce.code_challenge,
+            "code_challenge_method": pkce.method,
+            "access_type": "offline",
+            "prompt": "consent",
+        }
+        return f"{self._config.auth_uri}?{urllib.parse.urlencode(params)}"
+
+    def run_local_browser_flow(
+        self,
+        *,
+        scopes: tuple[str, ...] = (DRIVE_FILE_SCOPE,),
+        explicit_broad_scope_authorized: bool = False,
+        timeout_seconds: float = 120.0,
+        open_browser: bool = True,
+    ) -> OAuthTokenBundle:
+        pkce = generate_pkce_challenge()
+        result_box: dict[str, str] = {}
+        done = threading.Event()
+
+        class _CallbackHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                parsed = urllib.parse.urlparse(self.path)
+                qs = urllib.parse.parse_qs(parsed.query)
+                if "error" in qs:
+                    result_box["error"] = qs["error"][0]
+                if "state" in qs:
+                    result_box["state"] = qs["state"][0]
+                if "code" in qs:
+                    result_box["code"] = qs["code"][0]
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b"<html><body><h3>Cuprum OAuth completed. You may close this window.</h3></body></html>")
+                done.set()
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), _CallbackHandler)
+        port = server.server_address[1]
+        redirect_uri = f"http://127.0.0.1:{port}"
+        auth_url = self.build_authorization_url(
+            redirect_uri=redirect_uri,
+            pkce=pkce,
+            scopes=scopes,
+            explicit_broad_scope_authorized=explicit_broad_scope_authorized,
+        )
+        srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        srv_thread.start()
+        try:
+            if open_browser:
+                webbrowser.open(auth_url)
+            if not done.wait(timeout_seconds):
+                raise AuthenticationError("Timed out waiting for OAuth2 browser callback.")
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        if "error" in result_box:
+            raise AuthenticationError(f"OAuth2 authorization denied: {result_box['error']}")
+        if result_box.get("state") != pkce.state:
+            raise OAuthStateMismatchError("OAuth2 callback state mismatch (possible CSRF).")
+        code = result_box.get("code")
+        if not code:
+            raise AuthenticationError("OAuth2 callback missing authorization code.")
+
+        return self.exchange_code(
+            code=code,
+            redirect_uri=redirect_uri,
+            code_verifier=pkce.code_verifier,
+            scopes=scopes,
+        )
+
+    def exchange_code(
+        self,
+        *,
+        code: str,
+        redirect_uri: str,
+        code_verifier: str,
+        scopes: tuple[str, ...] = (DRIVE_FILE_SCOPE,),
+    ) -> OAuthTokenBundle:
+        form: dict[str, str] = {
+            "client_id": self._config.client_id,
+            "code": code,
+            "code_verifier": code_verifier,
+            "grant_type": "authorization_code",
+            "redirect_uri": redirect_uri,
+        }
+        if self._config.client_secret:
+            form["client_secret"] = self._config.client_secret
+
+        status, body = self._http.post_form(self._config.token_uri, form)
+        if status >= 400 or "access_token" not in body:
+            err_msg = redact_sensitive_text(str(body.get("error_description") or body.get("error") or status))
+            raise AuthenticationError(f"OAuth2 token exchange failed: {err_msg}")
+
+        expires_in = body.get("expires_in")
+        expires_at = time.time() + float(expires_in) if expires_in is not None else None
+        return OAuthTokenBundle(
+            access_token=body["access_token"],
+            refresh_token=body.get("refresh_token"),
+            token_uri=self._config.token_uri,
+            scopes=scopes,
+            expires_at_epoch=expires_at,
+        )
+
+    def refresh_access_token(self, bundle: OAuthTokenBundle) -> OAuthTokenBundle:
+        if not bundle.refresh_token:
+            raise TokenExpiredError("Cannot refresh OAuth token: no refresh_token present.")
+        form: dict[str, str] = {
+            "client_id": self._config.client_id,
+            "grant_type": "refresh_token",
+            "refresh_token": bundle.refresh_token,
+        }
+        if self._config.client_secret:
+            form["client_secret"] = self._config.client_secret
+
+        status, body = self._http.post_form(bundle.token_uri or self._config.token_uri, form)
+        if status >= 400 or "access_token" not in body:
+            err_code = str(body.get("error", ""))
+            if "invalid_grant" in err_code:
+                raise AuthenticationError("OAuth2 refresh token was revoked or expired (invalid_grant).")
+            raise AuthenticationError(redact_sensitive_text(f"OAuth2 token refresh failed: {body}"))
+
+        expires_in = body.get("expires_in")
+        expires_at = time.time() + float(expires_in) if expires_in is not None else None
+        return OAuthTokenBundle(
+            access_token=body["access_token"],
+            refresh_token=body.get("refresh_token") or bundle.refresh_token,
+            token_uri=bundle.token_uri,
+            scopes=bundle.scopes,
+            expires_at_epoch=expires_at,
+            picker_granted_folder_ids=bundle.picker_granted_folder_ids,
+        )
+
+    def revoke_token(self, token_value: str) -> None:
+        status, body = self._http.post_form(self._config.revoke_uri, {"token": token_value})
+        if status >= 400:
+            raise AuthenticationError(redact_sensitive_text(f"OAuth2 token revocation failed: {body}"))
+
+
 class CredentialStore(Protocol):
     def save_token(self, profile: str, bundle: OAuthTokenBundle) -> None: ...
     def load_token(self, profile: str) -> OAuthTokenBundle | None: ...
@@ -136,7 +394,7 @@ class CredentialStore(Protocol):
 
 
 class FileCredentialStore:
-    """Stores OAuth tokens in an owner-restricted JSON store outside repo/manifests."""
+    """Stores OAuth tokens in an owner-restricted store outside repo/manifests."""
 
     def __init__(self, store_dir: Path) -> None:
         self.store_dir = store_dir
@@ -170,7 +428,7 @@ class FileCredentialStore:
         return OAuthTokenBundle(
             access_token=raw["access_token"],
             refresh_token=raw.get("refresh_token"),
-            token_uri=raw.get("token_uri", "https://oauth2.googleapis.com/token"),
+            token_uri=raw.get("token_uri", GOOGLE_TOKEN_URL),
             scopes=tuple(raw.get("scopes", (DRIVE_FILE_SCOPE,))),
             expires_at_epoch=raw.get("expires_at_epoch"),
             picker_granted_folder_ids=tuple(raw.get("picker_granted_folder_ids", ())),
@@ -178,5 +436,90 @@ class FileCredentialStore:
 
     def delete_token(self, profile: str) -> None:
         path = self._token_path(profile)
+        if path.exists():
+            path.unlink()
+
+
+class _DataBlob(ctypes.Structure):
+    _fields_ = [("cbData", ctypes.wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+
+
+def _dpapi_protect(data: bytes) -> bytes:
+    crypt32 = ctypes.windll.crypt32  # type: ignore[attr-defined]
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    in_buf = (ctypes.c_byte * len(data)).from_buffer_copy(data)
+    in_blob = _DataBlob(len(data), in_buf)
+    out_blob = _DataBlob()
+    if not crypt32.CryptProtectData(ctypes.byref(in_blob), "cuprum", None, None, None, 0, ctypes.byref(out_blob)):
+        raise AuthenticationError("Windows DPAPI CryptProtectData failed.")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+def _dpapi_unprotect(cipher: bytes) -> bytes:
+    crypt32 = ctypes.windll.crypt32  # type: ignore[attr-defined]
+    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+    in_buf = (ctypes.c_byte * len(cipher)).from_buffer_copy(cipher)
+    in_blob = _DataBlob(len(cipher), in_buf)
+    out_blob = _DataBlob()
+    if not crypt32.CryptUnprotectData(ctypes.byref(in_blob), None, None, None, None, 0, ctypes.byref(out_blob)):
+        raise AuthenticationError("Windows DPAPI CryptUnprotectData failed.")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        kernel32.LocalFree(out_blob.pbData)
+
+
+class WindowsDpapiCredentialStore:
+    """Encrypts OAuth credentials at rest using Windows DPAPI (falls back to 0o600 on Linux)."""
+
+    def __init__(self, store_dir: Path) -> None:
+        self.store_dir = store_dir
+        self._fallback = FileCredentialStore(store_dir)
+
+    def _dpapi_path(self, profile: str) -> Path:
+        safe = re.sub(r"[^a-zA-Z0-9_-]", "_", profile)
+        return self.store_dir / f"{safe}.dpapi.bin"
+
+    def save_token(self, profile: str, bundle: OAuthTokenBundle) -> None:
+        if os.name != "nt":
+            self._fallback.save_token(profile, bundle)
+            return
+        self.store_dir.mkdir(parents=True, exist_ok=True)
+        raw = json.dumps(
+            {
+                "access_token": bundle.access_token,
+                "refresh_token": bundle.refresh_token,
+                "token_uri": bundle.token_uri,
+                "scopes": list(bundle.scopes),
+                "expires_at_epoch": bundle.expires_at_epoch,
+                "picker_granted_folder_ids": list(bundle.picker_granted_folder_ids),
+            }
+        ).encode("utf-8")
+        self._dpapi_path(profile).write_bytes(_dpapi_protect(raw))
+
+    def load_token(self, profile: str) -> OAuthTokenBundle | None:
+        if os.name != "nt":
+            return self._fallback.load_token(profile)
+        path = self._dpapi_path(profile)
+        if not path.exists():
+            return None
+        raw = json.loads(_dpapi_unprotect(path.read_bytes()).decode("utf-8"))
+        return OAuthTokenBundle(
+            access_token=raw["access_token"],
+            refresh_token=raw.get("refresh_token"),
+            token_uri=raw.get("token_uri", GOOGLE_TOKEN_URL),
+            scopes=tuple(raw.get("scopes", (DRIVE_FILE_SCOPE,))),
+            expires_at_epoch=raw.get("expires_at_epoch"),
+            picker_granted_folder_ids=tuple(raw.get("picker_granted_folder_ids", ())),
+        )
+
+    def delete_token(self, profile: str) -> None:
+        if os.name != "nt":
+            self._fallback.delete_token(profile)
+            return
+        path = self._dpapi_path(profile)
         if path.exists():
             path.unlink()

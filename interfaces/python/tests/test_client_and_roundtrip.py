@@ -37,7 +37,7 @@ class MockRustTransport:
     def call(self, operation: str, payload: dict[str, Any] | None = None) -> Any:
         payload = payload or {}
         self.calls.append((operation, payload))
-        if operation == "health":
+        if operation in {"health", "health_check"}:
             return {"status": "ok", "protocol_version": PROTOCOL_VERSION, "tools_loaded": 138}
         if operation == "load_registry":
             return self.registry
@@ -52,7 +52,7 @@ class MockRustTransport:
                     if tool["tool_id"] == payload["tool_id"]:
                         return tool
             raise IpcTransportError("REGISTRY_ERROR", "Tool not found")
-        if operation == "storage_status":
+        if operation in {"storage_status", "get_storage_status"}:
             return {"used_cache_bytes": 0, "budget_bytes": 50 * 1024**3, "staging_allowed": True}
         if operation == "analyze_workload":
             job_id = "11111111-1111-4111-8111-111111111111"
@@ -81,8 +81,18 @@ class MockRustTransport:
                 "environment": payload["selected_environment"],
             }
             return self.jobs[job_id]
-        if operation == "job_status":
+        if operation in {"job_status", "get_job_status"}:
             return self.jobs[payload["job_id"]]
+        if operation == "start_job":
+            job_id = payload["job_id"]
+            self.jobs[job_id]["state"] = "running"
+            return self.jobs[job_id]
+        if operation == "complete_job":
+            job_id = payload["job_id"]
+            self.jobs[job_id]["state"] = "completed"
+            return self.jobs[job_id]
+        if operation == "sync_drive":
+            return {"direction": payload.get("direction", "bidirectional"), "recorded": True}
         if operation == "cancel_job":
             job_id = payload["job_id"]
             self.jobs[job_id]["state"] = "cancelled"

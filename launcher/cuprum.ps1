@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Launches the Cuprum CLI or checks core daemon status inside Debian WSL2.
+    Dynamic Cuprum workstation launcher locating CUPRUM_HOME / Git root and Debian WSL2 daemon.
 #>
 [CmdletBinding()]
 param(
@@ -11,10 +11,59 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Resolve-CuprumHome {
+    if ($env:CUPRUM_HOME -and (Test-Path $env:CUPRUM_HOME)) {
+        return (Resolve-Path $env:CUPRUM_HOME).Path
+    }
+    $gitRoot = (& git rev-parse --show-toplevel 2>$null)
+    if ($LASTEXITCODE -eq 0 -and $gitRoot) {
+        return (Resolve-Path $gitRoot.Trim()).Path
+    }
+    $fallback = (Split-Path -Parent $PSScriptRoot)
+    if (Test-Path (Join-Path $fallback "registry\data\electronics-tools.json")) {
+        return (Resolve-Path $fallback).Path
+    }
+    throw "Could not locate Cuprum repository. Set CUPRUM_HOME to your workspace path."
+}
+
+$repoWin = Resolve-CuprumHome
+if ($repoWin -match "^([A-Za-z]):\\(.*)$") {
+    $repoWsl = "/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\', '/')"
+}
+else {
+    throw "Unsupported workspace path format: $repoWin"
+}
+
 if (-not $CuprumArgs -or $CuprumArgs.Count -eq 0) {
     $CuprumArgs = @("health")
 }
 
+# Check if Debian WSL2 distro exists before invoking
+$lxssKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss"
+$hasDistro = $false
+if (Test-Path $lxssKey) {
+    foreach ($item in (Get-ChildItem -Path $lxssKey -ErrorAction SilentlyContinue)) {
+        $props = Get-ItemProperty -Path $item.PSPath -ErrorAction SilentlyContinue
+        if ($props.DistributionName -eq $DistroName) { $hasDistro = $true; break }
+    }
+}
+if (-not $hasDistro) {
+    Write-Error "WSL2 distribution '$DistroName' is not installed. Run .\installer\install.ps1 or pass -DistroName <name>."
+    exit 1
+}
+
 $joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -join " "
-& wsl.exe -d $DistroName -- bash -lc "PYTHONPATH=/mnt/d/cuprum/interfaces/python:/mnt/d/cuprum python3 -m cli.main $joined"
+$cmd = @"
+set -euo pipefail
+export CUPRUM_HOME="$repoWsl"
+export PYTHONPATH="$repoWsl/interfaces/python:$repoWsl"
+if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then
+  nohup cuprumd >/tmp/cuprumd.log 2>&1 &
+  sleep 1
+fi
+PY_BIN="python3"
+if [ -x /opt/cuprum/venv/bin/python ]; then PY_BIN="/opt/cuprum/venv/bin/python"; fi
+"\$PY_BIN" -m cli.main $joined
+"@
+& wsl.exe -d $DistroName -- bash -lc $cmd
 exit $LASTEXITCODE

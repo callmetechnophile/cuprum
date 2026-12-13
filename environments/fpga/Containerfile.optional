@@ -1,0 +1,10 @@
+FROM localhost/cuprum-fpga:latest
+LABEL org.cuprum.layer="fpga-optional-cad"
+
+# Optional layer for SymbiYosys, Surelog, Verible, OpenSTA, OpenROAD, and Project X-Ray
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake git python3-dev swig tcl-dev zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+# SymbiYosys, Surelog, Verible, OpenSTA, OpenROAD, and prjxray require upstream binary/source recipes
+# validated inside Debian 13 WSL2 Buildah builds before marking container support verified.

@@ -1,4 +1,4 @@
-"""Google Drive API v3 REST backend and stateful mock backend for permission testing."""
+"""Google Drive API v3 REST backend and stateful mock backend for permission & sync testing."""
 
 from __future__ import annotations
 
@@ -8,18 +8,21 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from cuprum_api.authentication import OAuthTokenBundle, TokenExpiredError, redact_sensitive_text
 from cuprum_api.drive_adapter import (
     DRIVE_FOLDER_MIME,
     DriveAccessDeniedError,
+    DriveFolderNotFoundError,
     DriveInsufficientPermissionsError,
     FolderCapabilities,
     RemoteDriveFile,
     RemoteFolderMetadata,
     TransientDriveError,
+    validate_folder_id,
 )
 
 DRIVE_API_V3 = "https://www.googleapis.com/drive/v3"
@@ -27,7 +30,7 @@ DRIVE_UPLOAD_V3 = "https://www.googleapis.com/upload/drive/v3"
 
 
 class GoogleDriveV3Backend:
-    """Official Google Drive API v3 REST client using OAuth2 bearer tokens."""
+    """Official Google Drive API v3 REST client with folder-scoped pagination and ID-preserving updates."""
 
     def _request(
         self,
@@ -50,9 +53,13 @@ class GoogleDriveV3Backend:
         except urllib.error.HTTPError as exc:
             if exc.code == 401:
                 raise TokenExpiredError("Google Drive API returned 401 Unauthorized (token expired/invalid).") from exc
-            if exc.code in {403, 404}:
+            if exc.code == 404:
+                raise DriveFolderNotFoundError(
+                    redact_sensitive_text(f"Drive API 404 resource not found: {exc.reason}")
+                ) from exc
+            if exc.code == 403:
                 raise DriveAccessDeniedError(
-                    redact_sensitive_text(f"Drive API {exc.code} accessing resource: {exc.reason}")
+                    redact_sensitive_text(f"Drive API 403 accessing resource: {exc.reason}")
                 ) from exc
             if exc.code in {429, 500, 502, 503}:
                 raise TransientDriveError(f"Drive API transient HTTP {exc.code}") from exc
@@ -61,6 +68,7 @@ class GoogleDriveV3Backend:
             raise TransientDriveError(f"Network error talking to Google Drive API: {exc.reason}") from exc
 
     def get_folder_metadata(self, token: OAuthTokenBundle, folder_id: str) -> RemoteFolderMetadata:
+        validate_folder_id(folder_id)
         fields = urllib.parse.quote(
             "id,name,mimeType,capabilities(canListChildren,canAddChildren,canEdit,canDelete)"
         )
@@ -82,20 +90,37 @@ class GoogleDriveV3Backend:
         )
 
     def list_folder_children(self, token: OAuthTokenBundle, folder_id: str) -> list[dict[str, Any]]:
+        validate_folder_id(folder_id)
         q = urllib.parse.quote(f"'{folder_id}' in parents and trashed = false")
-        fields = urllib.parse.quote("files(id,name,mimeType,appProperties)")
-        url = (
-            f"{DRIVE_API_V3}/files?q={q}&fields={fields}"
-            "&supportsAllDrives=true&includeItemsFromAllDrives=true"
-        )
-        data = json.loads(self._request("GET", url, token).decode("utf-8"))
-        return list(data.get("files", []))
+        fields = urllib.parse.quote("nextPageToken,files(id,name,mimeType,modifiedTime,appProperties)")
+        items: list[dict[str, Any]] = []
+        page_token: str | None = None
+        while True:
+            url = (
+                f"{DRIVE_API_V3}/files?q={q}&fields={fields}&pageSize=100"
+                "&supportsAllDrives=true&includeItemsFromAllDrives=true"
+            )
+            if page_token:
+                url += f"&pageToken={urllib.parse.quote(page_token)}"
+            data = json.loads(self._request("GET", url, token).decode("utf-8"))
+            items.extend(data.get("files", []))
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
+        return items
 
     def ensure_subfolder(self, token: OAuthTokenBundle, parent_id: str, name: str) -> str:
-        children = self.list_folder_children(token, parent_id)
-        for child in children:
-            if child.get("name") == name and child.get("mimeType") == DRIVE_FOLDER_MIME:
-                return str(child["id"])
+        validate_folder_id(parent_id)
+        children = sorted(
+            [
+                c
+                for c in self.list_folder_children(token, parent_id)
+                if c.get("name") == name and c.get("mimeType") == DRIVE_FOLDER_MIME
+            ],
+            key=lambda c: str(c.get("id", "")),
+        )
+        if children:
+            return str(children[0]["id"])
         meta = json.dumps(
             {"name": name, "mimeType": DRIVE_FOLDER_MIME, "parents": [parent_id]}
         ).encode("utf-8")
@@ -132,19 +157,25 @@ class GoogleDriveV3Backend:
         token: OAuthTokenBundle,
         name: str,
         content: bytes,
-        parent_id: str | None,
+        parent_id: str,
         app_properties: dict[str, str],
     ) -> dict[str, Any]:
+        validate_folder_id(parent_id)
         boundary = f"cuprum_{uuid.uuid4().hex}"
-        meta: dict[str, Any] = {"name": name, "appProperties": app_properties}
-        if parent_id:
-            meta["parents"] = [parent_id]
+        meta: dict[str, Any] = {
+            "name": name,
+            "parents": [parent_id],
+            "appProperties": app_properties,
+        }
         body = (
             f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
             + json.dumps(meta)
             + f"\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n"
         ).encode("utf-8") + content + f"\r\n--{boundary}--\r\n".encode("utf-8")
-        url = f"{DRIVE_UPLOAD_V3}/files?uploadType=multipart&supportsAllDrives=true&fields=id,name,appProperties"
+        url = (
+            f"{DRIVE_UPLOAD_V3}/files?uploadType=multipart&supportsAllDrives=true"
+            "&fields=id,name,parents,modifiedTime,appProperties"
+        )
         return json.loads(
             self._request(
                 "POST",
@@ -155,27 +186,99 @@ class GoogleDriveV3Backend:
             ).decode("utf-8")
         )
 
-    def list_files(self, token: OAuthTokenBundle) -> list[RemoteDriveFile]:
-        q = urllib.parse.quote("trashed = false and mimeType != 'application/vnd.google-apps.folder'")
-        fields = urllib.parse.quote("files(id,name,mimeType,parents,appProperties)")
-        url = f"{DRIVE_API_V3}/files?q={q}&fields={fields}&supportsAllDrives=true&includeItemsFromAllDrives=true"
-        data = json.loads(self._request("GET", url, token).decode("utf-8"))
+    def list_files_in_folder(self, token: OAuthTokenBundle, folder_id: str) -> list[RemoteDriveFile]:
+        """Lists non-folder files strictly within `folder_id` using pagination."""
+        validate_folder_id(folder_id)
+        q = urllib.parse.quote(
+            f"'{folder_id}' in parents and trashed = false and mimeType != '{DRIVE_FOLDER_MIME}'"
+        )
+        fields = urllib.parse.quote("nextPageToken,files(id,name,mimeType,parents,modifiedTime,appProperties)")
         out: list[RemoteDriveFile] = []
-        for f in data.get("files", []):
-            props = f.get("appProperties", {})
-            out.append(
-                RemoteDriveFile(
-                    file_id=f["id"],
-                    name=f["name"],
-                    sha256=props.get("sha256", ""),
-                    version=props.get("version", "0.0.0"),
-                    content=b"",
-                    parent_id=(f.get("parents") or [None])[0],
-                )
+        page_token: str | None = None
+        while True:
+            url = (
+                f"{DRIVE_API_V3}/files?q={q}&fields={fields}&pageSize=100"
+                "&supportsAllDrives=true&includeItemsFromAllDrives=true"
             )
+            if page_token:
+                url += f"&pageToken={urllib.parse.quote(page_token)}"
+            data = json.loads(self._request("GET", url, token).decode("utf-8"))
+            for f in data.get("files", []):
+                props = f.get("appProperties", {})
+                out.append(
+                    RemoteDriveFile(
+                        file_id=f["id"],
+                        name=f["name"],
+                        sha256=props.get("sha256", ""),
+                        version=props.get("version", "0.0.0"),
+                        content=b"",
+                        parent_id=(f.get("parents") or [folder_id])[0],
+                        modified_time=f.get("modifiedTime"),
+                        cuprum_managed=props.get("cuprum_managed") == "true",
+                    )
+                )
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
         return out
 
-    def upload_temp_and_finalize(
+    def list_files(self, token: OAuthTokenBundle, folder_id: str | None = None) -> list[RemoteDriveFile]:
+        if folder_id is None:
+            raise DriveFolderNotFoundError(
+                "Folder-scoped listing requires an explicit `folder_id`; global listing is disallowed."
+            )
+        return self.list_files_in_folder(token, folder_id)
+
+    def update_existing_file(
+        self,
+        token: OAuthTokenBundle,
+        file_id: str,
+        content: bytes,
+        sha256: str,
+        version: str,
+        *,
+        parent_id: str | None = None,
+    ) -> RemoteDriveFile:
+        """Updates content and metadata of an existing Drive file ID without creating duplicates."""
+        media_url = f"{DRIVE_UPLOAD_V3}/files/{urllib.parse.quote(file_id)}?uploadType=media&supportsAllDrives=true&fields=id,name,parents,modifiedTime"
+        self._request(
+            "PATCH",
+            media_url,
+            token,
+            body=content,
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        meta_url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(file_id)}?supportsAllDrives=true&fields=id,name,parents,modifiedTime,appProperties"
+        meta_body = json.dumps(
+            {
+                "appProperties": {
+                    "sha256": sha256,
+                    "version": version,
+                    "cuprum_managed": "true",
+                }
+            }
+        ).encode("utf-8")
+        updated = json.loads(
+            self._request(
+                "PATCH",
+                meta_url,
+                token,
+                body=meta_body,
+                headers={"Content-Type": "application/json"},
+            ).decode("utf-8")
+        )
+        return RemoteDriveFile(
+            file_id=updated["id"],
+            name=updated["name"],
+            sha256=sha256,
+            version=version,
+            content=content,
+            parent_id=parent_id or (updated.get("parents") or [None])[0],
+            modified_time=updated.get("modifiedTime"),
+            cuprum_managed=True,
+        )
+
+    def upsert_file_in_folder(
         self,
         token: OAuthTokenBundle,
         name: str,
@@ -183,34 +286,49 @@ class GoogleDriveV3Backend:
         sha256: str,
         version: str,
         *,
-        parent_id: str | None = None,
+        folder_id: str,
+        existing_file_id: str | None = None,
     ) -> RemoteDriveFile:
-        tmp_name = f".{name}.{uuid.uuid4().hex[:8]}.tmp"
+        """Updates existing file ID in place, or looks up managed match in `folder_id` before creating."""
+        validate_folder_id(folder_id)
+        target_id = existing_file_id
+        if target_id is None:
+            in_folder = self.list_files_in_folder(token, folder_id)
+            managed_matches = sorted(
+                [f for f in in_folder if f.name == name and f.cuprum_managed],
+                key=lambda f: f.file_id,
+            )
+            if not managed_matches:
+                managed_matches = sorted([f for f in in_folder if f.name == name], key=lambda f: f.file_id)
+            if managed_matches:
+                target_id = managed_matches[0].file_id
+
+        if target_id is not None:
+            return self.update_existing_file(
+                token,
+                target_id,
+                content,
+                sha256,
+                version,
+                parent_id=folder_id,
+            )
+
         created = self._multipart_create(
             token,
-            tmp_name,
+            name,
             content,
-            parent_id,
-            {"sha256": sha256, "version": version},
-        )
-        # Finalize via rename to target name
-        patch_url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(created['id'])}?supportsAllDrives=true&fields=id,name,appProperties"
-        finalized = json.loads(
-            self._request(
-                "PATCH",
-                patch_url,
-                token,
-                body=json.dumps({"name": name}).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-            ).decode("utf-8")
+            folder_id,
+            {"sha256": sha256, "version": version, "cuprum_managed": "true"},
         )
         return RemoteDriveFile(
-            file_id=finalized["id"],
-            name=finalized["name"],
+            file_id=created["id"],
+            name=created["name"],
             sha256=sha256,
             version=version,
             content=content,
-            parent_id=parent_id,
+            parent_id=folder_id,
+            modified_time=created.get("modifiedTime"),
+            cuprum_managed=True,
         )
 
     def upload_file(
@@ -220,11 +338,24 @@ class GoogleDriveV3Backend:
         content: bytes,
         sha256: str,
         version: str,
+        *,
+        folder_id: str | None = None,
+        existing_file_id: str | None = None,
     ) -> RemoteDriveFile:
-        return self.upload_temp_and_finalize(token, name, content, sha256, version)
+        if folder_id is None:
+            raise DriveFolderNotFoundError("Target `folder_id` is required for Google Drive uploads.")
+        return self.upsert_file_in_folder(
+            token,
+            name,
+            content,
+            sha256,
+            version,
+            folder_id=folder_id,
+            existing_file_id=existing_file_id,
+        )
 
     def download_file(self, token: OAuthTokenBundle, file_id: str) -> RemoteDriveFile:
-        meta_url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(file_id)}?fields=id,name,appProperties&supportsAllDrives=true"
+        meta_url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(file_id)}?fields=id,name,parents,modifiedTime,appProperties&supportsAllDrives=true"
         meta = json.loads(self._request("GET", meta_url, token).decode("utf-8"))
         media_url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(file_id)}?alt=media&supportsAllDrives=true"
         content = self._request("GET", media_url, token)
@@ -235,6 +366,9 @@ class GoogleDriveV3Backend:
             sha256=props.get("sha256", hashlib.sha256(content).hexdigest()),
             version=props.get("version", "0.0.0"),
             content=content,
+            parent_id=(meta.get("parents") or [None])[0],
+            modified_time=meta.get("modifiedTime"),
+            cuprum_managed=props.get("cuprum_managed") == "true",
         )
 
 
@@ -249,14 +383,15 @@ class _MockFolderNode:
 
 
 class StatefulMockDriveBackend:
-    """In-memory Drive API v3 simulator enforcing folder ACLs, probes, and atomic staging."""
+    """In-memory Drive API v3 simulator enforcing folder-scoped queries, stable file IDs, and ACLs."""
 
-    def __init__(self) -> None:
+    def __init__(self, page_size: int = 2) -> None:
         self.folders: dict[str, _MockFolderNode] = {}
-        self.files: dict[str, RemoteDriveFile] = {}
+        self.files_by_id: dict[str, RemoteDriveFile] = {}
         self.probes_created: list[str] = []
         self.probes_deleted: list[str] = []
-        self.temp_uploads_seen: list[str] = []
+        self.page_size = page_size
+        self.global_list_called = False
 
     def add_folder(
         self,
@@ -289,6 +424,7 @@ class StatefulMockDriveBackend:
 
     def get_folder_metadata(self, token: OAuthTokenBundle, folder_id: str) -> RemoteFolderMetadata:
         self._require_valid_token(token)
+        validate_folder_id(folder_id)
         node = self.folders.get(folder_id)
         if node is None or not node.accessible:
             raise DriveAccessDeniedError(f"Drive folder `{folder_id}` does not exist or is inaccessible (403/404).")
@@ -307,6 +443,7 @@ class StatefulMockDriveBackend:
 
     def list_folder_children(self, token: OAuthTokenBundle, folder_id: str) -> list[dict[str, Any]]:
         self._require_valid_token(token)
+        validate_folder_id(folder_id)
         node = self.folders.get(folder_id)
         if node is None or not node.accessible or not node.capabilities.can_read:
             raise DriveAccessDeniedError(f"Cannot list children of folder `{folder_id}`.")
@@ -314,7 +451,7 @@ class StatefulMockDriveBackend:
         for f in self.folders.values():
             if f.parent_id == folder_id:
                 items.append({"id": f.folder_id, "name": f.name, "mimeType": DRIVE_FOLDER_MIME})
-        for rf in self.files.values():
+        for rf in self.files_by_id.values():
             if rf.parent_id == folder_id:
                 items.append({"id": rf.file_id, "name": rf.name, "mimeType": rf.mime_type})
         return items
@@ -324,9 +461,12 @@ class StatefulMockDriveBackend:
         parent = self.folders.get(parent_id)
         if parent is None or not parent.accessible:
             raise DriveAccessDeniedError(f"Parent folder `{parent_id}` is inaccessible.")
-        for f in self.folders.values():
-            if f.parent_id == parent_id and f.name == name:
-                return f.folder_id
+        existing = sorted(
+            [f for f in self.folders.values() if f.parent_id == parent_id and f.name == name],
+            key=lambda f: f.folder_id,
+        )
+        if existing:
+            return existing[0].folder_id
         if not parent.capabilities.can_create:
             raise DriveInsufficientPermissionsError(f"Cannot create subfolder `{name}` under `{parent_id}`.")
         new_id = f"fld_{uuid.uuid4().hex[:12]}"
@@ -354,11 +494,23 @@ class StatefulMockDriveBackend:
         self._require_valid_token(token)
         self.probes_deleted.append(file_id)
 
-    def list_files(self, token: OAuthTokenBundle) -> list[RemoteDriveFile]:
+    def list_files_in_folder(self, token: OAuthTokenBundle, folder_id: str) -> list[RemoteDriveFile]:
         self._require_valid_token(token)
-        return list(self.files.values())
+        validate_folder_id(folder_id)
+        node = self.folders.get(folder_id)
+        if node is None or not node.accessible:
+            raise DriveFolderNotFoundError(f"Folder `{folder_id}` does not exist or is inaccessible.")
+        if not node.capabilities.can_read:
+            raise DriveAccessDeniedError(f"Read permission denied on folder `{folder_id}`.")
+        return [rf for rf in self.files_by_id.values() if rf.parent_id == folder_id]
 
-    def upload_temp_and_finalize(
+    def list_files(self, token: OAuthTokenBundle, folder_id: str | None = None) -> list[RemoteDriveFile]:
+        if folder_id is None:
+            self.global_list_called = True
+            raise DriveFolderNotFoundError("Global Drive listing is disallowed; pass folder_id.")
+        return self.list_files_in_folder(token, folder_id)
+
+    def upsert_file_in_folder(
         self,
         token: OAuthTokenBundle,
         name: str,
@@ -366,41 +518,64 @@ class StatefulMockDriveBackend:
         sha256: str,
         version: str,
         *,
-        parent_id: str | None = None,
+        folder_id: str,
+        existing_file_id: str | None = None,
     ) -> RemoteDriveFile:
         self._require_valid_token(token)
-        if parent_id is not None:
-            parent = self.folders.get(parent_id)
-            if parent is None or not parent.accessible:
-                raise DriveAccessDeniedError(f"Target folder `{parent_id}` inaccessible.")
-            if not (parent.capabilities.can_create and parent.capabilities.can_update):
-                raise DriveInsufficientPermissionsError(f"Target folder `{parent_id}` is read-only.")
-        tmp_name = f".{name}.{uuid.uuid4().hex[:8]}.tmp"
-        self.temp_uploads_seen.append(tmp_name)
-        rf = RemoteDriveFile(
-            file_id=f"file_{name}",
+        validate_folder_id(folder_id)
+        parent = self.folders.get(folder_id)
+        if parent is None or not parent.accessible:
+            raise DriveAccessDeniedError(f"Target folder `{folder_id}` inaccessible.")
+
+        now = datetime.now(timezone.utc).isoformat()
+        target_id = existing_file_id
+        if target_id is None:
+            matches = sorted(
+                [
+                    rf
+                    for rf in self.files_by_id.values()
+                    if rf.parent_id == folder_id and rf.name == name and rf.cuprum_managed
+                ],
+                key=lambda r: r.file_id,
+            )
+            if matches:
+                target_id = matches[0].file_id
+
+        if target_id is not None and target_id in self.files_by_id:
+            if not parent.capabilities.can_update:
+                raise DriveInsufficientPermissionsError(f"Folder `{folder_id}` lacks update permission.")
+            existing = self.files_by_id[target_id]
+            updated = RemoteDriveFile(
+                file_id=existing.file_id,
+                name=name,
+                sha256=sha256,
+                version=version,
+                content=content,
+                parent_id=existing.parent_id,
+                modified_time=now,
+                cuprum_managed=True,
+            )
+            self.files_by_id[existing.file_id] = updated
+            return updated
+
+        if not parent.capabilities.can_create:
+            raise DriveInsufficientPermissionsError(f"Folder `{folder_id}` lacks create permission.")
+        new_id = f"gdrive_{uuid.uuid4().hex[:12]}"
+        created = RemoteDriveFile(
+            file_id=new_id,
             name=name,
             sha256=sha256,
             version=version,
             content=content,
-            parent_id=parent_id,
+            parent_id=folder_id,
+            modified_time=now,
+            cuprum_managed=True,
         )
-        self.files[name] = rf
-        return rf
-
-    def upload_file(
-        self,
-        token: OAuthTokenBundle,
-        name: str,
-        content: bytes,
-        sha256: str,
-        version: str,
-    ) -> RemoteDriveFile:
-        return self.upload_temp_and_finalize(token, name, content, sha256, version)
+        self.files_by_id[new_id] = created
+        return created
 
     def download_file(self, token: OAuthTokenBundle, file_id: str) -> RemoteDriveFile:
         self._require_valid_token(token)
-        for rf in self.files.values():
-            if rf.file_id == file_id:
-                return rf
+        if file_id in self.files_by_id:
+            return self.files_by_id[file_id]
         raise FileNotFoundError(file_id)

@@ -9,13 +9,16 @@ from pathlib import Path
 from typing import Sequence
 
 from cuprum_api import CuprumClient, format_routing_prompt
+from cuprum_api.diagnostics import discover_host_diagnostics
+from cuprum_api.workspace import discover_workspace
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cuprum", description="Cuprum Electronics Workstation CLI")
-    parser.add_argument("--socket", default="/run/cuprum/cuprum.sock", help="Rust core Unix Domain Socket path")
+    parser.add_argument("--socket", default=None, help="Rust core Unix Domain Socket path")
     sub = parser.add_subparsers(dest="command", required=True)
 
+    sub.add_parser("doctor", help="Inspect workspace recovery and host diagnostics")
     sub.add_parser("health", help="Check Rust core daemon health")
     sub.add_parser("env", help="Inspect local environment via Rust core")
     sub.add_parser("storage", help="Inspect 50 GB logical cache/staging budget")
@@ -52,7 +55,18 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None, *, client: CuprumClient | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
-    active_client = client or CuprumClient(socket_path=Path(args.socket))
+    if args.command == "doctor":
+        ws_info: dict[str, object]
+        try:
+            ws = discover_workspace()
+            ws_info = {"found": True, "root": str(ws.root), "source": ws.source}
+        except Exception as exc:
+            ws_info = {"found": False, "error": str(exc)}
+        diag = discover_host_diagnostics().to_dict()
+        print(json.dumps({"workspace": ws_info, "host": diag}, indent=2))
+        return 0
+
+    active_client = client or CuprumClient(socket_path=Path(args.socket) if args.socket else None)
 
     if args.command == "health":
         print(json.dumps(active_client.health(), indent=2))

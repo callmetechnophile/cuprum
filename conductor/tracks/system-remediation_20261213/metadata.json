@@ -1,0 +1,10 @@
+{
+  "id": "system-remediation_20261213",
+  "title": "Cuprum Full System Remediation & Integration",
+  "type": "chore",
+  "status": "completed_with_blocked_external_checks",
+  "created": "2026-12-13T10:53:00+05:30",
+  "updated": "2026-12-13T10:53:00+05:30",
+  "phases": { "total": 12, "completed": 0 },
+  "tasks": { "total": 12, "completed": 0 }
+}

@@ -9,10 +9,14 @@ name = "cuprumd"
 path = "src/main.rs"
 
 [dependencies]
+chrono.workspace = true
+colab-manager = { path = "../colab-manager" }
+container-manager = { path = "../container-manager" }
 cuprum-core = { path = "../cuprum-core" }
 environment-engine = { path = "../environment-engine" }
 execution-policy = { path = "../execution-policy" }
 registry-engine = { path = "../registry-engine" }
+result-manager = { path = "../result-manager" }
 scheduler-engine = { path = "../scheduler-engine" }
 security-manager = { path = "../security-manager" }
 serde.workspace = true

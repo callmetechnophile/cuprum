@@ -1,0 +1,12 @@
+FROM docker.io/library/debian:trixie-slim
+LABEL org.cuprum.category="programming_build" org.cuprum.image="cuprum-toolchain"
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 python3-pip python3-venv golang-go default-jdk nodejs npm \
+    cmake ninja-build meson make binutils gfortran nasm \
+    binutils-riscv64-unknown-elf clang lld llvm-dev mlir-tools git curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust/Cargo is installed per-user via rustup into /mnt/d/Packages/cargo to avoid rootfs bloat.
+WORKDIR /workspace

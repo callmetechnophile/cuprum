@@ -1,20 +1,56 @@
-"""Isolated Google Colab CLI adapter using official CLI/supported runtime workflows.
+"""Version-aware Google Colab CLI adapter mapped to official google-colab-cli commands.
 
-Does not reverse-engineer undocumented Colab endpoints and never assumes
-nested Podman execution inside standard Colab runtimes.
+Verified official commands (google-colab-cli):
+  colab --version, colab --help, colab auth, colab new, colab run,
+  colab exec, colab sessions, colab upload, colab download, colab log, colab stop
+(plus `colab ls` when advertised by the installed CLI `--help` output).
+
+Never invents unsupported subcommands, never substitutes unrelated commands,
+never assumes nested Podman inside Colab, and never logs credentials.
 """
 
 from __future__ import annotations
 
 import json
+import re
+import shutil
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from cuprum_api.authentication import redact_sensitive_text
+
+_SEMVER_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+MIN_SUPPORTED_COLAB_CLI = (0, 1, 0)
+
 
 class ColabAdapterError(RuntimeError):
-    """Raised when Colab CLI discovery, auth, bootstrap, or execution fails."""
+    """Base error for Google Colab CLI operations."""
+
+
+class ColabCliNotFoundError(ColabAdapterError):
+    """Raised when the official `colab` CLI binary is not installed."""
+
+
+class UnsupportedColabCliVersionError(ColabAdapterError):
+    """Raised when the installed `colab` CLI version is unsupported or invalid."""
+
+
+class UnsupportedColabCapabilityError(ColabAdapterError):
+    """Raised when the installed CLI does not advertise a requested subcommand."""
+
+
+class ColabAuthenticationError(ColabAdapterError):
+    """Raised when Colab CLI authentication fails or is unauthenticated."""
+
+
+class ColabTimeoutError(ColabAdapterError):
+    """Raised when a Colab CLI operation exceeds its timeout."""
+
+
+class ColabSessionInterruptedError(ColabAdapterError):
+    """Raised when an active Colab session is interrupted or disconnected."""
 
 
 @dataclass(slots=True)
@@ -30,89 +66,199 @@ class CliRunner(Protocol):
 
 class SubprocessCliRunner:
     def run(self, args: list[str], timeout: float = 60.0) -> CliResult:
-        proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
-        return CliResult(returncode=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
+        try:
+            proc = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
+            return CliResult(returncode=proc.returncode, stdout=proc.stdout, stderr=proc.stderr)
+        except subprocess.TimeoutExpired as exc:
+            raise ColabTimeoutError(
+                f"Colab CLI command timed out after {timeout}s: {' '.join(args[:3])}"
+            ) from exc
+        except OSError as exc:
+            raise ColabCliNotFoundError(f"Failed to execute Colab CLI: {exc}") from exc
 
 
 @dataclass(slots=True)
 class ColabRuntimeSpec:
-    runtime_id: str
-    accelerator: str  # "cpu" | "gpu" | "tpu"
+    session_name: str
+    accelerator: str = "cpu"
     gpu_model: str | None = None
-    vram_mb: int | None = None
-    ram_mb: int | None = None
+    tpu_type: str | None = None
+    high_mem: bool = False
     connected: bool = False
 
 
 @dataclass(slots=True)
 class ColabJobResult:
-    runtime_id: str
+    session_name: str
     exit_code: int
     stdout: str
     stderr: str
     retrieved_artifacts: list[str] = field(default_factory=list)
-    checkpoints: list[str] = field(default_factory=list)
 
 
 class GoogleColabCliAdapter:
-    """Manages official Google Colab CLI runtime lifecycle isolated from Rust core policy."""
+    """Version-aware adapter around official `google-colab-cli`."""
 
     def __init__(self, runner: CliRunner | None = None, cli_bin: str = "colab") -> None:
         self._runner: CliRunner = runner or SubprocessCliRunner()
         self._cli_bin = cli_bin
+        self._cached_capabilities: set[str] | None = None
 
-    def check_authentication(self) -> bool:
-        res = self._runner.run([self._cli_bin, "auth", "status", "--format=json"], timeout=15.0)
+    def detect_cli(self) -> str | None:
+        if isinstance(self._runner, SubprocessCliRunner):
+            return shutil.which(self._cli_bin)
+        return self._cli_bin
+
+    def get_cli_version(self) -> tuple[int, int, int]:
+        res = self._runner.run([self._cli_bin, "--version"], timeout=10.0)
         if res.returncode != 0:
-            return False
+            raise UnsupportedColabCliVersionError(
+                redact_sensitive_text(f"Failed to query Colab CLI version: {res.stderr or res.stdout}")
+            )
+        text = (res.stdout + " " + res.stderr).strip()
+        match = _SEMVER_RE.search(text)
+        if not match:
+            raise UnsupportedColabCliVersionError(
+                f"Could not parse semantic version from `colab --version`: {text!r}"
+            )
+        ver = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+        if ver < MIN_SUPPORTED_COLAB_CLI:
+            raise UnsupportedColabCliVersionError(
+                f"Colab CLI version {ver} is older than minimum {MIN_SUPPORTED_COLAB_CLI}."
+            )
+        return ver
+
+    def discover_capabilities(self, *, force_refresh: bool = False) -> set[str]:
+        if self._cached_capabilities is not None and not force_refresh:
+            return set(self._cached_capabilities)
+        res = self._runner.run([self._cli_bin, "--help"], timeout=10.0)
+        if res.returncode != 0:
+            raise ColabAdapterError(
+                redact_sensitive_text(f"Failed inspecting `colab --help`: {res.stderr}")
+            )
+        # Extract candidate subcommand tokens from help output
+        known = {
+            "auth",
+            "new",
+            "run",
+            "exec",
+            "sessions",
+            "upload",
+            "download",
+            "ls",
+            "log",
+            "stop",
+            "install",
+        }
+        lower_help = res.stdout.lower()
+        found = {cmd for cmd in known if re.search(rf"(?m)^\s*{re.escape(cmd)}\b|\b{re.escape(cmd)}\b", lower_help)}
+        self._cached_capabilities = found
+        return set(found)
+
+    def _require_subcommand(self, subcommand: str) -> None:
+        caps = self.discover_capabilities()
+        if subcommand not in caps:
+            raise UnsupportedColabCapabilityError(
+                f"Installed Colab CLI does not advertise `{subcommand}` in `colab --help`."
+            )
+
+    def _run_checked(self, args: list[str], *, timeout: float = 60.0) -> CliResult:
+        res = self._runner.run(args, timeout=timeout)
+        combined = f"{res.stdout}\n{res.stderr}".lower()
+        if res.returncode != 0:
+            if any(k in combined for k in ("unauthenticated", "invalid_grant", "auth", "login required", "401")):
+                raise ColabAuthenticationError(
+                    redact_sensitive_text(res.stderr or res.stdout or "Colab authentication failed.")
+                )
+            if any(k in combined for k in ("interrupted", "disconnected", "session closed", "terminated")):
+                raise ColabSessionInterruptedError(
+                    redact_sensitive_text(res.stderr or res.stdout or "Colab session was interrupted.")
+                )
+        return res
+
+    def authenticate(
+        self,
+        *,
+        session: str | None = None,
+        auth_mode: str = "oauth2",
+        client_oauth_config: Path | None = None,
+    ) -> bool:
+        if auth_mode not in {"oauth2", "adc"}:
+            raise ColabAuthenticationError(f"Unsupported auth_mode `{auth_mode}`; expected 'oauth2' or 'adc'.")
+        self._require_subcommand("auth")
+        cmd = [self._cli_bin, "auth", "--auth", auth_mode]
+        if session:
+            cmd.extend(["-s", session])
+        if client_oauth_config is not None:
+            cmd.extend(["-c", str(client_oauth_config)])
+        res = self._run_checked(cmd, timeout=60.0)
+        return res.returncode == 0
+
+    def list_sessions(self) -> list[ColabRuntimeSpec]:
+        self._require_subcommand("sessions")
+        res = self._run_checked([self._cli_bin, "sessions"], timeout=20.0)
+        if res.returncode != 0:
+            raise ColabAdapterError(redact_sensitive_text(f"Failed listing sessions: {res.stderr}"))
+
+        raw = res.stdout.strip()
+        if not raw:
+            return []
         try:
-            data = json.loads(res.stdout or "{}")
-            return bool(data.get("authenticated", False))
+            parsed = json.loads(raw)
+            items = parsed if isinstance(parsed, list) else parsed.get("sessions", [])
+            return [
+                ColabRuntimeSpec(
+                    session_name=str(item.get("name") or item.get("session") or item),
+                    accelerator=str(item.get("accelerator", "cpu")).lower(),
+                    gpu_model=item.get("gpu"),
+                    connected=bool(item.get("connected", True)),
+                )
+                for item in items
+            ]
         except json.JSONDecodeError:
-            return False
+            sessions: list[ColabRuntimeSpec] = []
+            for line in raw.splitlines():
+                tok = line.strip().split()
+                if tok and tok[0].lower() not in {"session", "name", "---"}:
+                    sessions.append(ColabRuntimeSpec(session_name=tok[0], connected=True))
+            return sessions
 
-    def discover_runtime(self) -> ColabRuntimeSpec | None:
-        res = self._runner.run([self._cli_bin, "runtime", "list", "--format=json"], timeout=20.0)
-        if res.returncode != 0:
-            return None
-        try:
-            data = json.loads(res.stdout or "{}")
-        except json.JSONDecodeError:
-            return None
-        runtimes = data.get("runtimes", [])
-        if not runtimes:
-            return None
-        rt = runtimes[0]
-        return ColabRuntimeSpec(
-            runtime_id=str(rt["runtime_id"]),
-            accelerator=str(rt.get("accelerator", "cpu")).lower(),
-            gpu_model=rt.get("gpu_model"),
-            vram_mb=rt.get("vram_mb"),
-            ram_mb=rt.get("ram_mb"),
-            connected=bool(rt.get("connected", False)),
-        )
+    def create_session(
+        self,
+        *,
+        session: str | None = None,
+        gpu: str | None = None,
+        tpu: str | None = None,
+        high_mem: bool = False,
+    ) -> ColabRuntimeSpec:
+        self._require_subcommand("new")
+        if gpu and tpu:
+            raise ColabAdapterError("Cannot request both GPU and TPU in a single Colab session.")
+        cmd = [self._cli_bin, "new"]
+        if session:
+            cmd.extend(["-s", session])
+        if gpu:
+            cmd.extend(["--gpu", gpu])
+        if tpu:
+            cmd.extend(["--tpu", tpu])
+        if high_mem:
+            cmd.append("--high-mem")
 
-    def provision_runtime(self, accelerator: str = "cpu") -> ColabRuntimeSpec:
-        if accelerator not in {"cpu", "gpu", "tpu"}:
-            raise ColabAdapterError(f"Unsupported Colab accelerator: {accelerator}")
-        res = self._runner.run(
-            [self._cli_bin, "runtime", "create", "--accelerator", accelerator, "--format=json"],
-            timeout=60.0,
-        )
+        res = self._run_checked(cmd, timeout=90.0)
         if res.returncode != 0:
-            raise ColabAdapterError(f"Failed provisioning Colab runtime ({accelerator}): {res.stderr}")
-        data = json.loads(res.stdout)
+            raise ColabAdapterError(redact_sensitive_text(f"Failed creating Colab session: {res.stderr}"))
+
+        accel = "gpu" if gpu else ("tpu" if tpu else "cpu")
         return ColabRuntimeSpec(
-            runtime_id=str(data["runtime_id"]),
-            accelerator=accelerator,
-            gpu_model=data.get("gpu_model"),
-            vram_mb=data.get("vram_mb"),
-            ram_mb=data.get("ram_mb"),
+            session_name=session or "default",
+            accelerator=accel,
+            gpu_model=gpu,
+            tpu_type=tpu,
+            high_mem=high_mem,
             connected=True,
         )
 
     def build_bootstrap_script(self, tool_record: dict[str, Any]) -> str:
-        """Generates a native Colab bootstrap script (never assuming nested Podman)."""
         if tool_record.get("execution", {}).get("colab_compatibility") == "unsupported":
             raise ColabAdapterError(
                 f"Tool `{tool_record.get('tool_id')}` is marked unsupported in Google Colab."
@@ -130,91 +276,112 @@ class GoogleColabCliAdapter:
             lines.append(verify_cmd)
         return "\n".join(lines) + "\n"
 
-    def upload_inputs(
+    def execute_script(
         self,
-        runtime_id: str,
-        files: list[Path],
-        remote_dir: str,
+        script_path: Path,
         *,
-        user_authorized: bool,
+        session: str | None = None,
+        output_image: Path | None = None,
+        timeout: float = 300.0,
+    ) -> ColabJobResult:
+        self._require_subcommand("exec")
+        cmd = [self._cli_bin, "exec"]
+        if session:
+            cmd.extend(["-s", session])
+        cmd.extend(["-f", str(script_path)])
+        if output_image is not None:
+            cmd.extend(["--output-image", str(output_image)])
+
+        res = self._run_checked(cmd, timeout=timeout)
+        return ColabJobResult(
+            session_name=session or "default",
+            exit_code=res.returncode,
+            stdout=redact_sensitive_text(res.stdout),
+            stderr=redact_sensitive_text(res.stderr),
+        )
+
+    def execute_notebook(
+        self,
+        notebook_path: Path,
+        *,
+        session: str | None = None,
+        timeout: float = 300.0,
+    ) -> ColabJobResult:
+        if notebook_path.suffix.lower() != ".ipynb":
+            raise ColabAdapterError(f"Expected .ipynb notebook file, got `{notebook_path.name}`.")
+        return self.execute_script(notebook_path, session=session, timeout=timeout)
+
+    def upload_file(
+        self,
+        local_path: Path,
+        remote_path: str,
+        *,
+        session: str | None = None,
+        user_authorized: bool = False,
     ) -> dict[str, Any]:
         if not user_authorized:
             raise PermissionError("Explicit user authorization required before transferring files to Colab.")
-        manifest = [
-            {"path": str(f), "size_bytes": f.stat().st_size if f.exists() else 0}
-            for f in files
-        ]
-        for f in files:
-            res = self._runner.run(
-                [self._cli_bin, "cp", str(f), f"{runtime_id}:{remote_dir}/{f.name}"],
-                timeout=120.0,
-            )
-            if res.returncode != 0:
-                raise ColabAdapterError(f"Failed uploading `{f.name}` to Colab: {res.stderr}")
-        return {"runtime_id": runtime_id, "uploaded": manifest}
-
-    def execute_script(
-        self,
-        runtime_id: str,
-        script_path_remote: str,
-        *,
-        is_notebook: bool = False,
-    ) -> ColabJobResult:
-        subcmd = ["notebook", "run"] if is_notebook else ["exec"]
-        res = self._runner.run(
-            [self._cli_bin, *subcmd, "--runtime", runtime_id, script_path_remote],
-            timeout=300.0,
-        )
-        return ColabJobResult(
-            runtime_id=runtime_id,
-            exit_code=res.returncode,
-            stdout=res.stdout,
-            stderr=res.stderr,
-        )
-
-    def retrieve_artifacts(
-        self,
-        runtime_id: str,
-        remote_paths: list[str],
-        local_dest: Path,
-        *,
-        checkpoint_paths: list[str] | None = None,
-    ) -> ColabJobResult:
-        local_dest.mkdir(parents=True, exist_ok=True)
-        retrieved: list[str] = []
-        checkpoints: list[str] = []
-
-        for rpath in remote_paths:
-            target = local_dest / Path(rpath).name
-            res = self._runner.run(
-                [self._cli_bin, "cp", f"{runtime_id}:{rpath}", str(target)],
-                timeout=120.0,
-            )
-            if res.returncode != 0:
-                raise ColabAdapterError(f"Failed retrieving artifact `{rpath}`: {res.stderr}")
-            retrieved.append(str(target))
-
-        for cpath in checkpoint_paths or []:
-            target = local_dest / "checkpoints" / Path(cpath).name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            res = self._runner.run(
-                [self._cli_bin, "cp", f"{runtime_id}:{cpath}", str(target)],
-                timeout=120.0,
-            )
-            if res.returncode != 0:
-                raise ColabAdapterError(f"Failed retrieving checkpoint `{cpath}`: {res.stderr}")
-            checkpoints.append(str(target))
-
-        return ColabJobResult(
-            runtime_id=runtime_id,
-            exit_code=0,
-            stdout="",
-            stderr="",
-            retrieved_artifacts=retrieved,
-            checkpoints=checkpoints,
-        )
-
-    def cleanup_runtime(self, runtime_id: str) -> None:
-        res = self._runner.run([self._cli_bin, "runtime", "delete", runtime_id], timeout=30.0)
+        self._require_subcommand("upload")
+        cmd = [self._cli_bin, "upload"]
+        if session:
+            cmd.extend(["-s", session])
+        cmd.extend([str(local_path), remote_path])
+        res = self._run_checked(cmd, timeout=120.0)
         if res.returncode != 0:
-            raise ColabAdapterError(f"Failed cleaning up runtime `{runtime_id}`: {res.stderr}")
+            raise ColabAdapterError(redact_sensitive_text(f"Colab upload failed: {res.stderr}"))
+        return {
+            "session": session or "default",
+            "local_path": str(local_path),
+            "remote_path": remote_path,
+            "size_bytes": local_path.stat().st_size if local_path.exists() else 0,
+        }
+
+    def download_file(
+        self,
+        remote_path: str,
+        local_path: Path,
+        *,
+        session: str | None = None,
+    ) -> Path:
+        self._require_subcommand("download")
+        local_path.parent.mkdir(parents=True, exist_ok=True)
+        cmd = [self._cli_bin, "download"]
+        if session:
+            cmd.extend(["-s", session])
+        cmd.extend([remote_path, str(local_path)])
+        res = self._run_checked(cmd, timeout=120.0)
+        if res.returncode != 0:
+            raise ColabAdapterError(redact_sensitive_text(f"Colab download failed: {res.stderr}"))
+        return local_path
+
+    def list_remote_files(self, remote_dir: str = "/content", *, session: str | None = None) -> list[str]:
+        self._require_subcommand("ls")
+        cmd = [self._cli_bin, "ls"]
+        if session:
+            cmd.extend(["-s", session])
+        cmd.append(remote_dir)
+        res = self._run_checked(cmd, timeout=30.0)
+        if res.returncode != 0:
+            raise ColabAdapterError(redact_sensitive_text(f"Colab ls failed: {res.stderr}"))
+        return [line.strip() for line in res.stdout.splitlines() if line.strip()]
+
+    def get_job_logs(self, output_path: Path, *, session: str | None = None) -> Path:
+        self._require_subcommand("log")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        cmd = [self._cli_bin, "log"]
+        if session:
+            cmd.extend(["-s", session])
+        cmd.extend(["--output", str(output_path)])
+        res = self._run_checked(cmd, timeout=30.0)
+        if res.returncode != 0:
+            raise ColabAdapterError(redact_sensitive_text(f"Colab log export failed: {res.stderr}"))
+        return output_path
+
+    def stop_session(self, *, session: str | None = None) -> None:
+        self._require_subcommand("stop")
+        cmd = [self._cli_bin, "stop"]
+        if session:
+            cmd.extend(["-s", session])
+        res = self._run_checked(cmd, timeout=30.0)
+        if res.returncode != 0:
+            raise ColabAdapterError(redact_sensitive_text(f"Colab stop failed: {res.stderr}"))

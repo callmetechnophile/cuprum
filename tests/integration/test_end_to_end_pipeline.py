@@ -27,16 +27,18 @@ from workloads.workflows.staged_workflow import (  # noqa: E402
 )
 
 
-def test_all_nine_category_containerfiles_exist_and_avoid_proprietary_bundles() -> None:
+def test_all_eleven_category_containerfiles_and_verification_report() -> None:
     expected_dirs = [
         "tcad",
         "icdesign",
         "fpga",
         "pcb",
         "embedded",
+        "programming_build",
         "rf-dsp",
         "aiml",
         "instrumentation",
+        "infrastructure_devops",
         "documentation",
     ]
     for name in expected_dirs:
@@ -46,6 +48,12 @@ def test_all_nine_category_containerfiles_exist_and_avoid_proprietary_bundles() 
         assert "debian:trixie-slim" in text
         assert "ansys" not in text.lower()
         assert "comsol" not in text.lower()
+
+    report_path = ROOT_DIR / "registry" / "reports" / "verification-report.json"
+    assert report_path.exists(), "Missing registry verification report"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["total_tools"] == 138
+    assert report["container_recipe_coverage"]["all_11_categories_have_containerfile"] is True
 
     storage_conf = build_storage_conf("/mnt/d/Electronics")
     assert 'graphroot = "/mnt/d/Electronics/podman/storage"' in storage_conf

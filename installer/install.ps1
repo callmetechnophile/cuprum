@@ -1,17 +1,30 @@
 <#
 .SYNOPSIS
-    Installs Cuprum workstation directories under D:\Electronics and packages cache under D:\Packages,
-    detects/reuses Debian 13 WSL2, and provisions Podman, Buildah, SQLite, and Python dependencies.
+    Full Cuprum workstation installer: host checks, D:\Electronics & D:\Packages setup,
+    non-destructive Debian 13 WSL2 provisioning, Podman/Buildah/Python/cuprumd setup, and health check.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [string]$InstallRoot = "D:\Electronics",
     [string]$PackagesRoot = "D:\Packages",
-    [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
-    [string]$DebianTarballPath = ""
+    [string]$RepoRoot = "",
+    [string]$DebianTarballPath = "",
+    [switch]$AuthorizeDebianInstall
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $RepoRoot) {
+    if ($env:CUPRUM_HOME -and (Test-Path $env:CUPRUM_HOME)) {
+        $RepoRoot = (Resolve-Path $env:CUPRUM_HOME).Path
+    }
+    else {
+        $RepoRoot = (Split-Path -Parent $PSScriptRoot)
+    }
+}
+
+Write-Host "Host OS: $([System.Environment]::OSVersion.VersionString) | Arch: $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
+Write-Host "Cuprum RepoRoot: $RepoRoot"
 
 $requiredDirs = @(
     $InstallRoot,
@@ -35,14 +48,19 @@ foreach ($dir in $requiredDirs) {
     }
 }
 
-$configureWsl = Join-Path $PSScriptRoot "configure-wsl.ps1"
-& $configureWsl -InstallRoot $InstallRoot -DebianTarballPath $DebianTarballPath
-
-# Copy registry manifests and schema to D:\Electronics\registry
+# Sync registry schema & manifests to D:\Electronics\registry
 $targetRegistry = Join-Path $InstallRoot "registry"
 if ($PSCmdlet.ShouldProcess($targetRegistry, "Sync Cuprum registry schema and data")) {
     Copy-Item -Recurse -Force (Join-Path $RepoRoot "registry\*") $targetRegistry
 }
 
-Write-Host "Cuprum installation layout prepared under '$InstallRoot' with cache root '$PackagesRoot'."
-Write-Host "Note: Never store caches on C:\; CARGO_HOME and PIP_CACHE_DIR are bound to '$PackagesRoot'."
+# Delegate WSL2 Debian 13 provisioning (reuses existing Debian without overwriting)
+$configureWsl = Join-Path $PSScriptRoot "configure-wsl.ps1"
+& $configureWsl `
+    -InstallRoot $InstallRoot `
+    -PackagesRoot $PackagesRoot `
+    -RepoRoot $RepoRoot `
+    -DebianTarballPath $DebianTarballPath `
+    -AuthorizeDebianInstall:$AuthorizeDebianInstall
+
+Write-Host "Cuprum installer completed setup for '$InstallRoot' (packages cache: '$PackagesRoot')."

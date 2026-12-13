@@ -1,0 +1,10 @@
+FROM localhost/cuprum-icdesign:latest
+LABEL org.cuprum.layer="icdesign-optional-source"
+
+# Optional layer for Netgen LVS, OpenVAF (Rust+LLVM source build), and open-source PDKs (ciel/open_pdks)
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential tcl-dev tk-dev clang llvm-dev git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+# Note: SKY130, GF180MCU, and ASAP7 PDKs are fetched on-demand via ciel/git to /mnt/d/Electronics/pdks
+# rather than baked into base images to avoid multi-GB image duplication.

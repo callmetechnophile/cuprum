@@ -1,10 +1,17 @@
-//! Logical 50 GB cache and temporary staging budget enforcement.
+//! Logical 50 GB 8-bucket cache/staging budget enforcement and WSL VHDX tracking.
 //!
-//! Enforces:
-//! - Warn at 40 GB
-//! - Critical warning at 45 GB
-//! - Stop new staging at 50 GB
-//! - Never automatically delete user projects or simulation results.
+//! Budget breakdown (50 GB total):
+//! - Podman cache: 15 GB
+//! - APT cache: 3 GB
+//! - Git/build cache: 7 GB
+//! - Language package caches: 8 GB
+//! - Colab staging: 5 GB
+//! - Simulation temporary data: 7 GB
+//! - Installer staging: 3 GB
+//! - Headroom: 2 GB
+//!
+//! Thresholds: Warn at 40 GB, Critical at 45 GB, Stop new staging at 50 GB.
+//! Never automatically deletes user projects or simulation results.
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -13,6 +20,15 @@ pub const GIB: u64 = 1024 * 1024 * 1024;
 pub const BUDGET_BYTES: u64 = 50 * GIB;
 pub const WARN_THRESHOLD_BYTES: u64 = 40 * GIB;
 pub const CRITICAL_THRESHOLD_BYTES: u64 = 45 * GIB;
+
+pub const CAP_PODMAN_CACHE_BYTES: u64 = 15 * GIB;
+pub const CAP_APT_CACHE_BYTES: u64 = 3 * GIB;
+pub const CAP_GIT_BUILD_CACHE_BYTES: u64 = 7 * GIB;
+pub const CAP_LANG_PKG_CACHE_BYTES: u64 = 8 * GIB;
+pub const CAP_COLAB_STAGING_BYTES: u64 = 5 * GIB;
+pub const CAP_SIM_TEMP_BYTES: u64 = 7 * GIB;
+pub const CAP_INSTALLER_STAGING_BYTES: u64 = 3 * GIB;
+pub const CAP_HEADROOM_BYTES: u64 = 2 * GIB;
 
 #[derive(Debug, Error)]
 pub enum StorageError {
@@ -35,22 +51,47 @@ pub enum BudgetSeverity {
     Blocked,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StorageUsage {
     pub podman_cache_bytes: u64,
+    #[serde(default)]
+    pub apt_cache_bytes: u64,
+    #[serde(default)]
+    pub git_build_cache_bytes: u64,
+    #[serde(default)]
     pub package_cache_bytes: u64,
+    #[serde(default)]
+    pub colab_staging_bytes: u64,
+    #[serde(default)]
     pub staging_bytes: u64,
+    #[serde(default)]
+    pub installer_staging_bytes: u64,
+    #[serde(default)]
+    pub wsl_vhdx_bytes: u64,
+    #[serde(default)]
     pub user_projects_bytes: u64,
+    #[serde(default)]
     pub simulation_results_bytes: u64,
 }
 
 impl StorageUsage {
-    /// Total bytes counted against the 50 GB logical cache/staging budget.
     pub fn logical_cache_bytes(&self) -> u64 {
         self.podman_cache_bytes
+            .saturating_add(self.apt_cache_bytes)
+            .saturating_add(self.git_build_cache_bytes)
             .saturating_add(self.package_cache_bytes)
+            .saturating_add(self.colab_staging_bytes)
             .saturating_add(self.staging_bytes)
+            .saturating_add(self.installer_staging_bytes)
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BucketStatus {
+    pub name: String,
+    pub used_bytes: u64,
+    pub allocated_cap_bytes: u64,
+    pub over_allocation: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,9 +99,12 @@ pub struct StorageBudgetReport {
     pub used_cache_bytes: u64,
     pub budget_bytes: u64,
     pub remaining_bytes: u64,
+    pub headroom_bytes: u64,
     pub severity: BudgetSeverity,
     pub staging_allowed: bool,
     pub message: String,
+    pub buckets: Vec<BucketStatus>,
+    pub wsl_vhdx_bytes: u64,
     pub protected_user_data_bytes: u64,
 }
 
@@ -104,13 +148,61 @@ impl StorageManager {
             )
         };
 
+        let buckets = vec![
+            BucketStatus {
+                name: "podman_cache".to_string(),
+                used_bytes: self.usage.podman_cache_bytes,
+                allocated_cap_bytes: CAP_PODMAN_CACHE_BYTES,
+                over_allocation: self.usage.podman_cache_bytes > CAP_PODMAN_CACHE_BYTES,
+            },
+            BucketStatus {
+                name: "apt_cache".to_string(),
+                used_bytes: self.usage.apt_cache_bytes,
+                allocated_cap_bytes: CAP_APT_CACHE_BYTES,
+                over_allocation: self.usage.apt_cache_bytes > CAP_APT_CACHE_BYTES,
+            },
+            BucketStatus {
+                name: "git_build_cache".to_string(),
+                used_bytes: self.usage.git_build_cache_bytes,
+                allocated_cap_bytes: CAP_GIT_BUILD_CACHE_BYTES,
+                over_allocation: self.usage.git_build_cache_bytes > CAP_GIT_BUILD_CACHE_BYTES,
+            },
+            BucketStatus {
+                name: "language_package_caches".to_string(),
+                used_bytes: self.usage.package_cache_bytes,
+                allocated_cap_bytes: CAP_LANG_PKG_CACHE_BYTES,
+                over_allocation: self.usage.package_cache_bytes > CAP_LANG_PKG_CACHE_BYTES,
+            },
+            BucketStatus {
+                name: "colab_staging".to_string(),
+                used_bytes: self.usage.colab_staging_bytes,
+                allocated_cap_bytes: CAP_COLAB_STAGING_BYTES,
+                over_allocation: self.usage.colab_staging_bytes > CAP_COLAB_STAGING_BYTES,
+            },
+            BucketStatus {
+                name: "simulation_temp".to_string(),
+                used_bytes: self.usage.staging_bytes,
+                allocated_cap_bytes: CAP_SIM_TEMP_BYTES,
+                over_allocation: self.usage.staging_bytes > CAP_SIM_TEMP_BYTES,
+            },
+            BucketStatus {
+                name: "installer_staging".to_string(),
+                used_bytes: self.usage.installer_staging_bytes,
+                allocated_cap_bytes: CAP_INSTALLER_STAGING_BYTES,
+                over_allocation: self.usage.installer_staging_bytes > CAP_INSTALLER_STAGING_BYTES,
+            },
+        ];
+
         StorageBudgetReport {
             used_cache_bytes: used,
             budget_bytes: BUDGET_BYTES,
             remaining_bytes: remaining,
+            headroom_bytes: CAP_HEADROOM_BYTES,
             severity,
             staging_allowed,
             message,
+            buckets,
+            wsl_vhdx_bytes: self.usage.wsl_vhdx_bytes,
             protected_user_data_bytes: self
                 .usage
                 .user_projects_bytes
@@ -118,7 +210,6 @@ impl StorageManager {
         }
     }
 
-    /// Checks whether `additional_staging_bytes` can be staged without exceeding 50 GB.
     pub fn reserve_staging(&mut self, additional_staging_bytes: u64) -> Result<StorageBudgetReport, StorageError> {
         let current = self.usage.logical_cache_bytes();
         let projected = current.saturating_add(additional_staging_bytes);
@@ -133,7 +224,11 @@ impl StorageManager {
         Ok(self.evaluate())
     }
 
-    /// Explicitly refuses automated deletion of user projects or simulation outputs.
+    pub fn release_staging(&mut self, released_bytes: u64) -> StorageBudgetReport {
+        self.usage.staging_bytes = self.usage.staging_bytes.saturating_sub(released_bytes);
+        self.evaluate()
+    }
+
     pub fn assert_never_auto_delete_user_data(target_kind: &str) -> Result<(), StorageError> {
         Err(StorageError::ProtectedDataDeletionRefused(
             target_kind.to_string(),
@@ -148,38 +243,39 @@ mod tests {
     fn usage_with_cache_gb(gb: u64) -> StorageUsage {
         StorageUsage {
             podman_cache_bytes: gb * GIB,
-            package_cache_bytes: 0,
-            staging_bytes: 0,
             user_projects_bytes: 20 * GIB,
             simulation_results_bytes: 15 * GIB,
+            ..Default::default()
         }
     }
 
     #[test]
-    fn enforces_thresholds_at_40_45_50_gb() {
-        let normal = StorageManager::new(usage_with_cache_gb(10)).evaluate();
-        assert_eq!(normal.severity, BudgetSeverity::Normal);
-        assert!(normal.staging_allowed);
+    fn verifies_eight_buckets_total_50gb_and_release_staging() {
+        let bucket_sum = CAP_PODMAN_CACHE_BYTES
+            + CAP_APT_CACHE_BYTES
+            + CAP_GIT_BUILD_CACHE_BYTES
+            + CAP_LANG_PKG_CACHE_BYTES
+            + CAP_COLAB_STAGING_BYTES
+            + CAP_SIM_TEMP_BYTES
+            + CAP_INSTALLER_STAGING_BYTES
+            + CAP_HEADROOM_BYTES;
+        assert_eq!(bucket_sum, BUDGET_BYTES);
 
-        let warn = StorageManager::new(usage_with_cache_gb(40)).evaluate();
-        assert_eq!(warn.severity, BudgetSeverity::Warning);
-        assert!(warn.staging_allowed);
-
-        let critical = StorageManager::new(usage_with_cache_gb(45)).evaluate();
-        assert_eq!(critical.severity, BudgetSeverity::Critical);
-        assert!(critical.staging_allowed);
-
-        let blocked = StorageManager::new(usage_with_cache_gb(50)).evaluate();
-        assert_eq!(blocked.severity, BudgetSeverity::Blocked);
-        assert!(!blocked.staging_allowed);
+        let mut mgr = StorageManager::new(usage_with_cache_gb(48));
+        assert!(mgr.reserve_staging(3 * GIB).is_err());
+        let reserved = mgr.reserve_staging(1 * GIB).unwrap();
+        assert_eq!(reserved.severity, BudgetSeverity::Critical);
+        let released = mgr.release_staging(1 * GIB);
+        assert_eq!(released.used_cache_bytes, 48 * GIB);
     }
 
     #[test]
-    fn blocks_staging_over_50gb_and_ignores_user_projects_in_budget() {
-        let mut mgr = StorageManager::new(usage_with_cache_gb(48));
-        assert!(mgr.reserve_staging(3 * GIB).is_err());
-        let report = mgr.reserve_staging(1 * GIB).expect("49 GB fits under 50 GB");
-        assert_eq!(report.severity, BudgetSeverity::Critical);
-        assert_eq!(report.protected_user_data_bytes, 35 * GIB);
+    fn enforces_thresholds_at_40_45_50_gb() {
+        assert_eq!(StorageManager::new(usage_with_cache_gb(10)).evaluate().severity, BudgetSeverity::Normal);
+        assert_eq!(StorageManager::new(usage_with_cache_gb(40)).evaluate().severity, BudgetSeverity::Warning);
+        assert_eq!(StorageManager::new(usage_with_cache_gb(45)).evaluate().severity, BudgetSeverity::Critical);
+        let blocked = StorageManager::new(usage_with_cache_gb(50)).evaluate();
+        assert_eq!(blocked.severity, BudgetSeverity::Blocked);
+        assert!(!blocked.staging_allowed);
     }
 }

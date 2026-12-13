@@ -1,0 +1,14 @@
+FROM docker.io/library/debian:trixie-slim
+LABEL org.cuprum.category="infrastructure_devops" org.cuprum.image="cuprum-infra"
+
+# Note: VS Code Server is proprietary (Microsoft VS Code License) and excluded from image bundling.
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    podman buildah skopeo git openssh-client tmux neovim prometheus \
+    python3 python3-pip ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m pip install --no-cache-dir --break-system-packages ansible-core
+
+# OpenTofu, k3s, and Grafana are provided as optional binary layers from official upstream releases.
+WORKDIR /workspace

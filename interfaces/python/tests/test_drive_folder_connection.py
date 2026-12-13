@@ -176,13 +176,13 @@ def test_4_read_write_without_delete_distinguished_and_preserves_user_files(tmp_
         can_delete=False,
     )
     # Existing user file inside Drive must never be deleted during sync
-    backend.upload_temp_and_finalize(
+    backend.upsert_file_in_folder(
         OAuthTokenBundle(access_token="setup"),
         "user_notes.json",
         b'{"keep": true}',
         hashlib.sha256(b'{"keep": true}').hexdigest(),
         "1.0.0",
-        parent_id=folder_id,
+        folder_id=folder_id,
     )
 
     token = authorize_folder_via_picker(
@@ -199,7 +199,7 @@ def test_4_read_write_without_delete_distinguished_and_preserves_user_files(tmp_
     assert res.config.capabilities.can_delete is False
     assert res.config.capabilities.write_verified is True
     assert backend.probes_deleted == []  # delete was not invoked
-    assert "user_notes.json" in backend.files
+    assert any(rf.name == "user_notes.json" for rf in backend.files_by_id.values())
 
 
 def test_5_expired_oauth_credentials_rejected(tmp_path: Path) -> None:
@@ -229,7 +229,7 @@ def test_6_sync_conflicts_never_overwrite_newer_remote(tmp_path: Path) -> None:
         PickerSelectionGrant(folder_id=folder_id, granted_by_picker=True),
     )
     adapter = _make_adapter(tmp_path, backend, token)
-    adapter.connect_folder(url)
+    conn = adapter.connect_folder(url)
 
     local_file = tmp_path / "electronics-tools.json"
     local_file.write_text('{"rev": 1}\n', encoding="utf-8")
@@ -237,12 +237,13 @@ def test_6_sync_conflicts_never_overwrite_newer_remote(tmp_path: Path) -> None:
 
     # Concurrent remote modification
     newer_bytes = b'{"rev": 2}\n'
-    backend.upload_temp_and_finalize(
+    backend.upsert_file_in_folder(
         token,
         "electronics-tools.json",
         newer_bytes,
         hashlib.sha256(newer_bytes).hexdigest(),
         "1.1.0",
+        folder_id=conn.config.subfolders["registry"],
     )
 
     local_file.write_text('{"rev": 3}\n', encoding="utf-8")
@@ -267,8 +268,11 @@ def test_7_atomic_upload_download_integrity_and_background_sync(tmp_path: Path) 
     manifest.write_text('{"categories": ["semiconductor_tcad"]}\n', encoding="utf-8")
 
     up = adapter.upload_registry(manifest, version="1.0.0")
-    assert up["atomic"] is True
-    assert any(tmp_name.startswith(".categories.json.") and tmp_name.endswith(".tmp") for tmp_name in backend.temp_uploads_seen)
+    assert up["file_id"]
+    manifest.write_text('{"categories": ["semiconductor_tcad", "ic_design"]}\n', encoding="utf-8")
+    up2 = adapter.upload_registry(manifest, version="1.0.1")
+    assert up2["file_id"] == up["file_id"]
+    assert up2["preserved_existing_id"] is True
 
     dl_dir = tmp_path / "dl"
     downloaded = adapter.download_registry(dl_dir, filename_filter={"categories.json"})

@@ -28,10 +28,9 @@ fn end_to_end_simulation_pipeline_storage_and_recovery() {
         None,
         StorageUsage {
             podman_cache_bytes: 39 * GIB,
-            package_cache_bytes: 0,
-            staging_bytes: 0,
             user_projects_bytes: 25 * GIB,
             simulation_results_bytes: 12 * GIB,
+            ..Default::default()
         },
     )
     .expect("open CuprumEngine");

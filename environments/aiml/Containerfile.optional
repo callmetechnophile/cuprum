@@ -1,0 +1,8 @@
+FROM localhost/cuprum-aiml:latest
+LABEL org.cuprum.layer="aiml-optional-compilers"
+
+# Optional layer for llama.cpp (CMake C/C++ build) and Apache TVM
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake ninja-build git libcurl4-openssl-dev \
+    && rm -rf /var/lib/apt/lists/*

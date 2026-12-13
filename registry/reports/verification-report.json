@@ -1,0 +1,1104 @@
+{
+  "generated_at": "2026-12-13T05:33:34.681658+00:00",
+  "registry_version": "1.0.0",
+  "excluded_externally_managed": [
+    "ANSYS",
+    "COMSOL"
+  ],
+  "total_tools": 138,
+  "verified_tools": 0,
+  "partially_verified_tools": 130,
+  "requires_validation_tools": 8,
+  "unverified_tools": 0,
+  "unsupported_tools": 0,
+  "deprecated_tools": 0,
+  "missing_repositories_count": 7,
+  "missing_repositories": [
+    "arm_gnu_toolchain",
+    "make",
+    "saleae_logic",
+    "python_sci_stack",
+    "vscode_server",
+    "texlive",
+    "sqlite"
+  ],
+  "missing_versions_count": 138,
+  "missing_versions": [
+    "devsim",
+    "gmsh",
+    "meshio",
+    "elmer_fem",
+    "moose",
+    "petsc",
+    "sundials",
+    "lammps",
+    "ase",
+    "ovito",
+    "quantum_espresso",
+    "gpaw",
+    "openmm",
+    "numpy",
+    "scipy",
+    "sympy",
+    "jupyterlab",
+    "xschem",
+    "ngspice",
+    "magic_vlsi",
+    "klayout",
+    "netgen",
+    "openvaf",
+    "cace",
+    "iverilog",
+    "verilator",
+    "gtkwave",
+    "sky130_pdk",
+    "gf180mcu_pdk",
+    "asap7_pdk",
+    "openroad_flow_scripts",
+    "yosys",
+    "abc",
+    "ghdl",
+    "surelog",
+    "verible",
+    "symbiyosys",
+    "z3",
+    "opensta",
+    "openroad",
+    "cocotb",
+    "nextpnr",
+    "icestorm",
+    "prjtrellis",
+    "prjxray",
+    "kicad",
+    "kikit",
+    "skidl",
+    "gerbonara",
+    "flatcam",
+    "freecad",
+    "openems",
+    "qucs_s",
+    "librepcb",
+    "pcb_tools",
+    "gcc",
+    "clang_llvm",
+    "arm_gnu_toolchain",
+    "riscv_gnu_toolchain",
+    "gdb",
+    "openocd",
+    "pyocd",
+    "probe_rs",
+    "esp_idf",
+    "zephyr_rtos",
+    "freertos",
+    "platformio_core",
+    "west",
+    "esptool",
+    "dfu_util",
+    "avrdude",
+    "renode",
+    "qemu",
+    "simavr",
+    "python",
+    "rust_cargo",
+    "go",
+    "java_jdk",
+    "nodejs",
+    "cmake",
+    "ninja",
+    "meson",
+    "make",
+    "llvm_mlir",
+    "gnu_binutils",
+    "gfortran",
+    "nasm",
+    "riscv_assembler",
+    "git",
+    "sigrok",
+    "pulseview",
+    "openhtf",
+    "pyvisa",
+    "pyserial",
+    "saleae_logic",
+    "wireshark",
+    "usbutils",
+    "udev_tools",
+    "iperf3",
+    "gnuradio",
+    "gqrx",
+    "soapysdr",
+    "gr_osmosdr",
+    "liquid_dsp",
+    "gnu_octave",
+    "scikit_rf",
+    "python_sci_stack",
+    "pytorch",
+    "onnxruntime",
+    "litert",
+    "opencv",
+    "scikit_learn",
+    "hf_transformers",
+    "apache_tvm",
+    "llama_cpp",
+    "jax",
+    "podman",
+    "buildah",
+    "skopeo",
+    "openssh",
+    "ansible",
+    "opentofu",
+    "k3s",
+    "prometheus",
+    "grafana",
+    "tmux",
+    "neovim",
+    "vscode_server",
+    "pandoc",
+    "texlive",
+    "typst",
+    "graphviz",
+    "mermaid_cli",
+    "libreoffice_headless",
+    "sqlite",
+    "postgresql_client",
+    "duckdb",
+    "dvc"
+  ],
+  "missing_size_estimates_count": 138,
+  "missing_size_estimates": [
+    "devsim",
+    "gmsh",
+    "meshio",
+    "elmer_fem",
+    "moose",
+    "petsc",
+    "sundials",
+    "lammps",
+    "ase",
+    "ovito",
+    "quantum_espresso",
+    "gpaw",
+    "openmm",
+    "numpy",
+    "scipy",
+    "sympy",
+    "jupyterlab",
+    "xschem",
+    "ngspice",
+    "magic_vlsi",
+    "klayout",
+    "netgen",
+    "openvaf",
+    "cace",
+    "iverilog",
+    "verilator",
+    "gtkwave",
+    "sky130_pdk",
+    "gf180mcu_pdk",
+    "asap7_pdk",
+    "openroad_flow_scripts",
+    "yosys",
+    "abc",
+    "ghdl",
+    "surelog",
+    "verible",
+    "symbiyosys",
+    "z3",
+    "opensta",
+    "openroad",
+    "cocotb",
+    "nextpnr",
+    "icestorm",
+    "prjtrellis",
+    "prjxray",
+    "kicad",
+    "kikit",
+    "skidl",
+    "gerbonara",
+    "flatcam",
+    "freecad",
+    "openems",
+    "qucs_s",
+    "librepcb",
+    "pcb_tools",
+    "gcc",
+    "clang_llvm",
+    "arm_gnu_toolchain",
+    "riscv_gnu_toolchain",
+    "gdb",
+    "openocd",
+    "pyocd",
+    "probe_rs",
+    "esp_idf",
+    "zephyr_rtos",
+    "freertos",
+    "platformio_core",
+    "west",
+    "esptool",
+    "dfu_util",
+    "avrdude",
+    "renode",
+    "qemu",
+    "simavr",
+    "python",
+    "rust_cargo",
+    "go",
+    "java_jdk",
+    "nodejs",
+    "cmake",
+    "ninja",
+    "meson",
+    "make",
+    "llvm_mlir",
+    "gnu_binutils",
+    "gfortran",
+    "nasm",
+    "riscv_assembler",
+    "git",
+    "sigrok",
+    "pulseview",
+    "openhtf",
+    "pyvisa",
+    "pyserial",
+    "saleae_logic",
+    "wireshark",
+    "usbutils",
+    "udev_tools",
+    "iperf3",
+    "gnuradio",
+    "gqrx",
+    "soapysdr",
+    "gr_osmosdr",
+    "liquid_dsp",
+    "gnu_octave",
+    "scikit_rf",
+    "python_sci_stack",
+    "pytorch",
+    "onnxruntime",
+    "litert",
+    "opencv",
+    "scikit_learn",
+    "hf_transformers",
+    "apache_tvm",
+    "llama_cpp",
+    "jax",
+    "podman",
+    "buildah",
+    "skopeo",
+    "openssh",
+    "ansible",
+    "opentofu",
+    "k3s",
+    "prometheus",
+    "grafana",
+    "tmux",
+    "neovim",
+    "vscode_server",
+    "pandoc",
+    "texlive",
+    "typst",
+    "graphviz",
+    "mermaid_cli",
+    "libreoffice_headless",
+    "sqlite",
+    "postgresql_client",
+    "duckdb",
+    "dvc"
+  ],
+  "missing_licenses_count": 0,
+  "missing_licenses": [],
+  "container_recipe_coverage": {
+    "category_containerfiles_present": {
+      "cuprum-tcad": true,
+      "cuprum-icdesign": true,
+      "cuprum-fpga": true,
+      "cuprum-pcb": true,
+      "cuprum-embedded": true,
+      "cuprum-toolchain": true,
+      "cuprum-instrumentation": true,
+      "cuprum-rf-dsp": true,
+      "cuprum-aiml": true,
+      "cuprum-infra": true,
+      "cuprum-docs": true
+    },
+    "all_11_categories_have_containerfile": true,
+    "tools_in_base_containerfiles": 112,
+    "tools_in_optional_or_pdk_layers": 23,
+    "tools_externally_managed_proprietary": 3,
+    "live_build_verified": false,
+    "investigated_20_tools": {
+      "moose": {
+        "strategy": "optional_source_recipe_pending_live_build",
+        "notes": "Requires dedicated libMesh/PETSc MPI environment."
+      },
+      "gpaw": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/tcad/Containerfile.optional; requires live Buildah check."
+      },
+      "openvaf": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/icdesign/Containerfile.optional; requires Rust+LLVM build."
+      },
+      "netgen": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/icdesign/Containerfile.optional; source build pending."
+      },
+      "openroad": {
+        "strategy": "optional_layer_defined",
+        "notes": "Requires OpenROAD build/release package; pending live container verification."
+      },
+      "opensta": {
+        "strategy": "optional_layer_defined",
+        "notes": "Requires CMake source build; pending live container verification."
+      },
+      "surelog": {
+        "strategy": "optional_layer_defined",
+        "notes": "Requires CMake source build; pending live container verification."
+      },
+      "verible": {
+        "strategy": "optional_layer_defined",
+        "notes": "Requires upstream release tarball extraction; pending live verification."
+      },
+      "symbiyosys": {
+        "strategy": "optional_layer_defined",
+        "notes": "Requires YosysHQ/sby source install; pending live verification."
+      },
+      "prjxray": {
+        "strategy": "optional_layer_defined",
+        "notes": "Requires f4pga/prjxray source/database setup; pending live verification."
+      },
+      "openems": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/pcb/Containerfile.optional; source build pending."
+      },
+      "qucs_s": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/pcb/Containerfile.optional; upstream deb/release pending."
+      },
+      "librepcb": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/pcb/Containerfile.optional; upstream binary pending."
+      },
+      "flatcam": {
+        "strategy": "requires_validation",
+        "notes": "Upstream Python GUI dependency compatibility requires validation on Debian 13."
+      },
+      "sky130_pdk": {
+        "strategy": "external_pdk_data_layer",
+        "notes": "Data-only PDK stored outside base image in /mnt/d/Electronics/pdks via ciel/open_pdks."
+      },
+      "gf180mcu_pdk": {
+        "strategy": "external_pdk_data_layer",
+        "notes": "Data-only PDK stored outside base image in /mnt/d/Electronics/pdks via ciel/open_pdks."
+      },
+      "asap7_pdk": {
+        "strategy": "external_pdk_data_layer",
+        "notes": "Data-only PDK fetched via git outside executable container base image."
+      },
+      "renode": {
+        "strategy": "optional_binary_release",
+        "notes": "Requires Antmicro release deb/tarball; pending live Debian 13 verification."
+      },
+      "apache_tvm": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/aiml/Containerfile.optional; C++ LLVM source build pending."
+      },
+      "llama_cpp": {
+        "strategy": "optional_layer_defined",
+        "notes": "Defined in environments/aiml/Containerfile.optional; CMake build pending."
+      }
+    },
+    "per_tool_strategy": {
+      "devsim": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gmsh": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "meshio": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "elmer_fem": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "moose": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "optional_source_recipe_pending_live_build",
+        "live_build_tested": false
+      },
+      "petsc": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "sundials": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "lammps": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "ase": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "ovito": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "externally_managed_proprietary",
+        "live_build_tested": false
+      },
+      "quantum_espresso": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gpaw": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "openmm": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "numpy": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "scipy": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "sympy": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "jupyterlab": {
+        "category_image": "cuprum-tcad",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "xschem": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "ngspice": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "magic_vlsi": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "klayout": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "netgen": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "openvaf": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "cace": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "iverilog": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "verilator": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gtkwave": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "sky130_pdk": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gf180mcu_pdk": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "asap7_pdk": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "openroad_flow_scripts": {
+        "category_image": "cuprum-icdesign",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "yosys": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "abc": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "ghdl": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "surelog": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "verible": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "symbiyosys": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "z3": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "opensta": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "openroad": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "cocotb": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "nextpnr": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "icestorm": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "prjtrellis": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "prjxray": {
+        "category_image": "cuprum-fpga",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "kicad": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "kikit": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "skidl": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gerbonara": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "flatcam": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "requires_validation",
+        "live_build_tested": false
+      },
+      "freecad": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "openems": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "qucs_s": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "librepcb": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "pcb_tools": {
+        "category_image": "cuprum-pcb",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gcc": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "clang_llvm": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "arm_gnu_toolchain": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "riscv_gnu_toolchain": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gdb": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "openocd": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "pyocd": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "probe_rs": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "optional_feature_layer_needed",
+        "live_build_tested": false
+      },
+      "esp_idf": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "optional_feature_layer_needed",
+        "live_build_tested": false
+      },
+      "zephyr_rtos": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "freertos": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "platformio_core": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "west": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "esptool": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "dfu_util": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "avrdude": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "renode": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "optional_binary_release",
+        "live_build_tested": false
+      },
+      "qemu": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "simavr": {
+        "category_image": "cuprum-embedded",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "python": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "rust_cargo": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "go": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "java_jdk": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "nodejs": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "cmake": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "ninja": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "meson": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "make": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "llvm_mlir": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gnu_binutils": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gfortran": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "nasm": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "riscv_assembler": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "git": {
+        "category_image": "cuprum-toolchain",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "sigrok": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "pulseview": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "openhtf": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "pyvisa": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "pyserial": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "saleae_logic": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "externally_managed_proprietary",
+        "live_build_tested": false
+      },
+      "wireshark": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "optional_feature_layer_needed",
+        "live_build_tested": false
+      },
+      "usbutils": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "udev_tools": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "iperf3": {
+        "category_image": "cuprum-instrumentation",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gnuradio": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gqrx": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "optional_feature_layer_needed",
+        "live_build_tested": false
+      },
+      "soapysdr": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gr_osmosdr": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "liquid_dsp": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "gnu_octave": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "scikit_rf": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "python_sci_stack": {
+        "category_image": "cuprum-rf-dsp",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "pytorch": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "onnxruntime": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "litert": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "opencv": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "scikit_learn": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "hf_transformers": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "apache_tvm": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "llama_cpp": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "optional_layer_defined",
+        "live_build_tested": false
+      },
+      "jax": {
+        "category_image": "cuprum-aiml",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "podman": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "buildah": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "skopeo": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "openssh": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "ansible": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "opentofu": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "k3s": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "prometheus": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "grafana": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "tmux": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "neovim": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "vscode_server": {
+        "category_image": "cuprum-infra",
+        "container_strategy": "externally_managed_proprietary",
+        "live_build_tested": false
+      },
+      "pandoc": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "texlive": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "typst": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "optional_feature_layer_needed",
+        "live_build_tested": false
+      },
+      "graphviz": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "mermaid_cli": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "optional_feature_layer_needed",
+        "live_build_tested": false
+      },
+      "libreoffice_headless": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "sqlite": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "postgresql_client": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "duckdb": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      },
+      "dvc": {
+        "category_image": "cuprum-docs",
+        "container_strategy": "category_containerfile_base",
+        "live_build_tested": false
+      }
+    }
+  },
+  "notes": "Repositories and licenses were verified via web lookup, while latest_stable versions, size estimates, and live Containerfile builds remain null/unverified until executed inside a live Debian 13 WSL2 Buildah/Podman runtime."
+}

@@ -1,4 +1,4 @@
-"""Workload submission, confirmation gating, status tracking, and result retrieval."""
+"""Workload submission, confirmation gating, lifecycle, and provenance client."""
 
 from __future__ import annotations
 
@@ -49,6 +49,9 @@ class JobClient:
         }
         return self._transport.call("analyze_workload", payload)
 
+    def get_execution_options(self, job_id: str) -> dict[str, Any]:
+        return self._transport.call("get_execution_options", {"job_id": job_id})
+
     def confirm_execution(
         self,
         job_id: str,
@@ -66,8 +69,23 @@ class JobClient:
             },
         )
 
+    def start_job(self, job_id: str) -> dict[str, Any]:
+        return self._transport.call("start_job", {"job_id": job_id})
+
+    def complete_job(self, job_id: str, *, exit_code: int = 0) -> dict[str, Any]:
+        return self._transport.call("complete_job", {"job_id": job_id, "exit_code": exit_code})
+
+    def record_provenance(self, job_id: str, provenance: dict[str, Any]) -> dict[str, Any]:
+        return self._transport.call("record_provenance", {"job_id": job_id, "provenance": provenance})
+
+    def collect_results(self, job_id: str) -> dict[str, Any]:
+        return self._transport.call("collect_results", {"job_id": job_id})
+
+    def update_colab_capabilities(self, caps: dict[str, Any]) -> dict[str, Any]:
+        return self._transport.call("update_colab_capabilities", caps)
+
     def get_status(self, job_id: str) -> dict[str, Any]:
-        return self._transport.call("job_status", {"job_id": job_id})
+        return self._transport.call("get_job_status", {"job_id": job_id})
 
     def cancel(self, job_id: str) -> dict[str, Any]:
         return self._transport.call("cancel_job", {"job_id": job_id})

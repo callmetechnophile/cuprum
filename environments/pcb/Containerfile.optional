@@ -1,0 +1,10 @@
+FROM localhost/cuprum-pcb:latest
+LABEL org.cuprum.layer="pcb-optional-em"
+
+# Optional layer for OpenEMS, QUCS-S, LibrePCB, and FlatCAM
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake libhdf5-dev libvtk9-dev libtinyxml-dev \
+    && rm -rf /var/lib/apt/lists/*
+# OpenEMS (source), QUCS-S (upstream release), LibrePCB (upstream AppImage/tarball), and FlatCAM
+# require live Buildah build verification inside Debian 13 WSL2.
