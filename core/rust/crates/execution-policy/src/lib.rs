@@ -430,7 +430,9 @@ mod tests {
                 vram_total_mb: Some(2048),
                 driver_version: Some("617.42".to_string()),
                 cuda_available: true,
+                cuda_version: Some("12.4".to_string()),
             }),
+            runtime_compatibility: vec!["local_cpu".to_string(), "local_podman".to_string(), "local_cuda".to_string()],
         };
         let colab = ColabCapabilityInput {
             authenticated: true,

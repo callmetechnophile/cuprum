@@ -6,6 +6,10 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [string]$InstallRoot = "D:\Electronics",
+    [string]$WorkspaceRoot = "",
+    [string]$ProjectsRoot = "",
+    [string]$ResultsRoot = "",
+    [string]$WslStorageRoot = "",
     [string]$PackagesRoot = "D:\Packages",
     [string]$RepoRoot = "",
     [string]$DebianTarballPath = "",
@@ -13,6 +17,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+if (-not $WorkspaceRoot) { $WorkspaceRoot = $InstallRoot }
+if (-not $ProjectsRoot) { $ProjectsRoot = (Join-Path $WorkspaceRoot "projects") }
+if (-not $ResultsRoot) { $ResultsRoot = (Join-Path $WorkspaceRoot "results") }
 
 if (-not $RepoRoot) {
     if ($env:CUPRUM_HOME -and (Test-Path $env:CUPRUM_HOME)) {
@@ -27,14 +35,20 @@ Write-Host "Host OS: $([System.Environment]::OSVersion.VersionString) | Arch: $(
 Write-Host "Cuprum RepoRoot: $RepoRoot"
 
 $requiredDirs = @(
-    $InstallRoot,
-    (Join-Path $InstallRoot "projects"),
-    (Join-Path $InstallRoot "cache"),
-    (Join-Path $InstallRoot "podman\storage"),
-    (Join-Path $InstallRoot "registry"),
-    (Join-Path $InstallRoot "results"),
-    (Join-Path $InstallRoot "logs"),
-    (Join-Path $InstallRoot "bin"),
+    $WorkspaceRoot,
+    $ProjectsRoot,
+    $ResultsRoot,
+    (Join-Path $WorkspaceRoot "cache"),
+    (Join-Path $WorkspaceRoot "podman\storage"),
+    (Join-Path $WorkspaceRoot "registry"),
+    (Join-Path $WorkspaceRoot "backups"),
+    (Join-Path $WorkspaceRoot "containers"),
+    (Join-Path $WorkspaceRoot "metadata\sessions"),
+    (Join-Path $WorkspaceRoot "metadata\events"),
+    (Join-Path $WorkspaceRoot "metadata\tools"),
+    (Join-Path $WorkspaceRoot "metadata\containers"),
+    (Join-Path $WorkspaceRoot "logs"),
+    (Join-Path $WorkspaceRoot "bin"),
     $PackagesRoot,
     (Join-Path $PackagesRoot "cargo"),
     (Join-Path $PackagesRoot "pip"),
@@ -48,8 +62,8 @@ foreach ($dir in $requiredDirs) {
     }
 }
 
-# Sync registry schema & manifests to D:\Electronics\registry
-$targetRegistry = Join-Path $InstallRoot "registry"
+# Sync registry schema & manifests to workspace registry
+$targetRegistry = Join-Path $WorkspaceRoot "registry"
 if ($PSCmdlet.ShouldProcess($targetRegistry, "Sync Cuprum registry schema and data")) {
     Copy-Item -Recurse -Force (Join-Path $RepoRoot "registry\*") $targetRegistry
 }
@@ -57,10 +71,13 @@ if ($PSCmdlet.ShouldProcess($targetRegistry, "Sync Cuprum registry schema and da
 # Delegate WSL2 Debian 13 provisioning (reuses existing Debian without overwriting)
 $configureWsl = Join-Path $PSScriptRoot "configure-wsl.ps1"
 & $configureWsl `
-    -InstallRoot $InstallRoot `
+    -InstallRoot $WorkspaceRoot `
+    -ProjectsRoot $ProjectsRoot `
+    -ResultsRoot $ResultsRoot `
+    -WslStorageRoot $WslStorageRoot `
     -PackagesRoot $PackagesRoot `
     -RepoRoot $RepoRoot `
     -DebianTarballPath $DebianTarballPath `
     -AuthorizeDebianInstall:$AuthorizeDebianInstall
 
-Write-Host "Cuprum installer completed setup for '$InstallRoot' (packages cache: '$PackagesRoot')."
+Write-Host "Cuprum installer completed setup for '$WorkspaceRoot' (packages cache: '$PackagesRoot')."

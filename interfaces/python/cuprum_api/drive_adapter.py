@@ -168,6 +168,8 @@ class RemoteFolderMetadata:
     mime_type: str
     capabilities: FolderCapabilities
     trashed: bool = False
+    anyone_with_link_editor: bool = False
+    public_link_role: str | None = None
 
 
 @dataclass(slots=True)
@@ -206,6 +208,7 @@ class FolderConnectionResult:
     config: FolderConnectionConfig
     initialized_subfolders: list[str]
     message: str
+    security_warnings: list[str] = field(default_factory=list)
 
 
 class DriveBackend(Protocol):
@@ -453,6 +456,7 @@ class DriveAdapter:
         verify_write: bool = True,
         sync_mode: str = "manual",
         require_picker_grant: bool = True,
+        allow_public_link: bool = False,
         sync_projects: bool = False,
         sync_results: bool = False,
     ) -> FolderConnectionResult:
@@ -478,6 +482,18 @@ class DriveAdapter:
             )
         if meta.mime_type != DRIVE_FOLDER_MIME:
             raise DriveFolderUrlError(f"Drive item `{folder_id}` is not a folder (mimeType={meta.mime_type}).")
+
+        security_warnings: list[str] = []
+        if getattr(meta, "anyone_with_link_editor", False):
+            warning = (
+                f"SECURITY WARNING: Drive folder '{meta.name}' ({folder_id}) is shared as "
+                "'Anyone with the link — Editor'. A public folder link is not private authentication; "
+                "external editors could modify remote manifests. Pass explicit allow_public_link=True / "
+                "--allow-public-link only if you accept this risk, and prefer private Google Picker access."
+            )
+            if not allow_public_link:
+                raise DriveAccessDeniedError(warning)
+            security_warnings.append(warning)
 
         caps = meta.capabilities
         if not caps.can_read:
@@ -554,7 +570,9 @@ class DriveAdapter:
                 f"Connected to Drive folder '{meta.name}' ({folder_id}); "
                 f"capabilities read={caps.can_read}, create={caps.can_create}, "
                 f"update={caps.can_update}, delete={caps.can_delete}."
+                + (f" WARNINGS: {'; '.join(security_warnings)}" if security_warnings else "")
             ),
+            security_warnings=security_warnings,
         )
 
     def _resolve_subfolder_id(self, subfolder: str) -> str:

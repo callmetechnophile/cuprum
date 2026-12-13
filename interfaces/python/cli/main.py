@@ -66,6 +66,11 @@ def build_parser() -> argparse.ArgumentParser:
     d_conn.add_argument("--config-path", default="cuprum_drive_sync.yaml")
     d_conn.add_argument("--sync-projects", action="store_true")
     d_conn.add_argument("--sync-results", action="store_true")
+    d_conn.add_argument(
+        "--allow-public-link",
+        action="store_true",
+        help="Explicitly confirm connecting to an 'Anyone with the link — Editor' folder after warning",
+    )
     drive_sub.add_parser("capabilities", help="Display connected Drive folder permissions")
     drive_sub.add_parser("status", help="Display connected Google account and sync status (no tokens)")
     d_sync = drive_sub.add_parser("sync", help="Synchronize local registry/config files or directory with Drive")
@@ -78,6 +83,54 @@ def build_parser() -> argparse.ArgumentParser:
     d_res.add_argument("resolution", choices=["keep_local", "keep_remote", "keep_both"])
     drive_sub.add_parser("disconnect", help="Disconnect local Google Drive session cleanly")
     drive_sub.add_parser("revoke", help="Revoke Google Drive OAuth access and clear local tokens")
+
+    cfg_p = sub.add_parser("config", help="View or update user-owned Debian workspace paths")
+    cfg_sub = cfg_p.add_subparsers(dest="config_command", required=True)
+    cfg_sub.add_parser("get", help="Print configured workspace paths")
+    cfg_set_p = cfg_sub.add_parser("set", help="Set workspace, project, or result directories")
+    cfg_set_p.add_argument("--workspace-root", default=None)
+    cfg_set_p.add_argument("--projects-root", default=None)
+    cfg_set_p.add_argument("--results-root", default=None)
+    cfg_set_p.add_argument("--wsl-storage-root", default=None)
+    cfg_set_p.add_argument("--create-dirs", action="store_true")
+
+    tools_p = sub.add_parser("tools", help="Inspect, install, or update demand-driven engineering tools")
+    tools_sub = tools_p.add_subparsers(dest="tools_command", required=True)
+    t_insp = tools_sub.add_parser("inspect", help="Inspect local tool & container digest readiness")
+    t_insp.add_argument("tool_id")
+    t_inst = tools_sub.add_parser("install", help="Install tool layer via Buildah if digest not present")
+    t_inst.add_argument("tool_id")
+    t_inst.add_argument("--project", default=None)
+    t_inst.add_argument("--execute", action="store_true")
+    t_upd = tools_sub.add_parser("update", help="Update tool layer via Buildah")
+    t_upd.add_argument("tool_id")
+    t_upd.add_argument("--execute", action="store_true")
+
+    cnt_p = sub.add_parser("containers", help="Inspect or build rootless category containers")
+    cnt_sub = cnt_p.add_subparsers(dest="containers_command", required=True)
+    cnt_sub.add_parser("list", help="List local Podman images and digests")
+    cnt_bld = cnt_sub.add_parser("build", help="Build a category image via Buildah")
+    cnt_bld.add_argument("category_image")
+
+    sess_p = sub.add_parser("session", help="Manage persistent Cuprum sessions and activity events")
+    sess_sub = sess_p.add_subparsers(dest="session_command", required=True)
+    sess_sub.add_parser("status", help="Show active session metadata")
+    sess_sub.add_parser("start", help="Start a new persistent session")
+    sess_ev = sess_sub.add_parser("events", help="List activity events for current/all sessions")
+    sess_ev.add_argument("--limit", type=int, default=50)
+
+    bk_p = sub.add_parser("backup", help="Create and list verified compressed session backups")
+    bk_sub = bk_p.add_subparsers(dest="backup_command", required=True)
+    bk_sub.add_parser("create", help="Create a verified .tar.gz backup with SHA-256 manifest")
+    bk_sub.add_parser("list", help="List recorded backups")
+
+    rst_p = sub.add_parser("restore", help="Verify SHA-256 and restore a backup into target workspace")
+    rst_p.add_argument("archive_path")
+    rst_p.add_argument("--sha256", default=None)
+    rst_p.add_argument("--target-workspace", default=None)
+
+    sd_p = sub.add_parser("shutdown", help="Flush session metadata and create clean shutdown backup")
+    sd_p.add_argument("--no-backup", action="store_true")
 
     return parser
 
@@ -190,14 +243,28 @@ def main(argv: Sequence[str] | None = None, *, client: CuprumClient | None = Non
         print(json.dumps(result, indent=2))
     elif args.command == "drive":
         if args.drive_command == "connect":
-            res = active_client.drive.connect_folder(
+            res = active_client.google_connect_folder(
                 args.folder_url,
                 config_path=Path(args.config_path),
                 sync_mode=args.sync_mode,
+                require_picker_grant=not args.allow_public_link,
+                allow_public_link=args.allow_public_link,
                 sync_projects=args.sync_projects,
                 sync_results=args.sync_results,
             )
-            print(json.dumps({"connected": res.connected, "message": res.message, "config": res.config.to_safe_yaml_dict()}, indent=2))
+            conn = res["connection"]
+            print(
+                json.dumps(
+                    {
+                        "connected": conn.connected,
+                        "message": conn.message,
+                        "security_warnings": conn.security_warnings,
+                        "config": conn.config.to_safe_yaml_dict(),
+                        "rust_binding": res["rust_binding"],
+                    },
+                    indent=2,
+                )
+            )
         elif args.drive_command == "picker":
             repo_root = Path(__file__).resolve().parents[3]
             drive_dir = str(repo_root / "adapters" / "google-drive")
@@ -229,7 +296,22 @@ def main(argv: Sequence[str] | None = None, *, client: CuprumClient | None = Non
             if len(paths) == 1 and paths[0].is_dir():
                 res = active_client.google_sync_now(paths[0], target_subfolder=args.subfolder)
             else:
-                res = active_client.drive.sync_now(paths, explicit_permission=True, target_subfolder=args.subfolder)
+                status = active_client.google_sync_status()
+                if not status.get("connected") or not status.get("folder_validated") or not status.get("folder_initialized"):
+                    raise PermissionError("Drive folder must be connected, validated, and initialized in Rust core before sync.")
+                sync_res = active_client.drive.sync_now(paths, explicit_permission=True, target_subfolder=args.subfolder)
+                rust_audit = active_client.transport.call(
+                    "google_sync_now",
+                    {
+                        "account_email": status.get("account_email"),
+                        "direction": "bidirectional",
+                        "folder_id": status.get("folder_id"),
+                        "uploaded_count": sync_res.get("uploaded_count", len(sync_res.get("uploaded", []))),
+                        "downloaded_count": sync_res.get("downloaded_count", len(sync_res.get("downloaded", []))),
+                        "sync_status": "completed",
+                    },
+                )
+                res = {"sync": sync_res, "rust_audit": rust_audit}
             print(json.dumps(res, indent=2, default=str))
         elif args.drive_command == "history":
             print(json.dumps(active_client.google_sync_history(limit=args.limit), indent=2))
@@ -239,6 +321,59 @@ def main(argv: Sequence[str] | None = None, *, client: CuprumClient | None = Non
             print(json.dumps(active_client.google_disconnect(), indent=2))
         elif args.drive_command == "revoke":
             print(json.dumps(active_client.google_revoke_access(), indent=2))
+    elif args.command == "config":
+        if args.config_command == "get":
+            print(json.dumps(active_client.config_get(), indent=2))
+        elif args.config_command == "set":
+            print(
+                json.dumps(
+                    active_client.config_set(
+                        workspace_root=args.workspace_root,
+                        projects_root=args.projects_root,
+                        results_root=args.results_root,
+                        wsl_storage_root=args.wsl_storage_root,
+                        create_dirs=args.create_dirs,
+                    ),
+                    indent=2,
+                )
+            )
+    elif args.command == "tools":
+        if args.tools_command == "inspect":
+            print(json.dumps(active_client.tool_inspect_local(args.tool_id), indent=2))
+        elif args.tools_command == "install":
+            print(json.dumps(active_client.tool_install(args.tool_id, project=args.project, execute_build=args.execute), indent=2))
+        elif args.tools_command == "update":
+            print(json.dumps(active_client.tool_update(args.tool_id, execute_build=args.execute), indent=2))
+    elif args.command == "containers":
+        if args.containers_command == "list":
+            print(json.dumps(active_client.container_list(), indent=2))
+        elif args.containers_command == "build":
+            print(json.dumps(active_client.container_build(args.category_image), indent=2))
+    elif args.command == "session":
+        if args.session_command == "status":
+            print(json.dumps(active_client.session_status(), indent=2))
+        elif args.session_command == "start":
+            print(json.dumps(active_client.session_start(), indent=2))
+        elif args.session_command == "events":
+            print(json.dumps(active_client.session_events(limit=args.limit), indent=2))
+    elif args.command == "backup":
+        if args.backup_command == "create":
+            print(json.dumps(active_client.backup_create(), indent=2))
+        elif args.backup_command == "list":
+            print(json.dumps(active_client.backup_list(), indent=2))
+    elif args.command == "restore":
+        print(
+            json.dumps(
+                active_client.restore_archive(
+                    args.archive_path,
+                    expected_sha256=args.sha256,
+                    target_workspace_root=args.target_workspace,
+                ),
+                indent=2,
+            )
+        )
+    elif args.command == "shutdown":
+        print(json.dumps(active_client.system_shutdown(create_backup=not args.no_backup), indent=2))
     return 0
 
 

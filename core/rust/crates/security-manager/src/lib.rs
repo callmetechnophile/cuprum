@@ -45,6 +45,7 @@ pub fn redact_secrets(input: &str) -> String {
             || lower.contains("refresh_token")
             || lower.contains("client_secret")
             || lower.contains("authorization: bearer")
+            || lower.contains("bearer ")
             || lower.contains("oauth_token");
         if has_sensitive_key {
             if let Some((prefix, _)) = line.split_once(':') {

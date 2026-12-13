@@ -1,11 +1,34 @@
 //! Authoritative Cuprum core engine composing registry, policy, execution, storage, Drive, and scheduling.
 
+pub mod backup;
+pub mod config;
 pub mod drive;
+pub mod installer;
+pub mod migrations;
+pub mod sessions;
 
+pub use backup::{
+    compute_sha256_bytes, compute_sha256_file, create_session_backup, list_backups,
+    restore_session_backup, BackupError, BackupRecord, RestoreOutcome, SessionBackupManifest,
+};
+pub use config::{ConfigError, WorkspaceLayoutConfig};
 pub use drive::{
     ensure_no_secret_fields, DriveAccountStatus, DriveConflictRecord, DriveControlError,
     DriveControlStore, DriveFolderBinding, DriveSyncAuditRecord, DriveSyncStatusReport,
     IncomingConflictInput,
+};
+pub use installer::{
+    ensure_tool_installed, get_tool_installation, inspect_tool_readiness, record_container_image,
+    save_tool_installation, InstallError, ToolEnsureOutcome, ToolInstallationRecord,
+};
+pub use migrations::{
+    apply_migrations, backup_sqlite_before_migration, MigrationError, MigrationReport,
+    CURRENT_SCHEMA_VERSION,
+};
+pub use sessions::{
+    get_provenance as get_sqlite_provenance, get_session, list_session_events,
+    mark_session_clean_shutdown, record_activity_event, save_provenance as save_sqlite_provenance,
+    start_session, ActivityEventRecord, PersistentExecutionProvenance, SessionError, SessionRecord,
 };
 
 use colab_manager::ColabCapabilities;
@@ -29,7 +52,7 @@ use scheduler_engine::{
 use security_manager::SecurityError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use storage_manager::{StorageBudgetReport, StorageError, StorageManager, StorageUsage};
 use telemetry_engine::{TelemetryLevel, TelemetryLog};
@@ -56,6 +79,18 @@ pub enum CoreError {
     Security(#[from] SecurityError),
     #[error(transparent)]
     Drive(#[from] DriveControlError),
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
+    Migration(#[from] MigrationError),
+    #[error(transparent)]
+    Session(#[from] SessionError),
+    #[error(transparent)]
+    Install(#[from] InstallError),
+    #[error(transparent)]
+    Backup(#[from] BackupError),
+    #[error(transparent)]
+    Sqlite(#[from] rusqlite::Error),
     #[error("no pending routing decision found for job `{0}`")]
     PendingDecisionNotFound(Uuid),
 }
@@ -74,6 +109,13 @@ pub struct CuprumEngine {
     pub scheduler: SchedulerEngine,
     pub telemetry: TelemetryLog,
     pub drive_store: DriveControlStore,
+    pub state_conn: rusqlite::Connection,
+    pub state_db_path: Option<PathBuf>,
+    pub layout: WorkspaceLayoutConfig,
+    pub active_session: SessionRecord,
+    pub migration_report: MigrationReport,
+    pub repo_root: PathBuf,
+    pub active_pids: HashMap<Uuid, u32>,
     pending_decisions: HashMap<Uuid, (String, RoutingDecision)>,
     provenance_records: HashMap<Uuid, ExecutionProvenance>,
     colab_caps: ColabCapabilities,
@@ -85,12 +127,70 @@ impl CuprumEngine {
         sqlite_db_path: Option<&Path>,
         initial_storage: StorageUsage,
     ) -> Result<Self, CoreError> {
+        if let Some(p) = sqlite_db_path {
+            if let Some(parent) = p.parent() {
+                if !parent.as_os_str().is_empty() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+            }
+        }
         let registry = RegistryStore::from_json_file(manifest_path, sqlite_db_path)?;
         let jobs_db_path = sqlite_db_path.map(|p| p.with_file_name("cuprum_jobs.sqlite"));
         let drive_db_path = sqlite_db_path.map(|p| p.with_file_name("cuprum_drive.sqlite"));
+        let state_db_path = sqlite_db_path.map(|p| p.with_file_name("cuprum_state.sqlite"));
         let mut scheduler = SchedulerEngine::open(jobs_db_path.as_deref())?;
         let drive_store = DriveControlStore::open(drive_db_path.as_deref())?;
+        let state_conn = match &state_db_path {
+            Some(p) => {
+                if let Some(parent) = p.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                rusqlite::Connection::open(p)?
+            }
+            None => rusqlite::Connection::open_in_memory()?,
+        };
+        let default_layout = WorkspaceLayoutConfig::discover_default();
+        let backup_dir_for_migration = state_db_path
+            .as_ref()
+            .and_then(|p| p.parent().map(|d| d.join("backups")));
+        let migration_report = apply_migrations(
+            &state_conn,
+            state_db_path.as_deref(),
+            backup_dir_for_migration.as_deref(),
+        )?;
+        let layout = match WorkspaceLayoutConfig::load_from_sqlite(&state_conn)? {
+            Some(saved) => saved,
+            None => {
+                default_layout.save_to_sqlite(&state_conn)?;
+                default_layout
+            }
+        };
+        let env_snap = discover_local_environment();
+        let active_session = start_session(&state_conn, env_snap.debian_release.as_deref(), None)?;
         let recovered = scheduler.recover_interrupted_jobs()?;
+
+        let repo_root = manifest_path
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."));
+
+        let _ = record_activity_event(
+            &state_conn,
+            &active_session.session_id,
+            "info",
+            "cuprum-core",
+            "session_started",
+            "Initialized Cuprum core engine and active session",
+            &serde_json::json!({
+                "categories": registry.registry().categories.len(),
+                "tools": registry.sqlite_tool_count()?,
+                "recovered_interrupted_jobs": recovered.len(),
+                "schema_version": migration_report.current_version,
+            }),
+        );
 
         let mut telemetry = TelemetryLog::new();
         telemetry.record(
@@ -101,6 +201,7 @@ impl CuprumEngine {
                 "categories": registry.registry().categories.len(),
                 "tools": registry.sqlite_tool_count()?,
                 "recovered_interrupted_jobs": recovered.len(),
+                "session_id": active_session.session_id,
             }),
         );
         Ok(Self {
@@ -110,6 +211,13 @@ impl CuprumEngine {
             scheduler,
             telemetry,
             drive_store,
+            state_conn,
+            state_db_path,
+            layout,
+            active_session,
+            migration_report,
+            repo_root,
+            active_pids: HashMap::new(),
             pending_decisions: HashMap::new(),
             provenance_records: HashMap::new(),
             colab_caps: ColabCapabilities::default(),
@@ -273,6 +381,7 @@ impl CuprumEngine {
     ) -> Result<ProcessExecutionResult, CoreError> {
         let job = self.scheduler.get_job(job_id)?.clone();
         let tool = self.registry.get_tool(&job.tool_id)?.clone();
+        ContainerManager::enforce_hardware_access(&tool, explicit_privilege_grant)?;
         self.scheduler.transition(
             job_id,
             JobState::Preparing,
@@ -291,6 +400,41 @@ impl CuprumEngine {
         self.scheduler.attach_process(job_id, res.pid)?;
         self.scheduler
             .complete_job_with_exit(job_id, res.exit_code)?;
+        let persistent = PersistentExecutionProvenance {
+            job_id: job_id.to_string(),
+            session_id: self.active_session.session_id.clone(),
+            tool_id: tool.tool_id.clone(),
+            tool_version: tool.version.latest_stable.clone().or(tool.version.pinned_version.clone()),
+            execution_environment: format!("{:?}", job.environment).to_ascii_lowercase(),
+            container_id: None,
+            container_image: Some(format!("localhost/{}:latest", plan.category_image)),
+            image_digest: get_tool_installation(&self.state_conn, &tool.tool_id)
+                .ok()
+                .flatten()
+                .and_then(|r| r.image_digest),
+            podman_version: ContainerManager::probe_podman_version(),
+            dependencies: tool.dependencies.clone(),
+            execution_config: serde_json::json!({
+                "command": command,
+                "explicit_privilege_grant": explicit_privilege_grant,
+                "timeout_secs": timeout.as_secs(),
+            }),
+            hardware: serde_json::to_value(discover_local_environment()).unwrap_or(serde_json::Value::Null),
+            inputs: serde_json::json!({ "project_host_dir": project_host_dir }),
+            outputs: serde_json::json!({ "stdout_bytes": res.stdout.len(), "stderr_bytes": res.stderr.len() }),
+            exit_code: res.exit_code,
+            completed_at: chrono::Utc::now().to_rfc3339(),
+        };
+        let _ = save_sqlite_provenance(&self.state_conn, &persistent);
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            if res.exit_code == 0 { "info" } else { "error" },
+            "container-manager",
+            "podman_job_finished",
+            &format!("Executed local Podman job for tool `{}`", tool.tool_id),
+            &serde_json::json!({ "job_id": job_id.to_string(), "exit_code": res.exit_code }),
+        );
         Ok(res)
     }
 
@@ -299,7 +443,20 @@ impl CuprumEngine {
     }
 
     pub fn cancel_job(&mut self, job_id: Uuid) -> Result<ScheduledJob, CoreError> {
-        Ok(self.scheduler.cancel_job(job_id)?.clone())
+        if let Some(pid) = self.active_pids.remove(&job_id) {
+            let _ = ContainerManager::terminate_pid(pid);
+        }
+        let job = self.scheduler.cancel_job(job_id)?.clone();
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "warn",
+            "scheduler-engine",
+            "job_cancelled",
+            &format!("Cancelled job `{job_id}`"),
+            &serde_json::json!({ "job_id": job_id.to_string() }),
+        );
+        Ok(job)
     }
 
     pub fn job_status(&self, job_id: Uuid) -> Result<ScheduledJob, CoreError> {
@@ -307,11 +464,244 @@ impl CuprumEngine {
     }
 
     pub fn record_provenance(&mut self, job_id: Uuid, provenance: ExecutionProvenance) {
+        let persistent = PersistentExecutionProvenance {
+            job_id: job_id.to_string(),
+            session_id: self.active_session.session_id.clone(),
+            tool_id: provenance.tool_id.clone(),
+            tool_version: self
+                .registry
+                .get_tool(&provenance.tool_id)
+                .ok()
+                .and_then(|t| t.version.latest_stable.clone().or(t.version.pinned_version.clone())),
+            execution_environment: provenance.execution_environment.clone(),
+            container_id: None,
+            container_image: provenance.container_image.clone(),
+            image_digest: get_tool_installation(&self.state_conn, &provenance.tool_id)
+                .ok()
+                .flatten()
+                .and_then(|r| r.image_digest),
+            podman_version: ContainerManager::probe_podman_version(),
+            dependencies: self
+                .registry
+                .get_tool(&provenance.tool_id)
+                .map(|t| t.dependencies.clone())
+                .unwrap_or_default(),
+            execution_config: serde_json::json!({
+                "log_path": provenance.log_path,
+                "measured_consumption": provenance.measured_consumption,
+            }),
+            hardware: serde_json::to_value(discover_local_environment()).unwrap_or(serde_json::Value::Null),
+            inputs: serde_json::json!({}),
+            outputs: serde_json::to_value(&provenance.artifacts).unwrap_or(serde_json::Value::Null),
+            exit_code: provenance.exit_code,
+            completed_at: provenance.completed_at.to_rfc3339(),
+        };
+        let _ = save_sqlite_provenance(&self.state_conn, &persistent);
         self.provenance_records.insert(job_id, provenance);
     }
 
     pub fn get_provenance(&self, job_id: Uuid) -> Option<&ExecutionProvenance> {
         self.provenance_records.get(&job_id)
+    }
+
+    pub fn get_persistent_provenance(
+        &self,
+        job_id: &str,
+    ) -> Result<Option<PersistentExecutionProvenance>, CoreError> {
+        Ok(get_sqlite_provenance(&self.state_conn, job_id)?)
+    }
+
+    pub fn get_workspace_layout(&self) -> WorkspaceLayoutConfig {
+        self.layout.clone()
+    }
+
+    pub fn set_workspace_layout(
+        &mut self,
+        layout: WorkspaceLayoutConfig,
+        create_dirs: bool,
+    ) -> Result<WorkspaceLayoutConfig, CoreError> {
+        layout.validate()?;
+        if create_dirs {
+            layout.ensure_directories()?;
+        }
+        layout.save_to_sqlite(&self.state_conn)?;
+        self.layout = layout.clone();
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "cuprum-core",
+            "workspace_layout_updated",
+            "Updated user-owned workspace layout",
+            &serde_json::to_value(&layout).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(layout)
+    }
+
+    pub fn inspect_tool_local(
+        &self,
+        tool_id: &str,
+        requested_version: Option<&str>,
+    ) -> Result<ToolEnsureOutcome, CoreError> {
+        let local_images = self.containers.inspect_local_images().unwrap_or_default();
+        Ok(inspect_tool_readiness(
+            &self.state_conn,
+            &self.registry,
+            tool_id,
+            &local_images,
+            requested_version,
+        )?)
+    }
+
+    pub fn ensure_tool_installed(
+        &mut self,
+        tool_id: &str,
+        project_assoc: Option<&str>,
+        execute_build: bool,
+    ) -> Result<ToolEnsureOutcome, CoreError> {
+        let outcome = ensure_tool_installed(
+            &self.state_conn,
+            &self.registry,
+            &mut self.containers,
+            tool_id,
+            &self.repo_root,
+            project_assoc,
+            execute_build,
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "installer",
+            "tool_ensured",
+            &format!("Tool `{tool_id}` ensure action: {}", outcome.action),
+            &serde_json::json!({
+                "tool_id": tool_id,
+                "action": outcome.action,
+                "image": outcome.container_image,
+                "digest": outcome.image_digest,
+            }),
+        );
+        Ok(outcome)
+    }
+
+    pub fn start_new_session(&mut self, account_email: Option<&str>) -> Result<SessionRecord, CoreError> {
+        let env_snap = discover_local_environment();
+        let rec = start_session(&self.state_conn, env_snap.debian_release.as_deref(), account_email)?;
+        self.active_session = rec.clone();
+        let _ = record_activity_event(
+            &self.state_conn,
+            &rec.session_id,
+            "info",
+            "session-manager",
+            "session_started",
+            "Started new Cuprum session",
+            &serde_json::json!({ "session_id": rec.session_id }),
+        );
+        Ok(rec)
+    }
+
+    pub fn session_status(&self) -> SessionRecord {
+        get_session(&self.state_conn, &self.active_session.session_id)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| self.active_session.clone())
+    }
+
+    pub fn record_event(
+        &self,
+        level: &str,
+        component: &str,
+        event_type: &str,
+        message: &str,
+        payload: &serde_json::Value,
+    ) -> Result<(), CoreError> {
+        Ok(record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            level,
+            component,
+            event_type,
+            message,
+            payload,
+        )?)
+    }
+
+    pub fn list_events(
+        &self,
+        session_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<ActivityEventRecord>, CoreError> {
+        Ok(list_session_events(&self.state_conn, session_id, limit)?)
+    }
+
+    pub fn create_backup(&mut self) -> Result<BackupRecord, CoreError> {
+        let rec = create_session_backup(
+            &self.state_conn,
+            &self.layout,
+            &self.active_session.session_id,
+            self.state_db_path.as_deref(),
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "backup-manager",
+            "backup_created",
+            &format!("Created verified session backup `{}`", rec.backup_id),
+            &serde_json::to_value(&rec).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(rec)
+    }
+
+    pub fn list_backups(&self, limit: usize) -> Result<Vec<BackupRecord>, CoreError> {
+        Ok(list_backups(&self.state_conn, limit)?)
+    }
+
+    pub fn restore_backup(
+        &mut self,
+        archive_path: &Path,
+        expected_sha256: Option<&str>,
+        target_layout: WorkspaceLayoutConfig,
+    ) -> Result<RestoreOutcome, CoreError> {
+        let outcome = restore_session_backup(
+            Some(&self.state_conn),
+            archive_path,
+            expected_sha256,
+            &target_layout,
+        )?;
+        self.layout = target_layout;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "backup-manager",
+            "backup_restored",
+            &format!("Restored backup into `{}`", outcome.restored_workspace),
+            &serde_json::to_value(&outcome).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(outcome)
+    }
+
+    pub fn clean_shutdown(&mut self, create_backup_archive: bool) -> Result<Option<BackupRecord>, CoreError> {
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "cuprum-core",
+            "clean_shutdown",
+            "Flushing session state for clean shutdown",
+            &serde_json::json!({ "create_backup": create_backup_archive }),
+        );
+        mark_session_clean_shutdown(&self.state_conn, &self.active_session.session_id)?;
+        if let Some(updated) = get_session(&self.state_conn, &self.active_session.session_id)? {
+            self.active_session = updated;
+        }
+        if create_backup_archive {
+            Ok(Some(self.create_backup()?))
+        } else {
+            Ok(None)
+        }
     }
 
     pub fn record_drive_sync(&mut self, audit: DriveSyncAuditRecord) {
@@ -411,5 +801,190 @@ mod tests {
             })
             .expect("confirm and schedule");
         assert_eq!(job.environment, ExecutionEnvironment::Local);
+    }
+
+    #[test]
+    fn sqlite_migration_backs_up_existing_db_and_persists_session_and_provenance() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-mig-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).expect("create temp dir");
+        let db_file = tmp.join("cuprum.sqlite");
+        let state_file = tmp.join("cuprum_state.sqlite");
+
+        // Pre-populate legacy SQLite file at version 0 so migration triggers pre-migration backup.
+        {
+            let conn = rusqlite::Connection::open(&state_file).expect("open legacy state");
+            conn.execute_batch("CREATE TABLE legacy_note (id INTEGER PRIMARY KEY, note TEXT); INSERT INTO legacy_note VALUES (1, 'preserve_me');")
+                .expect("seed legacy");
+        }
+
+        let mut engine =
+            CuprumEngine::open(&manifest_path(), Some(&db_file), StorageUsage::default())
+                .expect("open engine with migration");
+        assert_eq!(engine.migration_report.previous_version, 0);
+        assert_eq!(engine.migration_report.current_version, CURRENT_SCHEMA_VERSION);
+        let backup_path = engine
+            .migration_report
+            .pre_migration_backup
+            .clone()
+            .expect("pre_migration_backup created");
+        assert!(backup_path.exists());
+
+        // Legacy table preserved
+        let note: String = engine
+            .state_conn
+            .query_row("SELECT note FROM legacy_note WHERE id = 1", [], |r| r.get(0))
+            .expect("legacy table preserved");
+        assert_eq!(note, "preserve_me");
+
+        // Secret redaction in activity events
+        engine
+            .record_event(
+                "info",
+                "test",
+                "auth_check",
+                "Bearer super_secret_token_abc",
+                &serde_json::json!({"refresh_token": "raw_tok_123"}),
+            )
+            .expect("record event");
+        let events = engine
+            .list_events(Some(&engine.active_session.session_id), 20)
+            .expect("list events");
+        let auth_ev = events
+            .iter()
+            .find(|e| e.event_type == "auth_check")
+            .expect("auth event present");
+        assert!(!auth_ev.message.contains("super_secret_token_abc"));
+        assert!(!auth_ev.payload_json.to_string().contains("raw_tok_123"));
+
+        // Provenance persisted across restart
+        let jid = Uuid::new_v4();
+        let prov = ExecutionProvenance {
+            job_id: jid.to_string(),
+            tool_id: "ngspice".to_string(),
+            execution_environment: "local".to_string(),
+            container_image: Some("localhost/cuprum-icdesign:latest".to_string()),
+            completed_at: chrono::Utc::now(),
+            exit_code: 0,
+            artifacts: vec![],
+            measured_consumption: result_manager::MeasuredConsumption {
+                peak_ram_mb: Some(128),
+                elapsed_seconds: Some(1.5),
+                output_bytes: Some(256),
+                measured: true,
+            },
+            log_path: None,
+        };
+        engine.record_provenance(jid, prov);
+        drop(engine);
+
+        let reopened =
+            CuprumEngine::open(&manifest_path(), Some(&db_file), StorageUsage::default())
+                .expect("reopen engine");
+        let persisted = reopened
+            .get_persistent_provenance(&jid.to_string())
+            .expect("query provenance")
+            .expect("provenance persisted in sqlite");
+        assert_eq!(persisted.tool_id, "ngspice");
+        assert_eq!(persisted.exit_code, 0);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn reuses_matching_local_image_digest_and_verifies_backup_restore_safety() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-bk-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).expect("create temp dir");
+        let ws1 = tmp.join("ws1");
+        let ws2 = tmp.join("ws2");
+        let db_file = tmp.join("cuprum.sqlite");
+
+        let mut engine =
+            CuprumEngine::open(&manifest_path(), Some(&db_file), StorageUsage::default())
+                .expect("open engine");
+        let layout1 = WorkspaceLayoutConfig::from_root(&ws1);
+        engine.set_workspace_layout(layout1.clone(), true).expect("set ws1");
+
+        // Record installed tool + local image digest and assert inspect_tool_readiness returns "reused"
+        let ngspice = engine.get_tool("ngspice").unwrap().clone();
+        let expected_ver = ngspice
+            .version
+            .pinned_version
+            .clone()
+            .or(ngspice.version.latest_stable.clone())
+            .unwrap_or_else(|| "debian-trixie".to_string());
+        let rec = ToolInstallationRecord {
+            tool_id: "ngspice".to_string(),
+            installed_version: Some(expected_ver),
+            approved_version: None,
+            container_image: "localhost/cuprum-icdesign:latest".to_string(),
+            image_digest: Some("sha256:deadbeef".to_string()),
+            dependencies: vec![],
+            installation_source: None,
+            install_state: "installed".to_string(),
+            update_state: "up_to_date".to_string(),
+            project_associations: vec![],
+            verified_at: Some(chrono::Utc::now().to_rfc3339()),
+        };
+        save_tool_installation(&engine.state_conn, &rec).expect("save install rec");
+        let readiness = inspect_tool_readiness(
+            &engine.state_conn,
+            &engine.registry,
+            "ngspice",
+            &[container_manager::LocalImageInfo {
+                image_name: "localhost/cuprum-icdesign:latest".to_string(),
+                digest: Some("sha256:deadbeef".to_string()),
+                size_bytes: Some(1024),
+            }],
+            None,
+        )
+        .expect("inspect readiness");
+        assert_eq!(readiness.action, "reused");
+        assert!(readiness.verification_passed);
+
+        // Clean shutdown creates verified backup archive
+        let bk = engine
+            .clean_shutdown(true)
+            .expect("clean shutdown")
+            .expect("backup created");
+        assert!(bk.verified);
+        let bk_path = PathBuf::from(&bk.archive_path);
+        assert!(bk_path.exists());
+
+        // Cross-device restore into ws2 with valid checksum succeeds
+        let layout2 = WorkspaceLayoutConfig::from_root(&ws2);
+        let restored = engine
+            .restore_backup(&bk_path, Some(&bk.archive_sha256), layout2.clone())
+            .expect("valid restore");
+        assert_eq!(restored.status, "restored");
+        assert!(ws2.join("metadata").join("events").join("session_events.json").exists());
+
+        // Wrong checksum fails
+        let bad_sha = engine.restore_backup(&bk_path, Some("0000bad"), layout2.clone());
+        assert!(matches!(bad_sha, Err(CoreError::Backup(BackupError::IntegrityMismatch { .. }))));
+
+        // Craft malicious tar.gz with ../escape and confirm traversal rejection
+        let evil_tar = tmp.join("evil.tar.gz");
+        {
+            let f = std::fs::File::create(&evil_tar).unwrap();
+            let enc = flate2::write::GzEncoder::new(f, flate2::Compression::default());
+            let mut b = tar::Builder::new(enc);
+            let mut hdr = tar::Header::new_gnu();
+            let data = b"pwned";
+            hdr.set_size(data.len() as u64);
+            hdr.set_mode(0o644);
+            let path_bytes = b"../escape.txt";
+            let raw = hdr.as_mut_bytes();
+            raw[..path_bytes.len()].copy_from_slice(path_bytes);
+            hdr.set_cksum();
+            b.append(&hdr, &data[..]).unwrap();
+            b.into_inner().unwrap().finish().unwrap();
+        }
+        let evil_res = engine.restore_backup(&evil_tar, None, layout2);
+        assert!(matches!(
+            evil_res,
+            Err(CoreError::Backup(BackupError::UnsafeArchiveEntry { .. }))
+        ));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

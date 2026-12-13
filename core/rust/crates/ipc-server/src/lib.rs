@@ -7,6 +7,7 @@ use colab_manager::ColabCapabilities;
 use container_manager::ContainerManager;
 use cuprum_core::{
     ensure_no_secret_fields, CoreError, CuprumEngine, DriveSyncAuditRecord, IncomingConflictInput,
+    WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use result_manager::ExecutionProvenance;
@@ -277,8 +278,204 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 "status": "ok",
                 "protocol_version": PROTOCOL_VERSION,
                 "tools_loaded": guard.registry.sqlite_tool_count().unwrap_or(0),
+                "session_id": guard.active_session.session_id,
+                "schema_version": guard.migration_report.current_version,
             }),
         ),
+        "config_get" => IpcResponse::success(
+            req_id,
+            serde_json::to_value(guard.get_workspace_layout()).unwrap_or_default(),
+        ),
+        "config_set" => {
+            let mut next = guard.get_workspace_layout();
+            if let Some(v) = req.payload.get("workspace_root").and_then(|v| v.as_str()) {
+                next = WorkspaceLayoutConfig::from_root(v);
+            }
+            if let Some(v) = req.payload.get("projects_root").and_then(|v| v.as_str()) {
+                next.projects_root = std::path::PathBuf::from(v);
+            }
+            if let Some(v) = req.payload.get("results_root").and_then(|v| v.as_str()) {
+                next.results_root = std::path::PathBuf::from(v);
+            }
+            if let Some(v) = req.payload.get("cache_root").and_then(|v| v.as_str()) {
+                next.cache_root = std::path::PathBuf::from(v);
+            }
+            if let Some(v) = req.payload.get("backups_root").and_then(|v| v.as_str()) {
+                next.backups_root = std::path::PathBuf::from(v);
+            }
+            if let Some(v) = req.payload.get("metadata_root").and_then(|v| v.as_str()) {
+                next.metadata_root = std::path::PathBuf::from(v);
+            }
+            if let Some(v) = req.payload.get("containers_root").and_then(|v| v.as_str()) {
+                next.containers_root = std::path::PathBuf::from(v);
+            }
+            if let Some(v) = req.payload.get("wsl_storage_root").and_then(|v| v.as_str()) {
+                next.wsl_storage_root = Some(std::path::PathBuf::from(v));
+            }
+            let create_dirs = req
+                .payload
+                .get("create_dirs")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.set_workspace_layout(next, create_dirs) {
+                Ok(saved) => IpcResponse::success(req_id, serde_json::to_value(saved).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "tool_inspect_local" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let req_ver = req.payload.get("requested_version").and_then(|v| v.as_str());
+            match guard.inspect_tool_local(tool_id, req_ver) {
+                Ok(outcome) => IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "tool_install" | "tool_update" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let project_assoc = req.payload.get("project").and_then(|v| v.as_str());
+            let execute_build = req
+                .payload
+                .get("execute_build")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.ensure_tool_installed(tool_id, project_assoc, execute_build) {
+                Ok(outcome) => IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "container_list" => match guard.containers.inspect_local_images() {
+            Ok(images) => IpcResponse::success(
+                req_id,
+                serde_json::json!({ "available": true, "images": images }),
+            ),
+            Err(e) => IpcResponse::success(
+                req_id,
+                serde_json::json!({ "available": false, "images": [], "error": e.to_string() }),
+            ),
+        },
+        "container_build" => {
+            let Some(category_image) = req.payload.get("category_image").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `category_image`");
+            };
+            let timeout_secs = req
+                .payload
+                .get("timeout_secs")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(600);
+            let cf = ContainerManager::resolve_containerfile_for_category(
+                &guard.repo_root,
+                category_image,
+            );
+            let ctx = cf.parent().unwrap_or(&guard.repo_root).to_path_buf();
+            match guard.containers.build_image_with_buildah(
+                category_image,
+                &cf,
+                &ctx,
+                Duration::from_secs(timeout_secs),
+            ) {
+                Ok((warnings, res)) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({
+                        "category_image": category_image,
+                        "containerfile": cf.display().to_string(),
+                        "warnings": warnings,
+                        "exit_code": res.exit_code,
+                        "stdout": res.stdout,
+                        "stderr": res.stderr,
+                    }),
+                ),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "session_start" => {
+            let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            match guard.start_new_session(email) {
+                Ok(s) => IpcResponse::success(req_id, serde_json::to_value(s).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "session_status" => IpcResponse::success(
+            req_id,
+            serde_json::to_value(guard.session_status()).unwrap_or_default(),
+        ),
+        "session_events" => {
+            let sid = req.payload.get("session_id").and_then(|v| v.as_str());
+            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(50) as usize;
+            match guard.list_events(sid, limit) {
+                Ok(evs) => IpcResponse::success(req_id, serde_json::json!({ "events": evs })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "get_provenance" => {
+            let job_id_str = req
+                .payload
+                .get("job_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if job_id_str.is_empty() {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `job_id`");
+            }
+            match guard.get_persistent_provenance(job_id_str) {
+                Ok(Some(p)) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
+                Ok(None) => {
+                    if let Ok(uid) = Uuid::parse_str(job_id_str) {
+                        if let Some(mem) = guard.get_provenance(uid) {
+                            return IpcResponse::success(req_id, serde_json::to_value(mem).unwrap_or_default());
+                        }
+                    }
+                    IpcResponse::failure(req_id, "NOT_FOUND", format!("No provenance for job `{job_id_str}`"))
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "backup_create" => match guard.create_backup() {
+            Ok(rec) => IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default()),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "backup_list" => {
+            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+            match guard.list_backups(limit) {
+                Ok(list) => IpcResponse::success(req_id, serde_json::json!({ "backups": list })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "restore_archive" => {
+            let Some(archive_str) = req.payload.get("archive_path").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `archive_path`");
+            };
+            let expected_sha = req.payload.get("expected_sha256").and_then(|v| v.as_str());
+            let target_layout = if let Some(ws) = req.payload.get("target_workspace_root").and_then(|v| v.as_str()) {
+                WorkspaceLayoutConfig::from_root(ws)
+            } else {
+                guard.get_workspace_layout()
+            };
+            match guard.restore_backup(std::path::Path::new(archive_str), expected_sha, target_layout) {
+                Ok(outcome) => IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "system_shutdown" => {
+            let create_bk = req
+                .payload
+                .get("create_backup")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            match guard.clean_shutdown(create_bk) {
+                Ok(bk) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({
+                        "session_id": guard.active_session.session_id,
+                        "clean_shutdown": guard.active_session.clean_shutdown,
+                        "backup": bk,
+                    }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "load_registry" => match serde_json::to_value(guard.registry.registry()) {
             Ok(val) => IpcResponse::success(req_id, val),
             Err(e) => IpcResponse::failure(req_id, "SERIALIZATION_ERROR", e.to_string()),
@@ -855,6 +1052,12 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::Scheduler(_) => "SCHEDULER_ERROR",
         CoreError::Security(_) => "SECURITY_ERROR",
         CoreError::Drive(_) => "DRIVE_CONTROL_ERROR",
+        CoreError::Config(_) => "CONFIG_ERROR",
+        CoreError::Migration(_) => "MIGRATION_ERROR",
+        CoreError::Session(_) => "SESSION_ERROR",
+        CoreError::Install(_) => "INSTALL_ERROR",
+        CoreError::Backup(_) => "BACKUP_ERROR",
+        CoreError::Sqlite(_) => "SQLITE_ERROR",
         CoreError::PendingDecisionNotFound(_) => "PENDING_DECISION_NOT_FOUND",
     };
     IpcResponse::failure(request_id, code, err.to_string())
@@ -1264,5 +1467,94 @@ mod tests {
             .status,
             "success"
         );
+    }
+
+    #[tokio::test]
+    async fn handles_session_config_tool_inspect_and_backup_restore_rpcs() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-ipc-redesign-{}", Uuid::new_v4()));
+        let ws1 = tmp.join("ws1");
+        let ws2 = tmp.join("ws2");
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let db_path = tmp.join("cuprum.sqlite");
+        let engine = Arc::new(Mutex::new(
+            CuprumEngine::open(&reg_path, Some(&db_path), StorageUsage::default()).unwrap(),
+        ));
+
+        let cfg_set = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "r-cfg",
+                "operation": "config_set",
+                "payload": {
+                    "workspace_root": ws1.display().to_string(),
+                    "create_dirs": true
+                }
+            })
+            .to_string(),
+            Duration::from_secs(2),
+        )
+        .await;
+        assert_eq!(cfg_set.status, "success");
+
+        let insp = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "r-insp",
+                "operation": "tool_inspect_local",
+                "payload": { "tool_id": "devsim" }
+            })
+            .to_string(),
+            Duration::from_secs(2),
+        )
+        .await;
+        assert_eq!(insp.status, "success");
+
+        let sd = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "r-sd",
+                "operation": "system_shutdown",
+                "payload": { "create_backup": true }
+            })
+            .to_string(),
+            Duration::from_secs(2),
+        )
+        .await;
+        assert_eq!(sd.status, "success");
+        let sd_data = sd.data.unwrap();
+        assert_eq!(sd_data["clean_shutdown"], true);
+        let archive_path = sd_data["backup"]["archive_path"].as_str().unwrap().to_string();
+        let archive_sha = sd_data["backup"]["archive_sha256"].as_str().unwrap().to_string();
+
+        let rst = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "r-rst",
+                "operation": "restore_archive",
+                "payload": {
+                    "archive_path": archive_path,
+                    "expected_sha256": archive_sha,
+                    "target_workspace_root": ws2.display().to_string()
+                }
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(rst.status, "success");
+        assert!(ws2.join("metadata").join("events").join("session_events.json").exists());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -232,7 +232,9 @@ class CuprumClient:
         use_picker: bool = False,
         config_path: Path | None = None,
         verify_write: bool = True,
+        sync_mode: str = "manual",
         require_picker_grant: bool = True,
+        allow_public_link: bool = False,
         sync_projects: bool = False,
         sync_results: bool = False,
         environment: str | None = None,
@@ -284,7 +286,9 @@ class CuprumClient:
             folder_url,
             config_path=config_path,
             verify_write=verify_write,
+            sync_mode=sync_mode,
             require_picker_grant=require_picker_grant,
+            allow_public_link=allow_public_link,
             sync_projects=sync_projects,
             sync_results=sync_results,
         )
@@ -466,3 +470,114 @@ class CuprumClient:
         except Exception:
             self.jobs.complete_job(job_id, exit_code=1)
             raise
+
+    def config_get(self) -> dict[str, Any]:
+        return self.transport.call("config_get", {})
+
+    def config_set(
+        self,
+        *,
+        workspace_root: str | None = None,
+        projects_root: str | None = None,
+        results_root: str | None = None,
+        cache_root: str | None = None,
+        backups_root: str | None = None,
+        metadata_root: str | None = None,
+        containers_root: str | None = None,
+        wsl_storage_root: str | None = None,
+        create_dirs: bool = False,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"create_dirs": create_dirs}
+        for key, val in (
+            ("workspace_root", workspace_root),
+            ("projects_root", projects_root),
+            ("results_root", results_root),
+            ("cache_root", cache_root),
+            ("backups_root", backups_root),
+            ("metadata_root", metadata_root),
+            ("containers_root", containers_root),
+            ("wsl_storage_root", wsl_storage_root),
+        ):
+            if val is not None:
+                payload[key] = val
+        return self.transport.call("config_set", payload)
+
+    def tool_inspect_local(self, tool_id: str, *, requested_version: str | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {"tool_id": tool_id}
+        if requested_version is not None:
+            payload["requested_version"] = requested_version
+        return self.transport.call("tool_inspect_local", payload)
+
+    def tool_install(
+        self,
+        tool_id: str,
+        *,
+        project: str | None = None,
+        execute_build: bool = False,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"tool_id": tool_id, "execute_build": execute_build}
+        if project is not None:
+            payload["project"] = project
+        return self.transport.call("tool_install", payload)
+
+    def tool_update(
+        self,
+        tool_id: str,
+        *,
+        project: str | None = None,
+        execute_build: bool = False,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"tool_id": tool_id, "execute_build": execute_build}
+        if project is not None:
+            payload["project"] = project
+        return self.transport.call("tool_update", payload)
+
+    def container_list(self) -> dict[str, Any]:
+        return self.transport.call("container_list", {})
+
+    def container_build(self, category_image: str, *, timeout_secs: int = 600) -> dict[str, Any]:
+        return self.transport.call(
+            "container_build",
+            {"category_image": category_image, "timeout_secs": timeout_secs},
+        )
+
+    def session_start(self, *, account_email: str | None = None) -> dict[str, Any]:
+        payload: dict[str, Any] = {}
+        if account_email is not None:
+            payload["account_email"] = account_email
+        return self.transport.call("session_start", payload)
+
+    def session_status(self) -> dict[str, Any]:
+        return self.transport.call("session_status", {})
+
+    def session_events(self, *, session_id: str | None = None, limit: int = 50) -> dict[str, Any]:
+        payload: dict[str, Any] = {"limit": limit}
+        if session_id is not None:
+            payload["session_id"] = session_id
+        return self.transport.call("session_events", payload)
+
+    def get_provenance(self, job_id: str) -> dict[str, Any]:
+        return self.transport.call("get_provenance", {"job_id": job_id})
+
+    def backup_create(self) -> dict[str, Any]:
+        return self.transport.call("backup_create", {})
+
+    def backup_list(self, *, limit: int = 20) -> dict[str, Any]:
+        return self.transport.call("backup_list", {"limit": limit})
+
+    def restore_archive(
+        self,
+        archive_path: str | Path,
+        *,
+        expected_sha256: str | None = None,
+        target_workspace_root: str | Path | None = None,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {"archive_path": str(archive_path)}
+        if expected_sha256 is not None:
+            payload["expected_sha256"] = expected_sha256
+        if target_workspace_root is not None:
+            payload["target_workspace_root"] = str(target_workspace_root)
+        return self.transport.call("restore_archive", payload)
+
+    def system_shutdown(self, *, create_backup: bool = True) -> dict[str, Any]:
+        return self.transport.call("system_shutdown", {"create_backup": create_backup})

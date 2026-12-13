@@ -10,6 +10,7 @@ pub struct GpuInfo {
     pub vram_total_mb: Option<u64>,
     pub driver_version: Option<String>,
     pub cuda_available: bool,
+    pub cuda_version: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,6 +42,7 @@ pub struct LocalEnvironmentSnapshot {
     pub buildah_available: bool,
     pub gui_display_available: bool,
     pub gpu: Option<GpuInfo>,
+    pub runtime_compatibility: Vec<String>,
 }
 
 /// Probes disk capacity for the exact filesystem containing `target_path`.
@@ -203,6 +205,17 @@ pub fn discover_environment_for_paths(
         .available_mb
         .or(workspace_disk.available_mb);
 
+    let mut runtime_compatibility = vec!["local_cpu".to_string()];
+    if podman_version.is_some() {
+        runtime_compatibility.push("local_podman".to_string());
+    }
+    if buildah_available {
+        runtime_compatibility.push("local_buildah".to_string());
+    }
+    if gpu.as_ref().is_some_and(|g| g.cuda_available) {
+        runtime_compatibility.push("local_cuda".to_string());
+    }
+
     LocalEnvironmentSnapshot {
         os_family: std::env::consts::OS.to_string(),
         architecture: std::env::consts::ARCH.to_string(),
@@ -219,6 +232,7 @@ pub fn discover_environment_for_paths(
         buildah_available,
         gui_display_available,
         gpu,
+        runtime_compatibility,
     }
 }
 
@@ -277,6 +291,31 @@ fn probe_command_version(bin: &str, args: &[&str]) -> Option<String> {
     }
 }
 
+fn probe_cuda_version() -> Option<String> {
+    if let Some(nvcc_out) = probe_command_version("nvcc", &["--version"]) {
+        for part in nvcc_out.split(',') {
+            let trimmed = part.trim();
+            if let Some(ver) = trimmed.strip_prefix("release ") {
+                let tok = ver.split_whitespace().next().unwrap_or(ver).trim();
+                if !tok.is_empty() {
+                    return Some(tok.to_string());
+                }
+            }
+        }
+    }
+    if let Some(smi_out) = probe_command_version("nvidia-smi", &[]) {
+        if let Some(idx) = smi_out.find("CUDA Version:") {
+            let after = &smi_out[idx + "CUDA Version:".len()..];
+            if let Some(ver) = after.split_whitespace().next() {
+                if !ver.is_empty() && ver != "N/A" {
+                    return Some(ver.to_string());
+                }
+            }
+        }
+    }
+    None
+}
+
 fn probe_nvidia_smi() -> Option<GpuInfo> {
     let output = Command::new("nvidia-smi")
         .args([
@@ -299,11 +338,13 @@ fn probe_nvidia_smi() -> Option<GpuInfo> {
     }
     let vram_total_mb = parts.get(1).and_then(|s| s.parse::<u64>().ok());
     let driver_version = parts.get(2).map(|s| (*s).to_string());
+    let cuda_version = probe_cuda_version();
     Some(GpuInfo {
         name: parts[0].to_string(),
         vram_total_mb,
         driver_version,
         cuda_available: true,
+        cuda_version,
     })
 }
 

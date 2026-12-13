@@ -86,7 +86,7 @@ class GoogleDriveV3Backend:
     def get_folder_metadata(self, token: OAuthTokenBundle, folder_id: str) -> RemoteFolderMetadata:
         validate_folder_id(folder_id)
         fields = urllib.parse.quote(
-            "id,name,mimeType,trashed,capabilities(canListChildren,canAddChildren,canEdit,canDelete)"
+            "id,name,mimeType,trashed,permissions(type,role),capabilities(canListChildren,canAddChildren,canEdit,canDelete)"
         )
         url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(folder_id)}?fields={fields}&supportsAllDrives=true"
         data = json.loads(self._request("GET", url, token).decode("utf-8"))
@@ -98,12 +98,20 @@ class GoogleDriveV3Backend:
             can_delete=bool(caps_raw.get("canDelete", False)),
             is_folder=data.get("mimeType") == DRIVE_FOLDER_MIME,
         )
+        perms = data.get("permissions") or []
+        public_editor_role: str | None = None
+        for p in perms:
+            if p.get("type") == "anyone" and p.get("role") in ("writer", "editor", "fileOrganizer"):
+                public_editor_role = str(p.get("role"))
+                break
         return RemoteFolderMetadata(
             folder_id=data["id"],
             name=data.get("name", ""),
             mime_type=data.get("mimeType", ""),
             capabilities=caps,
             trashed=bool(data.get("trashed", False)),
+            anyone_with_link_editor=public_editor_role is not None,
+            public_link_role=public_editor_role,
         )
 
     def list_folder_children(self, token: OAuthTokenBundle, folder_id: str) -> list[dict[str, Any]]:
@@ -527,6 +535,7 @@ class _MockFolderNode:
     trashed: bool = False
     owner_email: str | None = None
     mime_type: str = DRIVE_FOLDER_MIME
+    anyone_with_link_editor: bool = False
 
 
 class StatefulMockDriveBackend:
@@ -554,6 +563,7 @@ class StatefulMockDriveBackend:
         accessible: bool = True,
         trashed: bool = False,
         owner_email: str | None = None,
+        anyone_with_link_editor: bool = False,
     ) -> None:
         self.folders[folder_id] = _MockFolderNode(
             folder_id=folder_id,
@@ -568,6 +578,7 @@ class StatefulMockDriveBackend:
             accessible=accessible,
             trashed=trashed,
             owner_email=owner_email,
+            anyone_with_link_editor=anyone_with_link_editor,
         )
 
     def _require_valid_token(self, token: OAuthTokenBundle) -> None:
@@ -608,6 +619,8 @@ class StatefulMockDriveBackend:
                 is_folder=node.mime_type == DRIVE_FOLDER_MIME,
             ),
             trashed=node.trashed,
+            anyone_with_link_editor=node.anyone_with_link_editor,
+            public_link_role="writer" if node.anyone_with_link_editor else None,
         )
 
     def list_folder_children(self, token: OAuthTokenBundle, folder_id: str) -> list[dict[str, Any]]:

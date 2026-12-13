@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Non-destructive provisioning script for Cuprum inside Debian 13 (Trixie) Minimal WSL2.
-# Usage: provision-debian13.sh <repo_wsl_root> [install_wsl_root] [packages_wsl_root] [target_user]
+# Non-destructive provisioning script for Cuprum inside native Debian 13 or Debian 13 WSL2.
+# Usage: provision-debian13.sh <repo_root> [install_root] [packages_root] [target_user]
 
-REPO_ROOT="${1:?Missing repo_wsl_root}"
-INSTALL_ROOT="${2:-/mnt/d/Electronics}"
+REPO_ROOT="${1:?Missing repo_root}"
+INSTALL_ROOT="${CUPRUM_WORKSPACE_ROOT:-${2:-/mnt/d/Electronics}}"
 PACKAGES_ROOT="${3:-/mnt/d/Packages}"
+PROJECTS_ROOT="${CUPRUM_PROJECTS_ROOT:-${INSTALL_ROOT}/projects}"
+RESULTS_ROOT="${CUPRUM_RESULTS_ROOT:-${INSTALL_ROOT}/results}"
 TARGET_USER="${4:-${SUDO_USER:-$(whoami)}}"
 
 SUDO_CMD=""
@@ -33,21 +35,36 @@ if [[ "${ID:-}" != "debian" ]]; then
   echo "ERROR: Expected Debian distribution, detected ID=${ID:-unknown}." >&2
   exit 1
 fi
-echo "Detected Debian (${PRETTY_NAME:-unknown}) | Target user: ${TARGET_USER}"
+IS_WSL2=0
+if [[ -n "${WSL_DISTRO_NAME:-}" ]] || grep -qi "microsoft" /proc/version 2>/dev/null; then
+  IS_WSL2=1
+fi
+echo "Detected Debian (${PRETTY_NAME:-unknown}) | WSL2=${IS_WSL2} | Target user: ${TARGET_USER}"
 
-# Enable systemd in WSL2 without overwriting unrelated settings
-if [[ ! -f /etc/wsl.conf ]] || ! grep -q "systemd=true" /etc/wsl.conf; then
-  run_priv mkdir -p /etc
-  printf "[boot]\nsystemd=true\n" | run_priv tee /etc/wsl.conf >/dev/null
-  echo "Configured /etc/wsl.conf for systemd=true (a WSL restart may be required if PID 1 is not systemd)."
+# Enable systemd only inside WSL2 without overwriting unrelated settings
+if [[ "${IS_WSL2}" -eq 1 ]]; then
+  if [[ ! -f /etc/wsl.conf ]] || ! grep -q "systemd=true" /etc/wsl.conf; then
+    run_priv mkdir -p /etc
+    printf "[boot]\nsystemd=true\n" | run_priv tee /etc/wsl.conf >/dev/null
+    echo "Configured /etc/wsl.conf for systemd=true (a WSL restart may be required if PID 1 is not systemd)."
+  fi
+else
+  echo "Native Debian detected; skipping WSL-specific configuration."
 fi
 
 mkdir -p \
-  "${INSTALL_ROOT}/projects" \
+  "${INSTALL_ROOT}" \
+  "${PROJECTS_ROOT}" \
+  "${RESULTS_ROOT}" \
   "${INSTALL_ROOT}/cache/rust-target-linux" \
   "${INSTALL_ROOT}/podman/storage" \
   "${INSTALL_ROOT}/registry" \
-  "${INSTALL_ROOT}/results" \
+  "${INSTALL_ROOT}/backups" \
+  "${INSTALL_ROOT}/containers" \
+  "${INSTALL_ROOT}/metadata/sessions" \
+  "${INSTALL_ROOT}/metadata/events" \
+  "${INSTALL_ROOT}/metadata/tools" \
+  "${INSTALL_ROOT}/metadata/containers" \
   "${INSTALL_ROOT}/logs" \
   "${INSTALL_ROOT}/bin" \
   "${PACKAGES_ROOT}/apt-cache/archives/partial" \
@@ -57,12 +74,14 @@ mkdir -p \
   "${PACKAGES_ROOT}/uv" \
   "${PACKAGES_ROOT}/downloads"
 
-# Ensure registry data is present in D:\Electronics\registry even when provision script runs directly
+# Ensure registry data is present in workspace registry without clobbering SQLite databases
 cp -rf "${REPO_ROOT}/registry/." "${INSTALL_ROOT}/registry/"
 
 run_priv mkdir -p /etc/cuprum /run/cuprum /etc/containers
 cat <<EOF | run_priv tee /etc/cuprum/cuprum.yaml >/dev/null
 install_root: ${INSTALL_ROOT}
+projects_root: ${PROJECTS_ROOT}
+results_root: ${RESULTS_ROOT}
 packages_cache_root: ${PACKAGES_ROOT}
 socket_path: /run/cuprum/cuprum.sock
 registry_path: ${INSTALL_ROOT}/registry/data/electronics-tools.json
@@ -76,7 +95,7 @@ EOF
 export DEBIAN_FRONTEND=noninteractive
 run_priv apt-get -o Dir::Cache::Archives="${PACKAGES_ROOT}/apt-cache/archives" update
 run_priv apt-get -o Dir::Cache::Archives="${PACKAGES_ROOT}/apt-cache/archives" install -y --no-install-recommends \
-  podman buildah uidmap passt slirp4netns fuse-overlayfs \
+  podman buildah skopeo uidmap passt slirp4netns fuse-overlayfs \
   sqlite3 python3 python3-venv python3-pip \
   git curl ca-certificates gcc g++ make pkg-config
 
@@ -154,9 +173,12 @@ else
   exit 1
 fi
 
-# System-wide profile exports so devgenius gets CARGO_HOME/RUSTUP_HOME/PIP_CACHE_DIR/CUPRUM_HOME
+# System-wide profile exports so user gets CARGO_HOME/RUSTUP_HOME/PIP_CACHE_DIR/CUPRUM_HOME/workspace paths
 cat <<EOF | run_priv tee /etc/profile.d/cuprum.sh >/dev/null
 export CUPRUM_HOME="${REPO_ROOT}"
+export CUPRUM_WORKSPACE_ROOT="${INSTALL_ROOT}"
+export CUPRUM_PROJECTS_ROOT="${PROJECTS_ROOT}"
+export CUPRUM_RESULTS_ROOT="${RESULTS_ROOT}"
 export CARGO_HOME="${PACKAGES_ROOT}/cargo-linux"
 export RUSTUP_HOME="${PACKAGES_ROOT}/rustup-linux"
 export PIP_CACHE_DIR="${PACKAGES_ROOT}/pip"
@@ -176,6 +198,9 @@ Group=${TARGET_USER}
 RuntimeDirectory=cuprum
 RuntimeDirectoryMode=0775
 Environment=CUPRUM_HOME=${REPO_ROOT}
+Environment=CUPRUM_WORKSPACE_ROOT=${INSTALL_ROOT}
+Environment=CUPRUM_PROJECTS_ROOT=${PROJECTS_ROOT}
+Environment=CUPRUM_RESULTS_ROOT=${RESULTS_ROOT}
 Environment=CUPRUM_REGISTRY_PATH=${INSTALL_ROOT}/registry/data/electronics-tools.json
 Environment=CUPRUM_SQLITE_PATH=${INSTALL_ROOT}/registry/cuprum.sqlite
 Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock

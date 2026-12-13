@@ -1,0 +1,191 @@
+//! Versioned SQLite schema migrations with pre-migration backups (never destroys user data).
+
+use chrono::Utc;
+use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+
+pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+
+#[derive(Debug, Error)]
+pub enum MigrationError {
+    #[error("I/O error during SQLite migration: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("SQLite error during migration: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MigrationReport {
+    pub previous_version: i64,
+    pub current_version: i64,
+    pub applied_versions: Vec<i64>,
+    pub pre_migration_backup: Option<PathBuf>,
+}
+
+pub fn backup_sqlite_before_migration(
+    db_path: &Path,
+    backups_dir: &Path,
+) -> Result<Option<PathBuf>, MigrationError> {
+    if !db_path.exists() {
+        return Ok(None);
+    }
+    std::fs::create_dir_all(backups_dir)?;
+    let ts = Utc::now().format("%Y%m%dT%H%M%SZ");
+    let stem = db_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("cuprum");
+    let backup_path = backups_dir.join(format!("{stem}.pre_migration.{ts}.sqlite"));
+    std::fs::copy(db_path, &backup_path)?;
+    Ok(Some(backup_path))
+}
+
+pub fn apply_migrations(
+    conn: &Connection,
+    db_path: Option<&Path>,
+    backups_dir: Option<&Path>,
+) -> Result<MigrationReport, MigrationError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY,
+            description TEXT NOT NULL,
+            applied_at TEXT NOT NULL
+        );",
+    )?;
+    let prev: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |r| r.get(0),
+    )?;
+
+    let mut backup = None;
+    if prev < CURRENT_SCHEMA_VERSION {
+        if let (Some(p), Some(bdir)) = (db_path, backups_dir) {
+            backup = backup_sqlite_before_migration(p, bdir)?;
+        }
+    }
+
+    let mut applied = Vec::new();
+    let now = Utc::now().to_rfc3339();
+
+    if prev < 1 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS system_config (
+                key TEXT PRIMARY KEY,
+                value_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS tool_installations (
+                tool_id TEXT PRIMARY KEY,
+                installed_version TEXT,
+                approved_version TEXT,
+                container_image TEXT NOT NULL,
+                image_digest TEXT,
+                dependencies_json TEXT NOT NULL DEFAULT '[]',
+                installation_source TEXT,
+                install_state TEXT NOT NULL,
+                update_state TEXT NOT NULL,
+                project_associations_json TEXT NOT NULL DEFAULT '[]',
+                verified_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS container_images (
+                image_name TEXT NOT NULL,
+                tag TEXT NOT NULL,
+                digest TEXT NOT NULL,
+                podman_version TEXT,
+                size_bytes INTEGER,
+                built_at TEXT NOT NULL,
+                PRIMARY KEY (image_name, tag)
+            );
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (1, 'config, tool_installations, container_images', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(1);
+    }
+
+    if prev < 2 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS sessions (
+                session_id TEXT PRIMARY KEY,
+                hostname TEXT NOT NULL,
+                debian_release TEXT,
+                architecture TEXT NOT NULL,
+                timezone TEXT NOT NULL,
+                account_email TEXT,
+                started_at TEXT NOT NULL,
+                ended_at TEXT,
+                clean_shutdown INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS activity_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                level TEXT NOT NULL,
+                component TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                message TEXT NOT NULL,
+                payload_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS job_provenance (
+                job_id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                tool_id TEXT NOT NULL,
+                tool_version TEXT,
+                execution_environment TEXT NOT NULL,
+                container_id TEXT,
+                container_image TEXT,
+                image_digest TEXT,
+                podman_version TEXT,
+                dependencies_json TEXT NOT NULL DEFAULT '[]',
+                execution_config_json TEXT NOT NULL DEFAULT '{}',
+                hardware_json TEXT NOT NULL DEFAULT '{}',
+                inputs_json TEXT NOT NULL DEFAULT '[]',
+                outputs_json TEXT NOT NULL DEFAULT '[]',
+                exit_code INTEGER NOT NULL,
+                completed_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS backups (
+                backup_id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL,
+                archive_path TEXT NOT NULL,
+                archive_sha256 TEXT NOT NULL,
+                manifest_json TEXT NOT NULL,
+                drive_file_id TEXT,
+                verified INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS restore_history (
+                restore_id TEXT PRIMARY KEY,
+                archive_path TEXT NOT NULL,
+                archive_sha256 TEXT NOT NULL,
+                restored_workspace TEXT NOT NULL,
+                status TEXT NOT NULL,
+                restored_at TEXT NOT NULL
+            );
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (2, 'sessions, activity_events, job_provenance, backups, restore_history', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(2);
+    }
+
+    Ok(MigrationReport {
+        previous_version: prev,
+        current_version: CURRENT_SCHEMA_VERSION,
+        applied_versions: applied,
+        pre_migration_backup: backup,
+    })
+}

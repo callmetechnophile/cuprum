@@ -44,6 +44,13 @@ pub struct ResourceLimits {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalImageInfo {
+    pub image_name: String,
+    pub digest: Option<String>,
+    pub size_bytes: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ContainerInvocationPlan {
     pub binary: String,
     pub args: Vec<String>,
@@ -418,6 +425,106 @@ impl ContainerManager {
             .unwrap_or_default();
         items.sort();
         items
+    }
+
+    pub fn inspect_local_images(&self) -> Result<Vec<LocalImageInfo>, ContainerError> {
+        let res = execute_command_with_timeout(
+            "podman",
+            &[
+                "images".to_string(),
+                "--digests".to_string(),
+                "--format".to_string(),
+                "json".to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(15),
+        )?;
+        if res.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure("podman images".to_string(), res.stderr));
+        }
+        let parsed: Vec<serde_json::Value> = serde_json::from_str(&res.stdout).unwrap_or_default();
+        let mut out = Vec::new();
+        for item in parsed {
+            let names: Vec<String> = item
+                .get("Names")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let digest = item
+                .get("Digest")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string)
+                .filter(|s| !s.is_empty());
+            let size_bytes = item.get("Size").and_then(|v| v.as_u64());
+            for n in names {
+                out.push(LocalImageInfo {
+                    image_name: n,
+                    digest: digest.clone(),
+                    size_bytes,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn skopeo_inspect(&self, image_ref: &str) -> Result<serde_json::Value, ContainerError> {
+        let res = execute_command_with_timeout(
+            "skopeo",
+            &["inspect".to_string(), image_ref.to_string()],
+            None,
+            &[],
+            Duration::from_secs(20),
+        )?;
+        if res.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure("skopeo inspect".to_string(), res.stderr));
+        }
+        serde_json::from_str(&res.stdout)
+            .map_err(|e| ContainerError::RuntimeFailure("skopeo inspect json".to_string(), e.to_string()))
+    }
+
+    pub fn probe_podman_version() -> Option<String> {
+        let res = execute_command_with_timeout(
+            "podman",
+            &["--version".to_string()],
+            None,
+            &[],
+            Duration::from_secs(5),
+        )
+        .ok()?;
+        if res.exit_code == 0 {
+            Some(res.stdout.trim().to_string())
+        } else {
+            None
+        }
+    }
+
+    pub fn terminate_pid(pid: u32) -> Result<(), ContainerError> {
+        #[cfg(unix)]
+        let (bin, args) = ("kill", vec!["-TERM".to_string(), pid.to_string()]);
+        #[cfg(windows)]
+        let (bin, args) = (
+            "taskkill",
+            vec!["/PID".to_string(), pid.to_string(), "/T".to_string(), "/F".to_string()],
+        );
+        let res = execute_command_with_timeout(bin, &args, None, &[], Duration::from_secs(10))?;
+        if res.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(bin.to_string(), res.stderr));
+        }
+        Ok(())
+    }
+
+    pub fn enforce_hardware_access(
+        tool: &ToolRecord,
+        explicit_hardware_grant: bool,
+    ) -> Result<(), ContainerError> {
+        if !tool.container.hardware_access.is_empty() && !explicit_hardware_grant {
+            return Err(ContainerError::PrivilegedDenied(format!(
+                "{} (hardware access `{}` requires explicit user permission)",
+                tool.tool_id,
+                tool.container.hardware_access.join(", ")
+            )));
+        }
+        Ok(())
     }
 
     pub fn resolve_containerfile_for_category(repo_root: &Path, category_image: &str) -> PathBuf {

@@ -289,41 +289,88 @@ def test_7_atomic_upload_download_integrity_and_background_sync(tmp_path: Path) 
 
 
 def test_cli_drive_connect_capabilities_and_sync(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import os
+    import subprocess
+    import uuid
     from cli.main import main as cli_main
     from cuprum_api import CuprumClient
 
-    folder_id = "1CliDriveFolder123456"
-    url = f"https://drive.google.com/drive/folders/{folder_id}"
+    repo_root = Path(__file__).resolve().parents[3]
+    if os.name == "nt":
+        cands = [
+            repo_root / "core" / "rust" / "target" / "debug" / "cuprumd.exe",
+            repo_root / "core" / "rust" / "target" / "release" / "cuprumd.exe",
+        ]
+    else:
+        cands = [
+            Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
+            Path("/mnt/d/Electronics/cache/rust-target-linux/debug/cuprumd"),
+            Path("/usr/local/bin/cuprumd"),
+            repo_root / "core" / "rust" / "target" / "debug" / "cuprumd",
+        ]
+    cuprumd_bin = next((c for c in cands if c.exists()), None)
+    assert cuprumd_bin is not None, f"Missing cuprumd binary: {cands}"
 
-    backend = StatefulMockDriveBackend()
-    backend.add_folder(folder_id, "CLI Folder")
-    cred_store = FileCredentialStore(tmp_path / "creds")
-    cred_store.save_token(
-        "default",
-        OAuthTokenBundle(
+    env = os.environ.copy()
+    env["CUPRUM_REGISTRY_PATH"] = str(repo_root / "registry" / "data" / "electronics-tools.json")
+    env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum_cli.sqlite")
+    t_kwargs: dict[str, Any] = {}
+    if os.name == "nt":
+        pipe_name = rf"\\.\pipe\cuprum-cli-{uuid.uuid4().hex}"
+        env["CUPRUM_WINDOWS_PIPE"] = pipe_name
+        t_kwargs["pipe_name"] = pipe_name
+    else:
+        sock = tmp_path / f"cuprum_{uuid.uuid4().hex[:8]}.sock"
+        env["CUPRUM_SOCKET_PATH"] = str(sock)
+        t_kwargs["socket_path"] = sock
+
+    proc = subprocess.Popen(
+        [str(cuprumd_bin)],
+        cwd=str(repo_root),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert proc.stdout is not None and "listening on" in proc.stdout.readline()
+
+    try:
+        folder_id = "1CliDriveFolder123456"
+        url = f"https://drive.google.com/drive/folders/{folder_id}"
+
+        backend = StatefulMockDriveBackend()
+        backend.add_folder(folder_id, "CLI Folder")
+        token = OAuthTokenBundle(
             access_token="tok-cli",
+            account_email="cli@example.com",
             picker_granted_folder_ids=(folder_id,),
-        ),
-    )
+        )
+        cred_store = FileCredentialStore(tmp_path / "creds")
+        cred_store.save_token("default", token)
 
-    cfg_path = tmp_path / "cuprum_drive_sync.yaml"
-    client = CuprumClient(
-        drive_backend=backend,
-        credential_store=cred_store,
-        drive_state_path=tmp_path / "drive_state.json",
-        drive_config_path=cfg_path,
-    )
+        cfg_path = tmp_path / "cuprum_drive_sync.yaml"
+        client = CuprumClient(
+            **t_kwargs,
+            drive_backend=backend,
+            credential_store=cred_store,
+            drive_state_path=tmp_path / "drive_state.json",
+            drive_config_path=cfg_path,
+        )
+        client.google_auth_complete(token)
 
-    assert cli_main(["drive", "connect", url, "--config-path", str(cfg_path)], client=client) == 0
-    out_connect = capsys.readouterr().out
-    assert folder_id in out_connect
+        assert cli_main(["drive", "connect", url, "--config-path", str(cfg_path)], client=client) == 0
+        out_connect = capsys.readouterr().out
+        assert folder_id in out_connect
 
-    assert cli_main(["drive", "capabilities"], client=client) == 0
-    out_caps = capsys.readouterr().out
-    assert '"can_delete": true' in out_caps
+        assert cli_main(["drive", "capabilities"], client=client) == 0
+        out_caps = capsys.readouterr().out
+        assert '"can_delete": true' in out_caps
 
-    manifest = tmp_path / "electronics-tools.json"
-    manifest.write_text('{"registry_version": "1.0.0"}\n', encoding="utf-8")
-    assert cli_main(["drive", "sync", str(manifest)], client=client) == 0
-    out_sync = capsys.readouterr().out
-    assert '"uploaded_count": 1' in out_sync
+        manifest = tmp_path / "electronics-tools.json"
+        manifest.write_text('{"registry_version": "1.0.0"}\n', encoding="utf-8")
+        assert cli_main(["drive", "sync", str(manifest)], client=client) == 0
+        out_sync = capsys.readouterr().out
+        assert '"uploaded_count": 1' in out_sync
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)

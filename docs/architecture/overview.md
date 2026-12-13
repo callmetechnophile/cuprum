@@ -1,57 +1,36 @@
-# Cuprum System Architecture
+# Cuprum Architecture Overview
 
-Cuprum is a modular electronics engineering workstation and compute orchestration platform designed around a **Rust-authoritative core** running inside Debian 13 Minimal on WSL2, paired with a Python API/CLI, modular Podman category containers stored on `D:\Electronics`, Google Drive manifest synchronization, and confirmation-gated Google Colab offloading.
+Cuprum is a Debian-native, local-first electronics engineering workstation manager and compute orchestration platform. It separates user presentation and external cloud API adapters (Python) from the authoritative control plane and SQLite persistence engine (Rust `cuprumd`), executing containerized EDA/TCAD/FPGA/embedded workflows inside rootless Podman/Buildah category environments on Debian 13 (native Linux or Windows 11 WSL2).
 
-## High-Level Component Architecture
+## Architectural Principles
 
-```mermaid
-flowchart TB
-    User["User / Engineer (Windows 11 / WSL2)"] --> CLI["Python CLI & CuprumClient (interfaces/python)"]
-    CLI -->|"Versioned JSON over /run/cuprum/cuprum.sock"| IPC["ipc-server (cuprumd)"]
-    IPC --> Core["cuprum-core Orchestrator"]
+1. **Debian-Only Execution Plane**: All engineering tools, rootless Podman containers, registries, SQLite stores, and `cuprumd` operate inside Debian 13. On Windows 11, PowerShell (`installer/install.ps1`, `installer/configure-wsl.ps1`, `launcher/cuprum.ps1`) acts strictly as the WSL2 bootstrap, DPAPI credential bridge, and CLI launcher.
+2. **Authoritative Rust Control Plane**: Rust owns registry loading, SQLite migrations, dependency resolution, workload analysis, mandatory execution policy, job lifecycle, persistent sessions, activity events, compressed backups, and Google Drive synchronization control state.
+3. **User-Owned Workspace Isolation**: Users configure `workspace_root`, `projects_root`, `results_root`, and optional `wsl_storage_root` independently without hardcoded paths or shared cloud accounts.
+4. **Local-First Execution & Reproducibility**: SQLite is the single authoritative metadata store (`cuprum.sqlite`, `cuprum_jobs.sqlite`, `cuprum_drive.sqlite`, `cuprum_state.sqlite`), recording exact tool versions, container image digests, Podman versions, hardware snapshots, and IO provenance.
 
-    subgraph Rust["Authoritative Rust Workspace (core/rust/crates)"]
-        Core --> Reg["registry-engine (JSON + SQLite)"]
-        Core --> Res["resolver-engine"]
-        Core --> Env["environment-engine"]
-        Core --> WA["workload-analyzer"]
-        Core --> Pol["execution-policy"]
-        Core --> Sch["scheduler-engine"]
-        Core --> Sto["storage-manager (50 GB Budget)"]
-        Core --> Con["container-manager (Podman/Buildah)"]
-        Core --> Sec["security-manager"]
-        Core --> Col["colab-manager"]
-        Core --> Trn["transfer-manager"]
-        Core --> Out["result-manager"]
-        Core --> Tel["telemetry-engine"]
-    end
-
-    Con -->|"Category Containers (D:\\Electronics\\podman)"| Podman["Podman / Buildah"]
-    CLI -->|"Manifests & Configs Only"| GDrive["Google Drive Adapter"]
-    CLI -->|"Official Colab CLI (No Nested Podman)"| Colab["Google Colab Runtime"]
-```
-
-## Confirmation-Gated Compute Routing Flow
+## 1. System Context Diagram
 
 ```mermaid
-sequenceDiagram
-    participant U as User
-    participant Py as Python CuprumClient
-    participant R as Rust Core (cuprumd)
-    participant E as Execution Runtime (Podman / Colab)
-
-    U->>Py: Submit workload metadata
-    Py->>R: IPC analyze_workload (protocol 1.0)
-    R->>R: Resolve deps + analyze footprint + probe hardware
-    R-->>Py: RoutingDecision (user_confirmation_required=true, execution_started=false)
-    Py->>U: "Where do you want to run this simulation?"
-    U-->>Py: Explicit environment choice
-    Py->>R: IPC confirm_execution
-    alt Incompatible or unconfirmed
-        R-->>Py: POLICY_REJECTED (no silent fallback)
-    else Confirmed & compatible
-        R-->>Py: ScheduledJob (queued)
-        R->>E: Dispatch local Podman or Colab CLI stage
-        E-->>R: Artifacts & measured consumption
-    end
+flowchart LR
+    Builder["Independent Builder / Engineer"] -->|"CLI / Python API"| PyCLI["Python CLI & cuprum_api"]
+    PyCLI -->|"Versioned JSON IPC (/run/cuprum/cuprum.sock)"| RustCore["cuprumd Authoritative Rust Core"]
+    RustCore -->|"SQLite ACID Store"| SqliteDB["Local SQLite Databases & .tar.gz Backups"]
+    RustCore -->|"Rootless Podman / Buildah / Skopeo"| Containers["Category Engineering Containers (Debian 13)"]
+    PyCLI -->|"Explicit OAuth2 PKCE + Picker / Folder URL"| GDrive["Builder Personal Google Drive"]
+    PyCLI -->|"Confirmed Colab Jobs Only (google-colab-cli)"| GColab["Google Colab Runtime"]
+    WinHost["Windows 11 Bootstrap & DPAPI Bridge"] -.->|"WSL2 Debian 13 Launch & Secret Bridge"| PyCLI
 ```
+
+## Further Reading
+
+- [Component Boundaries](component-boundaries.md)
+- [Data Flow](data-flow.md)
+- [Debian Deployment Model](deployment-model.md)
+- [IPC Protocol](ipc-protocol.md)
+- [Security Model](security-model.md)
+- [Storage Model](storage-model.md)
+- [Compute Orchestration](compute-orchestration.md)
+- [Google Drive Integration](google-drive-integration.md)
+- [Session and Backup Architecture](session-and-backup.md)
+- [Migration Plan & ADRs](migration-plan.md)

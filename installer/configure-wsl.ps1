@@ -6,6 +6,9 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
     [string]$InstallRoot = "D:\Electronics",
+    [string]$ProjectsRoot = "",
+    [string]$ResultsRoot = "",
+    [string]$WslStorageRoot = "",
     [string]$PackagesRoot = "D:\Packages",
     [string]$RepoRoot = "",
     [string]$PreferredDistroName = "Debian",
@@ -52,7 +55,7 @@ function Get-RegisteredWslDistros {
 }
 
 $RepoRoot = Resolve-CuprumRepoRoot -Explicit $RepoRoot
-$wslRoot = Join-Path $InstallRoot "wsl\debian13"
+$wslRoot = if ($WslStorageRoot) { $WslStorageRoot } else { Join-Path $InstallRoot "wsl\debian13" }
 $existing = Get-RegisteredWslDistros
 $compatible = $existing | Where-Object { $_.Name -match "^Debian" -and $_.Version -eq 2 } | Select-Object -First 1
 
@@ -63,6 +66,9 @@ if ($compatible) {
 else {
     Write-Host "No compatible WSL2 Debian distribution registered."
     if ($AuthorizeDebianInstall -and $DebianTarballPath -and (Test-Path $DebianTarballPath)) {
+        if ($DebianTarballPath -match "\.iso$") {
+            throw "Cannot import an ISO directly into WSL2 ('$DebianTarballPath'). Supply a verified Debian 13 Minimal rootfs tarball (.tar, .tar.gz, .tar.xz, .wsl)."
+        }
         if ($PSCmdlet.ShouldProcess($PreferredDistroName, "Import Debian 13 Minimal rootfs into $wslRoot")) {
             New-Item -ItemType Directory -Force -Path $wslRoot | Out-Null
             & wsl.exe --import $PreferredDistroName $wslRoot $DebianTarballPath --version 2
@@ -80,7 +86,9 @@ if ($targetDistro -and $PSCmdlet.ShouldProcess($targetDistro, "Run Debian 13 pro
     $repoWsl = Convert-ToWslPath $RepoRoot
     $installWsl = Convert-ToWslPath $InstallRoot
     $packagesWsl = Convert-ToWslPath $PackagesRoot
-    & wsl.exe -d $targetDistro -- bash "$repoWsl/installer/provision-debian13.sh" "$repoWsl" "$installWsl" "$packagesWsl"
+    $projWsl = if ($ProjectsRoot) { Convert-ToWslPath $ProjectsRoot } else { "$installWsl/projects" }
+    $resWsl = if ($ResultsRoot) { Convert-ToWslPath $ResultsRoot } else { "$installWsl/results" }
+    & wsl.exe -d $targetDistro -- env "CUPRUM_WORKSPACE_ROOT=$installWsl" "CUPRUM_PROJECTS_ROOT=$projWsl" "CUPRUM_RESULTS_ROOT=$resWsl" bash "$repoWsl/installer/provision-debian13.sh" "$repoWsl" "$installWsl" "$packagesWsl"
     if ($LASTEXITCODE -ne 0) {
         throw "Debian 13 provisioning failed with exit code $LASTEXITCODE"
     }
