@@ -1,0 +1,2221 @@
+{
+  "generated_at": "2026-12-13T09:27:27.908128+00:00",
+  "total_tools": 138,
+  "excluded_externally_managed": [
+    "ANSYS",
+    "COMSOL"
+  ],
+  "compatibility": {
+    "devsim": {
+      "id": "devsim",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gmsh": {
+      "id": "gmsh",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "meshio": {
+      "id": "meshio",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "elmer_fem": {
+      "id": "elmer_fem",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "moose": {
+      "id": "moose",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "petsc": {
+      "id": "petsc",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "sundials": {
+      "id": "sundials",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "lammps": {
+      "id": "lammps",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "ase": {
+      "id": "ase",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "ovito": {
+      "id": "ovito",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "quantum_espresso": {
+      "id": "quantum_espresso",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gpaw": {
+      "id": "gpaw",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "openmm": {
+      "id": "openmm",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "numpy": {
+      "id": "numpy",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "scipy": {
+      "id": "scipy",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "sympy": {
+      "id": "sympy",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "jupyterlab": {
+      "id": "jupyterlab",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "xschem": {
+      "id": "xschem",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "ngspice": {
+      "id": "ngspice",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "magic_vlsi": {
+      "id": "magic_vlsi",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "partial"
+    },
+    "klayout": {
+      "id": "klayout",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "partial"
+    },
+    "netgen": {
+      "id": "netgen",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "openvaf": {
+      "id": "openvaf",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "cace": {
+      "id": "cace",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "iverilog": {
+      "id": "iverilog",
+      "categories": [
+        "ic_design",
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "verilator": {
+      "id": "verilator",
+      "categories": [
+        "ic_design",
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gtkwave": {
+      "id": "gtkwave",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "sky130_pdk": {
+      "id": "sky130_pdk",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gf180mcu_pdk": {
+      "id": "gf180mcu_pdk",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "asap7_pdk": {
+      "id": "asap7_pdk",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "openroad_flow_scripts": {
+      "id": "openroad_flow_scripts",
+      "categories": [
+        "ic_design"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "yosys": {
+      "id": "yosys",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "abc": {
+      "id": "abc",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "ghdl": {
+      "id": "ghdl",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "surelog": {
+      "id": "surelog",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "verible": {
+      "id": "verible",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "symbiyosys": {
+      "id": "symbiyosys",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "z3": {
+      "id": "z3",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "opensta": {
+      "id": "opensta",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "openroad": {
+      "id": "openroad",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "cocotb": {
+      "id": "cocotb",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "nextpnr": {
+      "id": "nextpnr",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "icestorm": {
+      "id": "icestorm",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "prjtrellis": {
+      "id": "prjtrellis",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "prjxray": {
+      "id": "prjxray",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "kicad": {
+      "id": "kicad",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "kikit": {
+      "id": "kikit",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "skidl": {
+      "id": "skidl",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gerbonara": {
+      "id": "gerbonara",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "flatcam": {
+      "id": "flatcam",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "freecad": {
+      "id": "freecad",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "openems": {
+      "id": "openems",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "qucs_s": {
+      "id": "qucs_s",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "librepcb": {
+      "id": "librepcb",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "pcb_tools": {
+      "id": "pcb_tools",
+      "categories": [
+        "pcb_cad"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gcc": {
+      "id": "gcc",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "clang_llvm": {
+      "id": "clang_llvm",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "arm_gnu_toolchain": {
+      "id": "arm_gnu_toolchain",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "riscv_gnu_toolchain": {
+      "id": "riscv_gnu_toolchain",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gdb": {
+      "id": "gdb",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "openocd": {
+      "id": "openocd",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "pyocd": {
+      "id": "pyocd",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "probe_rs": {
+      "id": "probe_rs",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "esp_idf": {
+      "id": "esp_idf",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "partial"
+    },
+    "zephyr_rtos": {
+      "id": "zephyr_rtos",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "partial"
+    },
+    "freertos": {
+      "id": "freertos",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "platformio_core": {
+      "id": "platformio_core",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "partial"
+    },
+    "west": {
+      "id": "west",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "esptool": {
+      "id": "esptool",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "dfu_util": {
+      "id": "dfu_util",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "avrdude": {
+      "id": "avrdude",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "renode": {
+      "id": "renode",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "qemu": {
+      "id": "qemu",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "simavr": {
+      "id": "simavr",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "python": {
+      "id": "python",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "rust_cargo": {
+      "id": "rust_cargo",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "go": {
+      "id": "go",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "java_jdk": {
+      "id": "java_jdk",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "nodejs": {
+      "id": "nodejs",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "cmake": {
+      "id": "cmake",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "ninja": {
+      "id": "ninja",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "meson": {
+      "id": "meson",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "make": {
+      "id": "make",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "llvm_mlir": {
+      "id": "llvm_mlir",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gnu_binutils": {
+      "id": "gnu_binutils",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gfortran": {
+      "id": "gfortran",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "nasm": {
+      "id": "nasm",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "riscv_assembler": {
+      "id": "riscv_assembler",
+      "categories": [
+        "programming_build"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "git": {
+      "id": "git",
+      "categories": [
+        "programming_build",
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "sigrok": {
+      "id": "sigrok",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "pulseview": {
+      "id": "pulseview",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "openhtf": {
+      "id": "openhtf",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "pyvisa": {
+      "id": "pyvisa",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "requires_validation"
+    },
+    "pyserial": {
+      "id": "pyserial",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "requires_validation"
+    },
+    "saleae_logic": {
+      "id": "saleae_logic",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "wireshark": {
+      "id": "wireshark",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "usbutils": {
+      "id": "usbutils",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "udev_tools": {
+      "id": "udev_tools",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "iperf3": {
+      "id": "iperf3",
+      "categories": [
+        "instrumentation"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "requires_validation"
+    },
+    "gnuradio": {
+      "id": "gnuradio",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "partial"
+    },
+    "gqrx": {
+      "id": "gqrx",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": true,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "soapysdr": {
+      "id": "soapysdr",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "gr_osmosdr": {
+      "id": "gr_osmosdr",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": true,
+      "colab_compatibility": "unsupported"
+    },
+    "liquid_dsp": {
+      "id": "liquid_dsp",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "gnu_octave": {
+      "id": "gnu_octave",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "scikit_rf": {
+      "id": "scikit_rf",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "python_sci_stack": {
+      "id": "python_sci_stack",
+      "categories": [
+        "rf_dsp"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "pytorch": {
+      "id": "pytorch",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "onnxruntime": {
+      "id": "onnxruntime",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "litert": {
+      "id": "litert",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "opencv": {
+      "id": "opencv",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "scikit_learn": {
+      "id": "scikit_learn",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "hf_transformers": {
+      "id": "hf_transformers",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "apache_tvm": {
+      "id": "apache_tvm",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "llama_cpp": {
+      "id": "llama_cpp",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "jax": {
+      "id": "jax",
+      "categories": [
+        "ai_ml"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "podman": {
+      "id": "podman",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "buildah": {
+      "id": "buildah",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "skopeo": {
+      "id": "skopeo",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "openssh": {
+      "id": "openssh",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "ansible": {
+      "id": "ansible",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "opentofu": {
+      "id": "opentofu",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "k3s": {
+      "id": "k3s",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "prometheus": {
+      "id": "prometheus",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "grafana": {
+      "id": "grafana",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "tmux": {
+      "id": "tmux",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "neovim": {
+      "id": "neovim",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "vscode_server": {
+      "id": "vscode_server",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "unsupported"
+    },
+    "pandoc": {
+      "id": "pandoc",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "texlive": {
+      "id": "texlive",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "typst": {
+      "id": "typst",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "graphviz": {
+      "id": "graphviz",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "mermaid_cli": {
+      "id": "mermaid_cli",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "libreoffice_headless": {
+      "id": "libreoffice_headless",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "sqlite": {
+      "id": "sqlite",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "postgresql_client": {
+      "id": "postgresql_client",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "duckdb": {
+      "id": "duckdb",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    },
+    "dvc": {
+      "id": "dvc",
+      "categories": [
+        "documentation_data"
+      ],
+      "debian_versions": [
+        "debian-13-trixie"
+      ],
+      "architectures": [
+        "amd64"
+      ],
+      "gui_required": false,
+      "gpu_required": false,
+      "hardware_access_required": false,
+      "colab_compatibility": "requires_validation"
+    }
+  }
+}

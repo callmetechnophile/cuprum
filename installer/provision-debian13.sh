@@ -215,6 +215,42 @@ RestartSec=2
 WantedBy=multi-user.target
 EOF
 
+# Install 14-day metadata-only upstream version discovery service & timer
+cat <<EOF | run_priv tee /etc/systemd/system/cuprum-version-check.service >/dev/null
+[Unit]
+Description=Cuprum metadata-only upstream version discovery
+After=network-online.target cuprumd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=${TARGET_USER}
+Group=${TARGET_USER}
+Environment=CUPRUM_HOME=${REPO_ROOT}
+Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
+ExecStart=/usr/local/bin/cuprum update check --trigger systemd-timer --timeout 15
+TimeoutStartSec=180
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+cat <<EOF | run_priv tee /etc/systemd/system/cuprum-version-check.timer >/dev/null
+[Unit]
+Description=Cuprum 14-day upstream version discovery timer (metadata only)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=14d
+Persistent=true
+RandomizedDelaySec=30min
+Unit=cuprum-version-check.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
 if [[ "$(ps -p 1 -o comm=)" == "systemd" ]] && [[ -x /usr/local/bin/cuprumd ]]; then
   if [[ "${TARGET_USER}" != "root" ]]; then
     run_priv loginctl enable-linger "${TARGET_USER}" || true
@@ -222,8 +258,10 @@ if [[ "$(ps -p 1 -o comm=)" == "systemd" ]] && [[ -x /usr/local/bin/cuprumd ]]; 
   run_priv systemctl daemon-reload
   run_priv systemctl enable --now cuprumd.service
   run_priv systemctl restart cuprumd.service
+  run_priv systemctl enable --now cuprum-version-check.timer
   sleep 1
   systemctl status cuprumd.service --no-pager || true
+  systemctl list-timers cuprum-version-check.timer --no-pager || true
   su - "${TARGET_USER}" -c "CUPRUM_HOME='${REPO_ROOT}' /usr/local/bin/cuprum health"
 fi
 

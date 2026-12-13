@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schema/installation.schema.json",
+  "title": "Cuprum Authorized Tool Installation State Record",
+  "type": "object",
+  "required": ["tool_id", "install_state", "container_image", "updated_at"],
+  "properties": {
+    "tool_id": { "type": "string", "minLength": 1 },
+    "installed_version": { "type": ["string", "null"] },
+    "previous_installed_version": { "type": ["string", "null"] },
+    "approved_version": { "type": ["string", "null"] },
+    "container_image": { "type": "string" },
+    "container_digest": { "type": ["string", "null"] },
+    "install_state": { "type": "string", "enum": ["not_installed", "installed", "failed", "reused"] },
+    "last_installed_at": { "type": ["string", "null"] },
+    "last_updated_at": { "type": ["string", "null"] },
+    "updated_at": { "type": "string" },
+    "ignored_version": { "type": ["string", "null"] },
+    "deferred_until": { "type": ["string", "null"] }
+  }
+}

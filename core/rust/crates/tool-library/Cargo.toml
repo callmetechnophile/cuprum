@@ -1,0 +1,17 @@
+[package]
+name = "tool-library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+container-manager = { path = "../container-manager" }
+registry-engine = { path = "../registry-engine" }
+resolver-engine = { path = "../resolver-engine" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+version-discovery-engine = { path = "../version-discovery-engine" }

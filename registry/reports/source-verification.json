@@ -1,0 +1,1127 @@
+{
+  "generated_at": "2026-12-13T09:27:27.908128+00:00",
+  "total_tools": 138,
+  "counts": {
+    "verified": 0,
+    "partially_verified": 130,
+    "requires_validation": 8,
+    "unsupported": 0,
+    "deprecated": 0,
+    "pending": 0
+  },
+  "missing_reliable_release_metadata_count": 6,
+  "missing_reliable_release_metadata": [
+    "arm_gnu_toolchain",
+    "make",
+    "saleae_logic",
+    "vscode_server",
+    "texlive",
+    "sqlite"
+  ],
+  "tools": {
+    "devsim": {
+      "id": "devsim",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/devsim/devsim",
+      "package_source": "pypi:devsim",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gmsh": {
+      "id": "gmsh",
+      "verification_status": "partially_verified",
+      "repository": "https://gitlab.onelab.info/gmsh/gmsh",
+      "package_source": "apt:gmsh / pypi:gmsh",
+      "discovery_adapter": "gitlab_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "meshio": {
+      "id": "meshio",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/nschloe/meshio",
+      "package_source": "pypi:meshio",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "elmer_fem": {
+      "id": "elmer_fem",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ElmerCSC/elmerfem",
+      "package_source": "apt:elmerfem-csc",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "moose": {
+      "id": "moose",
+      "verification_status": "requires_validation",
+      "repository": "https://github.com/idaholab/moose",
+      "package_source": "source/conda",
+      "discovery_adapter": "github_releases",
+      "notes": "MOOSE requires dedicated libMesh/PETSc MPI build; container recipe requires validation."
+    },
+    "petsc": {
+      "id": "petsc",
+      "verification_status": "partially_verified",
+      "repository": "https://gitlab.com/petsc/petsc",
+      "package_source": "apt:petsc-dev",
+      "discovery_adapter": "gitlab_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sundials": {
+      "id": "sundials",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/llnl/sundials",
+      "package_source": "apt:libsundials-dev",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "lammps": {
+      "id": "lammps",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/lammps/lammps",
+      "package_source": "apt:lammps",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ase": {
+      "id": "ase",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/Atomic-Simulation-Environment/ase",
+      "package_source": "pypi:ase",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ovito": {
+      "id": "ovito",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ovito-org/ovito",
+      "package_source": "pypi:ovito",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "quantum_espresso": {
+      "id": "quantum_espresso",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/QEF/q-e",
+      "package_source": "apt:quantum-espresso",
+      "discovery_adapter": "github_releases",
+      "notes": "Primary development is hosted on GitLab; GitHub QEF/q-e is an official mirror."
+    },
+    "gpaw": {
+      "id": "gpaw",
+      "verification_status": "partially_verified",
+      "repository": "https://gitlab.com/gpaw/gpaw",
+      "package_source": "pypi:gpaw",
+      "discovery_adapter": "gitlab_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openmm": {
+      "id": "openmm",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/openmm/openmm",
+      "package_source": "pypi:openmm / conda-forge:openmm",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "numpy": {
+      "id": "numpy",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/numpy/numpy",
+      "package_source": "pypi:numpy",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "scipy": {
+      "id": "scipy",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/scipy/scipy",
+      "package_source": "pypi:scipy",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sympy": {
+      "id": "sympy",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/sympy/sympy",
+      "package_source": "pypi:sympy",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "jupyterlab": {
+      "id": "jupyterlab",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/jupyterlab/jupyterlab",
+      "package_source": "pypi:jupyterlab",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "xschem": {
+      "id": "xschem",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/StefanSchippers/xschem",
+      "package_source": "apt:xschem / source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ngspice": {
+      "id": "ngspice",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ngspice/ngspice",
+      "package_source": "apt:ngspice",
+      "discovery_adapter": "github_releases",
+      "notes": "Primary repo hosted on SourceForge (ngspice/ngspice); GitHub is an official mirror."
+    },
+    "magic_vlsi": {
+      "id": "magic_vlsi",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/RTimothyEdwards/magic",
+      "package_source": "apt:magic / source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "klayout": {
+      "id": "klayout",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/KLayout/klayout",
+      "package_source": "apt:klayout / upstream deb",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "netgen": {
+      "id": "netgen",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/RTimothyEdwards/netgen",
+      "package_source": "source",
+      "discovery_adapter": "github_releases",
+      "notes": "Debian packaging availability varies; source build from RTimothyEdwards/netgen requires validation."
+    },
+    "openvaf": {
+      "id": "openvaf",
+      "verification_status": "requires_validation",
+      "repository": "https://github.com/pascalkuthe/OpenVAF",
+      "package_source": "source/binary",
+      "discovery_adapter": "github_releases",
+      "notes": "Requires LLVM/Rust toolchain build or upstream release binary verification."
+    },
+    "cace": {
+      "id": "cace",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/efabless/cace",
+      "package_source": "pypi:cace",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "iverilog": {
+      "id": "iverilog",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/steveicarus/iverilog",
+      "package_source": "apt:iverilog",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "verilator": {
+      "id": "verilator",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/verilator/verilator",
+      "package_source": "apt:verilator",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gtkwave": {
+      "id": "gtkwave",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/gtkwave/gtkwave",
+      "package_source": "apt:gtkwave",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sky130_pdk": {
+      "id": "sky130_pdk",
+      "verification_status": "requires_validation",
+      "repository": "https://github.com/google/skywater-pdk",
+      "package_source": "git/open_pdks/ciel",
+      "discovery_adapter": "github_releases",
+      "notes": "PDK build via open_pdks/ciel requires several GB of disk and verification."
+    },
+    "gf180mcu_pdk": {
+      "id": "gf180mcu_pdk",
+      "verification_status": "requires_validation",
+      "repository": "https://github.com/google/gf180mcu-pdk",
+      "package_source": "git/open_pdks/ciel",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "asap7_pdk": {
+      "id": "asap7_pdk",
+      "verification_status": "requires_validation",
+      "repository": "https://github.com/The-OpenROAD-Project/asap7",
+      "package_source": "git",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openroad_flow_scripts": {
+      "id": "openroad_flow_scripts",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts",
+      "package_source": "git/docker",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "yosys": {
+      "id": "yosys",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/YosysHQ/yosys",
+      "package_source": "apt:yosys",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "abc": {
+      "id": "abc",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/berkeley-abc/abc",
+      "package_source": "apt:berkeley-abc / source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ghdl": {
+      "id": "ghdl",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ghdl/ghdl",
+      "package_source": "apt:ghdl",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "surelog": {
+      "id": "surelog",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/chipsalliance/Surelog",
+      "package_source": "source/cmake",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "verible": {
+      "id": "verible",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/chipsalliance/verible",
+      "package_source": "upstream release",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "symbiyosys": {
+      "id": "symbiyosys",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/YosysHQ/sby",
+      "package_source": "source/pip",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "z3": {
+      "id": "z3",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/Z3Prover/z3",
+      "package_source": "apt:z3 / pypi:z3-solver",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "opensta": {
+      "id": "opensta",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/The-OpenROAD-Project/OpenSTA",
+      "package_source": "source/cmake",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openroad": {
+      "id": "openroad",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/The-OpenROAD-Project/OpenROAD",
+      "package_source": "source/upstream deb",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "cocotb": {
+      "id": "cocotb",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/cocotb/cocotb",
+      "package_source": "pypi:cocotb",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "nextpnr": {
+      "id": "nextpnr",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/YosysHQ/nextpnr",
+      "package_source": "apt:nextpnr-ice40 / source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "icestorm": {
+      "id": "icestorm",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/YosysHQ/icestorm",
+      "package_source": "apt:fpga-icestorm",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "prjtrellis": {
+      "id": "prjtrellis",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/YosysHQ/prjtrellis",
+      "package_source": "apt:prjtrellis",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "prjxray": {
+      "id": "prjxray",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/f4pga/prjxray",
+      "package_source": "source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "kicad": {
+      "id": "kicad",
+      "verification_status": "partially_verified",
+      "repository": "https://gitlab.com/kicad/code/kicad",
+      "package_source": "apt:kicad",
+      "discovery_adapter": "gitlab_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "kikit": {
+      "id": "kikit",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/yaqwsx/KiKit",
+      "package_source": "pypi:KiKit",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "skidl": {
+      "id": "skidl",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/devbisme/skidl",
+      "package_source": "pypi:skidl",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gerbonara": {
+      "id": "gerbonara",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/jaseg/gerbonara",
+      "package_source": "pypi:gerbonara",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "flatcam": {
+      "id": "flatcam",
+      "verification_status": "requires_validation",
+      "repository": "https://github.com/Denvi/FlatCAM",
+      "package_source": "source/pip",
+      "discovery_adapter": "github_releases",
+      "notes": "Upstream Bitbucket/GitHub forks vary; verify Python 3.11+ GUI dependency compatibility."
+    },
+    "freecad": {
+      "id": "freecad",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/FreeCAD/FreeCAD",
+      "package_source": "apt:freecad",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openems": {
+      "id": "openems",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/thliebig/openEMS-Project",
+      "package_source": "apt:openems / source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "qucs_s": {
+      "id": "qucs_s",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ra3xdh/qucs_s",
+      "package_source": "upstream deb / source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "librepcb": {
+      "id": "librepcb",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/LibrePCB/LibrePCB",
+      "package_source": "upstream binary / flatpak",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pcb_tools": {
+      "id": "pcb_tools",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/curtacircuitos/pcb-tools",
+      "package_source": "pypi:pcb-tools",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gcc": {
+      "id": "gcc",
+      "verification_status": "partially_verified",
+      "repository": "https://gcc.gnu.org/git/gcc.git",
+      "package_source": "apt:gcc g++",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "clang_llvm": {
+      "id": "clang_llvm",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/llvm/llvm-project",
+      "package_source": "apt:clang lld",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "arm_gnu_toolchain": {
+      "id": "arm_gnu_toolchain",
+      "verification_status": "partially_verified",
+      "repository": null,
+      "package_source": "apt:gcc-arm-none-eabi / Arm tarball",
+      "discovery_adapter": "debian_apt",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "riscv_gnu_toolchain": {
+      "id": "riscv_gnu_toolchain",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
+      "package_source": "apt:gcc-riscv64-unknown-elf / source",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gdb": {
+      "id": "gdb",
+      "verification_status": "partially_verified",
+      "repository": "https://sourceware.org/git/binutils-gdb.git",
+      "package_source": "apt:gdb-multiarch",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openocd": {
+      "id": "openocd",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/openocd-org/openocd",
+      "package_source": "apt:openocd",
+      "discovery_adapter": "github_releases",
+      "notes": "Primary upstream git hosted at review.openocd.org; GitHub openocd-org/openocd is official mirror."
+    },
+    "pyocd": {
+      "id": "pyocd",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/pyocd/pyOCD",
+      "package_source": "pypi:pyocd",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "probe_rs": {
+      "id": "probe_rs",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/probe-rs/probe-rs",
+      "package_source": "cargo:probe-rs-tools",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "esp_idf": {
+      "id": "esp_idf",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/espressif/esp-idf",
+      "package_source": "git + install.sh",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "zephyr_rtos": {
+      "id": "zephyr_rtos",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/zephyrproject-rtos/zephyr",
+      "package_source": "west",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "freertos": {
+      "id": "freertos",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/FreeRTOS/FreeRTOS-Kernel",
+      "package_source": "git",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "platformio_core": {
+      "id": "platformio_core",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/platformio/platformio-core",
+      "package_source": "pypi:platformio",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "west": {
+      "id": "west",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/zephyrproject-rtos/west",
+      "package_source": "pypi:west",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "esptool": {
+      "id": "esptool",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/espressif/esptool",
+      "package_source": "pypi:esptool",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "dfu_util": {
+      "id": "dfu_util",
+      "verification_status": "partially_verified",
+      "repository": "https://git.code.sf.net/p/dfu-util/dfu-util",
+      "package_source": "apt:dfu-util",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "avrdude": {
+      "id": "avrdude",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/avrdudes/avrdude",
+      "package_source": "apt:avrdude",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "renode": {
+      "id": "renode",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/renode/renode",
+      "package_source": "upstream deb / tarball",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "qemu": {
+      "id": "qemu",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/qemu/qemu",
+      "package_source": "apt:qemu-system",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "simavr": {
+      "id": "simavr",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/buserror/simavr",
+      "package_source": "apt:simavr",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "python": {
+      "id": "python",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/python/cpython",
+      "package_source": "apt:python3",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "rust_cargo": {
+      "id": "rust_cargo",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/rust-lang/rust",
+      "package_source": "rustup",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "go": {
+      "id": "go",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/golang/go",
+      "package_source": "apt:golang-go",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "java_jdk": {
+      "id": "java_jdk",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/openjdk/jdk",
+      "package_source": "apt:default-jdk",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "nodejs": {
+      "id": "nodejs",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/nodejs/node",
+      "package_source": "apt:nodejs npm",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "cmake": {
+      "id": "cmake",
+      "verification_status": "partially_verified",
+      "repository": "https://gitlab.kitware.com/cmake/cmake",
+      "package_source": "apt:cmake",
+      "discovery_adapter": "gitlab_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ninja": {
+      "id": "ninja",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ninja-build/ninja",
+      "package_source": "apt:ninja-build",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "meson": {
+      "id": "meson",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/mesonbuild/meson",
+      "package_source": "apt:meson / pypi:meson",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "make": {
+      "id": "make",
+      "verification_status": "partially_verified",
+      "repository": null,
+      "package_source": "apt:make",
+      "discovery_adapter": "debian_apt",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "llvm_mlir": {
+      "id": "llvm_mlir",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/llvm/llvm-project",
+      "package_source": "apt:mlir-tools / llvm-dev",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gnu_binutils": {
+      "id": "gnu_binutils",
+      "verification_status": "partially_verified",
+      "repository": "https://sourceware.org/git/binutils-gdb.git",
+      "package_source": "apt:binutils",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gfortran": {
+      "id": "gfortran",
+      "verification_status": "partially_verified",
+      "repository": "https://gcc.gnu.org/git/gcc.git",
+      "package_source": "apt:gfortran",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "nasm": {
+      "id": "nasm",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/netwide-assembler/nasm",
+      "package_source": "apt:nasm",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "riscv_assembler": {
+      "id": "riscv_assembler",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
+      "package_source": "apt:binutils-riscv64-unknown-elf",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "git": {
+      "id": "git",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/git/git",
+      "package_source": "apt:git",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sigrok": {
+      "id": "sigrok",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/sigrokproject/sigrok-cli",
+      "package_source": "apt:sigrok-cli",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pulseview": {
+      "id": "pulseview",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/sigrokproject/pulseview",
+      "package_source": "apt:pulseview",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openhtf": {
+      "id": "openhtf",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/google/openhtf",
+      "package_source": "pypi:openhtf",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pyvisa": {
+      "id": "pyvisa",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/pyvisa/pyvisa",
+      "package_source": "pypi:pyvisa pyvisa-py",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pyserial": {
+      "id": "pyserial",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/pyserial/pyserial",
+      "package_source": "pypi:pyserial",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "saleae_logic": {
+      "id": "saleae_logic",
+      "verification_status": "requires_validation",
+      "repository": null,
+      "package_source": "external-download",
+      "discovery_adapter": "vendor_metadata",
+      "notes": "Proprietary vendor download; cannot be automatically redistributed."
+    },
+    "wireshark": {
+      "id": "wireshark",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/wireshark/wireshark",
+      "package_source": "apt:tshark wireshark",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "usbutils": {
+      "id": "usbutils",
+      "verification_status": "partially_verified",
+      "repository": "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usbutils.git/",
+      "package_source": "apt:usbutils",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "udev_tools": {
+      "id": "udev_tools",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/systemd/systemd",
+      "package_source": "apt:udev",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "iperf3": {
+      "id": "iperf3",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/esnet/iperf",
+      "package_source": "apt:iperf3",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gnuradio": {
+      "id": "gnuradio",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/gnuradio/gnuradio",
+      "package_source": "apt:gnuradio",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gqrx": {
+      "id": "gqrx",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/gqrx-sdr/gqrx",
+      "package_source": "apt:gqrx-sdr",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "soapysdr": {
+      "id": "soapysdr",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/pothosware/SoapySDR",
+      "package_source": "apt:soapysdr-tools libsoapysdr-dev",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gr_osmosdr": {
+      "id": "gr_osmosdr",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/osmocom/gr-osmosdr",
+      "package_source": "apt:gr-osmosdr",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "liquid_dsp": {
+      "id": "liquid_dsp",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/jgaeddert/liquid-dsp",
+      "package_source": "apt:libliquid-dev",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gnu_octave": {
+      "id": "gnu_octave",
+      "verification_status": "partially_verified",
+      "repository": "https://hg.octave.org/octave",
+      "package_source": "apt:octave",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "scikit_rf": {
+      "id": "scikit_rf",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/scikit-rf/scikit-rf",
+      "package_source": "pypi:scikit-rf",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "python_sci_stack": {
+      "id": "python_sci_stack",
+      "verification_status": "partially_verified",
+      "repository": null,
+      "package_source": "pypi:numpy scipy sympy matplotlib pandas",
+      "discovery_adapter": "pypi",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pytorch": {
+      "id": "pytorch",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/pytorch/pytorch",
+      "package_source": "pypi:torch",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "onnxruntime": {
+      "id": "onnxruntime",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/microsoft/onnxruntime",
+      "package_source": "pypi:onnxruntime",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "litert": {
+      "id": "litert",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/google-ai-edge/LiteRT",
+      "package_source": "pypi:ai-edge-litert",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "opencv": {
+      "id": "opencv",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/opencv/opencv",
+      "package_source": "pypi:opencv-python-headless",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "scikit_learn": {
+      "id": "scikit_learn",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/scikit-learn/scikit-learn",
+      "package_source": "pypi:scikit-learn",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "hf_transformers": {
+      "id": "hf_transformers",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/huggingface/transformers",
+      "package_source": "pypi:transformers",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "apache_tvm": {
+      "id": "apache_tvm",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/apache/tvm",
+      "package_source": "source/pypi:apache-tvm",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "llama_cpp": {
+      "id": "llama_cpp",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "package_source": "source/cmake",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "jax": {
+      "id": "jax",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/jax-ml/jax",
+      "package_source": "pypi:jax",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "podman": {
+      "id": "podman",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/containers/podman",
+      "package_source": "apt:podman",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "buildah": {
+      "id": "buildah",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/containers/buildah",
+      "package_source": "apt:buildah",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "skopeo": {
+      "id": "skopeo",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/containers/skopeo",
+      "package_source": "apt:skopeo",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openssh": {
+      "id": "openssh",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/openssh/openssh-portable",
+      "package_source": "apt:openssh-client",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ansible": {
+      "id": "ansible",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/ansible/ansible",
+      "package_source": "pypi:ansible-core / apt:ansible",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "opentofu": {
+      "id": "opentofu",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/opentofu/opentofu",
+      "package_source": "upstream deb / binary",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "k3s": {
+      "id": "k3s",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/k3s-io/k3s",
+      "package_source": "upstream binary",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "prometheus": {
+      "id": "prometheus",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/prometheus/prometheus",
+      "package_source": "apt:prometheus / upstream tarball",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "grafana": {
+      "id": "grafana",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/grafana/grafana",
+      "package_source": "upstream deb",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "tmux": {
+      "id": "tmux",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/tmux/tmux",
+      "package_source": "apt:tmux",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "neovim": {
+      "id": "neovim",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/neovim/neovim",
+      "package_source": "apt:neovim",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "vscode_server": {
+      "id": "vscode_server",
+      "verification_status": "requires_validation",
+      "repository": null,
+      "package_source": "Microsoft official installer",
+      "discovery_adapter": "vendor_metadata",
+      "notes": "Proprietary licensing prevents image redistribution; install on-demand via official VS Code client."
+    },
+    "pandoc": {
+      "id": "pandoc",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/jgm/pandoc",
+      "package_source": "apt:pandoc",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "texlive": {
+      "id": "texlive",
+      "verification_status": "partially_verified",
+      "repository": null,
+      "package_source": "apt:texlive-latex-recommended",
+      "discovery_adapter": "debian_apt",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "typst": {
+      "id": "typst",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/typst/typst",
+      "package_source": "cargo:typst-cli / upstream release",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "graphviz": {
+      "id": "graphviz",
+      "verification_status": "partially_verified",
+      "repository": "https://gitlab.com/graphviz/graphviz",
+      "package_source": "apt:graphviz",
+      "discovery_adapter": "gitlab_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "mermaid_cli": {
+      "id": "mermaid_cli",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/mermaid-js/mermaid-cli",
+      "package_source": "npm:@mermaid-js/mermaid-cli",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "libreoffice_headless": {
+      "id": "libreoffice_headless",
+      "verification_status": "partially_verified",
+      "repository": "https://git.libreoffice.org/core",
+      "package_source": "apt:libreoffice-nogui",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sqlite": {
+      "id": "sqlite",
+      "verification_status": "partially_verified",
+      "repository": null,
+      "package_source": "apt:sqlite3 libsqlite3-dev",
+      "discovery_adapter": "debian_apt",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "postgresql_client": {
+      "id": "postgresql_client",
+      "verification_status": "partially_verified",
+      "repository": "https://git.postgresql.org/git/postgresql.git",
+      "package_source": "apt:postgresql-client",
+      "discovery_adapter": "git_tags",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "duckdb": {
+      "id": "duckdb",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/duckdb/duckdb",
+      "package_source": "pypi:duckdb / upstream cli",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "dvc": {
+      "id": "dvc",
+      "verification_status": "partially_verified",
+      "repository": "https://github.com/treeverse/dvc",
+      "package_source": "pypi:dvc",
+      "discovery_adapter": "github_releases",
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    }
+  }
+}

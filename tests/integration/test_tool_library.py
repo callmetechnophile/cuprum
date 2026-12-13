@@ -1,0 +1,207 @@
+"""End-to-end integration tests for Cuprum's inbuilt Tool Library, Version Discovery, and Update System."""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import time
+import tomllib
+import uuid
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+SCHEMA_DIR = ROOT_DIR / "registry" / "schema"
+CATALOG_DIR = ROOT_DIR / "registry" / "catalog"
+
+
+def _find_rust_bin(name: str) -> Path | None:
+    exe = f"{name}.exe" if os.name == "nt" else name
+    candidates = [
+        ROOT_DIR / "core" / "rust" / "target" / "debug" / exe,
+        ROOT_DIR / "core" / "rust" / "target" / "release" / exe,
+        Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
+        Path("/mnt/d/Electronics/cache/rust-target-linux/debug") / name,
+        Path("/usr/local/bin") / name,
+    ]
+    for cand in candidates:
+        if cand.exists() and cand.is_file():
+            return cand
+    found = shutil.which(exe)
+    return Path(found) if found else None
+
+
+def test_catalog_schemas_deduplication_and_exclusions() -> None:
+    tool_schema = json.loads((SCHEMA_DIR / "tool.schema.json").read_text(encoding="utf-8"))
+    release_schema = json.loads((SCHEMA_DIR / "release.schema.json").read_text(encoding="utf-8"))
+    install_schema = json.loads((SCHEMA_DIR / "installation.schema.json").read_text(encoding="utf-8"))
+
+    tools_doc = json.loads((CATALOG_DIR / "tools.json").read_text(encoding="utf-8"))
+    cats_doc = json.loads((CATALOG_DIR / "categories.json").read_text(encoding="utf-8"))
+
+    tools = tools_doc["tools"]
+    assert len(tools) == 138
+    assert len(cats_doc["categories"]) == 11
+
+    seen_ids = set()
+    for tool in tools:
+        assert tool["id"] not in seen_ids, f"Duplicate canonical tool id: {tool['id']}"
+        seen_ids.add(tool["id"])
+        jsonschema.validate(tool, tool_schema)
+
+    assert "ansys" not in seen_ids
+    assert "comsol" not in seen_ids
+
+    by_id = {t["id"]: t for t in tools}
+    assert set(by_id["verilator"]["categories"]) >= {"ic_design", "fpga_rtl"}
+    assert set(by_id["iverilog"]["categories"]) >= {"ic_design", "fpga_rtl"}
+    assert set(by_id["git"]["categories"]) >= {"programming_build", "infrastructure_devops"}
+
+    # Validate representative release & installation schema samples
+    jsonschema.validate(
+        {
+            "tool_id": "yosys",
+            "latest_available_version": "0.53",
+            "last_verified_upstream_version": "0.53",
+            "discovery_status": "new_version_found",
+            "last_checked_at": "2026-12-13T10:00:00Z",
+            "last_successful_check_at": "2026-12-13T10:00:00Z",
+            "update_available": True,
+            "prerelease_allowed": False,
+        },
+        release_schema,
+    )
+    jsonschema.validate(
+        {
+            "tool_id": "yosys",
+            "installed_version": "0.52",
+            "install_state": "installed",
+            "container_image": "localhost/cuprum-fpga",
+            "container_digest": "sha256:abc",
+            "updated_at": "2026-12-13T10:00:00Z",
+        },
+        install_schema,
+    )
+
+
+def test_version_discovery_crate_has_no_container_or_install_dependencies() -> None:
+    manifest = tomllib.loads(
+        (
+            ROOT_DIR / "core" / "rust" / "crates" / "version-discovery-engine" / "Cargo.toml"
+        ).read_text(encoding="utf-8")
+    )
+    deps = set(manifest.get("dependencies", {}).keys()) | set(
+        manifest.get("dev-dependencies", {}).keys()
+    )
+    for forbidden in ("container-manager", "scheduler-engine", "execution-policy"):
+        assert forbidden not in deps, (
+            f"version-discovery-engine must not depend on {forbidden} (strict metadata-only rule)"
+        )
+
+
+def test_systemd_timer_and_provisioning_configured_for_14_days() -> None:
+    timer_txt = (ROOT_DIR / "installer" / "systemd" / "cuprum-version-check.timer").read_text(
+        encoding="utf-8"
+    )
+    service_txt = (ROOT_DIR / "installer" / "systemd" / "cuprum-version-check.service").read_text(
+        encoding="utf-8"
+    )
+    prov_txt = (ROOT_DIR / "installer" / "provision-debian13.sh").read_text(encoding="utf-8")
+
+    assert "OnUnitActiveSec=14d" in timer_txt
+    assert "Persistent=true" in timer_txt
+    assert "cuprum update check" in service_txt
+    assert "cuprum-version-check.timer" in prov_txt
+
+
+def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> None:
+    cuprumd = _find_rust_bin("cuprumd")
+    cuprum = _find_rust_bin("cuprum")
+    if cuprumd is None or cuprum is None:
+        pytest.skip("Compiled cuprumd/cuprum Rust binaries not present in target/debug or target/release")
+
+    env = os.environ.copy()
+    env["CUPRUM_HOME"] = str(ROOT_DIR)
+    env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
+    env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
+    env["CUPRUM_WORKSPACE_ROOT"] = str(tmp_path / "ws")
+    env["CUPRUM_SHOW_STARTUP_BANNER"] = "0"
+
+    if os.name == "nt":
+        pipe_name = rf"\\.\pipe\cuprum-lib-test-{uuid.uuid4().hex}"
+        env["CUPRUM_WINDOWS_PIPE"] = pipe_name
+        endpoint_args = ["--pipe", pipe_name]
+    else:
+        sock_path = tmp_path / "cuprum.sock"
+        env["CUPRUM_SOCKET_PATH"] = str(sock_path)
+        endpoint_args = ["--socket", str(sock_path)]
+
+    proc = subprocess.Popen(
+        [str(cuprumd)],
+        cwd=str(ROOT_DIR),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert proc.stdout is not None
+        ready_line = proc.stdout.readline()
+        assert "listening on" in ready_line, f"cuprumd failed: {ready_line!r}"
+        if os.name != "nt":
+            # Wait briefly for socket accept readiness
+            deadline = time.time() + 3.0
+            while time.time() < deadline and not (tmp_path / "cuprum.sock").exists():
+                time.sleep(0.05)
+
+        def run_cuprum(*args: str) -> dict:
+            out = subprocess.check_output(
+                [str(cuprum), *endpoint_args, *args],
+                cwd=str(ROOT_DIR),
+                env=env,
+                text=True,
+            )
+            return json.loads(out)
+
+        health = run_cuprum("health")
+        assert health["status"] == "ok"
+        assert health["schema_version"] >= 4
+
+        cats = run_cuprum("library", "categories")
+        assert cats["total"] == 11
+
+        lib = run_cuprum("library", "list")
+        assert lib["total"] == 138
+
+        search = run_cuprum("library", "search", "verilator")
+        assert any(t["id"] == "verilator" for t in search["tools"])
+
+        insp = run_cuprum("library", "inspect", "yosys")
+        assert insp["tool"]["id"] == "yosys"
+        assert "fpga_rtl" in insp["tool"]["categories"]
+
+        plan_install = run_cuprum("tool", "install", "yosys")
+        assert plan_install["tool_id"] == "yosys"
+        assert run_cuprum("tool", "list")["total"] == 0  # not installed without --execute
+
+        sched = run_cuprum("update", "schedule")
+        assert sched["interval_hours"] == 336
+        assert sched["metadata_only_enforced"] is True
+
+        upd_all_preview = run_cuprum("update", "all")
+        assert upd_all_preview["executed"] is False
+        assert upd_all_preview["plan"]["confirmation_required"] is True
+
+        notif = run_cuprum("notifications")
+        assert notif["no_tools_modified"] is True
+        assert notif["never_checked"] is True
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()

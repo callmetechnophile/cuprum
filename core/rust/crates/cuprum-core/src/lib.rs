@@ -76,7 +76,21 @@ use storage_manager::{StorageBudgetReport, StorageError, StorageManager, Storage
 use telemetry_engine::{TelemetryLevel, TelemetryLog};
 use thiserror::Error;
 pub use transfer_manager::{TransferError, TransferItem, TransferManifest};
+pub use tool_library::{
+    build_startup_update_report, defer_tool_update, ensure_library_schema, execute_tool_update,
+    execute_update_all, ignore_tool_version, inspect_single_tool_update, inspect_tool_status,
+    install_tool_on_demand, list_available_updates, list_installed_tools, list_update_history,
+    CatalogError, CatalogToolRecord, CategoryEntry, HostTargetSpec, InstallAction,
+    InstalledToolRow, InstallationError, LibraryRegistryError, LiveContainerProvisioner,
+    StartupUpdateReport, ToolCatalog, ToolInspection, ToolUpdateHistoryRow, ToolStatusSummary,
+    UpdateCandidate, UpdateError, UpdateExecutionReport, UpdatePlan,
+};
 use uuid::Uuid;
+pub use version_discovery_engine::{
+    evaluate_schedule, get_version_state, run_discovery_cycle, CheckOptions, DiscoveryCycleReport,
+    LiveUpstreamTransport, ScheduleStatus, SchedulerError as DiscoverySchedulerError,
+    UpstreamTransport, DEFAULT_DISCOVERY_INTERVAL_HOURS,
+};
 use workload_analyzer::{analyze_footprint, SimulationFootprint, WorkloadMetadata};
 
 #[derive(Debug, Error)]
@@ -117,6 +131,16 @@ pub enum CoreError {
     Workspace(#[from] WorkspaceError),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Catalog(#[from] CatalogError),
+    #[error(transparent)]
+    Discovery(#[from] DiscoverySchedulerError),
+    #[error(transparent)]
+    LibraryInstall(#[from] InstallationError),
+    #[error(transparent)]
+    LibraryUpdate(#[from] UpdateError),
+    #[error(transparent)]
+    LibraryRegistry(#[from] LibraryRegistryError),
     #[error("no pending routing decision found for job `{0}`")]
     PendingDecisionNotFound(Uuid),
 }
@@ -145,6 +169,7 @@ pub struct CuprumEngine {
     pending_decisions: HashMap<Uuid, (String, RoutingDecision)>,
     provenance_records: HashMap<Uuid, ExecutionProvenance>,
     colab_caps: ColabCapabilities,
+    pub tool_catalog: Option<ToolCatalog>,
 }
 
 impl CuprumEngine {
@@ -245,6 +270,7 @@ impl CuprumEngine {
                 "session_id": active_session.session_id,
             }),
         );
+        let tool_catalog = ToolCatalog::load_from_repo_root(&repo_root).ok();
         Ok(Self {
             registry,
             storage: StorageManager::new(initial_storage),
@@ -262,6 +288,7 @@ impl CuprumEngine {
             pending_decisions: HashMap::new(),
             provenance_records: HashMap::new(),
             colab_caps: ColabCapabilities::default(),
+            tool_catalog,
         })
     }
 
@@ -946,6 +973,290 @@ impl CuprumEngine {
         }
 
         Ok(result?)
+    }
+
+    pub fn library_catalog(&self) -> Result<ToolCatalog, CoreError> {
+        if let Some(cat) = &self.tool_catalog {
+            return Ok(cat.clone());
+        }
+        Ok(ToolCatalog::load_from_repo_root(&self.repo_root)?)
+    }
+
+    fn host_target_spec(&self) -> HostTargetSpec {
+        let env_snap = discover_local_environment();
+        let arch = match env_snap.architecture.as_str() {
+            "x86_64" => "amd64",
+            "aarch64" => "arm64",
+            other => other,
+        };
+        let deb = env_snap
+            .debian_release
+            .unwrap_or_else(|| "debian-13-trixie".to_string());
+        HostTargetSpec {
+            debian_release: deb,
+            architecture: arch.to_string(),
+        }
+    }
+
+    pub fn library_list(&self) -> Result<Vec<CatalogToolRecord>, CoreError> {
+        Ok(self.library_catalog()?.tools)
+    }
+
+    pub fn library_search(&self, query: &str) -> Result<Vec<CatalogToolRecord>, CoreError> {
+        let cat = self.library_catalog()?;
+        Ok(cat.search(query).into_iter().cloned().collect())
+    }
+
+    pub fn library_categories(&self) -> Result<Vec<CategoryEntry>, CoreError> {
+        Ok(self.library_catalog()?.categories)
+    }
+
+    pub fn library_inspect(&self, tool_id: &str) -> Result<ToolInspection, CoreError> {
+        let cat = self.library_catalog()?;
+        let tool = cat.get_tool(tool_id)?.clone();
+        let host = self.host_target_spec();
+        let local_images = self.containers.inspect_local_images().unwrap_or_default();
+        let status = inspect_tool_status(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &local_images,
+            &host,
+            tool_id,
+        )?;
+        let vstate = get_version_state(&self.state_conn, tool_id).ok().flatten();
+        Ok(ToolInspection {
+            tool,
+            installed_version: status.installed_version,
+            install_state: status.install_state,
+            container_digest: status.container_digest,
+            latest_available_version: status.latest_available_version,
+            last_checked_at: vstate.as_ref().and_then(|s| s.last_checked_at.clone()),
+            last_successful_check_at: vstate
+                .as_ref()
+                .and_then(|s| s.last_successful_check_at.clone()),
+            update_available: status.update_available,
+            check_status: vstate
+                .as_ref()
+                .map(|s| s.check_status.clone())
+                .unwrap_or_else(|| "never_checked".to_string()),
+            release_url: vstate.and_then(|s| s.release_url),
+            compatibility_ok: status.compatible,
+            compatibility_reasons: status.compatibility_reasons,
+            resolved_dependencies: status.dependencies,
+        })
+    }
+
+    pub fn library_tool_install(
+        &mut self,
+        tool_id: &str,
+        requested_version: Option<&str>,
+        confirmed: bool,
+        project_assoc: Option<&str>,
+    ) -> Result<ToolStatusSummary, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        let mut provisioner = LiveContainerProvisioner {
+            containers: &mut self.containers,
+            repo_root: &self.repo_root,
+        };
+        let summary = install_tool_on_demand(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &mut provisioner,
+            &host,
+            tool_id,
+            requested_version,
+            confirmed,
+            project_assoc,
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "tool-library",
+            "tool_install_checked",
+            &format!("Tool `{tool_id}` action: {:?}", summary.action),
+            &serde_json::to_value(&summary).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(summary)
+    }
+
+    pub fn library_tool_list(&self) -> Result<Vec<InstalledToolRow>, CoreError> {
+        Ok(list_installed_tools(&self.state_conn)?)
+    }
+
+    pub fn library_tool_status(&self, tool_id: &str) -> Result<ToolStatusSummary, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        let local_images = self.containers.inspect_local_images().unwrap_or_default();
+        Ok(inspect_tool_status(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &local_images,
+            &host,
+            tool_id,
+        )?)
+    }
+
+    pub fn update_check_with_transport<T: UpstreamTransport>(
+        &self,
+        transport: &T,
+        tool_id: Option<&str>,
+        trigger: &str,
+        timeout_secs: u64,
+    ) -> Result<DiscoveryCycleReport, CoreError> {
+        let cat = self.library_catalog()?;
+        let specs = match tool_id {
+            Some(tid) => vec![cat.source_spec(tid)?],
+            None => cat.all_source_specs(),
+        };
+        let state_dir = &self.layout.metadata_root;
+        let report = run_discovery_cycle(
+            &self.state_conn,
+            state_dir,
+            transport,
+            &specs,
+            trigger,
+            CheckOptions {
+                timeout_secs,
+                max_retries: 2,
+            },
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "version-discovery-engine",
+            "discovery_cycle_completed",
+            &format!(
+                "Version discovery `{}` checked {} tool(s): {} updates found, {} failure(s).",
+                trigger, report.tools_checked, report.updates_found, report.failures
+            ),
+            &serde_json::json!({
+                "run_id": report.run_id,
+                "tools_checked": report.tools_checked,
+                "updates_found": report.updates_found,
+                "failures": report.failures,
+                "metadata_only": true,
+                "installation_changed": false,
+            }),
+        );
+        Ok(report)
+    }
+
+    pub fn update_check(
+        &self,
+        tool_id: Option<&str>,
+        trigger: &str,
+        timeout_secs: u64,
+    ) -> Result<DiscoveryCycleReport, CoreError> {
+        let transport = LiveUpstreamTransport;
+        self.update_check_with_transport(&transport, tool_id, trigger, timeout_secs)
+    }
+
+    pub fn update_list(&self, exclude_tools: &[String]) -> Result<UpdatePlan, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        Ok(list_available_updates(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &host,
+            exclude_tools,
+        )?)
+    }
+
+    pub fn update_inspect(&self, tool_id: &str) -> Result<Option<UpdateCandidate>, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        Ok(inspect_single_tool_update(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &host,
+            tool_id,
+        )?)
+    }
+
+    pub fn update_execute_tool(
+        &mut self,
+        tool_id: &str,
+        confirmed: bool,
+    ) -> Result<UpdateExecutionReport, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        let mut provisioner = LiveContainerProvisioner {
+            containers: &mut self.containers,
+            repo_root: &self.repo_root,
+        };
+        Ok(execute_tool_update(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &mut provisioner,
+            &host,
+            tool_id,
+            confirmed,
+        )?)
+    }
+
+    pub fn update_execute_all(
+        &mut self,
+        exclude_tools: &[String],
+        selected_tools: Option<&[String]>,
+        confirmed: bool,
+    ) -> Result<UpdateExecutionReport, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        let mut provisioner = LiveContainerProvisioner {
+            containers: &mut self.containers,
+            repo_root: &self.repo_root,
+        };
+        Ok(execute_update_all(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &mut provisioner,
+            &host,
+            exclude_tools,
+            selected_tools,
+            confirmed,
+        )?)
+    }
+
+    pub fn update_history(&self, limit: usize) -> Result<Vec<ToolUpdateHistoryRow>, CoreError> {
+        Ok(list_update_history(&self.state_conn, limit)?)
+    }
+
+    pub fn update_schedule_status(&self) -> Result<ScheduleStatus, CoreError> {
+        Ok(evaluate_schedule(
+            &self.state_conn,
+            chrono::Utc::now(),
+            DEFAULT_DISCOVERY_INTERVAL_HOURS,
+        )
+        .map_err(DiscoverySchedulerError::from)?)
+    }
+
+    pub fn startup_update_report(&self) -> Result<StartupUpdateReport, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        Ok(build_startup_update_report(
+            &self.state_conn,
+            &cat,
+            &host,
+            chrono::Utc::now(),
+        )?)
+    }
+
+    pub fn defer_update(&self, tool_id: &str, until_iso: &str) -> Result<(), CoreError> {
+        Ok(defer_tool_update(&self.state_conn, tool_id, until_iso)?)
+    }
+
+    pub fn ignore_update_version(&self, tool_id: &str, version: &str) -> Result<(), CoreError> {
+        Ok(ignore_tool_version(&self.state_conn, tool_id, version)?)
     }
 }
 

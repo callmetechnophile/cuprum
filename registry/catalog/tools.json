@@ -1,0 +1,6293 @@
+{
+  "catalog_version": "1.0.0",
+  "generated_at": "2026-12-13T09:27:27.908128+00:00",
+  "excluded_externally_managed": [
+    "ANSYS",
+    "COMSOL"
+  ],
+  "total_tools": 138,
+  "tools": [
+    {
+      "id": "devsim",
+      "name": "DEVSIM",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "TCAD finite-volume semiconductor device simulator with Python scripting.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/devsim/devsim",
+        "release_url": "https://github.com/devsim/devsim/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:devsim"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "devsim",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gmsh",
+      "name": "Gmsh",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "3D finite element mesh generator with built-in CAD engine and post-processor.",
+      "source": {
+        "type": "git",
+        "repository": "https://gitlab.onelab.info/gmsh/gmsh",
+        "release_url": "https://gitlab.onelab.info/gmsh/gmsh/-/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gmsh / pypi:gmsh"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt+pip",
+        "package_name": "gmsh / pypi:gmsh",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "meshio",
+      "name": "meshio",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Input/output conversion across finite element mesh formats.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/nschloe/meshio",
+        "release_url": "https://github.com/nschloe/meshio/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:meshio"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "meshio",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "elmer_fem",
+      "name": "Elmer FEM",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Open-source multiphysics finite element solver suite.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ElmerCSC/elmerfem",
+        "release_url": "https://github.com/ElmerCSC/elmerfem/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:elmerfem-csc"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "elmerfem-csc",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "LGPL-2.1 / GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "moose",
+      "name": "MOOSE",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Multiphysics Object-Oriented Simulation Environment built on libMesh and PETSc.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/idaholab/moose",
+        "release_url": "https://github.com/idaholab/moose/releases",
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "source/conda"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/conda",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "LGPL-2.1",
+      "dependencies": [
+        "petsc",
+        "gcc",
+        "cmake"
+      ],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "petsc",
+      "name": "PETSc",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Portable, Extensible Toolkit for Scientific Computation for parallel PDEs.",
+      "source": {
+        "type": "git",
+        "repository": "https://gitlab.com/petsc/petsc",
+        "release_url": "https://gitlab.com/petsc/petsc/-/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:petsc-dev"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "petsc-dev",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-2-Clause",
+      "dependencies": [
+        "gcc",
+        "gfortran",
+        "make"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "sundials",
+      "name": "SUNDIALS",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Suite of Nonlinear and Differential/Algebraic Equation Solvers.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/llnl/sundials",
+        "release_url": "https://github.com/llnl/sundials/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:libsundials-dev"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "libsundials-dev",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "lammps",
+      "name": "LAMMPS",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Large-scale Atomic/Molecular Massively Parallel Simulator.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/lammps/lammps",
+        "release_url": "https://github.com/lammps/lammps/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:lammps"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "lammps",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-only",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "ase",
+      "name": "ASE",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Atomic Simulation Environment for setting up, running, and analyzing atomistic simulations.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/Atomic-Simulation-Environment/ase",
+        "release_url": "https://github.com/Atomic-Simulation-Environment/ase/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:ase"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "ase",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "LGPL-2.1-or-later",
+      "dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "ovito",
+      "name": "OVITO",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Scientific visualization and analysis for atomistic simulation data.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ovito-org/ovito",
+        "release_url": "https://github.com/ovito-org/ovito/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:ovito"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "ovito",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT (Python/Basic) / Proprietary (OVITO Pro)",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "quantum_espresso",
+      "name": "Quantum ESPRESSO",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Integrated suite for electronic-structure calculations and nanoscale materials modeling.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/QEF/q-e",
+        "release_url": "https://github.com/QEF/q-e/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:quantum-espresso"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "quantum-espresso",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gpaw",
+      "name": "GPAW",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Density-functional theory Python code based on projector-augmented wave method.",
+      "source": {
+        "type": "git",
+        "repository": "https://gitlab.com/gpaw/gpaw",
+        "release_url": "https://gitlab.com/gpaw/gpaw/-/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:gpaw"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "gpaw",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [
+        "python",
+        "ase",
+        "numpy",
+        "scipy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "openmm",
+      "name": "OpenMM",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "High-performance toolkit for molecular simulation with CPU and GPU acceleration.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/openmm/openmm",
+        "release_url": "https://github.com/openmm/openmm/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:openmm / conda-forge:openmm"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "openmm / conda-forge:openmm",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT / LGPL",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "numpy",
+      "name": "NumPy",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Fundamental package for N-dimensional array computing in Python.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/numpy/numpy",
+        "release_url": "https://github.com/numpy/numpy/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:numpy"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "numpy",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "scipy",
+      "name": "SciPy",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Algorithms for optimization, integration, interpolation, linear algebra, and signal processing.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/scipy/scipy",
+        "release_url": "https://github.com/scipy/scipy/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:scipy"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "scipy",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "sympy",
+      "name": "SymPy",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Python library for symbolic mathematics and analytical derivation.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/sympy/sympy",
+        "release_url": "https://github.com/sympy/sympy/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:sympy"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "sympy",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "jupyterlab",
+      "name": "JupyterLab",
+      "categories": [
+        "semiconductor_tcad"
+      ],
+      "description": "Web-based interactive development environment for notebooks, code, and scientific data.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/jupyterlab/jupyterlab",
+        "release_url": "https://github.com/jupyterlab/jupyterlab/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:jupyterlab"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "jupyterlab",
+        "container_image": "localhost/cuprum-tcad",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "xschem",
+      "name": "Xschem",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Hierarchical schematic capture and SPICE/Verilog/VHDL netlisting tool.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/StefanSchippers/xschem",
+        "release_url": "https://github.com/StefanSchippers/xschem/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:xschem / source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "xschem / source",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "ngspice",
+      "name": "ngspice",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Mixed-level and mixed-signal circuit simulator based on Spice3f5, Cider1b1, and Xspice.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ngspice/ngspice",
+        "release_url": "https://github.com/ngspice/ngspice/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:ngspice"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "ngspice",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "magic_vlsi",
+      "name": "Magic VLSI",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Interactive VLSI layout editor, circuit extractor, and DRC tool.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/RTimothyEdwards/magic",
+        "release_url": "https://github.com/RTimothyEdwards/magic/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:magic / source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "magic / source",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause / Berkeley",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "klayout",
+      "name": "KLayout",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "High-performance GDSII/OASIS layout viewer, editor, DRC, and LVS engine.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/KLayout/klayout",
+        "release_url": "https://github.com/KLayout/klayout/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:klayout / upstream deb"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "klayout / upstream deb",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "netgen",
+      "name": "Netgen",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Layout-versus-schematic (LVS) netlist comparison tool.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/RTimothyEdwards/netgen",
+        "release_url": "https://github.com/RTimothyEdwards/netgen/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-1.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "openvaf",
+      "name": "OpenVAF",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Next-generation Verilog-A compiler producing OSDI compact device models.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/pascalkuthe/OpenVAF",
+        "release_url": "https://github.com/pascalkuthe/OpenVAF/releases",
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "source/binary"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/binary",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [
+        "rust_cargo",
+        "clang_llvm"
+      ],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "cace",
+      "name": "CACE",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Circuit Automatic Characterization Engine for open-source analog IC workflows.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/efabless/cace",
+        "release_url": "https://github.com/efabless/cace/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:cace"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "cace",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "ngspice",
+        "xschem",
+        "magic_vlsi",
+        "netgen"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "iverilog",
+      "name": "Icarus Verilog",
+      "categories": [
+        "ic_design",
+        "fpga_rtl"
+      ],
+      "description": "Verilog simulation and synthesis compiler.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/steveicarus/iverilog",
+        "release_url": "https://github.com/steveicarus/iverilog/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:iverilog"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "iverilog",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "verilator",
+      "name": "Verilator",
+      "categories": [
+        "ic_design",
+        "fpga_rtl"
+      ],
+      "description": "Fast cycle-accurate SystemVerilog simulator and lint tool compiling RTL to C++/SystemC.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/verilator/verilator",
+        "release_url": "https://github.com/verilator/verilator/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:verilator"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "verilator",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "LGPL-3.0-only OR Artistic-2.0",
+      "dependencies": [
+        "gcc",
+        "make"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gtkwave",
+      "name": "GTKWave",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Electronic waveform viewer supporting VCD, FST, LXT, and GHW dumps.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/gtkwave/gtkwave",
+        "release_url": "https://github.com/gtkwave/gtkwave/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gtkwave"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gtkwave",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "sky130_pdk",
+      "name": "SkyWater SKY130 PDK",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Open-source 130nm CMOS Process Design Kit from SkyWater and Google.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/google/skywater-pdk",
+        "release_url": "https://github.com/google/skywater-pdk/releases",
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "git/open_pdks/ciel"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "git/open_pdks/ciel",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "git",
+        "python"
+      ],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "gf180mcu_pdk",
+      "name": "GF180MCU PDK",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Open-source 180nm GlobalFoundries MCU Process Design Kit.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/google/gf180mcu-pdk",
+        "release_url": "https://github.com/google/gf180mcu-pdk/releases",
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "git/open_pdks/ciel"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "git/open_pdks/ciel",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "git",
+        "python"
+      ],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "asap7_pdk",
+      "name": "ASAP7 PDK",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "Arizona State Predictive 7nm FinFET PDK for physical design research.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/The-OpenROAD-Project/asap7",
+        "release_url": "https://github.com/The-OpenROAD-Project/asap7/releases",
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "git"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "git",
+        "package_name": "git",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "git"
+      ],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "openroad_flow_scripts",
+      "name": "OpenROAD Flow Scripts",
+      "categories": [
+        "ic_design"
+      ],
+      "description": "End-to-end automated RTL-to-GDSII reference flow built around OpenROAD.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts",
+        "release_url": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "git/docker"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "git/docker",
+        "container_image": "localhost/cuprum-icdesign",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "openroad",
+        "yosys",
+        "opensta",
+        "klayout",
+        "make"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "yosys",
+      "name": "Yosys",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Open-source framework for Verilog RTL synthesis and formal frontends.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/YosysHQ/yosys",
+        "release_url": "https://github.com/YosysHQ/yosys/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:yosys"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "yosys",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "ISC",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "abc",
+      "name": "ABC",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Berkeley sequential logic synthesis and formal verification system.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/berkeley-abc/abc",
+        "release_url": "https://github.com/berkeley-abc/abc/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:berkeley-abc / source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "berkeley-abc / source",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-style / MIT-compatible",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "ghdl",
+      "name": "GHDL",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Open-source analyzer, compiler, and simulator for VHDL.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ghdl/ghdl",
+        "release_url": "https://github.com/ghdl/ghdl/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:ghdl"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "ghdl",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "surelog",
+      "name": "Surelog",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "SystemVerilog 2017 pre-processor, parser, elaborator, and UHDM modeler.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/chipsalliance/Surelog",
+        "release_url": "https://github.com/chipsalliance/Surelog/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source/cmake"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/cmake",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "verible",
+      "name": "Verible",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "SystemVerilog parser, style linter, and formatter.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/chipsalliance/verible",
+        "release_url": "https://github.com/chipsalliance/verible/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "upstream release"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "binary",
+        "package_name": "upstream release",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "symbiyosys",
+      "name": "SymbiYosys",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Front-end driver for Yosys-based formal hardware verification flows.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/YosysHQ/sby",
+        "release_url": "https://github.com/YosysHQ/sby/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source/pip"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/pip",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "ISC",
+      "dependencies": [
+        "yosys",
+        "z3",
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "z3",
+      "name": "Z3",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "High-performance theorem prover and SMT solver from Microsoft Research.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/Z3Prover/z3",
+        "release_url": "https://github.com/Z3Prover/z3/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:z3 / pypi:z3-solver"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "z3 / pypi:z3-solver",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "opensta",
+      "name": "OpenSTA",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Gate-level static timing analyzer for digital ASIC designs.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/The-OpenROAD-Project/OpenSTA",
+        "release_url": "https://github.com/The-OpenROAD-Project/OpenSTA/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source/cmake"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/cmake",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-only (dual commercial option)",
+      "dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "openroad",
+      "name": "OpenROAD",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Automated RTL-to-GDSII digital physical design engine.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/The-OpenROAD-Project/OpenROAD",
+        "release_url": "https://github.com/The-OpenROAD-Project/OpenROAD/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source/upstream deb"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/upstream deb",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "opensta",
+        "cmake",
+        "gcc"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "cocotb",
+      "name": "cocotb",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Coroutine-based cosimulation testbench environment for verifying VHDL/SystemVerilog in Python.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/cocotb/cocotb",
+        "release_url": "https://github.com/cocotb/cocotb/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:cocotb"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "cocotb",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python",
+        "make",
+        "iverilog"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "nextpnr",
+      "name": "nextpnr",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Portable FPGA place-and-route tool for Lattice iCE40, ECP5, and other architectures.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/YosysHQ/nextpnr",
+        "release_url": "https://github.com/YosysHQ/nextpnr/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:nextpnr-ice40 / source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "nextpnr-ice40 / source",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "ISC",
+      "dependencies": [
+        "yosys",
+        "icestorm",
+        "prjtrellis"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "icestorm",
+      "name": "Project IceStorm",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Reverse-engineered Lattice iCE40 FPGA bitstream documentation and packing tools.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/YosysHQ/icestorm",
+        "release_url": "https://github.com/YosysHQ/icestorm/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:fpga-icestorm"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "fpga-icestorm",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "ISC",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "prjtrellis",
+      "name": "Project Trellis",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Lattice ECP5 FPGA bitstream documentation and packing tools.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/YosysHQ/prjtrellis",
+        "release_url": "https://github.com/YosysHQ/prjtrellis/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:prjtrellis"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "prjtrellis",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "ISC (Database CC0-1.0)",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "prjxray",
+      "name": "Project X-Ray",
+      "categories": [
+        "fpga_rtl"
+      ],
+      "description": "Documenting Xilinx 7-Series FPGA bitstream format for open-source flows.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/f4pga/prjxray",
+        "release_url": "https://github.com/f4pga/prjxray/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source",
+        "container_image": "localhost/cuprum-fpga",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "ISC (Database CC0-1.0)",
+      "dependencies": [
+        "cmake",
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "kicad",
+      "name": "KiCad",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Cross-platform open-source electronics design automation suite for schematics and PCB layout.",
+      "source": {
+        "type": "git",
+        "repository": "https://gitlab.com/kicad/code/kicad",
+        "release_url": "https://gitlab.com/kicad/code/kicad/-/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:kicad"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "kicad",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "kikit",
+      "name": "KiKit",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Automation CLI and Python library for panelizing and exporting KiCad PCBs.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/yaqwsx/KiKit",
+        "release_url": "https://github.com/yaqwsx/KiKit/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:KiKit"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "KiKit",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "python",
+        "kicad"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "skidl",
+      "name": "SKiDL",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Python module for programmatically designing electronic circuit schematics.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/devbisme/skidl",
+        "release_url": "https://github.com/devbisme/skidl/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:skidl"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "skidl",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gerbonara",
+      "name": "Gerbonara",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Pure-Python library for reading, modifying, and writing Gerber and Excellon CNC files.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/jaseg/gerbonara",
+        "release_url": "https://github.com/jaseg/gerbonara/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:gerbonara"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "gerbonara",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "flatcam",
+      "name": "FlatCAM",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "2D computer-aided manufacturing tool converting Gerber/Excellon into CNC G-code.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/Denvi/FlatCAM",
+        "release_url": "https://github.com/Denvi/FlatCAM/releases",
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "source/pip"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/pip",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "freecad",
+      "name": "FreeCAD",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Open-source parametric 3D modeler for mechanical enclosures and PCB STEP integration.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/FreeCAD/FreeCAD",
+        "release_url": "https://github.com/FreeCAD/FreeCAD/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:freecad"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "freecad",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "LGPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "openems",
+      "name": "OpenEMS",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Free and open electromagnetic field solver using the EC-FDTD method.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/thliebig/openEMS-Project",
+        "release_url": "https://github.com/thliebig/openEMS-Project/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:openems / source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "openems / source",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [
+        "cmake",
+        "gcc",
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "qucs_s",
+      "name": "QUCS-S",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Quite Universal Circuit Simulator supporting ngspice, Xyce, and Qucsator backends.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ra3xdh/qucs_s",
+        "release_url": "https://github.com/ra3xdh/qucs_s/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "upstream deb / source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "upstream deb / source",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [
+        "ngspice"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "librepcb",
+      "name": "LibrePCB",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Free EDA software to develop printed circuit boards with unified library management.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/LibrePCB/LibrePCB",
+        "release_url": "https://github.com/LibrePCB/LibrePCB/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "upstream binary / flatpak"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "binary",
+        "package_name": "upstream binary / flatpak",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "pcb_tools",
+      "name": "pcb-tools",
+      "categories": [
+        "pcb_cad"
+      ],
+      "description": "Tools to work with PCB Gerber and Excellon data in Python.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/curtacircuitos/pcb-tools",
+        "release_url": "https://github.com/curtacircuitos/pcb-tools/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:pcb-tools"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "pcb-tools",
+        "container_image": "localhost/cuprum-pcb",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gcc",
+      "name": "GCC",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "GNU Compiler Collection for native and cross-target C/C++ compilation.",
+      "source": {
+        "type": "git",
+        "repository": "https://gcc.gnu.org/git/gcc.git",
+        "release_url": "https://gcc.gnu.org/git/gcc.git",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gcc g++"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gcc g++",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "clang_llvm",
+      "name": "Clang/LLVM",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "LLVM compiler infrastructure and Clang C/C++/Objective-C frontend.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/llvm/llvm-project",
+        "release_url": "https://github.com/llvm/llvm-project/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:clang lld"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "clang lld",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "arm_gnu_toolchain",
+      "name": "GNU Arm Toolchain",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Arm GNU Toolchain for bare-metal Cortex-M/R/A firmware compilation.",
+      "source": {
+        "type": "package",
+        "repository": null,
+        "release_url": null,
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gcc-arm-none-eabi / Arm tarball"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gcc-arm-none-eabi / Arm tarball",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0 / LGPL / Newlib",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "riscv_gnu_toolchain",
+      "name": "RISC-V GNU Toolchain",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "GNU C and C++ cross-compiler toolchain for RISC-V targets.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
+        "release_url": "https://github.com/riscv-collab/riscv-gnu-toolchain/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gcc-riscv64-unknown-elf / source"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gcc-riscv64-unknown-elf / source",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later / GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gdb",
+      "name": "GDB",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "GNU Source-Level Debugger including multiarch embedded target support.",
+      "source": {
+        "type": "git",
+        "repository": "https://sourceware.org/git/binutils-gdb.git",
+        "release_url": "https://sourceware.org/git/binutils-gdb.git",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gdb-multiarch"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gdb-multiarch",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "openocd",
+      "name": "OpenOCD",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Open On-Chip Debugger for JTAG/SWD programming and boundary-scan.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/openocd-org/openocd",
+        "release_url": "https://github.com/openocd-org/openocd/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:openocd"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "openocd",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "pyocd",
+      "name": "pyOCD",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Python library and CLI for programming and debugging Arm Cortex-M MCUs.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/pyocd/pyOCD",
+        "release_url": "https://github.com/pyocd/pyOCD/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:pyocd"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "pyocd",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "probe_rs",
+      "name": "probe-rs",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Modern Rust embedded debugging and flashing toolkit for ARM, RISC-V, and Xtensa.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/probe-rs/probe-rs",
+        "release_url": "https://github.com/probe-rs/probe-rs/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "cargo:probe-rs-tools"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "cargo",
+        "package_name": "probe-rs-tools",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "Apache-2.0 OR MIT",
+      "dependencies": [
+        "rust_cargo"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "esp_idf",
+      "name": "ESP-IDF",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Official IoT development framework for Espressif ESP32 series SoCs.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/espressif/esp-idf",
+        "release_url": "https://github.com/espressif/esp-idf/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "git + install.sh"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "git + install.sh",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "git",
+        "python",
+        "cmake",
+        "ninja",
+        "esptool"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "zephyr_rtos",
+      "name": "Zephyr RTOS",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Scalable real-time operating system for connected, resource-constrained embedded devices.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/zephyrproject-rtos/zephyr",
+        "release_url": "https://github.com/zephyrproject-rtos/zephyr/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "west"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "west",
+        "package_name": "west",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "west",
+        "cmake",
+        "ninja",
+        "python",
+        "git"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "freertos",
+      "name": "FreeRTOS",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Market-leading real-time operating system kernel for microcontrollers.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/FreeRTOS/FreeRTOS-Kernel",
+        "release_url": "https://github.com/FreeRTOS/FreeRTOS-Kernel/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "git"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "git",
+        "package_name": "git",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "git",
+        "cmake"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "platformio_core",
+      "name": "PlatformIO Core",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Cross-platform CLI build system, library manager, and test runner for embedded firmware.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/platformio/platformio-core",
+        "release_url": "https://github.com/platformio/platformio-core/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:platformio"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "platformio",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "west",
+      "name": "West",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Multiple-repository management and build orchestration CLI for Zephyr RTOS.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/zephyrproject-rtos/west",
+        "release_url": "https://github.com/zephyrproject-rtos/west/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:west"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "west",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "git"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "esptool",
+      "name": "esptool",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Python serial utility to communicate with the ROM bootloader in Espressif chips.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/espressif/esptool",
+        "release_url": "https://github.com/espressif/esptool/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:esptool"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "esptool",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [
+        "python",
+        "pyserial"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "dfu_util",
+      "name": "dfu-util",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Host-side implementation of the USB Device Firmware Upgrade specification.",
+      "source": {
+        "type": "git",
+        "repository": "https://git.code.sf.net/p/dfu-util/dfu-util",
+        "release_url": "https://git.code.sf.net/p/dfu-util/dfu-util",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:dfu-util"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "dfu-util",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "avrdude",
+      "name": "avrdude",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Utility to download/upload/manipulate ROM and EEPROM contents of AVR microcontrollers.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/avrdudes/avrdude",
+        "release_url": "https://github.com/avrdudes/avrdude/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:avrdude"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "avrdude",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "renode",
+      "name": "Renode",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Antmicro virtual development framework for complex multi-node embedded systems.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/renode/renode",
+        "release_url": "https://github.com/renode/renode/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "upstream deb / tarball"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "binary",
+        "package_name": "upstream deb / tarball",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "qemu",
+      "name": "QEMU",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Generic and open-source machine emulator and virtualizer.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/qemu/qemu",
+        "release_url": "https://github.com/qemu/qemu/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:qemu-system"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "qemu-system",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-only",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "simavr",
+      "name": "simavr",
+      "categories": [
+        "embedded_firmware"
+      ],
+      "description": "Lean, mean, and hackable AVR microcontroller simulator.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/buserror/simavr",
+        "release_url": "https://github.com/buserror/simavr/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:simavr"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "simavr",
+        "container_image": "localhost/cuprum-embedded",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Python 3 interpreter and standard library.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/python/cpython",
+        "release_url": "https://github.com/python/cpython/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:python3"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "python3",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "PSF-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "rust_cargo",
+      "name": "Rust/Cargo",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Rust compiler and Cargo package manager.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/rust-lang/rust",
+        "release_url": "https://github.com/rust-lang/rust/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "rustup"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "rustup",
+        "package_name": "rustup",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT OR Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "go",
+      "name": "Go",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Go programming language compiler and tooling.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/golang/go",
+        "release_url": "https://github.com/golang/go/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:golang-go"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "golang-go",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "java_jdk",
+      "name": "Java JDK",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "OpenJDK Java Development Kit.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/openjdk/jdk",
+        "release_url": "https://github.com/openjdk/jdk/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:default-jdk"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "default-jdk",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Asynchronous event-driven JavaScript runtime and npm package manager.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/nodejs/node",
+        "release_url": "https://github.com/nodejs/node/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:nodejs npm"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "nodejs npm",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "cmake",
+      "name": "CMake",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Cross-platform family of tools designed to build, test, and package software.",
+      "source": {
+        "type": "git",
+        "repository": "https://gitlab.kitware.com/cmake/cmake",
+        "release_url": "https://gitlab.kitware.com/cmake/cmake/-/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:cmake"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "cmake",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "ninja",
+      "name": "Ninja",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Small build system with a focus on speed.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ninja-build/ninja",
+        "release_url": "https://github.com/ninja-build/ninja/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:ninja-build"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "ninja-build",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "meson",
+      "name": "Meson",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Open-source build system meant to be fast and user-friendly.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/mesonbuild/meson",
+        "release_url": "https://github.com/mesonbuild/meson/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:meson / pypi:meson"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "meson / pypi:meson",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "ninja"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "make",
+      "name": "Make",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "GNU Make automation tool for compiling and linking programs.",
+      "source": {
+        "type": "package",
+        "repository": null,
+        "release_url": null,
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:make"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "make",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "llvm_mlir",
+      "name": "LLVM/MLIR",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Multi-Level Intermediate Representation and LLVM compiler infrastructure.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/llvm/llvm-project",
+        "release_url": "https://github.com/llvm/llvm-project/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:mlir-tools / llvm-dev"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "mlir-tools / llvm-dev",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "dependencies": [
+        "clang_llvm"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gnu_binutils",
+      "name": "GNU Binutils",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "GNU assembler, linker, objdump, and binary manipulation utilities.",
+      "source": {
+        "type": "git",
+        "repository": "https://sourceware.org/git/binutils-gdb.git",
+        "release_url": "https://sourceware.org/git/binutils-gdb.git",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:binutils"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "binutils",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gfortran",
+      "name": "GFortran",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "GNU Fortran compiler frontend in GCC.",
+      "source": {
+        "type": "git",
+        "repository": "https://gcc.gnu.org/git/gcc.git",
+        "release_url": "https://gcc.gnu.org/git/gcc.git",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gfortran"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gfortran",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "nasm",
+      "name": "NASM",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "Netwide Assembler for x86/x86-64 architectures.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/netwide-assembler/nasm",
+        "release_url": "https://github.com/netwide-assembler/nasm/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:nasm"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "nasm",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-2-Clause",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "riscv_assembler",
+      "name": "RISC-V Assembler",
+      "categories": [
+        "programming_build"
+      ],
+      "description": "RISC-V GNU assembler (riscv64-unknown-elf-as) from RISC-V Binutils.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
+        "release_url": "https://github.com/riscv-collab/riscv-gnu-toolchain/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:binutils-riscv64-unknown-elf"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "binutils-riscv64-unknown-elf",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "categories": [
+        "programming_build",
+        "infrastructure_devops"
+      ],
+      "description": "Distributed version control system.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/git/git",
+        "release_url": "https://github.com/git/git/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:git"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "git",
+        "container_image": "localhost/cuprum-toolchain",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-only",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "sigrok",
+      "name": "Sigrok",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Portable, cross-platform signal analysis CLI (sigrok-cli) and libsigrok.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/sigrokproject/sigrok-cli",
+        "release_url": "https://github.com/sigrokproject/sigrok-cli/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:sigrok-cli"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "sigrok-cli",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "pulseview",
+      "name": "PulseView",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Qt-based logic analyzer, oscilloscope, and MSO GUI for sigrok.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/sigrokproject/pulseview",
+        "release_url": "https://github.com/sigrokproject/pulseview/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:pulseview"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "pulseview",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "openhtf",
+      "name": "OpenHTF",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Google Python hardware testing framework for automated DUT stations.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/google/openhtf",
+        "release_url": "https://github.com/google/openhtf/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:openhtf"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "openhtf",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "pyvisa",
+      "name": "PyVISA",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Python frontend for VISA instrument control over USB, GPIB, Serial, and Ethernet.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/pyvisa/pyvisa",
+        "release_url": "https://github.com/pyvisa/pyvisa/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:pyvisa pyvisa-py"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "pyvisa pyvisa-py",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "MIT",
+      "dependencies": [
+        "python",
+        "pyserial"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "pyserial",
+      "name": "PySerial",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Python serial port access module.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/pyserial/pyserial",
+        "release_url": "https://github.com/pyserial/pyserial/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:pyserial"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "pyserial",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "saleae_logic",
+      "name": "Saleae Logic Software",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Saleae Logic 2 software for Saleae USB logic analyzers.",
+      "source": {
+        "type": "package",
+        "repository": null,
+        "release_url": null,
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "external-download"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "manual",
+        "package_name": "external-download",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "Proprietary (Saleae EULA)",
+      "dependencies": [],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "wireshark",
+      "name": "Wireshark",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Network and USB protocol analyzer (with tshark CLI).",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/wireshark/wireshark",
+        "release_url": "https://github.com/wireshark/wireshark/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:tshark wireshark"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "tshark wireshark",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "usbutils",
+      "name": "USButils",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Linux lsusb and USB descriptor diagnostic utilities.",
+      "source": {
+        "type": "git",
+        "repository": "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usbutils.git/",
+        "release_url": "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usbutils.git/",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:usbutils"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "usbutils",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "udev_tools",
+      "name": "udev tools",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "systemd-udev device management utilities (udevadm) for hardware rule setup.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/systemd/systemd",
+        "release_url": "https://github.com/systemd/systemd/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:udev"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "udev",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "LGPL-2.1-or-later / GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "iperf3",
+      "name": "iperf3",
+      "categories": [
+        "instrumentation"
+      ],
+      "description": "Active measurement tool for maximum achievable IP network bandwidth.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/esnet/iperf",
+        "release_url": "https://github.com/esnet/iperf/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:iperf3"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "iperf3",
+        "container_image": "localhost/cuprum-instrumentation",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "BSD-3-Clause-LBNL",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gnuradio",
+      "name": "GNU Radio",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "Free and open-source software development toolkit providing signal processing blocks for SDR.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/gnuradio/gnuradio",
+        "release_url": "https://github.com/gnuradio/gnuradio/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gnuradio"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gnuradio",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gqrx",
+      "name": "Gqrx",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "Open-source software defined radio receiver powered by GNU Radio and Qt.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/gqrx-sdr/gqrx",
+        "release_url": "https://github.com/gqrx-sdr/gqrx/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gqrx-sdr"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gqrx-sdr",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": true,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [
+        "gnuradio",
+        "gr_osmosdr"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "soapysdr",
+      "name": "SoapySDR",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "Vendor and platform neutral SDR support library.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/pothosware/SoapySDR",
+        "release_url": "https://github.com/pothosware/SoapySDR/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:soapysdr-tools libsoapysdr-dev"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "soapysdr-tools libsoapysdr-dev",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "BSL-1.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gr_osmosdr",
+      "name": "gr-osmosdr",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "GNU Radio source/sink block supporting RTL-SDR, HackRF, BladeRF, and SoapySDR.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/osmocom/gr-osmosdr",
+        "release_url": "https://github.com/osmocom/gr-osmosdr/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:gr-osmosdr"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "gr-osmosdr",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": true
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [
+        "gnuradio",
+        "soapysdr"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "liquid_dsp",
+      "name": "liquid-dsp",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "Signal processing library for software-defined radio written in C.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/jgaeddert/liquid-dsp",
+        "release_url": "https://github.com/jgaeddert/liquid-dsp/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:libliquid-dev"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "libliquid-dev",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "gcc"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "gnu_octave",
+      "name": "GNU Octave",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "High-level numerical computation language largely compatible with MATLAB.",
+      "source": {
+        "type": "git",
+        "repository": "https://hg.octave.org/octave",
+        "release_url": "https://hg.octave.org/octave",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:octave"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "octave",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "scikit_rf",
+      "name": "scikit-rf",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "Object-oriented Python package for RF/Microwave engineering (S-parameters, Touchstone, VNA).",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/scikit-rf/scikit-rf",
+        "release_url": "https://github.com/scikit-rf/scikit-rf/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:scikit-rf"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "scikit-rf",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "python_sci_stack",
+      "name": "Python Scientific Computing Stack",
+      "categories": [
+        "rf_dsp"
+      ],
+      "description": "Curated scientific computing Python environment bundle referencing NumPy, SciPy, SymPy, and Matplotlib.",
+      "source": {
+        "type": "package",
+        "repository": null,
+        "release_url": "https://pypi.org/project/numpy scipy sympy matplotlib pandas/",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:numpy scipy sympy matplotlib pandas"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "numpy scipy sympy matplotlib pandas",
+        "container_image": "localhost/cuprum-rf-dsp",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause / PSF",
+      "dependencies": [
+        "python",
+        "numpy",
+        "scipy",
+        "sympy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "pytorch",
+      "name": "PyTorch",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "Tensors and dynamic neural networks in Python with strong GPU acceleration.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/pytorch/pytorch",
+        "release_url": "https://github.com/pytorch/pytorch/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:torch"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "torch",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "onnxruntime",
+      "name": "ONNX Runtime",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "Cross-platform inference and training accelerator for ONNX models.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/microsoft/onnxruntime",
+        "release_url": "https://github.com/microsoft/onnxruntime/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:onnxruntime"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "onnxruntime",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "litert",
+      "name": "TensorFlow Lite / LiteRT",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "Google high-performance runtime for on-device and embedded AI inference.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/google-ai-edge/LiteRT",
+        "release_url": "https://github.com/google-ai-edge/LiteRT/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:ai-edge-litert"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "ai-edge-litert",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "opencv",
+      "name": "OpenCV",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "Open Source Computer Vision and image processing library.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/opencv/opencv",
+        "release_url": "https://github.com/opencv/opencv/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:opencv-python-headless"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "opencv-python-headless",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "numpy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "scikit_learn",
+      "name": "scikit-learn",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "Machine learning in Python for classification, regression, and clustering.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/scikit-learn/scikit-learn",
+        "release_url": "https://github.com/scikit-learn/scikit-learn/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:scikit-learn"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "scikit-learn",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-3-Clause",
+      "dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "hf_transformers",
+      "name": "Hugging Face Transformers",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "State-of-the-art pretrained transformer models for PyTorch and JAX.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/huggingface/transformers",
+        "release_url": "https://github.com/huggingface/transformers/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:transformers"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "transformers",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "pytorch"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "apache_tvm",
+      "name": "Apache TVM",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "Open deep learning compiler stack for CPUs, GPUs, and specialized accelerators.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/apache/tvm",
+        "release_url": "https://github.com/apache/tvm/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source/pypi:apache-tvm"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "apache-tvm",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "cmake",
+        "clang_llvm"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "llama_cpp",
+      "name": "llama.cpp",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "LLM inference in pure C/C++ with minimal dependencies and quantized CPU/GPU execution.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ggml-org/llama.cpp",
+        "release_url": "https://github.com/ggml-org/llama.cpp/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "source/cmake"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "source",
+        "package_name": "source/cmake",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "jax",
+      "name": "JAX",
+      "categories": [
+        "ai_ml"
+      ],
+      "description": "Composable transformations of Python+NumPy programs with XLA compilation.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/jax-ml/jax",
+        "release_url": "https://github.com/jax-ml/jax/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:jax"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "jax",
+        "container_image": "localhost/cuprum-aiml",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "podman",
+      "name": "Podman",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Daemonless OCI container engine for managing pods, containers, and volumes.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/containers/podman",
+        "release_url": "https://github.com/containers/podman/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:podman"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "podman",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "buildah",
+      "name": "Buildah",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Tool that facilitates building OCI container images without a daemon.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/containers/buildah",
+        "release_url": "https://github.com/containers/buildah/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:buildah"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "buildah",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "skopeo",
+      "name": "Skopeo",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Command-line utility for inspecting, signing, and copying container images.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/containers/skopeo",
+        "release_url": "https://github.com/containers/skopeo/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:skopeo"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "skopeo",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "openssh",
+      "name": "OpenSSH",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "OpenSSH client and server utilities for encrypted remote access and tunneling.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/openssh/openssh-portable",
+        "release_url": "https://github.com/openssh/openssh-portable/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:openssh-client"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "openssh-client",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "BSD-style",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "ansible",
+      "name": "Ansible",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Agentless IT and workstation automation engine.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/ansible/ansible",
+        "release_url": "https://github.com/ansible/ansible/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:ansible-core / apt:ansible"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "ansible-core / apt:ansible",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-3.0-or-later",
+      "dependencies": [
+        "python",
+        "openssh"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "opentofu",
+      "name": "Terraform / OpenTofu",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Open-source Infrastructure as Code tool (OpenTofu, Linux Foundation fork of Terraform).",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/opentofu/opentofu",
+        "release_url": "https://github.com/opentofu/opentofu/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "upstream deb / binary"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "binary",
+        "package_name": "upstream deb / binary",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MPL-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "k3s",
+      "name": "Kubernetes / k3s Tools",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Lightweight certified Kubernetes distribution and kubectl tooling.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/k3s-io/k3s",
+        "release_url": "https://github.com/k3s-io/k3s/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "upstream binary"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "binary",
+        "package_name": "upstream binary",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "prometheus",
+      "name": "Prometheus",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Open-source systems monitoring and time-series alerting toolkit.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/prometheus/prometheus",
+        "release_url": "https://github.com/prometheus/prometheus/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:prometheus / upstream tarball"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "prometheus / upstream tarball",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "grafana",
+      "name": "Grafana",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Open-source analytics and interactive monitoring visualization platform.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/grafana/grafana",
+        "release_url": "https://github.com/grafana/grafana/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "upstream deb"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "binary",
+        "package_name": "upstream deb",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "AGPL-3.0-only",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "tmux",
+      "name": "tmux",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Terminal multiplexer for persistent sessions and split panes.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/tmux/tmux",
+        "release_url": "https://github.com/tmux/tmux/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:tmux"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "tmux",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "ISC",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "neovim",
+      "name": "Neovim",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Hyperextensible Vim-based text editor.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/neovim/neovim",
+        "release_url": "https://github.com/neovim/neovim/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:neovim"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "neovim",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "vscode_server",
+      "name": "VS Code Server",
+      "categories": [
+        "infrastructure_devops"
+      ],
+      "description": "Microsoft Visual Studio Code remote server backend for IDE tunnels/WSL.",
+      "source": {
+        "type": "package",
+        "repository": null,
+        "release_url": null,
+        "official_source_verified": false,
+        "verification_status": "requires_validation",
+        "package_source": "Microsoft official installer"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "manual",
+        "package_name": "Microsoft official installer",
+        "container_image": "localhost/cuprum-infra",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Proprietary (Microsoft VS Code License)",
+      "dependencies": [],
+      "verification_status": "requires_validation"
+    },
+    {
+      "id": "pandoc",
+      "name": "Pandoc",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Universal markup and technical document converter.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/jgm/pandoc",
+        "release_url": "https://github.com/jgm/pandoc/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:pandoc"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "pandoc",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "GPL-2.0-or-later",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "texlive",
+      "name": "TeX Live",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Comprehensive TeX/LaTeX document production system.",
+      "source": {
+        "type": "package",
+        "repository": null,
+        "release_url": null,
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:texlive-latex-recommended"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "texlive-latex-recommended",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "LPPL / GPL / Collection",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "typst",
+      "name": "Typst",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Fast markup-based typesetting system written in Rust.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/typst/typst",
+        "release_url": "https://github.com/typst/typst/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "cargo:typst-cli / upstream release"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "cargo",
+        "package_name": "typst-cli / upstream release",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "rust_cargo"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "graphviz",
+      "name": "Graphviz",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Open-source graph visualization software for circuit/architecture diagrams.",
+      "source": {
+        "type": "git",
+        "repository": "https://gitlab.com/graphviz/graphviz",
+        "release_url": "https://gitlab.com/graphviz/graphviz/-/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:graphviz"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "graphviz",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "EPL-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "mermaid_cli",
+      "name": "Mermaid CLI",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Command-line interface for rendering Mermaid diagrams to SVG/PNG/PDF.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/mermaid-js/mermaid-cli",
+        "release_url": "https://github.com/mermaid-js/mermaid-cli/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "npm:@mermaid-js/mermaid-cli"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "npm",
+        "package_name": "@mermaid-js/mermaid-cli",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "nodejs"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "libreoffice_headless",
+      "name": "LibreOffice Headless",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Headless LibreOffice conversion engine for DOCX/XLSX/PPTX/PDF automation.",
+      "source": {
+        "type": "git",
+        "repository": "https://git.libreoffice.org/core",
+        "release_url": "https://git.libreoffice.org/core",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:libreoffice-nogui"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "libreoffice-nogui",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MPL-2.0",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Self-contained, serverless, zero-configuration transactional SQL database engine.",
+      "source": {
+        "type": "package",
+        "repository": null,
+        "release_url": null,
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:sqlite3 libsqlite3-dev"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "sqlite3 libsqlite3-dev",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Public Domain",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "postgresql_client",
+      "name": "PostgreSQL Client",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "PostgreSQL interactive terminal (psql) and client utilities.",
+      "source": {
+        "type": "git",
+        "repository": "https://git.postgresql.org/git/postgresql.git",
+        "release_url": "https://git.postgresql.org/git/postgresql.git",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "apt:postgresql-client"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "apt",
+        "package_name": "postgresql-client",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "PostgreSQL",
+      "dependencies": [],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "duckdb",
+      "name": "DuckDB",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "In-process analytical SQL database management system.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/duckdb/duckdb",
+        "release_url": "https://github.com/duckdb/duckdb/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:duckdb / upstream cli"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "duckdb / upstream cli",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "MIT",
+      "dependencies": [
+        "python"
+      ],
+      "verification_status": "partially_verified"
+    },
+    {
+      "id": "dvc",
+      "name": "DVC",
+      "categories": [
+        "documentation_data"
+      ],
+      "description": "Version control system for large datasets, simulation outputs, and ML pipelines.",
+      "source": {
+        "type": "git",
+        "repository": "https://github.com/treeverse/dvc",
+        "release_url": "https://github.com/treeverse/dvc/releases",
+        "official_source_verified": false,
+        "verification_status": "partially_verified",
+        "package_source": "pypi:dvc"
+      },
+      "version": {
+        "installed_version": null,
+        "latest_available_version": null,
+        "last_checked_at": "2026-12-13T01:35:00+05:30",
+        "last_successful_check_at": null,
+        "update_available": false
+      },
+      "installation": {
+        "method": "pip",
+        "package_name": "dvc",
+        "container_image": "localhost/cuprum-docs",
+        "container_tag": "latest",
+        "container_digest": null
+      },
+      "compatibility": {
+        "debian_versions": [
+          "debian-13-trixie"
+        ],
+        "architectures": [
+          "amd64"
+        ],
+        "gui_required": false,
+        "gpu_required": false,
+        "hardware_access_required": false
+      },
+      "license": "Apache-2.0",
+      "dependencies": [
+        "python",
+        "git"
+      ],
+      "verification_status": "partially_verified"
+    }
+  ]
+}

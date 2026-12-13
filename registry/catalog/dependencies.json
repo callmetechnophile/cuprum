@@ -1,0 +1,921 @@
+{
+  "generated_at": "2026-12-13T09:27:27.908128+00:00",
+  "dependencies": {
+    "devsim": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [
+        "libstdc++6",
+        "libgomp1"
+      ],
+      "installation_method": "pip"
+    },
+    "gmsh": {
+      "tool_dependencies": [],
+      "system_libraries": [
+        "libglu1-mesa",
+        "libxrender1"
+      ],
+      "installation_method": "apt+pip"
+    },
+    "meshio": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "elmer_fem": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "moose": {
+      "tool_dependencies": [
+        "petsc",
+        "gcc",
+        "cmake"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "petsc": {
+      "tool_dependencies": [
+        "gcc",
+        "gfortran",
+        "make"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "sundials": {
+      "tool_dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "lammps": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "ase": {
+      "tool_dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "ovito": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "quantum_espresso": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gpaw": {
+      "tool_dependencies": [
+        "python",
+        "ase",
+        "numpy",
+        "scipy"
+      ],
+      "system_libraries": [
+        "libxc-dev"
+      ],
+      "installation_method": "pip"
+    },
+    "openmm": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "numpy": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "scipy": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "sympy": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "jupyterlab": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "xschem": {
+      "tool_dependencies": [],
+      "system_libraries": [
+        "tcl",
+        "tk",
+        "libcairo2"
+      ],
+      "installation_method": "apt"
+    },
+    "ngspice": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "magic_vlsi": {
+      "tool_dependencies": [],
+      "system_libraries": [
+        "tcl",
+        "tk",
+        "libglu1-mesa"
+      ],
+      "installation_method": "apt"
+    },
+    "klayout": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "netgen": {
+      "tool_dependencies": [],
+      "system_libraries": [
+        "tcl",
+        "tk"
+      ],
+      "installation_method": "source"
+    },
+    "openvaf": {
+      "tool_dependencies": [
+        "rust_cargo",
+        "clang_llvm"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "cace": {
+      "tool_dependencies": [
+        "python",
+        "ngspice",
+        "xschem",
+        "magic_vlsi",
+        "netgen"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "iverilog": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "verilator": {
+      "tool_dependencies": [
+        "gcc",
+        "make"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gtkwave": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "sky130_pdk": {
+      "tool_dependencies": [
+        "git",
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "gf180mcu_pdk": {
+      "tool_dependencies": [
+        "git",
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "asap7_pdk": {
+      "tool_dependencies": [
+        "git"
+      ],
+      "system_libraries": [],
+      "installation_method": "git"
+    },
+    "openroad_flow_scripts": {
+      "tool_dependencies": [
+        "openroad",
+        "yosys",
+        "opensta",
+        "klayout",
+        "make"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "yosys": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "abc": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "ghdl": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "surelog": {
+      "tool_dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "verible": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "binary"
+    },
+    "symbiyosys": {
+      "tool_dependencies": [
+        "yosys",
+        "z3",
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "z3": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "opensta": {
+      "tool_dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "openroad": {
+      "tool_dependencies": [
+        "opensta",
+        "cmake",
+        "gcc"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "cocotb": {
+      "tool_dependencies": [
+        "python",
+        "make",
+        "iverilog"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "nextpnr": {
+      "tool_dependencies": [
+        "yosys",
+        "icestorm",
+        "prjtrellis"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "icestorm": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "prjtrellis": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "prjxray": {
+      "tool_dependencies": [
+        "cmake",
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "kicad": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "kikit": {
+      "tool_dependencies": [
+        "python",
+        "kicad"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "skidl": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "gerbonara": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "flatcam": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "freecad": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "openems": {
+      "tool_dependencies": [
+        "cmake",
+        "gcc",
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "qucs_s": {
+      "tool_dependencies": [
+        "ngspice"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "librepcb": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "binary"
+    },
+    "pcb_tools": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "gcc": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "clang_llvm": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "arm_gnu_toolchain": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "riscv_gnu_toolchain": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gdb": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "openocd": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "pyocd": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "probe_rs": {
+      "tool_dependencies": [
+        "rust_cargo"
+      ],
+      "system_libraries": [],
+      "installation_method": "cargo"
+    },
+    "esp_idf": {
+      "tool_dependencies": [
+        "git",
+        "python",
+        "cmake",
+        "ninja",
+        "esptool"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "zephyr_rtos": {
+      "tool_dependencies": [
+        "west",
+        "cmake",
+        "ninja",
+        "python",
+        "git"
+      ],
+      "system_libraries": [],
+      "installation_method": "west"
+    },
+    "freertos": {
+      "tool_dependencies": [
+        "git",
+        "cmake"
+      ],
+      "system_libraries": [],
+      "installation_method": "git"
+    },
+    "platformio_core": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "west": {
+      "tool_dependencies": [
+        "python",
+        "git"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "esptool": {
+      "tool_dependencies": [
+        "python",
+        "pyserial"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "dfu_util": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "avrdude": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "renode": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "binary"
+    },
+    "qemu": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "simavr": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "python": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "rust_cargo": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "rustup"
+    },
+    "go": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "java_jdk": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "nodejs": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "cmake": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "ninja": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "meson": {
+      "tool_dependencies": [
+        "python",
+        "ninja"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "make": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "llvm_mlir": {
+      "tool_dependencies": [
+        "clang_llvm"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gnu_binutils": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gfortran": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "nasm": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "riscv_assembler": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "git": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "sigrok": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "pulseview": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "openhtf": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "pyvisa": {
+      "tool_dependencies": [
+        "python",
+        "pyserial"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "pyserial": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "saleae_logic": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "manual"
+    },
+    "wireshark": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "usbutils": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "udev_tools": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "iperf3": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gnuradio": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gqrx": {
+      "tool_dependencies": [
+        "gnuradio",
+        "gr_osmosdr"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "soapysdr": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gr_osmosdr": {
+      "tool_dependencies": [
+        "gnuradio",
+        "soapysdr"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "liquid_dsp": {
+      "tool_dependencies": [
+        "gcc"
+      ],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "gnu_octave": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "scikit_rf": {
+      "tool_dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "python_sci_stack": {
+      "tool_dependencies": [
+        "python",
+        "numpy",
+        "scipy",
+        "sympy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "pytorch": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "onnxruntime": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "litert": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "opencv": {
+      "tool_dependencies": [
+        "python",
+        "numpy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "scikit_learn": {
+      "tool_dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "hf_transformers": {
+      "tool_dependencies": [
+        "python",
+        "pytorch"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "apache_tvm": {
+      "tool_dependencies": [
+        "python",
+        "cmake",
+        "clang_llvm"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "llama_cpp": {
+      "tool_dependencies": [
+        "cmake",
+        "gcc"
+      ],
+      "system_libraries": [],
+      "installation_method": "source"
+    },
+    "jax": {
+      "tool_dependencies": [
+        "python",
+        "numpy",
+        "scipy"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "podman": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "buildah": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "skopeo": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "openssh": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "ansible": {
+      "tool_dependencies": [
+        "python",
+        "openssh"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "opentofu": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "binary"
+    },
+    "k3s": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "binary"
+    },
+    "prometheus": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "grafana": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "binary"
+    },
+    "tmux": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "neovim": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "vscode_server": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "manual"
+    },
+    "pandoc": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "texlive": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "typst": {
+      "tool_dependencies": [
+        "rust_cargo"
+      ],
+      "system_libraries": [],
+      "installation_method": "cargo"
+    },
+    "graphviz": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "mermaid_cli": {
+      "tool_dependencies": [
+        "nodejs"
+      ],
+      "system_libraries": [],
+      "installation_method": "npm"
+    },
+    "libreoffice_headless": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "sqlite": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "postgresql_client": {
+      "tool_dependencies": [],
+      "system_libraries": [],
+      "installation_method": "apt"
+    },
+    "duckdb": {
+      "tool_dependencies": [
+        "python"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    },
+    "dvc": {
+      "tool_dependencies": [
+        "python",
+        "git"
+      ],
+      "system_libraries": [],
+      "installation_method": "pip"
+    }
+  }
+}

@@ -1,10 +1,53 @@
 //! Authoritative Cuprum CLI binary entrypoint.
 
+use std::io::IsTerminal;
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match cuprum_cli::run_cli(&args, None).await {
         Ok(val) => {
+            // Non-blocking startup notification banner on interactive terminal (or explicit flag/env)
+            let show_banner = args.iter().any(|a| a == "--banner")
+                || std::env::var("CUPRUM_SHOW_STARTUP_BANNER").as_deref() == Ok("1")
+                || (std::io::stderr().is_terminal()
+                    && !args.iter().any(|a| a == "--help" || a == "-h" || a == "notifications" || a == "update"));
+
+            if show_banner {
+                if let Some(report) = val.get("formatted_report").and_then(|v| v.as_str()) {
+                    if args.first().map(String::as_str) == Some("notifications") {
+                        println!("{report}");
+                        return;
+                    }
+                }
+                if args.first().map(String::as_str) != Some("notifications") {
+                    let sock = args
+                        .windows(2)
+                        .find_map(|w| if w[0] == "--socket" { Some(w[1].clone()) } else { None });
+                    let pipe = args
+                        .windows(2)
+                        .find_map(|w| if w[0] == "--pipe" { Some(w[1].clone()) } else { None });
+                    let endpoint = cuprum_cli::ClientEndpoint::discover(sock, pipe);
+                    if let Ok(Ok(notif)) = tokio::time::timeout(
+                        std::time::Duration::from_millis(250),
+                        endpoint.call("startup_notifications", serde_json::json!({})),
+                    )
+                    .await
+                    {
+                        if let Some(summary) = notif.get("summary_line").and_then(|v| v.as_str()) {
+                            let updates = notif.get("updates_available").and_then(|v| v.as_u64()).unwrap_or(0);
+                            if updates > 0 {
+                                if let Some(banner) = notif.get("formatted_report").and_then(|v| v.as_str()) {
+                                    eprintln!("{banner}\n");
+                                }
+                            } else {
+                                eprintln!("[cuprum] {}", summary.lines().next().unwrap_or(summary));
+                            }
+                        }
+                    }
+                }
+            }
+
             if let Some(help) = val.get("help").and_then(|v| v.as_str()) {
                 println!("{help}");
             } else {

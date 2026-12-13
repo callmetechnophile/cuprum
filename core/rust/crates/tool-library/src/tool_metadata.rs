@@ -1,0 +1,138 @@
+use serde::{Deserialize, Serialize};
+use version_discovery_engine::{DiscoveryAdapterKind, ToolSourceSpec};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CanonicalCatalogFile {
+    pub catalog_version: String,
+    pub generated_at: String,
+    pub excluded_externally_managed: Vec<String>,
+    pub total_tools: usize,
+    pub tools: Vec<CatalogToolRecord>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogToolRecord {
+    pub id: String,
+    pub name: String,
+    pub categories: Vec<String>,
+    pub description: String,
+    pub source: CatalogSource,
+    pub version: CatalogVersion,
+    pub installation: CatalogInstallation,
+    pub compatibility: CatalogCompatibility,
+    pub license: Option<String>,
+    pub dependencies: Vec<String>,
+    pub verification_status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogSource {
+    #[serde(rename = "type")]
+    pub source_type: String,
+    pub repository: Option<String>,
+    pub release_url: Option<String>,
+    pub official_source_verified: bool,
+    pub verification_status: String,
+    #[serde(default)]
+    pub package_source: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogVersion {
+    pub installed_version: Option<String>,
+    pub latest_available_version: Option<String>,
+    pub last_checked_at: Option<String>,
+    pub last_successful_check_at: Option<String>,
+    pub update_available: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogInstallation {
+    pub method: Option<String>,
+    pub package_name: Option<String>,
+    pub container_image: Option<String>,
+    pub container_tag: Option<String>,
+    pub container_digest: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CatalogCompatibility {
+    pub debian_versions: Vec<String>,
+    pub architectures: Vec<String>,
+    pub gui_required: bool,
+    pub gpu_required: bool,
+    pub hardware_access_required: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryIndexFile {
+    pub registry_version: String,
+    pub categories: Vec<CategoryEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryEntry {
+    pub category_id: String,
+    pub category_name: String,
+    pub description: String,
+    pub container_image: String,
+    pub tool_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepositoryMapFile {
+    pub generated_at: String,
+    pub repositories: std::collections::HashMap<String, RepositoryConfigEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepositoryConfigEntry {
+    pub id: String,
+    pub discovery_adapter: String,
+    pub repository: Option<String>,
+    pub release_url: Option<String>,
+    pub package_source: Option<String>,
+    pub official_website: Option<String>,
+    #[serde(default)]
+    pub prerelease_allowed: bool,
+}
+
+impl RepositoryConfigEntry {
+    pub fn to_source_spec(&self, deprecated: bool) -> ToolSourceSpec {
+        let adapter = match self.discovery_adapter.as_str() {
+            "github_releases" => DiscoveryAdapterKind::GithubReleases,
+            "gitlab_releases" => DiscoveryAdapterKind::GitlabReleases,
+            "package_metadata" => DiscoveryAdapterKind::PackageMetadata,
+            "vendor_metadata" => DiscoveryAdapterKind::VendorMetadata,
+            "git_tags" => DiscoveryAdapterKind::GitTags,
+            _ => DiscoveryAdapterKind::None,
+        };
+        ToolSourceSpec {
+            tool_id: self.id.clone(),
+            adapter,
+            repository_url: self.repository.clone(),
+            release_url: self.release_url.clone(),
+            package_source: self.package_source.clone(),
+            official_website: self.official_website.clone(),
+            prerelease_allowed: self.prerelease_allowed,
+            deprecated,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolInspection {
+    pub tool: CatalogToolRecord,
+    pub installed_version: Option<String>,
+    pub install_state: String,
+    pub container_digest: Option<String>,
+    pub latest_available_version: Option<String>,
+    pub last_checked_at: Option<String>,
+    pub last_successful_check_at: Option<String>,
+    pub update_available: bool,
+    pub check_status: String,
+    pub release_url: Option<String>,
+    pub compatibility_ok: bool,
+    pub compatibility_reasons: Vec<String>,
+    pub resolved_dependencies: Vec<String>,
+}

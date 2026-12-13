@@ -17,6 +17,8 @@ members = [
   "crates/telemetry-engine",
   "crates/ipc-server",
   "crates/cuprum-cli",
+  "crates/version-discovery-engine",
+  "crates/tool-library",
 ]
 
 [workspace.package]
@@ -35,4 +37,5 @@ tar = "0.4"
 thiserror = "2.0"
 toml = "0.8"
 tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
+ureq = { version = "2.10", default-features = false, features = ["tls"] }
 uuid = { version = "1.11", features = ["v4", "serde"] }

@@ -176,7 +176,13 @@ Commands:
   env                             Discover local OS, Debian, RAM, disk, Podman, CUDA
   storage                         Inspect 50 GB logical cache/staging budget
   category <category_id>          List tools in a registry category
-  tool <tool_id>                  Inspect a registered engineering tool
+  library list|search|categories|inspect
+                                  Browse the 11-category inbuilt tool library
+  tool <tool_id> | install|list|status <tool>
+                                  Inspect or install an individual engineering tool
+  update check|list|inspect|all|history|schedule|<tool>
+                                  Metadata-only discovery & authorized tool updates
+  notifications [--banner]        Inspect startup update availability banner
   query <search>                  Search registry tools
   resolve <tool_id>...            Resolve topological dependency order
   analyze <tool_id>               Analyze workload footprint & routing options
@@ -247,10 +253,118 @@ pub async fn run_cli(
             let cid = args.first().ok_or_else(|| CliError::Usage("Missing <category_id>".into()))?;
             endpoint.call("get_category", json!({ "category_id": cid })).await
         }
-        "tool" => {
-            let tid = args.first().ok_or_else(|| CliError::Usage("Missing <tool_id>".into()))?;
-            endpoint.call("get_tool", json!({ "tool_id": tid })).await
-        }
+        "library" => match args.first().map(String::as_str) {
+            Some("list") => endpoint.call("library_list", json!({})).await,
+            Some("categories") => endpoint.call("library_categories", json!({})).await,
+            Some("search") => {
+                let q = args.get(1).ok_or_else(|| CliError::Usage("Missing <query>".into()))?;
+                endpoint.call("library_search", json!({ "query": q })).await
+            }
+            Some("inspect") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                endpoint.call("library_inspect", json!({ "tool_id": tid })).await
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum library <list|search <query>|categories|inspect <tool>>".into(),
+            )),
+        },
+        "notifications" => endpoint.call("startup_notifications", json!({})).await,
+        "tool" => match args.first().map(String::as_str) {
+            Some("list") => endpoint.call("library_tool_list", json!({})).await,
+            Some("status") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                endpoint.call("library_tool_status", json!({ "tool_id": tid })).await
+            }
+            Some("install") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                endpoint
+                    .call(
+                        "library_tool_install",
+                        json!({
+                            "tool_id": tid,
+                            "requested_version": flag_value(args, "--version"),
+                            "project": flag_value(args, "--project"),
+                            "confirmed": has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm"),
+                        }),
+                    )
+                    .await
+            }
+            Some(tid) => endpoint.call("get_tool", json!({ "tool_id": tid })).await,
+            None => Err(CliError::Usage(
+                "Usage: cuprum tool <list|status <tool>|install <tool> [--execute]|<tool_id>>".into(),
+            )),
+        },
+        "update" => match args.first().map(String::as_str) {
+            Some("check") => {
+                let tid = flag_value(args, "--tool");
+                let trigger = flag_value(args, "--trigger").unwrap_or_else(|| "manual".to_string());
+                let timeout = flag_value(args, "--timeout")
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(10);
+                endpoint
+                    .call(
+                        "update_check",
+                        json!({ "tool_id": tid, "trigger": trigger, "timeout_secs": timeout }),
+                    )
+                    .await
+            }
+            Some("list") => {
+                let exclude: Vec<String> = flag_value(args, "--exclude")
+                    .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+                    .unwrap_or_default();
+                endpoint.call("update_list", json!({ "exclude": exclude })).await
+            }
+            Some("inspect") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                endpoint.call("update_inspect", json!({ "tool_id": tid })).await
+            }
+            Some("history") => {
+                let limit = flag_value(args, "--limit")
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(20);
+                endpoint.call("update_history", json!({ "limit": limit })).await
+            }
+            Some("schedule") => endpoint.call("update_schedule", json!({})).await,
+            Some("defer") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let until = flag_value(args, "--until")
+                    .ok_or_else(|| CliError::Usage("Missing --until <iso-timestamp>".into()))?;
+                endpoint.call("update_defer", json!({ "tool_id": tid, "until": until })).await
+            }
+            Some("ignore") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let ver = flag_value(args, "--version")
+                    .ok_or_else(|| CliError::Usage("Missing --version <ver>".into()))?;
+                endpoint.call("update_ignore", json!({ "tool_id": tid, "version": ver })).await
+            }
+            Some("all") => {
+                let exclude: Vec<String> = flag_value(args, "--exclude")
+                    .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+                    .unwrap_or_default();
+                let selected: Option<Vec<String>> = flag_value(args, "--selected")
+                    .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect());
+                let confirmed = has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "update_all",
+                        json!({
+                            "exclude": exclude,
+                            "selected": selected,
+                            "confirmed": confirmed,
+                        }),
+                    )
+                    .await
+            }
+            Some(tid) => {
+                let confirmed = has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call("update_tool", json!({ "tool_id": tid, "confirmed": confirmed }))
+                    .await
+            }
+            None => Err(CliError::Usage(
+                "Usage: cuprum update <check|list|inspect <tool>|all [--yes]|history|schedule|defer|ignore|<tool> [--yes]>".into(),
+            )),
+        },
         "query" => {
             let q = args.first().map(String::as_str).unwrap_or("");
             endpoint.call("query_registry", json!({ "search": q })).await
@@ -596,7 +710,26 @@ mod tests {
 
         let h = run_cli(&["health".into()], Some(endpoint.clone())).await.unwrap();
         assert_eq!(h["status"], "ok");
-        assert!(h["schema_version"].as_i64().unwrap_or(0) >= 3);
+        assert!(h["schema_version"].as_i64().unwrap_or(0) >= 4);
+
+        let lib_list = run_cli(&["library".into(), "list".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(lib_list["total"].as_u64(), Some(138));
+
+        let lib_cats = run_cli(&["library".into(), "categories".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(lib_cats["total"].as_u64(), Some(11));
+
+        let lib_search = run_cli(&["library".into(), "search".into(), "verilator".into()], Some(endpoint.clone())).await.unwrap();
+        assert!(lib_search["total"].as_u64().unwrap_or(0) >= 1);
+
+        let lib_inspect = run_cli(&["library".into(), "inspect".into(), "yosys".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(lib_inspect["tool"]["id"], "yosys");
+
+        let upd_sched = run_cli(&["update".into(), "schedule".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(upd_sched["interval_hours"].as_i64(), Some(336));
+        assert_eq!(upd_sched["metadata_only_enforced"], true);
+
+        let notif = run_cli(&["notifications".into()], Some(endpoint.clone())).await.unwrap();
+        assert_eq!(notif["no_tools_modified"], true);
 
         let doc = run_cli(&["doctor".into()], Some(endpoint.clone())).await.unwrap();
         assert!(doc["host"]["architecture"].as_str().is_some());

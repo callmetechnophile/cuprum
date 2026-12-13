@@ -1,0 +1,235 @@
+{
+  "registry_version": "1.0.0",
+  "last_updated": "2026-12-13T01:35:00+05:30",
+  "categories": [
+    {
+      "category_id": "semiconductor_tcad",
+      "category_name": "Semiconductor Engineering and TCAD",
+      "description": "Semiconductor simulation, device modelling, finite element analysis, and atomistic materials computation.",
+      "container_image": "cuprum-tcad",
+      "tool_ids": [
+        "devsim",
+        "gmsh",
+        "meshio",
+        "elmer_fem",
+        "moose",
+        "petsc",
+        "sundials",
+        "lammps",
+        "ase",
+        "ovito",
+        "quantum_espresso",
+        "gpaw",
+        "openmm",
+        "numpy",
+        "scipy",
+        "sympy",
+        "jupyterlab"
+      ]
+    },
+    {
+      "category_id": "ic_design",
+      "category_name": "Analog, Digital and Mixed-Signal IC Design",
+      "description": "Schematic capture, SPICE simulation, VLSI layout, LVS/DRC, PDKs, and RTL-to-GDSII physical design.",
+      "container_image": "cuprum-icdesign",
+      "tool_ids": [
+        "xschem",
+        "ngspice",
+        "magic_vlsi",
+        "klayout",
+        "netgen",
+        "openvaf",
+        "cace",
+        "iverilog",
+        "verilator",
+        "gtkwave",
+        "sky130_pdk",
+        "gf180mcu_pdk",
+        "asap7_pdk",
+        "openroad_flow_scripts"
+      ]
+    },
+    {
+      "category_id": "fpga_rtl",
+      "category_name": "FPGA, RTL and Hardware Verification",
+      "description": "RTL synthesis, static timing, formal verification, place-and-route, and open FPGA bitstreams.",
+      "container_image": "cuprum-fpga",
+      "tool_ids": [
+        "yosys",
+        "abc",
+        "ghdl",
+        "surelog",
+        "verible",
+        "symbiyosys",
+        "z3",
+        "opensta",
+        "openroad",
+        "cocotb",
+        "nextpnr",
+        "icestorm",
+        "prjtrellis",
+        "prjxray",
+        "verilator",
+        "iverilog"
+      ]
+    },
+    {
+      "category_id": "pcb_cad",
+      "category_name": "PCB Design and Electronic CAD",
+      "description": "Schematic entry, PCB layout, panelization, Gerber processing, 3D MCAD, and EM simulation.",
+      "container_image": "cuprum-pcb",
+      "tool_ids": [
+        "kicad",
+        "kikit",
+        "skidl",
+        "gerbonara",
+        "flatcam",
+        "freecad",
+        "openems",
+        "qucs_s",
+        "librepcb",
+        "pcb_tools"
+      ]
+    },
+    {
+      "category_id": "embedded_firmware",
+      "category_name": "Embedded Systems and Firmware",
+      "description": "Cross-compilers, debuggers, flashers, RTOS frameworks, and hardware emulators.",
+      "container_image": "cuprum-embedded",
+      "tool_ids": [
+        "gcc",
+        "clang_llvm",
+        "arm_gnu_toolchain",
+        "riscv_gnu_toolchain",
+        "gdb",
+        "openocd",
+        "pyocd",
+        "probe_rs",
+        "esp_idf",
+        "zephyr_rtos",
+        "freertos",
+        "platformio_core",
+        "west",
+        "esptool",
+        "dfu_util",
+        "avrdude",
+        "renode",
+        "qemu",
+        "simavr"
+      ]
+    },
+    {
+      "category_id": "programming_build",
+      "category_name": "Programming Languages and Build Systems",
+      "description": "Core programming runtimes, compilers, assemblers, build generators, and version control.",
+      "container_image": "cuprum-toolchain",
+      "tool_ids": [
+        "python",
+        "rust_cargo",
+        "go",
+        "java_jdk",
+        "nodejs",
+        "cmake",
+        "ninja",
+        "meson",
+        "make",
+        "llvm_mlir",
+        "gnu_binutils",
+        "gfortran",
+        "nasm",
+        "riscv_assembler",
+        "git"
+      ]
+    },
+    {
+      "category_id": "instrumentation",
+      "category_name": "Instrumentation, Testing and Measurement",
+      "description": "Logic analyzers, VISA/SCPI instrument control, serial interfaces, network diagnostics, and USB probing.",
+      "container_image": "cuprum-instrumentation",
+      "tool_ids": [
+        "sigrok",
+        "pulseview",
+        "openhtf",
+        "pyvisa",
+        "pyserial",
+        "saleae_logic",
+        "wireshark",
+        "usbutils",
+        "udev_tools",
+        "iperf3"
+      ]
+    },
+    {
+      "category_id": "rf_dsp",
+      "category_name": "RF Engineering and DSP",
+      "description": "Software-defined radio, RF network analysis, DSP primitives, and numerical signal modeling.",
+      "container_image": "cuprum-rf-dsp",
+      "tool_ids": [
+        "gnuradio",
+        "gqrx",
+        "soapysdr",
+        "gr_osmosdr",
+        "liquid_dsp",
+        "gnu_octave",
+        "scikit_rf",
+        "python_sci_stack"
+      ]
+    },
+    {
+      "category_id": "ai_ml",
+      "category_name": "AI, ML and Scientific Computing",
+      "description": "Deep learning, edge inference runtimes, computer vision, classical ML, and accelerated numerical computing.",
+      "container_image": "cuprum-aiml",
+      "tool_ids": [
+        "pytorch",
+        "onnxruntime",
+        "litert",
+        "opencv",
+        "scikit_learn",
+        "hf_transformers",
+        "apache_tvm",
+        "llama_cpp",
+        "jax"
+      ]
+    },
+    {
+      "category_id": "infrastructure_devops",
+      "category_name": "Engineering Infrastructure and DevOps",
+      "description": "Daemonless containers, infrastructure as code, observability, remote access, and developer tooling.",
+      "container_image": "cuprum-infra",
+      "tool_ids": [
+        "podman",
+        "buildah",
+        "skopeo",
+        "openssh",
+        "ansible",
+        "opentofu",
+        "k3s",
+        "prometheus",
+        "grafana",
+        "tmux",
+        "neovim",
+        "vscode_server",
+        "git"
+      ]
+    },
+    {
+      "category_id": "documentation_data",
+      "category_name": "Technical Documentation and Data Processing",
+      "description": "Typesetting, document conversion, diagramming, embedded analytical databases, and data versioning.",
+      "container_image": "cuprum-docs",
+      "tool_ids": [
+        "pandoc",
+        "texlive",
+        "typst",
+        "graphviz",
+        "mermaid_cli",
+        "libreoffice_headless",
+        "sqlite",
+        "postgresql_client",
+        "duckdb",
+        "dvc"
+      ]
+    }
+  ]
+}

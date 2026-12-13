@@ -1,0 +1,19 @@
+[Unit]
+Description=Cuprum metadata-only upstream version discovery
+Documentation=https://github.com/callmetechnophile/cuprum
+After=network-online.target cuprumd.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=devgenius
+Group=devgenius
+Environment="CUPRUM_HOME=/mnt/d/cuprum"
+Environment="CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock"
+# Strictly runs metadata-only discovery (`cuprum update check`); never installs or modifies tools.
+ExecStart=/usr/local/bin/cuprum update check --trigger systemd-timer --timeout 15
+TimeoutStartSec=180
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

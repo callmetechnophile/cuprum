@@ -1,0 +1,13 @@
+[Unit]
+Description=Cuprum 14-day upstream version discovery timer (metadata only)
+Documentation=https://github.com/callmetechnophile/cuprum
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=14d
+Persistent=true
+RandomizedDelaySec=30min
+Unit=cuprum-version-check.service
+
+[Install]
+WantedBy=timers.target

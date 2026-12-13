@@ -1154,6 +1154,161 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "library_list" => match guard.library_list() {
+            Ok(tools) => IpcResponse::success(req_id, serde_json::json!({ "total": tools.len(), "tools": tools })),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "library_search" => {
+            let query = req.payload.get("query").and_then(|v| v.as_str()).unwrap_or("");
+            match guard.library_search(query) {
+                Ok(tools) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "query": query, "total": tools.len(), "tools": tools }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "library_categories" => match guard.library_categories() {
+            Ok(categories) => IpcResponse::success(
+                req_id,
+                serde_json::json!({ "total": categories.len(), "categories": categories }),
+            ),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "library_inspect" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            match guard.library_inspect(tool_id) {
+                Ok(info) => IpcResponse::success(req_id, serde_json::to_value(info).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "library_tool_install" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let req_ver = req.payload.get("requested_version").and_then(|v| v.as_str());
+            let confirmed = req.payload.get("confirmed").and_then(|v| v.as_bool()).unwrap_or(false);
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            match guard.library_tool_install(tool_id, req_ver, confirmed, project) {
+                Ok(summary) => IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "library_tool_list" => match guard.library_tool_list() {
+            Ok(installed_tools) => IpcResponse::success(
+                req_id,
+                serde_json::json!({ "total": installed_tools.len(), "installed_tools": installed_tools }),
+            ),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "library_tool_status" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            match guard.library_tool_status(tool_id) {
+                Ok(summary) => IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_check" => {
+            let tool_id = req.payload.get("tool_id").and_then(|v| v.as_str());
+            let trigger = req.payload.get("trigger").and_then(|v| v.as_str()).unwrap_or("manual");
+            let timeout_secs = req.payload.get("timeout_secs").and_then(|v| v.as_u64()).unwrap_or(10);
+            match guard.update_check(tool_id, trigger, timeout_secs) {
+                Ok(report) => IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_list" => {
+            let exclude: Vec<String> = req
+                .payload
+                .get("exclude")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            match guard.update_list(&exclude) {
+                Ok(plan) => IpcResponse::success(req_id, serde_json::to_value(plan).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_inspect" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            match guard.update_inspect(tool_id) {
+                Ok(cand) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "tool_id": tool_id, "update": cand }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_tool" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let confirmed = req.payload.get("confirmed").and_then(|v| v.as_bool()).unwrap_or(false);
+            match guard.update_execute_tool(tool_id, confirmed) {
+                Ok(rep) => IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_all" => {
+            let exclude: Vec<String> = req
+                .payload
+                .get("exclude")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let selected: Option<Vec<String>> = req
+                .payload
+                .get("selected")
+                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            let confirmed = req.payload.get("confirmed").and_then(|v| v.as_bool()).unwrap_or(false);
+            match guard.update_execute_all(&exclude, selected.as_deref(), confirmed) {
+                Ok(rep) => IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_history" => {
+            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+            match guard.update_history(limit) {
+                Ok(history) => IpcResponse::success(req_id, serde_json::json!({ "history": history })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_schedule" => match guard.update_schedule_status() {
+            Ok(sched) => IpcResponse::success(req_id, serde_json::to_value(sched).unwrap_or_default()),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "startup_notifications" => match guard.startup_update_report() {
+            Ok(report) => IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default()),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "update_defer" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let Some(until) = req.payload.get("until").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `until`");
+            };
+            match guard.defer_update(tool_id, until) {
+                Ok(()) => IpcResponse::success(req_id, serde_json::json!({ "deferred": true, "tool_id": tool_id, "until": until })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "update_ignore" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let Some(version) = req.payload.get("version").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `version`");
+            };
+            match guard.ignore_update_version(tool_id, version) {
+                Ok(()) => IpcResponse::success(req_id, serde_json::json!({ "ignored": true, "tool_id": tool_id, "version": version })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         other => IpcResponse::failure(
             req_id,
             "UNKNOWN_OPERATION",
@@ -1188,6 +1343,11 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         },
         CoreError::Workspace(_) => "WORKSPACE_ERROR",
         CoreError::Sqlite(_) => "SQLITE_ERROR",
+        CoreError::Catalog(_) => "CATALOG_ERROR",
+        CoreError::Discovery(_) => "DISCOVERY_ERROR",
+        CoreError::LibraryInstall(_) => "LIBRARY_INSTALL_ERROR",
+        CoreError::LibraryUpdate(_) => "LIBRARY_UPDATE_ERROR",
+        CoreError::LibraryRegistry(_) => "LIBRARY_REGISTRY_ERROR",
         CoreError::PendingDecisionNotFound(_) => "PENDING_DECISION_NOT_FOUND",
     };
     IpcResponse::failure(request_id, code, err.to_string())

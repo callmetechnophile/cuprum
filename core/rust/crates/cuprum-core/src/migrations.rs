@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 3;
+pub const CURRENT_SCHEMA_VERSION: i64 = 4;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -209,6 +209,61 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(3);
+    }
+
+    if prev < 4 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS tool_version_state (
+                tool_id TEXT PRIMARY KEY,
+                latest_available_version TEXT,
+                last_verified_upstream_version TEXT,
+                last_checked_at TEXT,
+                last_successful_check_at TEXT,
+                release_url TEXT,
+                release_date TEXT,
+                checksum_sha256 TEXT,
+                etag TEXT,
+                last_modified TEXT,
+                update_available INTEGER NOT NULL DEFAULT 0,
+                check_status TEXT NOT NULL DEFAULT 'never_checked',
+                check_message TEXT,
+                ignored_version TEXT,
+                deferred_until TEXT
+            );
+            CREATE TABLE IF NOT EXISTS version_discovery_runs (
+                run_id TEXT PRIMARY KEY,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                trigger TEXT NOT NULL,
+                tools_checked INTEGER NOT NULL DEFAULT 0,
+                updates_found INTEGER NOT NULL DEFAULT 0,
+                failures INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL,
+                details_json TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS tool_update_history (
+                id TEXT PRIMARY KEY,
+                tool_id TEXT NOT NULL,
+                previous_version TEXT,
+                target_version TEXT,
+                previous_digest TEXT,
+                new_digest TEXT,
+                status TEXT NOT NULL,
+                confirmation_required INTEGER NOT NULL DEFAULT 1,
+                confirmed_at TEXT,
+                completed_at TEXT,
+                notes TEXT
+            );
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (4, 'tool_version_state, version_discovery_runs, tool_update_history', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(4);
     }
 
     Ok(MigrationReport {

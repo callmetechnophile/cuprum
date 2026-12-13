@@ -24,6 +24,8 @@ storage-manager = { path = "../storage-manager" }
 tar.workspace = true
 telemetry-engine = { path = "../telemetry-engine" }
 thiserror.workspace = true
+tool-library = { path = "../tool-library" }
 transfer-manager = { path = "../transfer-manager" }
 uuid.workspace = true
+version-discovery-engine = { path = "../version-discovery-engine" }
 workload-analyzer = { path = "../workload-analyzer" }
