@@ -4,11 +4,18 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Sequence
 
 from cuprum_api import CuprumClient, format_routing_prompt
+from cuprum_api.authentication import (
+    FileCredentialStore,
+    LoopbackOAuthFlow,
+    OAuth2ClientConfig,
+    WindowsDpapiCredentialStore,
+)
 from cuprum_api.diagnostics import discover_host_diagnostics
 from cuprum_api.workspace import discover_workspace
 
@@ -41,6 +48,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     drive_p = sub.add_parser("drive", help="Manage Google Drive folder connection and sync")
     drive_sub = drive_p.add_subparsers(dest="drive_command", required=True)
+    d_auth = drive_sub.add_parser("auth", help="Authenticate Google Drive via OAuth2 PKCE loopback flow")
+    d_auth.add_argument(
+        "--client-config",
+        default=None,
+        help="Path to external Desktop OAuth client JSON (defaults to CUPRUM_GOOGLE_OAUTH_CLIENT or D:\\Electronics\\secrets\\google-oauth-client.json)",
+    )
+    d_auth.add_argument("--print-url-only", action="store_true", help="Print authorization URL without opening browser")
     d_conn = drive_sub.add_parser("connect", help="Connect a Google Drive folder URL")
     d_conn.add_argument("folder_url")
     d_conn.add_argument("--sync-mode", choices=["manual", "background"], default="manual")
@@ -50,6 +64,22 @@ def build_parser() -> argparse.ArgumentParser:
     d_sync.add_argument("files", nargs="+")
 
     return parser
+
+
+def _default_credential_store():
+    if os.name == "nt":
+        return WindowsDpapiCredentialStore(Path(r"D:\Electronics\secrets\tokens"))
+    return FileCredentialStore(Path("/mnt/d/Electronics/secrets/tokens-linux"))
+
+
+def _default_drive_backend():
+    repo_root = Path(__file__).resolve().parents[3]
+    drive_adapter_dir = str(repo_root / "adapters" / "google-drive")
+    if drive_adapter_dir not in sys.path:
+        sys.path.insert(0, drive_adapter_dir)
+    from google_drive_v3 import GoogleDriveV3Backend
+
+    return GoogleDriveV3Backend()
 
 
 def main(argv: Sequence[str] | None = None, *, client: CuprumClient | None = None) -> int:
@@ -66,7 +96,44 @@ def main(argv: Sequence[str] | None = None, *, client: CuprumClient | None = Non
         print(json.dumps({"workspace": ws_info, "host": diag}, indent=2))
         return 0
 
-    active_client = client or CuprumClient(socket_path=Path(args.socket) if args.socket else None)
+    if args.command == "drive" and args.drive_command == "auth":
+        default_cfg = Path(
+            "/mnt/d/Electronics/secrets/google-oauth-client.json"
+            if os.name != "nt"
+            else r"D:\Electronics\secrets\google-oauth-client.json"
+        )
+        cfg_path = Path(args.client_config or os.environ.get("CUPRUM_GOOGLE_OAUTH_CLIENT") or default_cfg)
+        client_cfg = OAuth2ClientConfig.from_installed_json(cfg_path)
+        flow = LoopbackOAuthFlow(client_cfg)
+        if args.print_url_only:
+            from cuprum_api.authentication import generate_pkce_challenge
+
+            pkce = generate_pkce_challenge()
+            auth_url = flow.build_authorization_url(redirect_uri="http://127.0.0.1:0/callback", pkce=pkce)
+            print(json.dumps({"client_config": str(cfg_path), "auth_url": auth_url, "scope": "drive.file"}, indent=2))
+            return 0
+        store = _default_credential_store()
+        token = flow.run_local_browser_flow()
+        store.save_token("default", token)
+        print(json.dumps({"authenticated": True, "summary": token.to_safe_summary()}, indent=2))
+        return 0
+
+    if client is not None:
+        active_client = client
+    elif args.command == "drive":
+        cfg_default = (
+            Path(r"D:\Electronics\registry\cuprum_drive_sync.yaml")
+            if os.name == "nt"
+            else Path("/mnt/d/Electronics/registry/cuprum_drive_sync.yaml")
+        )
+        active_client = CuprumClient(
+            socket_path=Path(args.socket) if args.socket else None,
+            drive_backend=_default_drive_backend(),
+            credential_store=_default_credential_store(),
+            drive_config_path=Path(getattr(args, "config_path", cfg_default)),
+        )
+    else:
+        active_client = CuprumClient(socket_path=Path(args.socket) if args.socket else None)
 
     if args.command == "health":
         print(json.dumps(active_client.health(), indent=2))
