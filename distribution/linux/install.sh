@@ -281,7 +281,8 @@ mkdir -p \
   "${HOME}/.config/containers" \
   "${HOME}/.config/cuprum"
 
-cat > "${HOME}/.config/containers/storage.conf" <<EOF
+if [[ "${WORKSPACE_ROOT}" != /mnt/* ]]; then
+  cat > "${HOME}/.config/containers/storage.conf" <<EOF
 [storage]
 driver = "overlay"
 runroot = "${WORKSPACE_ROOT}/containers/runroot"
@@ -290,6 +291,7 @@ graphroot = "${WORKSPACE_ROOT}/containers/storage"
 [storage.options.overlay]
 mount_program = "/usr/bin/fuse-overlayfs"
 EOF
+fi
 printf '%s' "${WORKSPACE_ROOT}" > "${HOME}/.config/cuprum/workspace_root"
 write_checkpoint "runtime_configured"
 

@@ -1,0 +1,2354 @@
+schema_version: '1.0'
+total_tools: 138
+tools:
+  devsim:
+    name: DEVSIM
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/devsim/devsim
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: devsim==2.13.0
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - devsim
+    system_libraries:
+    - libstdc++6
+    - libgomp1
+    python_constraint: null
+    verification_command: python3 -c 'import devsim; print(devsim.__file__)'
+  gmsh:
+    name: Gmsh
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://gitlab.onelab.info/gmsh/gmsh
+    installation_method: apt+pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: 'gmsh==4.15.2; apt: gmsh=4.13.1+ds1-6'
+    tool_dependencies: []
+    apt_packages:
+    - gmsh
+    pip_packages:
+    - gmsh
+    system_libraries:
+    - libglu1-mesa
+    - libxrender1
+    python_constraint: null
+    verification_command: gmsh --version
+  meshio:
+    name: meshio
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/nschloe/meshio
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: meshio==5.3.5
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - meshio
+    system_libraries: []
+    python_constraint: '>=3.8'
+    verification_command: meshio --version
+  elmer_fem:
+    name: Elmer FEM
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/ElmerCSC/elmerfem
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: release-26.2
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: ElmerSolver --version
+  moose:
+    name: MOOSE
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/idaholab/moose
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - petsc
+    - gcc
+    - cmake
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  petsc:
+    name: PETSc
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://gitlab.com/petsc/petsc
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: petsc-dev=3.22.5+dfsg1-2
+    tool_dependencies:
+    - gcc
+    - gfortran
+    - make
+    apt_packages:
+    - petsc-dev
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: pkg-config --modversion PETSc
+  sundials:
+    name: SUNDIALS
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/llnl/sundials
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: libsundials-dev=7.1.1+dfsg1-10
+    tool_dependencies:
+    - cmake
+    - gcc
+    apt_packages:
+    - libsundials-dev
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: dpkg -s libsundials-dev
+  lammps:
+    name: LAMMPS
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/lammps/lammps
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: lammps=20250204+dfsg.1-2
+    tool_dependencies: []
+    apt_packages:
+    - lammps
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: lmp -h
+  ase:
+    name: ASE
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/Atomic-Simulation-Environment/ase
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: ase==3.30.0
+    tool_dependencies:
+    - python
+    - numpy
+    - scipy
+    apt_packages: []
+    pip_packages:
+    - ase
+    system_libraries: []
+    python_constraint: '>=3.11'
+    verification_command: ase info
+  ovito:
+    name: OVITO
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/ovito-org/ovito
+    installation_method: pip
+    isolation_strategy: host_external_restricted
+    verification_status: LICENSE RESTRICTED
+    detected_version: ovito==3.18.0
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - ovito
+    system_libraries: []
+    python_constraint: '>=3.11'
+    verification_command: python3 -c 'import ovito; print(ovito.version)'
+  quantum_espresso:
+    name: Quantum ESPRESSO
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/QEF/q-e
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: quantum-espresso=6.7-3+b1
+    tool_dependencies: []
+    apt_packages:
+    - quantum-espresso
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: which pw.x
+  gpaw:
+    name: GPAW
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://gitlab.com/gpaw/gpaw
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: gpaw==26.11.0
+    tool_dependencies:
+    - python
+    - ase
+    - numpy
+    - scipy
+    apt_packages: []
+    pip_packages:
+    - gpaw
+    system_libraries:
+    - libxc-dev
+    python_constraint: '>=3.11'
+    verification_command: gpaw info
+  openmm:
+    name: OpenMM
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/openmm/openmm
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: openmm==8.6.1
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - openmm
+    system_libraries: []
+    python_constraint: null
+    verification_command: python3 -m openmm.testInstallation
+  numpy:
+    name: NumPy
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/numpy/numpy
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: numpy==2.5.5
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - numpy
+    system_libraries: []
+    python_constraint: '>=3.12'
+    verification_command: python3 -c 'import numpy; print(numpy.__version__)'
+  scipy:
+    name: SciPy
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/scipy/scipy
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: scipy==1.18.1
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - scipy
+    system_libraries: []
+    python_constraint: '>=3.12'
+    verification_command: python3 -c 'import scipy; print(scipy.__version__)'
+  sympy:
+    name: SymPy
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/sympy/sympy
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: sympy==1.14.0
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - sympy
+    system_libraries: []
+    python_constraint: '>=3.9'
+    verification_command: python3 -c 'import sympy; print(sympy.__version__)'
+  jupyterlab:
+    name: JupyterLab
+    category_id: semiconductor_tcad
+    pod_image: cuprum-tcad
+    repository: https://github.com/jupyterlab/jupyterlab
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: jupyterlab==4.6.7
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - jupyterlab
+    system_libraries: []
+    python_constraint: '>=3.10'
+    verification_command: jupyter lab --version
+  xschem:
+    name: Xschem
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/StefanSchippers/xschem
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: xschem=3.4.4-1
+    tool_dependencies: []
+    apt_packages:
+    - xschem
+    pip_packages: []
+    system_libraries:
+    - tcl
+    - tk
+    - libcairo2
+    python_constraint: null
+    verification_command: xschem --version
+  ngspice:
+    name: ngspice
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/ngspice/ngspice
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: ngspice=44.2+ds-1
+    tool_dependencies: []
+    apt_packages:
+    - ngspice
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: ngspice --version
+  magic_vlsi:
+    name: Magic VLSI
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/RTimothyEdwards/magic
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: 8.3.715
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries:
+    - tcl
+    - tk
+    - libglu1-mesa
+    python_constraint: null
+    verification_command: magic --version -noconsole
+  klayout:
+    name: KLayout
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/KLayout/klayout
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: klayout=0.30.0-1+b1
+    tool_dependencies: []
+    apt_packages:
+    - klayout
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: klayout -v
+  netgen:
+    name: Netgen
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/RTimothyEdwards/netgen
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries:
+    - tcl
+    - tk
+    python_constraint: null
+    verification_command: netgen -batch
+  openvaf:
+    name: OpenVAF
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/pascalkuthe/OpenVAF
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: OpenVAF-v23.5.0
+    tool_dependencies:
+    - rust_cargo
+    - clang_llvm
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: openvaf --version
+  cace:
+    name: CACE
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/efabless/cace
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: cace==2.13.0
+    tool_dependencies:
+    - python
+    - ngspice
+    - xschem
+    - magic_vlsi
+    - netgen
+    apt_packages: []
+    pip_packages:
+    - cace
+    system_libraries: []
+    python_constraint: '>=3.8'
+    verification_command: cace --version
+  iverilog:
+    name: Icarus Verilog
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/steveicarus/iverilog
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: iverilog=12.0-2+b1
+    tool_dependencies: []
+    apt_packages:
+    - iverilog
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: iverilog -V
+  verilator:
+    name: Verilator
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/verilator/verilator
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: verilator=5.032-1+b2
+    tool_dependencies:
+    - gcc
+    - make
+    apt_packages:
+    - verilator
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: verilator --version
+  gtkwave:
+    name: GTKWave
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/gtkwave/gtkwave
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gtkwave=3.3.121-1
+    tool_dependencies: []
+    apt_packages:
+    - gtkwave
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: gtkwave --version
+  sky130_pdk:
+    name: SkyWater SKY130 PDK
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/google/skywater-pdk
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - git
+    - python
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  gf180mcu_pdk:
+    name: GF180MCU PDK
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/google/gf180mcu-pdk
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - git
+    - python
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  asap7_pdk:
+    name: ASAP7 PDK
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/The-OpenROAD-Project/asap7
+    installation_method: git
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - git
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  openroad_flow_scripts:
+    name: OpenROAD Flow Scripts
+    category_id: ic_design
+    pod_image: cuprum-icdesign
+    repository: https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - openroad
+    - yosys
+    - opensta
+    - klayout
+    - make
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  yosys:
+    name: Yosys
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/YosysHQ/yosys
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: yosys=0.52-2
+    tool_dependencies: []
+    apt_packages:
+    - yosys
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: yosys -V
+  abc:
+    name: ABC
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/berkeley-abc/abc
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: yosys-abc=0.52-2
+    tool_dependencies: []
+    apt_packages:
+    - yosys-abc
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: yosys-abc -h
+  ghdl:
+    name: GHDL
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/ghdl/ghdl
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: ghdl=5.0.1+dfsg-1+b1
+    tool_dependencies: []
+    apt_packages:
+    - ghdl
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: ghdl --version
+  surelog:
+    name: Surelog
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/chipsalliance/Surelog
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v2.0
+    tool_dependencies:
+    - cmake
+    - gcc
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: surelog --version
+  verible:
+    name: Verible
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/chipsalliance/verible
+    installation_method: binary
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v0.0-4318-g18044dc8
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: verible-verilog-lint --version
+  symbiyosys:
+    name: SymbiYosys
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/YosysHQ/sby
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - yosys
+    - z3
+    - python
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: sby --version
+  z3:
+    name: Z3
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/Z3Prover/z3
+    installation_method: apt
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: 'z3-solver==5.5.0.0; apt: z3=4.13.3-1'
+    tool_dependencies: []
+    apt_packages:
+    - z3
+    pip_packages:
+    - z3-solver
+    system_libraries: []
+    python_constraint: null
+    verification_command: z3 --version
+  opensta:
+    name: OpenSTA
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/The-OpenROAD-Project/OpenSTA
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v2.2.0
+    tool_dependencies:
+    - cmake
+    - gcc
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: sta -version
+  openroad:
+    name: OpenROAD
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/The-OpenROAD-Project/OpenROAD
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - opensta
+    - cmake
+    - gcc
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: openroad -version
+  cocotb:
+    name: cocotb
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/cocotb/cocotb
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: cocotb==2.1.0
+    tool_dependencies:
+    - python
+    - make
+    - iverilog
+    apt_packages: []
+    pip_packages:
+    - cocotb
+    system_libraries: []
+    python_constraint: '>=3.9'
+    verification_command: cocotb-config --version
+  nextpnr:
+    name: nextpnr
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/YosysHQ/nextpnr
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: nextpnr-ice40=0.7-1+b2, nextpnr-ecp5=0.7-1+b2
+    tool_dependencies:
+    - yosys
+    - icestorm
+    - prjtrellis
+    apt_packages:
+    - nextpnr-ice40
+    - nextpnr-ecp5
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: nextpnr-ice40 --version
+  icestorm:
+    name: Project IceStorm
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/YosysHQ/icestorm
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: fpga-icestorm=0~20250207git7fbf8c0+dfsg1-1
+    tool_dependencies: []
+    apt_packages:
+    - fpga-icestorm
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: icepack -h
+  prjtrellis:
+    name: Project Trellis
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/YosysHQ/prjtrellis
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: fpga-trellis=1.4-2+b4
+    tool_dependencies: []
+    apt_packages:
+    - fpga-trellis
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: ecppack --version
+  prjxray:
+    name: Project X-Ray
+    category_id: fpga_rtl
+    pod_image: cuprum-fpga
+    repository: https://github.com/f4pga/prjxray
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - cmake
+    - python
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  kicad:
+    name: KiCad
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://gitlab.com/kicad/code/kicad
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: kicad=9.0.2+dfsg-1
+    tool_dependencies: []
+    apt_packages:
+    - kicad
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: kicad-cli --version
+  kikit:
+    name: KiKit
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/yaqwsx/KiKit
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: KiKit==1.8.1
+    tool_dependencies:
+    - python
+    - kicad
+    apt_packages: []
+    pip_packages:
+    - KiKit
+    system_libraries: []
+    python_constraint: '>=3.7'
+    verification_command: kikit --version
+  skidl:
+    name: SKiDL
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/devbisme/skidl
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: skidl==3.0.0
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - skidl
+    system_libraries: []
+    python_constraint: '>=3.8'
+    verification_command: python3 -c 'import skidl; print(skidl.__version__)'
+  gerbonara:
+    name: Gerbonara
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/jaseg/gerbonara
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: gerbonara==1.6.3
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - gerbonara
+    system_libraries: []
+    python_constraint: '>=3.12'
+    verification_command: python3 -c 'import gerbonara'
+  flatcam:
+    name: FlatCAM
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/Denvi/FlatCAM
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v8.4-dev
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  freecad:
+    name: FreeCAD
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/FreeCAD/FreeCAD
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: freecad=1.0.0+dfsg-8+deb13u3
+    tool_dependencies: []
+    apt_packages:
+    - freecad
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: freecadcmd --version
+  openems:
+    name: OpenEMS
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/thliebig/openEMS-Project
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: null
+    tool_dependencies:
+    - cmake
+    - gcc
+    - python
+    apt_packages:
+    - openems
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: openEMS --version
+  qucs_s:
+    name: QUCS-S
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/ra3xdh/qucs_s
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: 26.2.0
+    tool_dependencies:
+    - ngspice
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: qucs-s --version
+  librepcb:
+    name: LibrePCB
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/LibrePCB/LibrePCB
+    installation_method: binary
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: 2.1.1
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: librepcb-cli --version
+  pcb_tools:
+    name: pcb-tools
+    category_id: pcb_cad
+    pod_image: cuprum-pcb
+    repository: https://github.com/curtacircuitos/pcb-tools
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: pcb-tools==0.1.6
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - pcb-tools
+    system_libraries: []
+    python_constraint: null
+    verification_command: python3 -c 'import gerber'
+  gcc:
+    name: GCC
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://gcc.gnu.org/git/gcc.git
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gcc=4:14.2.0-1, g++=4:14.2.0-1
+    tool_dependencies: []
+    apt_packages:
+    - gcc
+    - g++
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: gcc --version
+  clang_llvm:
+    name: Clang/LLVM
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/llvm/llvm-project
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: clang=1:19.0-63, lld=1:19.0-63
+    tool_dependencies: []
+    apt_packages:
+    - clang
+    - lld
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: clang --version
+  arm_gnu_toolchain:
+    name: GNU Arm Toolchain
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://developer.arm.com/Tools-and-Software/Arm-GNU-Toolchain
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gcc-arm-none-eabi=15:14.2.rel1-1
+    tool_dependencies: []
+    apt_packages:
+    - gcc-arm-none-eabi
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: arm-none-eabi-gcc --version
+  riscv_gnu_toolchain:
+    name: RISC-V GNU Toolchain
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/riscv-collab/riscv-gnu-toolchain
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gcc-riscv64-unknown-elf=14.2.0+19
+    tool_dependencies: []
+    apt_packages:
+    - gcc-riscv64-unknown-elf
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: riscv64-unknown-elf-gcc --version
+  gdb:
+    name: GDB
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://sourceware.org/git/binutils-gdb.git
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gdb-multiarch=16.3-1
+    tool_dependencies: []
+    apt_packages:
+    - gdb-multiarch
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: gdb-multiarch --version
+  openocd:
+    name: OpenOCD
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/openocd-org/openocd
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: openocd=0.12.0-3+b2
+    tool_dependencies: []
+    apt_packages:
+    - openocd
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: openocd --version
+  pyocd:
+    name: pyOCD
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/pyocd/pyOCD
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: pyocd==0.47.0
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - pyocd
+    system_libraries: []
+    python_constraint: '>=3.9.0'
+    verification_command: pyocd --version
+  probe_rs:
+    name: probe-rs
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/probe-rs/probe-rs
+    installation_method: cargo
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: 0.32.0
+    tool_dependencies:
+    - rust_cargo
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: probe-rs --version
+  esp_idf:
+    name: ESP-IDF
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/espressif/esp-idf
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v6.1.1
+    tool_dependencies:
+    - git
+    - python
+    - cmake
+    - ninja
+    - esptool
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: idf.py --version
+  zephyr_rtos:
+    name: Zephyr RTOS
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/zephyrproject-rtos/zephyr
+    installation_method: west
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v4.5.0
+    tool_dependencies:
+    - west
+    - cmake
+    - ninja
+    - python
+    - git
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: west --version
+  freertos:
+    name: FreeRTOS
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/FreeRTOS/FreeRTOS-Kernel
+    installation_method: git
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: V11.3.3
+    tool_dependencies:
+    - git
+    - cmake
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  platformio_core:
+    name: PlatformIO Core
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/platformio/platformio-core
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: platformio==6.2.0
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - platformio
+    system_libraries: []
+    python_constraint: '>=3.9'
+    verification_command: pio --version
+  west:
+    name: West
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/zephyrproject-rtos/west
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: west==1.5.0
+    tool_dependencies:
+    - python
+    - git
+    apt_packages: []
+    pip_packages:
+    - west
+    system_libraries: []
+    python_constraint: '>=3.9'
+    verification_command: west --version
+  esptool:
+    name: esptool
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/espressif/esptool
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: esptool==5.7.0
+    tool_dependencies:
+    - python
+    - pyserial
+    apt_packages: []
+    pip_packages:
+    - esptool
+    system_libraries: []
+    python_constraint: '>=3.10'
+    verification_command: esptool.py version
+  dfu_util:
+    name: dfu-util
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://git.code.sf.net/p/dfu-util/dfu-util
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: dfu-util=0.11-3
+    tool_dependencies: []
+    apt_packages:
+    - dfu-util
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: dfu-util --version
+  avrdude:
+    name: avrdude
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/avrdudes/avrdude
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: avrdude=7.1+dfsg-3+b2
+    tool_dependencies: []
+    apt_packages:
+    - avrdude
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: avrdude -?
+  renode:
+    name: Renode
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/renode/renode
+    installation_method: binary
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v1.17.1
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: renode --version
+  qemu:
+    name: QEMU
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/qemu/qemu
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: qemu-system=1:10.0.13+ds-0+deb13u1, qemu-system-arm=1:10.0.13+ds-0+deb13u1, qemu-system-misc=1:10.0.13+ds-0+deb13u1
+    tool_dependencies: []
+    apt_packages:
+    - qemu-system
+    - qemu-system-arm
+    - qemu-system-misc
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: qemu-system-arm --version
+  simavr:
+    name: simavr
+    category_id: embedded_firmware
+    pod_image: cuprum-embedded
+    repository: https://github.com/buserror/simavr
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: simavr=1.6+dfsg-3+b3
+    tool_dependencies: []
+    apt_packages:
+    - simavr
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: simavr --version
+  python:
+    name: Python
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/python/cpython
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: python3=3.13.5-1, python3-pip=25.1.1+dfsg-1, python3-venv=3.13.5-1
+    tool_dependencies: []
+    apt_packages:
+    - python3
+    - python3-pip
+    - python3-venv
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: python3 --version
+  rust_cargo:
+    name: Rust/Cargo
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/rust-lang/rust
+    installation_method: rustup
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: 1.100.1
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: cargo --version
+  go:
+    name: Go
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/golang/go
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: golang-go=2:1.24~2
+    tool_dependencies: []
+    apt_packages:
+    - golang-go
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: go version
+  java_jdk:
+    name: Java JDK
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/openjdk/jdk
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: default-jdk=2:1.21-76
+    tool_dependencies: []
+    apt_packages:
+    - default-jdk
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: javac -version
+  nodejs:
+    name: Node.js
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/nodejs/node
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: nodejs=20.19.2+dfsg-1+deb13u3, npm=9.2.0~ds1-3
+    tool_dependencies: []
+    apt_packages:
+    - nodejs
+    - npm
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: node --version
+  cmake:
+    name: CMake
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://gitlab.kitware.com/cmake/cmake
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: cmake=3.31.6-2
+    tool_dependencies: []
+    apt_packages:
+    - cmake
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: cmake --version
+  ninja:
+    name: Ninja
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/ninja-build/ninja
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: ninja-build=1.12.1-1
+    tool_dependencies: []
+    apt_packages:
+    - ninja-build
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: ninja --version
+  meson:
+    name: Meson
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/mesonbuild/meson
+    installation_method: apt
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: 'meson==1.12.1; apt: meson=1.7.0-1'
+    tool_dependencies:
+    - python
+    - ninja
+    apt_packages:
+    - meson
+    pip_packages:
+    - meson
+    system_libraries: []
+    python_constraint: '>=3.10'
+    verification_command: meson --version
+  make:
+    name: Make
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://www.gnu.org/software/make/
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: make=4.4.1-2
+    tool_dependencies: []
+    apt_packages:
+    - make
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: make --version
+  llvm_mlir:
+    name: LLVM/MLIR
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/llvm/llvm-project
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: mlir-19-tools=1:19.1.7-3+b1, llvm-dev=1:19.0-63
+    tool_dependencies:
+    - clang_llvm
+    apt_packages:
+    - mlir-19-tools
+    - llvm-dev
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: mlir-opt --version
+  gnu_binutils:
+    name: GNU Binutils
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://sourceware.org/git/binutils-gdb.git
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: binutils=2.44-3
+    tool_dependencies: []
+    apt_packages:
+    - binutils
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: ld --version
+  gfortran:
+    name: GFortran
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://gcc.gnu.org/git/gcc.git
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gfortran=4:14.2.0-1
+    tool_dependencies: []
+    apt_packages:
+    - gfortran
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: gfortran --version
+  nasm:
+    name: NASM
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/netwide-assembler/nasm
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: nasm=2.16.03-1
+    tool_dependencies: []
+    apt_packages:
+    - nasm
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: nasm --version
+  riscv_assembler:
+    name: RISC-V Assembler
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/riscv-collab/riscv-gnu-toolchain
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: binutils-riscv64-unknown-elf=2.44-3+7+b1
+    tool_dependencies: []
+    apt_packages:
+    - binutils-riscv64-unknown-elf
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: riscv64-unknown-elf-as --version
+  git:
+    name: Git
+    category_id: programming_build
+    pod_image: cuprum-toolchain
+    repository: https://github.com/git/git
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: git=1:2.47.3-0+deb13u1
+    tool_dependencies: []
+    apt_packages:
+    - git
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: git --version
+  sigrok:
+    name: Sigrok
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/sigrokproject/sigrok-cli
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: sigrok-cli=0.7.2-1+b2
+    tool_dependencies: []
+    apt_packages:
+    - sigrok-cli
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: sigrok-cli --version
+  pulseview:
+    name: PulseView
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/sigrokproject/pulseview
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: pulseview=0.4.2-3+b4
+    tool_dependencies: []
+    apt_packages:
+    - pulseview
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: pulseview --version
+  openhtf:
+    name: OpenHTF
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/google/openhtf
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: openhtf==1.6.3
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - openhtf
+    system_libraries: []
+    python_constraint: '>=3.10'
+    verification_command: python3 -c 'import openhtf'
+  pyvisa:
+    name: PyVISA
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/pyvisa/pyvisa
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: pyvisa==1.16.2, pyvisa-py==0.8.1
+    tool_dependencies:
+    - python
+    - pyserial
+    apt_packages: []
+    pip_packages:
+    - pyvisa
+    - pyvisa-py
+    system_libraries: []
+    python_constraint: '>=3.10'
+    verification_command: pyvisa-info
+  pyserial:
+    name: PySerial
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/pyserial/pyserial
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: pyserial==3.5
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - pyserial
+    system_libraries: []
+    python_constraint: null
+    verification_command: python3 -c 'import serial; print(serial.__version__)'
+  saleae_logic:
+    name: Saleae Logic Software
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://www.saleae.com
+    installation_method: manual
+    isolation_strategy: host_external_restricted
+    verification_status: LICENSE RESTRICTED
+    detected_version: null
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  wireshark:
+    name: Wireshark
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/wireshark/wireshark
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: tshark=4.4.19-0+deb13u1, wireshark=4.4.19-0+deb13u1
+    tool_dependencies: []
+    apt_packages:
+    - tshark
+    - wireshark
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: tshark --version
+  usbutils:
+    name: USButils
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usbutils.git/
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: usbutils=1:018-2
+    tool_dependencies: []
+    apt_packages:
+    - usbutils
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: lsusb --version
+  udev_tools:
+    name: udev tools
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/systemd/systemd
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: udev=257.13-1~deb13u1
+    tool_dependencies: []
+    apt_packages:
+    - udev
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: udevadm --version
+  iperf3:
+    name: iperf3
+    category_id: instrumentation
+    pod_image: cuprum-instrumentation
+    repository: https://github.com/esnet/iperf
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: iperf3=3.18-2+deb13u2
+    tool_dependencies: []
+    apt_packages:
+    - iperf3
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: iperf3 --version
+  gnuradio:
+    name: GNU Radio
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://github.com/gnuradio/gnuradio
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gnuradio=3.10.12.0-1
+    tool_dependencies: []
+    apt_packages:
+    - gnuradio
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: gnuradio-config-info --version
+  gqrx:
+    name: Gqrx
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://github.com/gqrx-sdr/gqrx
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gqrx-sdr=2.17.6-2+b2
+    tool_dependencies:
+    - gnuradio
+    - gr_osmosdr
+    apt_packages:
+    - gqrx-sdr
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: gqrx --version
+  soapysdr:
+    name: SoapySDR
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://github.com/pothosware/SoapySDR
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: soapysdr-tools=0.8.1-5+b2, libsoapysdr-dev=0.8.1-5+b2
+    tool_dependencies: []
+    apt_packages:
+    - soapysdr-tools
+    - libsoapysdr-dev
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: SoapySDRUtil --info
+  gr_osmosdr:
+    name: gr-osmosdr
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://github.com/osmocom/gr-osmosdr
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: gr-osmosdr=0.2.6-4
+    tool_dependencies:
+    - gnuradio
+    - soapysdr
+    apt_packages:
+    - gr-osmosdr
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: dpkg -s gr-osmosdr
+  liquid_dsp:
+    name: liquid-dsp
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://github.com/jgaeddert/liquid-dsp
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: libliquid-dev=1.7.0-1
+    tool_dependencies:
+    - gcc
+    apt_packages:
+    - libliquid-dev
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: dpkg -s libliquid-dev
+  gnu_octave:
+    name: GNU Octave
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://hg.octave.org/octave
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: octave=9.4.0-1
+    tool_dependencies: []
+    apt_packages:
+    - octave
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: octave-cli --version
+  scikit_rf:
+    name: scikit-rf
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://github.com/scikit-rf/scikit-rf
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: scikit-rf==2.3.0
+    tool_dependencies:
+    - python
+    - numpy
+    - scipy
+    apt_packages: []
+    pip_packages:
+    - scikit-rf
+    system_libraries: []
+    python_constraint: '>=3.10'
+    verification_command: python3 -c 'import skrf; print(skrf.__version__)'
+  python_sci_stack:
+    name: Python Scientific Computing Stack
+    category_id: rf_dsp
+    pod_image: cuprum-rf-dsp
+    repository: https://scientific-python.org
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: numpy==2.5.5, scipy==1.18.1, sympy==1.14.0, matplotlib==3.11.2, pandas==3.1.2
+    tool_dependencies:
+    - python
+    - numpy
+    - scipy
+    - sympy
+    apt_packages: []
+    pip_packages:
+    - numpy
+    - scipy
+    - sympy
+    - matplotlib
+    - pandas
+    system_libraries: []
+    python_constraint: '>=3.11'
+    verification_command: python3 -c 'import numpy, scipy, sympy, matplotlib'
+  pytorch:
+    name: PyTorch
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/pytorch/pytorch
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: torch==2.15.0
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - torch
+    system_libraries: []
+    python_constraint: '>=3.11'
+    verification_command: python3 -c 'import torch; print(torch.__version__)'
+  onnxruntime:
+    name: ONNX Runtime
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/microsoft/onnxruntime
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: onnxruntime==1.32.0
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - onnxruntime
+    system_libraries: []
+    python_constraint: '>=3.11'
+    verification_command: python3 -c 'import onnxruntime; print(onnxruntime.__version__)'
+  litert:
+    name: TensorFlow Lite / LiteRT
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/google-ai-edge/LiteRT
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: ai-edge-litert==2.4.1
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - ai-edge-litert
+    system_libraries: []
+    python_constraint: null
+    verification_command: python3 -c 'import ai_edge_litert'
+  opencv:
+    name: OpenCV
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/opencv/opencv
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: opencv-python-headless==5.1.0.95
+    tool_dependencies:
+    - python
+    - numpy
+    apt_packages: []
+    pip_packages:
+    - opencv-python-headless
+    system_libraries: []
+    python_constraint: '>=3.6'
+    verification_command: python3 -c 'import cv2; print(cv2.__version__)'
+  scikit_learn:
+    name: scikit-learn
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/scikit-learn/scikit-learn
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: scikit-learn==1.10.0
+    tool_dependencies:
+    - python
+    - numpy
+    - scipy
+    apt_packages: []
+    pip_packages:
+    - scikit-learn
+    system_libraries: []
+    python_constraint: '>=3.12'
+    verification_command: python3 -c 'import sklearn; print(sklearn.__version__)'
+  hf_transformers:
+    name: Hugging Face Transformers
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/huggingface/transformers
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: transformers==5.27.1
+    tool_dependencies:
+    - python
+    - pytorch
+    apt_packages: []
+    pip_packages:
+    - transformers
+    system_libraries: []
+    python_constraint: '>=3.11.0'
+    verification_command: python3 -c 'import transformers; print(transformers.__version__)'
+  apache_tvm:
+    name: Apache TVM
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/apache/tvm
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: VERIFIED
+    detected_version: apache-tvm==0.27.0.post1
+    tool_dependencies:
+    - python
+    - cmake
+    - clang_llvm
+    apt_packages: []
+    pip_packages:
+    - apache-tvm
+    system_libraries: []
+    python_constraint: '>=3.10'
+    verification_command: python3 -c 'import tvm; print(tvm.__version__)'
+  llama_cpp:
+    name: llama.cpp
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/ggml-org/llama.cpp
+    installation_method: source
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v1.1.1
+    tool_dependencies:
+    - cmake
+    - gcc
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: llama-cli --version
+  jax:
+    name: JAX
+    category_id: ai_ml
+    pod_image: cuprum-aiml
+    repository: https://github.com/jax-ml/jax
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: jax==0.12.1
+    tool_dependencies:
+    - python
+    - numpy
+    - scipy
+    apt_packages: []
+    pip_packages:
+    - jax
+    system_libraries: []
+    python_constraint: '>=3.12'
+    verification_command: python3 -c 'import jax; print(jax.__version__)'
+  podman:
+    name: Podman
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/containers/podman
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: podman=5.4.2+ds1-2+b2
+    tool_dependencies: []
+    apt_packages:
+    - podman
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: podman --version
+  buildah:
+    name: Buildah
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/containers/buildah
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: buildah=1.39.3+ds1-1+b7
+    tool_dependencies: []
+    apt_packages:
+    - buildah
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: buildah --version
+  skopeo:
+    name: Skopeo
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/containers/skopeo
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: skopeo=1.18.0+ds1-1+b5
+    tool_dependencies: []
+    apt_packages:
+    - skopeo
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: skopeo --version
+  openssh:
+    name: OpenSSH
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/openssh/openssh-portable
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: openssh-client=1:10.0p1-7+deb13u4
+    tool_dependencies: []
+    apt_packages:
+    - openssh-client
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: ssh -V
+  ansible:
+    name: Ansible
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/ansible/ansible
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: 'ansible-core==2.22.1; apt: ansible=12.0.0+dfsg-0+deb13u1'
+    tool_dependencies:
+    - python
+    - openssh
+    apt_packages:
+    - ansible
+    pip_packages:
+    - ansible-core
+    system_libraries: []
+    python_constraint: '>=3.13'
+    verification_command: ansible --version
+  opentofu:
+    name: Terraform / OpenTofu
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/opentofu/opentofu
+    installation_method: binary
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v1.13.11
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: tofu --version
+  k3s:
+    name: Kubernetes / k3s Tools
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/k3s-io/k3s
+    installation_method: binary
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v1.37.3+k3s1
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: k3s --version
+  prometheus:
+    name: Prometheus
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/prometheus/prometheus
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: prometheus=2.53.3+ds1-2
+    tool_dependencies: []
+    apt_packages:
+    - prometheus
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: prometheus --version
+  grafana:
+    name: Grafana
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/grafana/grafana
+    installation_method: binary
+    isolation_strategy: shared_pod_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: v13.4.0
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: grafana-server -v
+  tmux:
+    name: tmux
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/tmux/tmux
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: tmux=3.5a-3
+    tool_dependencies: []
+    apt_packages:
+    - tmux
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: tmux -V
+  neovim:
+    name: Neovim
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://github.com/neovim/neovim
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: neovim=0.10.4-8+deb13u1
+    tool_dependencies: []
+    apt_packages:
+    - neovim
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: nvim --version
+  vscode_server:
+    name: VS Code Server
+    category_id: infrastructure_devops
+    pod_image: cuprum-infra
+    repository: https://code.visualstudio.com
+    installation_method: manual
+    isolation_strategy: host_external_restricted
+    verification_status: LICENSE RESTRICTED
+    detected_version: null
+    tool_dependencies: []
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: null
+  pandoc:
+    name: Pandoc
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://github.com/jgm/pandoc
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: pandoc=3.1.11.1+ds-2
+    tool_dependencies: []
+    apt_packages:
+    - pandoc
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: pandoc --version
+  texlive:
+    name: TeX Live
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://tug.org/texlive/
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: texlive-latex-recommended=2024.20250309-1
+    tool_dependencies: []
+    apt_packages:
+    - texlive-latex-recommended
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: pdflatex --version
+  typst:
+    name: Typst
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://github.com/typst/typst
+    installation_method: cargo
+    isolation_strategy: dedicated_source_container
+    verification_status: PARTIALLY VERIFIED
+    detected_version: 0.15.1
+    tool_dependencies:
+    - rust_cargo
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: typst --version
+  graphviz:
+    name: Graphviz
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://gitlab.com/graphviz/graphviz
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: graphviz=2.42.4-3
+    tool_dependencies: []
+    apt_packages:
+    - graphviz
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: dot -V
+  mermaid_cli:
+    name: Mermaid CLI
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://github.com/mermaid-js/mermaid-cli
+    installation_method: npm
+    isolation_strategy: dedicated_container_or_node22
+    verification_status: PARTIALLY VERIFIED
+    detected_version: '@mermaid-js/mermaid-cli==12.2.0'
+    tool_dependencies:
+    - nodejs
+    apt_packages: []
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: mmdc --version
+  libreoffice_headless:
+    name: LibreOffice Headless
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://git.libreoffice.org/core
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: libreoffice-nogui=4:26.8.3.1-0+deb13u1
+    tool_dependencies: []
+    apt_packages:
+    - libreoffice-nogui
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: soffice --version
+  sqlite:
+    name: SQLite
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://www.sqlite.org
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: sqlite3=3.46.1-7+deb13u2, libsqlite3-dev=3.46.1-7+deb13u2
+    tool_dependencies: []
+    apt_packages:
+    - sqlite3
+    - libsqlite3-dev
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: sqlite3 --version
+  postgresql_client:
+    name: PostgreSQL Client
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://git.postgresql.org/git/postgresql.git
+    installation_method: apt
+    isolation_strategy: shared_pod_container
+    verification_status: VERIFIED
+    detected_version: postgresql-client=17+278+deb13u1
+    tool_dependencies: []
+    apt_packages:
+    - postgresql-client
+    pip_packages: []
+    system_libraries: []
+    python_constraint: null
+    verification_command: psql --version
+  duckdb:
+    name: DuckDB
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://github.com/duckdb/duckdb
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: duckdb==2.0.1
+    tool_dependencies:
+    - python
+    apt_packages: []
+    pip_packages:
+    - duckdb
+    system_libraries: []
+    python_constraint: '>=3.11.0'
+    verification_command: python3 -c 'import duckdb; print(duckdb.__version__)'
+  dvc:
+    name: DVC
+    category_id: documentation_data
+    pod_image: cuprum-docs
+    repository: https://github.com/treeverse/dvc
+    installation_method: pip
+    isolation_strategy: pod_venv_and_shared_container
+    verification_status: VERIFIED
+    detected_version: dvc==3.67.1
+    tool_dependencies:
+    - python
+    - git
+    apt_packages: []
+    pip_packages:
+    - dvc
+    system_libraries: []
+    python_constraint: '>=3.9'
+    verification_command: dvc --version

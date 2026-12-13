@@ -10,7 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 use thiserror::Error;
 
-pub const REQUIRED_DEBIAN_PACKAGES: [&str; 12] = [
+pub const REQUIRED_DEBIAN_PACKAGES: [&str; 14] = [
     "podman",
     "buildah",
     "skopeo",
@@ -20,6 +20,8 @@ pub const REQUIRED_DEBIAN_PACKAGES: [&str; 12] = [
     "fuse-overlayfs",
     "sqlite3",
     "python3",
+    "python3-venv",
+    "python3-pip",
     "git",
     "curl",
     "ca-certificates",
@@ -230,4 +232,194 @@ pub fn install_missing_debian_packages(
         "stdout": install_res.stdout,
         "stderr": install_res.stderr,
     }))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RootlessPodmanHealth {
+    pub podman_available: bool,
+    pub podman_version: Option<String>,
+    pub buildah_available: bool,
+    pub buildah_version: Option<String>,
+    pub skopeo_available: bool,
+    pub skopeo_version: Option<String>,
+    pub podman_unshare_ok: bool,
+    pub storage_driver: Option<String>,
+    pub subuid_configured: bool,
+    pub subgid_configured: bool,
+    pub healthy: bool,
+    pub notes: Vec<String>,
+}
+
+fn check_subid_file(path: &str) -> bool {
+    let Ok(contents) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    contents
+        .lines()
+        .map(str::trim)
+        .any(|line| !line.is_empty() && !line.starts_with('#') && line.contains(':'))
+}
+
+pub fn check_rootless_podman_health() -> RootlessPodmanHealth {
+    check_rootless_podman_health_cached(None, None, None)
+}
+
+pub fn check_rootless_podman_health_cached(
+    pre_podman_ver: Option<&str>,
+    pre_buildah_ver: Option<&str>,
+    pre_skopeo_ver: Option<&str>,
+) -> RootlessPodmanHealth {
+    if cfg!(windows) {
+        return RootlessPodmanHealth {
+            podman_available: false,
+            podman_version: None,
+            buildah_available: false,
+            buildah_version: None,
+            skopeo_available: false,
+            skopeo_version: None,
+            podman_unshare_ok: false,
+            storage_driver: None,
+            subuid_configured: false,
+            subgid_configured: false,
+            healthy: false,
+            notes: vec![
+                "Rootless Podman executes inside Debian 13 WSL2, not directly on Windows."
+                    .to_string(),
+            ],
+        };
+    }
+
+    let mut notes = Vec::new();
+    let podman_ver = pre_podman_ver.map(str::to_string).or_else(|| {
+        execute_command_with_timeout(
+            "podman",
+            &["--version".to_string()],
+            None,
+            &[],
+            Duration::from_secs(5),
+        )
+        .ok()
+        .filter(|r| r.exit_code == 0)
+        .map(|r| r.stdout.trim().to_string())
+    });
+
+    let buildah_ver = pre_buildah_ver.map(str::to_string).or_else(|| {
+        execute_command_with_timeout(
+            "buildah",
+            &["--version".to_string()],
+            None,
+            &[],
+            Duration::from_secs(5),
+        )
+        .ok()
+        .filter(|r| r.exit_code == 0)
+        .map(|r| r.stdout.trim().to_string())
+    });
+
+    let skopeo_ver = pre_skopeo_ver.map(str::to_string).or_else(|| {
+        execute_command_with_timeout(
+            "skopeo",
+            &["--version".to_string()],
+            None,
+            &[],
+            Duration::from_secs(5),
+        )
+        .ok()
+        .filter(|r| r.exit_code == 0)
+        .map(|r| r.stdout.trim().to_string())
+    });
+
+    let podman_unshare_ok = if podman_ver.is_some() {
+        execute_command_with_timeout(
+            "podman",
+            &["unshare".to_string(), "id".to_string()],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )
+        .map(|r| r.exit_code == 0)
+        .unwrap_or(false)
+    } else {
+        false
+    };
+    if podman_ver.is_some() && !podman_unshare_ok {
+        notes.push(
+            "`podman unshare id` failed; verify /etc/subuid, /etc/subgid, and uidmap.".to_string(),
+        );
+    }
+
+    let storage_driver = if podman_ver.is_some() {
+        execute_command_with_timeout(
+            "podman",
+            &[
+                "info".to_string(),
+                "--format".to_string(),
+                "{{.Store.GraphDriverName}}".to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )
+        .ok()
+        .filter(|r| r.exit_code == 0)
+        .map(|r| r.stdout.trim().to_string())
+        .filter(|s| !s.is_empty())
+    } else {
+        None
+    };
+
+    let subuid_configured = check_subid_file("/etc/subuid");
+    let subgid_configured = check_subid_file("/etc/subgid");
+    if !subuid_configured || !subgid_configured {
+        notes.push(
+            "Missing /etc/subuid or /etc/subgid rootless UID/GID range allocation.".to_string(),
+        );
+    }
+
+    let healthy = podman_ver.is_some()
+        && buildah_ver.is_some()
+        && skopeo_ver.is_some()
+        && podman_unshare_ok
+        && subuid_configured
+        && subgid_configured;
+
+    RootlessPodmanHealth {
+        podman_available: podman_ver.is_some(),
+        podman_version: podman_ver,
+        buildah_available: buildah_ver.is_some(),
+        buildah_version: buildah_ver,
+        skopeo_available: skopeo_ver.is_some(),
+        skopeo_version: skopeo_ver,
+        podman_unshare_ok,
+        storage_driver,
+        subuid_configured,
+        subgid_configured,
+        healthy,
+        notes,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn required_debian_packages_include_venv_and_container_runtime() {
+        assert_eq!(REQUIRED_DEBIAN_PACKAGES.len(), 14);
+        assert!(REQUIRED_DEBIAN_PACKAGES.contains(&"python3-venv"));
+        assert!(REQUIRED_DEBIAN_PACKAGES.contains(&"python3-pip"));
+        assert!(REQUIRED_DEBIAN_PACKAGES.contains(&"podman"));
+        assert!(REQUIRED_DEBIAN_PACKAGES.contains(&"buildah"));
+        assert!(REQUIRED_DEBIAN_PACKAGES.contains(&"skopeo"));
+        assert!(REQUIRED_DEBIAN_PACKAGES.contains(&"uidmap"));
+    }
+
+    #[test]
+    fn rootless_podman_health_reports_without_panic() {
+        let report = check_rootless_podman_health();
+        if cfg!(windows) {
+            assert!(!report.healthy);
+            assert!(!report.notes.is_empty());
+        }
+    }
 }

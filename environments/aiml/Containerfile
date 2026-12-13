@@ -3,10 +3,14 @@ LABEL org.cuprum.category="ai_ml" org.cuprum.image="cuprum-aiml"
 
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 python3-pip cmake g++ ca-certificates \
+    python3 python3-pip python3-venv cmake g++ ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN python3 -m pip install --no-cache-dir --break-system-packages \
-    numpy scipy torch onnxruntime ai-edge-litert opencv-python-headless scikit-learn transformers jax
+ENV VIRTUAL_ENV=/opt/cuprum/venv
+ENV PATH="/opt/cuprum/venv/bin:$PATH"
+RUN python3 -m venv /opt/cuprum/venv && /opt/cuprum/venv/bin/pip install --no-cache-dir \
+    numpy==2.5.5 scipy==1.18.1 torch==2.15.0 onnxruntime==1.32.0 \
+    ai-edge-litert==2.4.1 opencv-python-headless==5.1.0.95 \
+    scikit-learn==1.10.0 transformers==5.27.1 jax==0.12.1
 
 WORKDIR /workspace

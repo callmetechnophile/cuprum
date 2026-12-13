@@ -2,7 +2,8 @@
 
 use registry_engine::{RegistryStore, ToolRecord};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::Path;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -162,6 +163,307 @@ pub fn validate_source_integrity(
     Ok(())
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConflictFinding {
+    pub id: String,
+    pub severity: String,
+    pub matched_tools: Vec<String>,
+    pub packages: Vec<String>,
+    pub description: String,
+    pub resolution: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PodResolutionPlan {
+    pub target_pod: String,
+    pub ordered_tool_ids: Vec<String>,
+    pub pod_apt_packages: Vec<String>,
+    pub pod_python_packages: Vec<String>,
+    pub skipped_license_restricted: Vec<String>,
+    pub missing_apt_or_source_built: Vec<String>,
+    pub conflicts: Vec<ConflictFinding>,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MatrixFile {
+    #[serde(default)]
+    tools: Vec<MatrixEntry>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MatrixEntry {
+    tool_id: String,
+    #[serde(default)]
+    system_packages: String,
+    #[serde(default)]
+    python_and_other_dependencies: String,
+    #[serde(default)]
+    verification_status: String,
+}
+
+pub fn normalize_pod_image_name(raw: &str) -> String {
+    let clean = raw
+        .trim()
+        .strip_prefix("localhost/")
+        .unwrap_or(raw.trim())
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match clean.as_str() {
+        "tcad" | "semiconductor_tcad" | "cuprum-tcad" => "cuprum-tcad".to_string(),
+        "ic" | "icdesign" | "ic_design" | "cuprum-icdesign" => "cuprum-icdesign".to_string(),
+        "fpga" | "fpga_rtl" | "cuprum-fpga" => "cuprum-fpga".to_string(),
+        "pcb" | "pcb_cad" | "cuprum-pcb" => "cuprum-pcb".to_string(),
+        "embedded" | "embedded_firmware" | "cuprum-embedded" => "cuprum-embedded".to_string(),
+        "toolchain" | "programming" | "programming_build" | "cuprum-toolchain" => {
+            "cuprum-toolchain".to_string()
+        }
+        "instrumentation" | "cuprum-instrumentation" => "cuprum-instrumentation".to_string(),
+        "rf" | "rf-dsp" | "rf_dsp" | "cuprum-rf-dsp" => "cuprum-rf-dsp".to_string(),
+        "aiml" | "ai_ml" | "cuprum-aiml" => "cuprum-aiml".to_string(),
+        "infra" | "infrastructure" | "infrastructure_devops" | "cuprum-infra" => {
+            "cuprum-infra".to_string()
+        }
+        "docs" | "documentation" | "documentation_data" | "cuprum-docs" => {
+            "cuprum-docs".to_string()
+        }
+        other => other.to_string(),
+    }
+}
+
+struct ConflictRule {
+    id: &'static str,
+    severity: &'static str,
+    tools: &'static [&'static str],
+    packages: &'static [&'static str],
+    description: &'static str,
+    resolution: &'static str,
+}
+
+fn known_conflict_catalog() -> Vec<ConflictRule> {
+    vec![
+        ConflictRule {
+            id: "CONFLICT-01",
+            severity: "high",
+            tools: &["mermaid_cli"],
+            packages: &["@mermaid-js/mermaid-cli==12.2.0", "nodejs==20.19.2+dfsg-1+deb13u3"],
+            description: "@mermaid-js/mermaid-cli 12.2.0 requires Node >=22.13.0 while Debian 13 apt ships nodejs 20.19.2.",
+            resolution: "Isolate mermaid_cli in a Node 22 container/runtime or pin @mermaid-js/mermaid-cli@11.x.",
+        },
+        ConflictRule {
+            id: "CONFLICT-03",
+            severity: "medium",
+            tools: &["ansible", "numpy", "scipy", "jax", "scikit_learn", "gerbonara"],
+            packages: &["python>=3.12", "ansible-core>=3.13"],
+            description: "Modern PyPI locks require Python >=3.12 (>=3.13 for ansible-core 2.22.1).",
+            resolution: "Run inside Debian 13 (Python 3.13.5) isolated /opt/cuprum/venv.",
+        },
+        ConflictRule {
+            id: "CONFLICT-04",
+            severity: "high",
+            tools: &["elmer_fem", "magic_vlsi", "openems"],
+            packages: &["elmerfem-csc", "magic", "openems"],
+            description: "Packages elmerfem-csc, magic, and openems are absent from Debian 13 Trixie main APT repositories.",
+            resolution: "Exclude missing APT names and build from verified upstream source in dedicated container layers.",
+        },
+        ConflictRule {
+            id: "CONFLICT-05",
+            severity: "medium",
+            tools: &["pcb_tools", "flatcam", "kicad", "kikit", "gerbonara", "skidl"],
+            packages: &["pcb-tools==0.1.6", "numpy==2.5.5"],
+            description: "Legacy pcb-tools (0.1.6) and FlatCAM conflict with NumPy 2.x / Python 3.13 stacks.",
+            resolution: "Isolate legacy Python tools from modern Python 3.13 pods.",
+        },
+        ConflictRule {
+            id: "CONFLICT-06",
+            severity: "medium",
+            tools: &["onnxruntime", "openhtf", "litert"],
+            packages: &["openhtf>=protobuf 5.28.2", "onnxruntime>=protobuf 4.25.8"],
+            description: "Transitive protobuf bounds differ across instrumentation and AI/ML pods.",
+            resolution: "Enforce per-pod isolated container/venv boundaries.",
+        },
+        ConflictRule {
+            id: "CONFLICT-07",
+            severity: "medium",
+            tools: &["saleae_logic", "vscode_server", "ovito"],
+            packages: &["proprietary"],
+            description: "Commercial/proprietary EULAs prohibit automated bundling or redistribution.",
+            resolution: "Keep as LICENSE RESTRICTED / externally managed; never auto-install.",
+        },
+    ]
+}
+
+fn load_matrix_index(repo_root: &Path) -> HashMap<String, MatrixEntry> {
+    let matrix_path = repo_root
+        .join("reports")
+        .join("dependency-audit")
+        .join("tool-dependency-matrix.json");
+    let Ok(raw) = std::fs::read_to_string(matrix_path) else {
+        return HashMap::new();
+    };
+    let Ok(parsed) = serde_json::from_str::<MatrixFile>(&raw) else {
+        return HashMap::new();
+    };
+    parsed
+        .tools
+        .into_iter()
+        .map(|entry| (entry.tool_id.clone(), entry))
+        .collect()
+}
+
+/// Resolves pod-level or explicit-subset dependencies, APT/Python packages, and dependency conflicts.
+pub fn resolve_pod_dependencies(
+    store: &RegistryStore,
+    repo_root: &Path,
+    pod_name_or_category: &str,
+    requested_tool_ids: Option<&[String]>,
+) -> Result<PodResolutionPlan, ResolverError> {
+    let target_pod = normalize_pod_image_name(pod_name_or_category);
+    let mut warnings = Vec::new();
+    let mut skipped_license_restricted = Vec::new();
+    let mut candidate_roots = Vec::new();
+
+    if let Some(explicit_ids) = requested_tool_ids {
+        for tid in explicit_ids {
+            let Some(tool) = store.tool_map().get(tid.as_str()).copied() else {
+                return Err(ResolverError::MissingDependency {
+                    tool_id: target_pod,
+                    dependency: tid.clone(),
+                });
+            };
+            if tool.proprietary_restrictions.is_proprietary
+                && !tool.proprietary_restrictions.redistribution_allowed
+            {
+                return Err(ResolverError::SourceIntegrityFailed {
+                    tool_id: tid.clone(),
+                    reason: "Tool is LICENSE RESTRICTED (proprietary); automated installation is blocked."
+                        .to_string(),
+                });
+            }
+            candidate_roots.push(tid.clone());
+        }
+    } else {
+        let mut sorted_tools: Vec<&ToolRecord> = store.tool_map().into_values().collect();
+        sorted_tools.sort_by(|a, b| a.tool_id.cmp(&b.tool_id));
+        for tool in sorted_tools {
+            let cat_img = tool.container.category_image.trim();
+            if cat_img == target_pod {
+                if tool.proprietary_restrictions.is_proprietary
+                    && !tool.proprietary_restrictions.redistribution_allowed
+                {
+                    skipped_license_restricted.push(tool.tool_id.clone());
+                    continue;
+                }
+                candidate_roots.push(tool.tool_id.clone());
+            }
+        }
+        if candidate_roots.is_empty() && skipped_license_restricted.is_empty() {
+            return Err(ResolverError::MissingDependency {
+                tool_id: target_pod.clone(),
+                dependency: format!("pod:{target_pod}"),
+            });
+        }
+    }
+
+    let plan = resolve_dependencies(store, &candidate_roots, &HashMap::new())?;
+    warnings.extend(plan.warnings);
+
+    let matrix = load_matrix_index(repo_root);
+    let absent_trixie_apt = ["elmerfem-csc", "magic", "openems"];
+    let mut pod_apt = BTreeSet::new();
+    let mut pod_py = BTreeSet::new();
+    let mut missing_apt = BTreeSet::new();
+    let tool_map = store.tool_map();
+
+    for tid in &plan.ordered_tool_ids {
+        if let Some(tool) = tool_map.get(tid.as_str()).copied() {
+            if tool.proprietary_restrictions.is_proprietary
+                && !tool.proprietary_restrictions.redistribution_allowed
+            {
+                skipped_license_restricted.push(tid.clone());
+                continue;
+            }
+        }
+        if let Some(entry) = matrix.get(tid) {
+            if entry
+                .verification_status
+                .eq_ignore_ascii_case("LICENSE RESTRICTED")
+            {
+                skipped_license_restricted.push(tid.clone());
+                continue;
+            }
+            for token in entry.system_packages.split([',', ';']).map(str::trim) {
+                if token.is_empty() || token.starts_with("none") || token.contains(' ') {
+                    continue;
+                }
+                if absent_trixie_apt.contains(&token) {
+                    missing_apt.insert(token.to_string());
+                } else {
+                    pod_apt.insert(token.to_string());
+                }
+            }
+            for py_tok in entry
+                .python_and_other_dependencies
+                .split(',')
+                .map(|s| s.split(';').next().unwrap_or("").trim())
+            {
+                if py_tok.is_empty() || py_tok == "none" || py_tok.contains(' ') {
+                    continue;
+                }
+                pod_py.insert(py_tok.to_string());
+            }
+        }
+    }
+    skipped_license_restricted.sort();
+    skipped_license_restricted.dedup();
+
+    let all_seen_tools: HashSet<&str> = plan
+        .ordered_tool_ids
+        .iter()
+        .chain(skipped_license_restricted.iter())
+        .map(String::as_str)
+        .collect();
+    let mut conflicts = Vec::new();
+    for rule in known_conflict_catalog() {
+        let matched: Vec<String> = rule
+            .tools
+            .iter()
+            .filter(|t| all_seen_tools.contains(**t))
+            .map(|t| (*t).to_string())
+            .collect();
+        if !matched.is_empty() {
+            conflicts.push(ConflictFinding {
+                id: rule.id.to_string(),
+                severity: rule.severity.to_string(),
+                matched_tools: matched,
+                packages: rule.packages.iter().map(|s| (*s).to_string()).collect(),
+                description: rule.description.to_string(),
+                resolution: rule.resolution.to_string(),
+            });
+        }
+    }
+
+    if !missing_apt.is_empty() {
+        warnings.push(format!(
+            "Pod `{target_pod}` excludes missing Debian 13 APT package(s) ({}); upstream source build required.",
+            missing_apt.iter().cloned().collect::<Vec<_>>().join(", ")
+        ));
+    }
+
+    Ok(PodResolutionPlan {
+        target_pod,
+        ordered_tool_ids: plan.ordered_tool_ids,
+        pod_apt_packages: pod_apt.into_iter().collect(),
+        pod_python_packages: pod_py.into_iter().collect(),
+        skipped_license_restricted,
+        missing_apt_or_source_built: missing_apt.into_iter().collect(),
+        conflicts,
+        warnings,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,5 +510,40 @@ mod tests {
         let store = load_store();
         let err = resolve_dependencies(&store, &["nonexistent_tool".to_string()], &HashMap::new());
         assert!(err.is_err());
+    }
+
+    #[test]
+    fn resolves_pod_dependencies_with_conflict_detection_and_license_gate() {
+        let store = load_store();
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..");
+        let fpga =
+            resolve_pod_dependencies(&store, &repo_root, "fpga", None).expect("resolve fpga pod");
+        assert_eq!(fpga.target_pod, "cuprum-fpga");
+        assert!(fpga.ordered_tool_ids.contains(&"yosys".to_string()));
+        assert!(fpga.pod_apt_packages.contains(&"yosys".to_string()));
+        assert!(fpga.pod_python_packages.contains(&"cocotb".to_string()));
+
+        let pcb = resolve_pod_dependencies(&store, &repo_root, "cuprum-pcb", None)
+            .expect("resolve pcb pod");
+        assert!(pcb
+            .missing_apt_or_source_built
+            .contains(&"openems".to_string()));
+        assert!(pcb.conflicts.iter().any(|c| c.id == "CONFLICT-04"));
+        assert!(pcb.conflicts.iter().any(|c| c.id == "CONFLICT-05"));
+
+        let restricted = resolve_pod_dependencies(
+            &store,
+            &repo_root,
+            "cuprum-instrumentation",
+            Some(&["saleae_logic".to_string()]),
+        );
+        assert!(matches!(
+            restricted,
+            Err(ResolverError::SourceIntegrityFailed { .. })
+        ));
     }
 }

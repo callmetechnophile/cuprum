@@ -43,10 +43,15 @@ echo "Detected Debian (${PRETTY_NAME:-unknown}) | WSL2=${IS_WSL2} | Target user:
 
 # Enable systemd only inside WSL2 without overwriting unrelated settings
 if [[ "${IS_WSL2}" -eq 1 ]]; then
-  if [[ ! -f /etc/wsl.conf ]] || ! grep -q "systemd=true" /etc/wsl.conf; then
-    run_priv mkdir -p /etc
-    printf "[boot]\nsystemd=true\n" | run_priv tee /etc/wsl.conf >/dev/null
-    echo "Configured /etc/wsl.conf for systemd=true (a WSL restart may be required if PID 1 is not systemd)."
+  run_priv mkdir -p /etc
+  run_priv touch /etc/wsl.conf
+  if ! grep -qE '^\s*systemd\s*=\s*true' /etc/wsl.conf; then
+    if grep -qE '^\[boot\]' /etc/wsl.conf; then
+      run_priv sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf
+    else
+      printf "\n[boot]\nsystemd=true\n" | run_priv tee -a /etc/wsl.conf >/dev/null
+    fi
+    echo "Configured /etc/wsl.conf for systemd=true preserving existing sections."
   fi
 else
   echo "Native Debian detected; skipping WSL-specific configuration."
@@ -91,13 +96,13 @@ storage_warn_gb: 40
 storage_critical_gb: 45
 EOF
 
-# Install Debian 13 prerequisites with APT package cache stored under D:\Packages\apt-cache
+# Install Debian 13 common runtime prerequisites (without host compilers unless source build is needed)
 export DEBIAN_FRONTEND=noninteractive
 run_priv apt-get -o Dir::Cache::Archives="${PACKAGES_ROOT}/apt-cache/archives" update
 run_priv apt-get -o Dir::Cache::Archives="${PACKAGES_ROOT}/apt-cache/archives" install -y --no-install-recommends \
   podman buildah skopeo uidmap passt slirp4netns fuse-overlayfs \
   sqlite3 python3 python3-venv python3-pip \
-  git curl ca-certificates gcc g++ make pkg-config
+  git curl ca-certificates
 
 # Configure rootless subuid/subgid for target user
 if [[ "${TARGET_USER}" != "root" ]]; then
@@ -123,37 +128,58 @@ if [[ -d "/run/user/${TARGET_UID}" ]]; then
 fi
 runuser -u "${TARGET_USER}" -- env "${PODMAN_TEST_ENV[@]}" podman info >/dev/null
 
-# Controlled Python venv inside Debian (pip cache strictly in D:\Packages\pip)
+# Controlled Python venv inside Debian (PEP 668 isolated venv + locked requirements)
 run_priv mkdir -p /opt/cuprum
 if [[ ! -d /opt/cuprum/venv ]]; then
   run_priv python3 -m venv /opt/cuprum/venv
 fi
 export PIP_CACHE_DIR="${PACKAGES_ROOT}/pip"
 run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install --upgrade pip
-run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install -e "${REPO_ROOT}/interfaces/python" pytest google-colab-cli
+COMMON_LOCK_TMP="$(mktemp /tmp/cuprum-common-req-XXXXXX.txt)"
+if [[ -f "${REPO_ROOT}/dependencies/python-requirements.lock" ]]; then
+  awk '/^# \[COMMON_RUNTIME_VENV:/{flag=1;next}/^# \[POD_ISOLATED_ENVS\]/{flag=0}flag && !/^#/ && NF{sub(/[[:space:]]*#.*/,""); print}' \
+    "${REPO_ROOT}/dependencies/python-requirements.lock" > "${COMMON_LOCK_TMP}"
+fi
+if [[ -s "${COMMON_LOCK_TMP}" ]]; then
+  run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install -r "${COMMON_LOCK_TMP}"
+fi
+rm -f "${COMMON_LOCK_TMP}"
+run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install -e "${REPO_ROOT}/interfaces/python"
 run_priv rm -f /usr/local/bin/cuprum
 run_priv ln -sf /opt/cuprum/venv/bin/colab /usr/local/bin/colab || true
 
-# Install Rust via rustup strictly inside D:\Packages\{rustup-linux,cargo-linux} if absent
+# Install build toolchain + Rust only if building from source or prebuilt binaries are absent
+if [[ "${CUPRUM_BUILD_FROM_SOURCE:-0}" == "1" ]] || { [[ ! -x "${INSTALL_ROOT}/bin/cuprumd" ]] && [[ ! -x /usr/local/bin/cuprumd ]]; }; then
+  run_priv apt-get -o Dir::Cache::Archives="${PACKAGES_ROOT}/apt-cache/archives" install -y --no-install-recommends \
+    gcc g++ make pkg-config
+fi
+
+# Install Rust via rustup strictly inside D:\Packages\{rustup-linux,cargo-linux} if absent and building from source
 export RUSTUP_HOME="${PACKAGES_ROOT}/rustup-linux"
 export CARGO_HOME="${PACKAGES_ROOT}/cargo-linux"
-if [[ ! -x "${CARGO_HOME}/bin/cargo" ]] && ! command -v cargo >/dev/null 2>&1; then
-  echo "Installing Rust stable toolchain into RUSTUP_HOME=${RUSTUP_HOME} CARGO_HOME=${CARGO_HOME}..."
-  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
-    RUSTUP_HOME="${RUSTUP_HOME}" CARGO_HOME="${CARGO_HOME}" sh -s -- -y --no-modify-path --profile minimal
+if [[ "${CUPRUM_BUILD_FROM_SOURCE:-0}" == "1" ]] || { [[ ! -x "${INSTALL_ROOT}/bin/cuprumd" ]] && [[ ! -x /usr/local/bin/cuprumd ]]; }; then
+  if [[ ! -x "${CARGO_HOME}/bin/cargo" ]] && ! command -v cargo >/dev/null 2>&1; then
+    echo "Installing Rust stable toolchain into RUSTUP_HOME=${RUSTUP_HOME} CARGO_HOME=${CARGO_HOME}..."
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
+      RUSTUP_HOME="${RUSTUP_HOME}" CARGO_HOME="${CARGO_HOME}" sh -s -- -y --no-modify-path --profile minimal
+  fi
 fi
 export PATH="${CARGO_HOME}/bin:${PATH}"
 
-# Expose cargo/rustc/rustup on /usr/local/bin so non-login WSL commands work seamlessly
-for rbin in cargo rustc rustup; do
-  cat <<WRAP | run_priv tee "/usr/local/bin/${rbin}" >/dev/null
+# Expose cargo/rustc/rustup on /usr/local/bin only when installed under CARGO_HOME
+if [[ -x "${CARGO_HOME}/bin/cargo" ]]; then
+  for rbin in cargo rustc rustup; do
+    if [[ -x "${CARGO_HOME}/bin/${rbin}" ]]; then
+      cat <<WRAP | run_priv tee "/usr/local/bin/${rbin}" >/dev/null
 #!/usr/bin/env bash
 export RUSTUP_HOME="${RUSTUP_HOME}"
 export CARGO_HOME="${CARGO_HOME}"
 exec "${CARGO_HOME}/bin/${rbin}" "\$@"
 WRAP
-  run_priv chmod 0755 "/usr/local/bin/${rbin}"
-done
+      run_priv chmod 0755 "/usr/local/bin/${rbin}"
+    fi
+  done
+fi
 
 # Build & install authoritative Rust binaries cuprumd and cuprum CLI
 if command -v cargo >/dev/null 2>&1; then
@@ -262,7 +288,7 @@ if [[ "$(ps -p 1 -o comm=)" == "systemd" ]] && [[ -x /usr/local/bin/cuprumd ]]; 
   sleep 1
   systemctl status cuprumd.service --no-pager || true
   systemctl list-timers cuprum-version-check.timer --no-pager || true
-  su - "${TARGET_USER}" -c "CUPRUM_HOME='${REPO_ROOT}' /usr/local/bin/cuprum health"
+  su - "${TARGET_USER}" -s /bin/bash -c 'CUPRUM_HOME="$1" exec /usr/local/bin/cuprum health' -- "${REPO_ROOT}"
 fi
 
 echo "Cuprum Debian 13 WSL2 provisioning completed."

@@ -37,8 +37,9 @@ pub use projects::{
     associate_project_tool, create_project, get_project, list_projects, ProjectError, ProjectRecord,
 };
 pub use provision::{
-    inspect_provision_status, install_missing_debian_packages, validate_rootfs_archive_for_wsl,
-    DebianProvisionStatus, ProvisionError,
+    check_rootless_podman_health, check_rootless_podman_health_cached, inspect_provision_status,
+    install_missing_debian_packages, validate_rootfs_archive_for_wsl, DebianProvisionStatus,
+    ProvisionError, RootlessPodmanHealth,
 };
 pub use sessions::{
     get_provenance as get_sqlite_provenance, get_session, list_session_events,
@@ -49,8 +50,9 @@ pub use sessions::{
 use colab_manager::ColabCapabilities;
 use container_manager::{ContainerError, ContainerManager, ProcessExecutionResult, ResourceLimits};
 use environment_engine::{
-    discover_host_diagnostics, discover_local_environment, discover_workspace_info,
-    CuprumWorkspaceInfo, HostDiagnosticsReport, LocalEnvironmentSnapshot, WorkspaceError,
+    discover_host_and_env, discover_host_diagnostics, discover_local_environment,
+    discover_workspace_info, CuprumWorkspaceInfo, HostDiagnosticsReport, LocalEnvironmentSnapshot,
+    WorkspaceError,
 };
 use execution_policy::{
     enforce_confirmation, evaluate_routing, ColabCapabilityInput, ExecutionConfirmation,
@@ -59,7 +61,11 @@ use execution_policy::{
 use registry_engine::{
     CategoryRecord, MissingMetadataReport, RegistryError, RegistryStore, ToolRecord,
 };
-use resolver_engine::{resolve_dependencies, ResolutionPlan, ResolverError};
+use resolver_engine::{
+    normalize_pod_image_name, resolve_dependencies, resolve_pod_dependencies, PodResolutionPlan,
+    ResolutionPlan, ResolverError,
+};
+pub use resolver_engine::{ConflictFinding as PodConflictFinding, PodResolutionPlan as PodPlan};
 use result_manager::ExecutionProvenance;
 use scheduler_engine::{
     validate_hybrid_workflow, HybridWorkflowGraph, JobState, ScheduledJob, SchedulerEngine,
@@ -148,6 +154,35 @@ pub struct WorkloadAnalysisOutcome {
     pub footprint: SimulationFootprint,
     pub routing: RoutingDecision,
     pub resolution: ResolutionPlan,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreflightCheckItem {
+    pub name: String,
+    pub status: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PreflightReport {
+    pub target: String,
+    pub overall_status: String,
+    pub pod_resolution: Option<PodResolutionPlan>,
+    pub podman_health: RootlessPodmanHealth,
+    pub checks: Vec<PreflightCheckItem>,
+}
+
+pub fn summarize_check_statuses(checks: &[PreflightCheckItem]) -> String {
+    if checks.iter().any(|c| c.status == "FAIL") {
+        "FAIL".to_string()
+    } else if checks
+        .iter()
+        .any(|c| c.status == "WARNING" || c.status == "UNVERIFIED")
+    {
+        "WARNING".to_string()
+    } else {
+        "PASS".to_string()
+    }
 }
 
 pub struct CuprumEngine {
@@ -343,6 +378,309 @@ impl CuprumEngine {
         pins: &HashMap<String, String>,
     ) -> Result<ResolutionPlan, CoreError> {
         Ok(resolve_dependencies(&self.registry, tool_ids, pins)?)
+    }
+
+    pub fn resolve_pod(
+        &self,
+        pod_or_category: &str,
+        requested_tool_ids: Option<&[String]>,
+    ) -> Result<PodResolutionPlan, CoreError> {
+        Ok(resolve_pod_dependencies(
+            &self.registry,
+            &self.repo_root,
+            pod_or_category,
+            requested_tool_ids,
+        )?)
+    }
+
+    pub fn host_and_env_diagnostics(&self) -> (HostDiagnosticsReport, LocalEnvironmentSnapshot) {
+        discover_host_and_env(Some(&self.layout.workspace_root))
+    }
+
+    pub fn doctor_checks(&self) -> (Vec<PreflightCheckItem>, RootlessPodmanHealth, String) {
+        let (host, env_snap) = self.host_and_env_diagnostics();
+        self.doctor_checks_with_context(&host, &env_snap)
+    }
+
+    pub fn doctor_checks_with_context(
+        &self,
+        host: &HostDiagnosticsReport,
+        env_snap: &LocalEnvironmentSnapshot,
+    ) -> (Vec<PreflightCheckItem>, RootlessPodmanHealth, String) {
+        let mut checks = Vec::new();
+        let podman_health = check_rootless_podman_health_cached(
+            host.podman_version.as_deref(),
+            host.buildah_version.as_deref(),
+            host.skopeo_version.as_deref(),
+        );
+        let tool_count = self.registry.sqlite_tool_count().unwrap_or(0);
+
+        checks.push(PreflightCheckItem {
+            name: "sqlite_registry".to_string(),
+            status: if tool_count >= 138 { "PASS" } else { "WARNING" }.to_string(),
+            detail: format!("{tool_count} tool records loaded in SQLite"),
+        });
+
+        let debian_ok = !cfg!(windows) && host.debian_release.is_some();
+        checks.push(PreflightCheckItem {
+            name: "debian_execution_environment".to_string(),
+            status: if debian_ok {
+                "PASS"
+            } else if cfg!(windows) && host.wsl.debian_status == "compatible" {
+                "WARNING"
+            } else {
+                "FAIL"
+            }
+            .to_string(),
+            detail: format!(
+                "os={} wsl2={} debian_release={:?} wsl_debian={}",
+                host.os_platform, host.is_wsl2, host.debian_release, host.wsl.debian_status
+            ),
+        });
+
+        checks.push(PreflightCheckItem {
+            name: "rootless_podman_buildah_skopeo".to_string(),
+            status: if podman_health.healthy {
+                "PASS"
+            } else if cfg!(windows) {
+                "WARNING"
+            } else {
+                "FAIL"
+            }
+            .to_string(),
+            detail: format!(
+                "podman={} buildah={} skopeo={} unshare={} subuid={} subgid={} driver={:?}",
+                podman_health.podman_available,
+                podman_health.buildah_available,
+                podman_health.skopeo_available,
+                podman_health.podman_unshare_ok,
+                podman_health.subuid_configured,
+                podman_health.subgid_configured,
+                podman_health.storage_driver
+            ),
+        });
+
+        let venv_py = Path::new("/opt/cuprum/venv/bin/python");
+        let (venv_status, venv_detail) = if cfg!(windows) {
+            let py_ok = host.python_interpreters.iter().any(|p| p.executable_works);
+            (
+                if py_ok { "PASS" } else { "WARNING" }.to_string(),
+                "Python runtime executes inside Debian WSL2 /opt/cuprum/venv".to_string(),
+            )
+        } else if !venv_py.exists() {
+            (
+                "FAIL".to_string(),
+                "/opt/cuprum/venv/bin/python present=false".to_string(),
+            )
+        } else {
+            let import_ok = container_manager::execute_command_with_timeout(
+                "/opt/cuprum/venv/bin/python",
+                &[
+                    "-c".to_string(),
+                    "import jsonschema, yaml, google.auth".to_string(),
+                ],
+                None,
+                &[],
+                Duration::from_secs(5),
+            )
+            .map(|r| r.exit_code == 0)
+            .unwrap_or(false);
+            (
+                if import_ok { "PASS" } else { "FAIL" }.to_string(),
+                format!(
+                    "/opt/cuprum/venv/bin/python present=true imports_ok={import_ok} (jsonschema,pyyaml,google-auth)"
+                ),
+            )
+        };
+        checks.push(PreflightCheckItem {
+            name: "python_isolated_venv".to_string(),
+            status: venv_status,
+            detail: venv_detail,
+        });
+
+        let install_yaml = self.layout.workspace_root.join("config/installation.yaml");
+        checks.push(PreflightCheckItem {
+            name: "workspace_configuration".to_string(),
+            status: if install_yaml.exists() {
+                "PASS"
+            } else {
+                "WARNING"
+            }
+            .to_string(),
+            detail: format!(
+                "workspace_root={} installation_yaml={}",
+                self.layout.workspace_root.display(),
+                install_yaml.exists()
+            ),
+        });
+
+        // Optional capabilities must remain explicit non-blocking statuses
+        let gpu_present = env_snap.gpu.is_some();
+        checks.push(PreflightCheckItem {
+            name: "gpu_cuda".to_string(),
+            status: if gpu_present {
+                "PASS"
+            } else {
+                "NOT CONFIGURED"
+            }
+            .to_string(),
+            detail: match &env_snap.gpu {
+                Some(g) => format!("GPU={} cuda={:?}", g.name, g.cuda_version),
+                None => "No local NVIDIA/CUDA GPU detected (CPU workloads unaffected).".to_string(),
+            },
+        });
+
+        let drive_acct = self.drive_store.account_status("prod").ok();
+        let drive_connected = drive_acct.as_ref().is_some_and(|a| a.connected);
+        let folder_id = if drive_connected {
+            drive_acct
+                .as_ref()
+                .and_then(|a| a.account_email.as_deref())
+                .and_then(|email| {
+                    self.drive_store
+                        .get_folder_binding("prod", email)
+                        .ok()
+                        .flatten()
+                })
+                .map(|b| b.folder_id)
+        } else {
+            None
+        };
+        checks.push(PreflightCheckItem {
+            name: "google_drive_sync".to_string(),
+            status: if drive_connected && folder_id.is_some() {
+                "PASS"
+            } else {
+                "NOT CONFIGURED"
+            }
+            .to_string(),
+            detail: match folder_id {
+                Some(fid) => format!("Connected folder={fid}"),
+                None => {
+                    "Google Drive folder sync not configured (local-first mode active).".to_string()
+                }
+            },
+        });
+
+        checks.push(PreflightCheckItem {
+            name: "google_colab".to_string(),
+            status: if self.colab_caps.authenticated {
+                "PASS"
+            } else {
+                "NOT CONFIGURED"
+            }
+            .to_string(),
+            detail: if self.colab_caps.authenticated {
+                "Google Colab authenticated".to_string()
+            } else {
+                "Google Colab remote offload not configured (local execution ready).".to_string()
+            },
+        });
+
+        let overall = summarize_check_statuses(&checks);
+        (checks, podman_health, overall)
+    }
+
+    pub fn preflight_check(&self, target: Option<&str>) -> Result<PreflightReport, CoreError> {
+        let (mut checks, podman_health, _) = self.doctor_checks();
+        let mut pod_resolution = None;
+        let resolved_target = target.unwrap_or("common").trim().to_string();
+
+        if let Some(raw_target) = target.map(str::trim).filter(|s| !s.is_empty()) {
+            let is_direct_tool = self.registry.get_tool(raw_target).is_ok()
+                && normalize_pod_image_name(raw_target) == raw_target.to_ascii_lowercase()
+                && !raw_target.to_ascii_lowercase().starts_with("cuprum-");
+            if is_direct_tool {
+                let tool = self.registry.get_tool(raw_target)?;
+                if tool.proprietary_restrictions.is_proprietary
+                    && !tool.proprietary_restrictions.redistribution_allowed
+                {
+                    checks.push(PreflightCheckItem {
+                        name: format!("license_policy:{}", tool.tool_id),
+                        status: "FAIL".to_string(),
+                        detail: "Tool is LICENSE RESTRICTED (proprietary); automated install/bundling blocked.".to_string(),
+                    });
+                } else {
+                    let plan = self.resolve_pod(
+                        &tool.container.category_image,
+                        Some(std::slice::from_ref(&tool.tool_id)),
+                    )?;
+                    for c in &plan.conflicts {
+                        checks.push(PreflightCheckItem {
+                            name: format!("conflict:{}", c.id),
+                            status: "WARNING".to_string(),
+                            detail: format!("{} -> {}", c.description, c.resolution),
+                        });
+                    }
+                    let status = self.library_tool_status(&tool.tool_id)?;
+                    let image_present = status.container_digest.is_some();
+                    checks.push(PreflightCheckItem {
+                        name: format!("tool_readiness:{}", tool.tool_id),
+                        status: if status.installed {
+                            "PASS"
+                        } else if image_present {
+                            "WARNING"
+                        } else {
+                            "UNVERIFIED"
+                        }
+                        .to_string(),
+                        detail: format!(
+                            "image={} image_present={} installed={}",
+                            status.container_image, image_present, status.installed
+                        ),
+                    });
+                    pod_resolution = Some(plan);
+                }
+            } else {
+                let plan = self.resolve_pod(raw_target, None)?;
+                let local_images = self.containers.inspect_local_images().unwrap_or_default();
+                let image_prefix = format!("localhost/{}", plan.target_pod);
+                let image_present = local_images.iter().any(|img| {
+                    img.image_name == plan.target_pod
+                        || img.image_name.starts_with(&image_prefix)
+                        || img.image_name.contains(&plan.target_pod)
+                });
+                checks.push(PreflightCheckItem {
+                    name: format!("pod_image:{}", plan.target_pod),
+                    status: if image_present { "PASS" } else { "UNVERIFIED" }.to_string(),
+                    detail: format!(
+                        "image={} present_locally={} tools={} apt_deps={} py_deps={}",
+                        plan.target_pod,
+                        image_present,
+                        plan.ordered_tool_ids.len(),
+                        plan.pod_apt_packages.len(),
+                        plan.pod_python_packages.len()
+                    ),
+                });
+                for c in &plan.conflicts {
+                    checks.push(PreflightCheckItem {
+                        name: format!("conflict:{}", c.id),
+                        status: "WARNING".to_string(),
+                        detail: format!("{} -> {}", c.description, c.resolution),
+                    });
+                }
+                if !plan.skipped_license_restricted.is_empty() {
+                    checks.push(PreflightCheckItem {
+                        name: "skipped_license_restricted".to_string(),
+                        status: "WARNING".to_string(),
+                        detail: format!(
+                            "Excluded LICENSE RESTRICTED tool(s): {}",
+                            plan.skipped_license_restricted.join(", ")
+                        ),
+                    });
+                }
+                pod_resolution = Some(plan);
+            }
+        }
+
+        let overall_status = summarize_check_statuses(&checks);
+        Ok(PreflightReport {
+            target: resolved_target,
+            overall_status,
+            pod_resolution,
+            podman_health,
+            checks,
+        })
     }
 
     pub fn incomplete_registry_records(&self) -> Vec<MissingMetadataReport> {

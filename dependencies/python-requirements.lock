@@ -1,0 +1,70 @@
+# Cuprum Python Dependency Lock (authoritatively resolved from PyPI JSON on 2026-12-13)
+# Target interpreter: Debian 13 Python 3.13.5 inside isolated venvs (PEP 668 compliant)
+#
+# [COMMON_RUNTIME_VENV: /opt/cuprum/venv]
+jsonschema==4.26.0  # requires-python: >=3.10
+pyyaml==6.0.4  # requires-python: >=3.10
+google-auth==2.63.5  # requires-python: >=3.10
+google-auth-oauthlib==1.5.0  # requires-python: >=3.10
+google-api-python-client==2.204.1  # requires-python: >=3.10
+google-colab-cli==0.8.1  # requires-python: >=3.12
+pytest==9.2.0  # requires-python: >=3.10
+#
+# [POD_ISOLATED_ENVS]
+# --- pod folder: aiml ---
+numpy==2.5.5  # requires-python: >=3.12; license: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1
+scipy==1.18.1  # requires-python: >=3.12; license: Copyright (c) 2001-2002 Enthought, Inc. 2003, Sc
+torch==2.15.0  # requires-python: >=3.11; license: Apache-2.0 AND Apache-2.0 WITH LLVM-exception AN
+onnxruntime==1.32.0  # requires-python: >=3.11; license: MIT License
+ai-edge-litert==2.4.1  # requires-python: None; license: 
+opencv-python-headless==5.1.0.95  # requires-python: >=3.6; license: Apache 2.0
+scikit-learn==1.10.0  # requires-python: >=3.12; license: BSD-3-Clause
+transformers==5.27.1  # requires-python: >=3.11.0; license: Apache 2.0 License
+jax==0.12.1  # requires-python: >=3.12; license: Apache-2.0
+# --- pod folder: documentation ---
+duckdb==2.0.1  # requires-python: >=3.11.0; license: 
+dvc==3.67.1  # requires-python: >=3.9; license: Apache-2.0
+# --- pod folder: embedded ---
+pyocd==0.47.0  # requires-python: >=3.9.0; license: Apache 2.0
+platformio==6.2.0  # requires-python: >=3.9; license: Apache Software License
+west==1.5.0  # requires-python: >=3.9; license: Apache License
+                                 
+esptool==5.7.0  # requires-python: >=3.10; license: GPL-2.0-or-later
+pyserial==3.5  # requires-python: ; license: BSD
+# --- pod folder: fpga ---
+cocotb==2.1.0  # requires-python: >=3.9; license: BSD-3-Clause
+# --- pod folder: icdesign ---
+cace==2.13.0  # requires-python: >=3.8; license: 
+# --- pod folder: infrastructure_devops ---
+ansible-core==2.22.1  # requires-python: >=3.13; license: GPL-3.0-or-later
+# --- pod folder: instrumentation ---
+openhtf==1.6.3  # requires-python: >=3.10; license: Apache License
+                                 
+pyvisa==1.16.2  # requires-python: >=3.10; license: The MIT License
+        
+        Copyright (c) 2
+pyvisa-py==0.8.1  # requires-python: >=3.10; license: The MIT License
+        
+        Copyright (c) 2
+pyserial==3.5  # requires-python: ; license: BSD
+# --- pod folder: pcb ---
+KiKit==1.8.1  # requires-python: >=3.7; license: 
+skidl==3.0.0  # requires-python: >=3.8; license: MIT
+gerbonara==1.6.3  # requires-python: >=3.12; license: Apache-2.0
+# CONFLICT-05 isolated legacy tool (pre-NumPy 2.x): pcb-tools==0.1.6
+# --- pod folder: rf-dsp ---
+numpy==2.5.5  # requires-python: >=3.12; license: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1
+scipy==1.18.1  # requires-python: >=3.12; license: Copyright (c) 2001-2002 Enthought, Inc. 2003, Sc
+sympy==1.14.0  # requires-python: >=3.9; license: BSD
+matplotlib==3.11.2  # requires-python: >=3.11; license: License agreement for matplotlib versions 1.3.0 
+pandas==3.1.2  # requires-python: >=3.11; license: BSD-3-Clause
+scikit-rf==2.3.0  # requires-python: >=3.10; license: LICENSE.txt
+# --- pod folder: tcad ---
+numpy==2.5.5  # requires-python: >=3.12; license: BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1
+scipy==1.18.1  # requires-python: >=3.12; license: Copyright (c) 2001-2002 Enthought, Inc. 2003, Sc
+sympy==1.14.0  # requires-python: >=3.9; license: BSD
+jupyterlab==4.6.7  # requires-python: >=3.10; license: Copyright (c) 2015-2026 Project Jupyter Contribu
+devsim==2.13.0  # requires-python: None; license: Apache-2.0
+meshio==5.3.5  # requires-python: >=3.8; license: The MIT License (MIT)  Copyright (c) 2015-2021 N
+ase==3.30.0  # requires-python: >=3.11; license: LGPL-2.1-or-later
+openmm==8.6.1  # requires-python: None; license: Python Software Foundation License (BSD-like)

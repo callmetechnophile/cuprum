@@ -922,6 +922,12 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
 }
 
 pub fn discover_host_diagnostics(anchor_path: Option<&Path>) -> HostDiagnosticsReport {
+    discover_host_and_env(anchor_path).0
+}
+
+pub fn discover_host_and_env(
+    anchor_path: Option<&Path>,
+) -> (HostDiagnosticsReport, LocalEnvironmentSnapshot) {
     let anchor = anchor_path
         .map(Path::to_path_buf)
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
@@ -958,17 +964,17 @@ pub fn discover_host_diagnostics(anchor_path: Option<&Path>) -> HostDiagnosticsR
         .map(|p| probe_python_executable(p))
         .collect();
 
-    HostDiagnosticsReport {
-        os_platform: snap.os_family,
-        architecture: snap.architecture,
+    let report = HostDiagnosticsReport {
+        os_platform: snap.os_family.clone(),
+        architecture: snap.architecture.clone(),
         is_wsl2: snap.is_wsl2,
-        debian_release: snap.debian_release,
+        debian_release: snap.debian_release.clone(),
         disk_total_bytes: disk.total_bytes,
         disk_available_bytes: disk.available_bytes,
         git_available: git_ver.is_some(),
         git_version: git_ver,
         podman_available: snap.podman_available,
-        podman_version: snap.podman_version,
+        podman_version: snap.podman_version.clone(),
         buildah_available: buildah_ver.is_some(),
         buildah_version: buildah_ver,
         skopeo_available: skopeo_ver.is_some(),
@@ -976,7 +982,8 @@ pub fn discover_host_diagnostics(anchor_path: Option<&Path>) -> HostDiagnosticsR
         python_interpreters,
         uv: inspect_uv_configuration(None),
         wsl: inspect_wsl_state(),
-    }
+    };
+    (report, snap)
 }
 
 #[cfg(test)]

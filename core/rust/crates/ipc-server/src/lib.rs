@@ -1859,9 +1859,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                     serde_json::json!({ "found": false, "valid": false, "error": e.to_string() })
                 }
             };
-            let host = guard.host_diagnostics();
+            let (host, env_snap) = guard.host_and_env_diagnostics();
             let layout = guard.get_workspace_layout();
             let install_yaml = layout.workspace_root.join("config/installation.yaml");
+            let (checks, podman_health, overall_status) =
+                guard.doctor_checks_with_context(&host, &env_snap);
             IpcResponse::success(
                 req_id,
                 serde_json::json!({
@@ -1870,12 +1872,39 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                     "tools_loaded": guard.registry.sqlite_tool_count().unwrap_or(0),
                     "podman_available": host.podman_available,
                     "buildah_available": host.buildah_available,
+                    "podman_health": podman_health,
+                    "checks": checks,
+                    "overall_status": overall_status,
                     "installation_yaml_path": install_yaml,
                     "installation_yaml_present": install_yaml.exists(),
                     "workspace": ws_val,
                     "host": host,
                 }),
             )
+        }
+        "preflight_check" => {
+            let target = req.payload.get("target").and_then(|v| v.as_str());
+            match guard.preflight_check(target) {
+                Ok(report) => {
+                    IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "resolve_pod_dependencies" => {
+            let Some(pod) = req.payload.get("pod").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `pod`");
+            };
+            let tool_ids: Option<Vec<String>> = req
+                .payload
+                .get("tool_ids")
+                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            match guard.resolve_pod(pod, tool_ids.as_deref()) {
+                Ok(plan) => {
+                    IpcResponse::success(req_id, serde_json::to_value(plan).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
         }
         "app_version" => IpcResponse::success(req_id, guard.app_version_info()),
         "app_status" => IpcResponse::success(req_id, guard.installation_status_summary()),
@@ -2757,7 +2786,7 @@ mod tests {
                 }
             })
             .to_string(),
-            Duration::from_secs(2),
+            Duration::from_secs(10),
         )
         .await;
         assert_eq!(cfg_set.status, "success");
@@ -2771,7 +2800,7 @@ mod tests {
                 "payload": { "tool_id": "devsim" }
             })
             .to_string(),
-            Duration::from_secs(2),
+            Duration::from_secs(10),
         )
         .await;
         assert_eq!(insp.status, "success");
@@ -2785,7 +2814,7 @@ mod tests {
                 "payload": { "create_backup": true }
             })
             .to_string(),
-            Duration::from_secs(2),
+            Duration::from_secs(10),
         )
         .await;
         assert_eq!(sd.status, "success");

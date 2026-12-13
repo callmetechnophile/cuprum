@@ -4,9 +4,12 @@ LABEL org.cuprum.category="documentation_data" org.cuprum.image="cuprum-docs"
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pandoc texlive-latex-recommended graphviz libreoffice-nogui \
-    sqlite3 libsqlite3-dev postgresql-client nodejs npm python3 python3-pip ca-certificates \
+    sqlite3 libsqlite3-dev postgresql-client nodejs npm python3 python3-pip python3-venv ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN python3 -m pip install --no-cache-dir --break-system-packages duckdb dvc
+ENV VIRTUAL_ENV=/opt/cuprum/venv
+ENV PATH="/opt/cuprum/venv/bin:$PATH"
+RUN python3 -m venv /opt/cuprum/venv && /opt/cuprum/venv/bin/pip install --no-cache-dir \
+    duckdb==2.0.1 dvc==3.67.1
 
 WORKDIR /workspace

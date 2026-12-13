@@ -1,0 +1,95 @@
+schema_version: '1.0'
+conflicts:
+- id: CONFLICT-01
+  severity: high
+  tools:
+  - mermaid_cli
+  packages:
+  - '@mermaid-js/mermaid-cli==12.2.0'
+  - nodejs==20.19.2+dfsg-1+deb13u3
+  description: Latest @mermaid-js/mermaid-cli (12.2.0) declares engines.node >= 22.13.0, while Debian 13 (Trixie)
+    main apt ships nodejs 20.19.2.
+  resolution: Isolate mermaid_cli in a dedicated Node 22 container/runtime or pin @mermaid-js/mermaid-cli@11.x when
+    using Debian 13 apt nodejs.
+- id: CONFLICT-02
+  severity: high
+  tools:
+  - all_python_tools
+  packages:
+  - python3-pip
+  - PEP-668
+  description: Debian 13 marks system Python EXTERNALLY-MANAGED; base environments/*/Containerfiles previously invoked
+    pip --break-system-packages globally.
+  resolution: Create isolated virtual environments (/opt/cuprum/venv for common controller and dedicated /opt/cuprum/pods/<pod>/venv
+    per pod) without mutating Debian system Python.
+- id: CONFLICT-03
+  severity: medium
+  tools:
+  - ansible
+  - numpy
+  - scipy
+  - jax
+  - scikit_learn
+  - gerbonara
+  - google-colab-cli
+  packages:
+  - python>=3.12
+  - ansible-core>=3.13
+  description: ansible-core 2.22.1 requires Python >=3.13; numpy 2.5.5, scipy 1.18.1, jax 0.12.1, scikit-learn 1.10.0,
+    and google-colab-cli 0.8.1 require Python >=3.12.
+  resolution: Enforce Debian 13 (Python 3.13.5) minimum; Debian 12 (Python 3.11) is incompatible with modern PyPI
+    lock.
+- id: CONFLICT-04
+  severity: high
+  tools:
+  - elmer_fem
+  - magic_vlsi
+  - openems
+  packages:
+  - elmerfem-csc
+  - magic
+  - openems
+  description: 'Live apt-cache policy against Debian 13 (Trixie) returned Candidate: (none) for elmerfem-csc, magic,
+    and openems.'
+  resolution: Exclude missing apt packages from common/pod apt lists; build cleanly from verified upstream source
+    in dedicated tool container layers.
+- id: CONFLICT-05
+  severity: medium
+  tools:
+  - pcb_tools
+  - flatcam
+  - kicad
+  - kikit
+  - gerbonara
+  - skidl
+  packages:
+  - pcb-tools==0.1.6
+  - numpy==2.5.5
+  description: Legacy pcb-tools (0.1.6, 2016) and FlatCAM source tree predate NumPy 2.x / Python 3.13 and conflict
+    with modern PyPI scientific stacks.
+  resolution: Keep pcb-tools and flatcam isolated from modern Python 3.13 pods or mark PARTIALLY VERIFIED requiring
+    dedicated compatibility container.
+- id: CONFLICT-06
+  severity: medium
+  tools:
+  - onnxruntime
+  - openhtf
+  - litert
+  packages:
+  - openhtf>=protobuf 5.28.2
+  - onnxruntime>=protobuf 4.25.8
+  description: Transitive protobuf lower bounds differ across instrumentation (cuprum-instrumentation) and ML (cuprum-aiml).
+  resolution: Per-pod Container/venv isolation prevents protobuf cross-contamination.
+- id: CONFLICT-07
+  severity: medium
+  tools:
+  - saleae_logic
+  - vscode_server
+  - ovito
+  - ansys
+  - comsol
+  packages:
+  - proprietary
+  description: Commercial/proprietary EULAs prohibit automated bundling or redistribution inside Cuprum container
+    images.
+  resolution: Classify as LICENSE RESTRICTED / externally managed; never auto-install or bundle into Podman layers.

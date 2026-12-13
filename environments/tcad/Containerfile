@@ -8,7 +8,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     petsc-dev libsundials-dev pkg-config ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-RUN python3 -m pip install --no-cache-dir --break-system-packages \
-    numpy scipy sympy jupyterlab devsim meshio ase openmm
+ENV VIRTUAL_ENV=/opt/cuprum/venv
+ENV PATH="/opt/cuprum/venv/bin:$PATH"
+RUN python3 -m venv /opt/cuprum/venv && /opt/cuprum/venv/bin/pip install --no-cache-dir \
+    numpy==2.5.5 scipy==1.18.1 sympy==1.14.0 jupyterlab==4.6.7 \
+    devsim==2.13.0 meshio==5.3.5 ase==3.30.0 openmm==8.6.1
 
 WORKDIR /workspace

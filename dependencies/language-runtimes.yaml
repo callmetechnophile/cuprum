@@ -1,0 +1,73 @@
+schema_version: '1.0'
+execution_target: Debian 13 (Trixie) WSL2
+runtimes:
+  python3:
+    install_scope: common_mandatory
+    debian_13_apt:
+      package: python3
+      version: 3.13.5-1
+    additional_packages:
+    - python3-venv
+    - python3-pip
+    min_supported: 3.12 (required by numpy 2.5.5, scipy 1.18.1, jax 0.12.1, google-colab-cli 0.8.1); 3.13 (required
+      by ansible-core 2.22.1)
+    isolated_venv_default: /opt/cuprum/venv
+  c_cpp_gcc:
+    install_scope: pod_on_demand
+    debian_13_apt:
+      gcc: 4:14.2.0-1
+      g++: 4:14.2.0-1
+    used_by_pods:
+    - cuprum-tcad
+    - cuprum-icdesign
+    - cuprum-fpga
+    - cuprum-embedded
+    - cuprum-toolchain
+    - cuprum-aiml
+  gfortran:
+    install_scope: pod_on_demand
+    debian_13_apt:
+      gfortran: 4:14.2.0-1
+    used_by_pods:
+    - cuprum-tcad
+    - cuprum-toolchain
+  clang_llvm_mlir:
+    install_scope: pod_on_demand
+    debian_13_apt:
+      clang: 1:19.0-63
+      lld: 1:19.0-63
+      llvm-dev: 1:19.0-63
+      mlir-19-tools: 1:19.1.7-3+b1
+    used_by_pods:
+    - cuprum-embedded
+    - cuprum-toolchain
+  rust_cargo:
+    install_scope: pod_on_demand_or_maintainer_build
+    upstream_latest: 1.100.1
+    install_method: rustup into D:\Packages\cargo-linux (CARGO_HOME/RUSTUP_HOME) inside WSL2; NOT required for prebuilt
+      Cuprum runtime users
+    used_by_pods:
+    - cuprum-toolchain
+    - cuprum-embedded
+  golang:
+    install_scope: pod_on_demand
+    debian_13_apt:
+      golang-go: 2:1.24~2
+    used_by_pods:
+    - cuprum-toolchain
+  java_jdk:
+    install_scope: pod_on_demand
+    debian_13_apt:
+      default-jdk: 2:1.21-76
+    used_by_pods:
+    - cuprum-toolchain
+  nodejs_npm:
+    install_scope: pod_on_demand_with_version_conflict_note
+    debian_13_apt:
+      nodejs: 20.19.2+dfsg-1+deb13u3
+      npm: 9.2.0~ds1-3
+    conflict_warning: '@mermaid-js/mermaid-cli@12.2.0 requires Node >= 22.13.0; Debian 13 apt provides nodejs 20.19.2.
+      Use Node 22 binary/container or pin mermaid-cli@11.x.'
+    used_by_pods:
+    - cuprum-toolchain
+    - cuprum-docs

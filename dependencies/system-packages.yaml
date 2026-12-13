@@ -1,0 +1,1676 @@
+schema_version: '1.0'
+debian_release: Debian GNU/Linux 13 (trixie)
+common_foundation_apt:
+- package: podman
+  version: 5.4.2+ds1-2+b2
+- package: buildah
+  version: 1.39.3+ds1-1+b7
+- package: skopeo
+  version: 1.18.0+ds1-1+b5
+- package: uidmap
+  version: 1:4.17.4-2+deb13u1
+- package: passt
+  version: 0.0~git20250503.587980c-2+deb13u1
+- package: slirp4netns
+  version: 1.2.1-1.1
+- package: fuse-overlayfs
+  version: 1.14-1+b1
+- package: sqlite3
+  version: 3.46.1-7+deb13u2
+- package: python3
+  version: 3.13.5-1
+- package: python3-venv
+  version: 3.13.5-1
+- package: python3-pip
+  version: 25.1.1+dfsg-1
+- package: git
+  version: 1:2.47.3-0+deb13u1
+- package: curl
+  version: 8.14.1-2+deb13u7
+- package: ca-certificates
+  version: 20250419+deb13u1
+pod_specific_apt_packages:
+  cuprum-tcad:
+  - package: gmsh
+    debian_13_version: 4.13.1+ds1-6
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgmsh4.13
+  - package: lammps
+    debian_13_version: 20250204+dfsg.1-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - liblammps0t64
+    - libopenmpi40
+    - libstdc++6
+  - package: quantum-espresso
+    debian_13_version: 6.7-3+b1
+    available_in_trixie: true
+    native_lib_depends:
+    - libblas3
+    - libc6
+    - libfftw3-double3
+    - libgcc-s1
+    - libgfortran5
+    - liblapack3
+    - libopenmpi40
+    - libscalapack-openmpi2.2
+  - package: petsc-dev
+    debian_13_version: 3.22.5+dfsg1-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libpetsc-real-dev
+  - package: libsundials-dev
+    debian_13_version: 7.1.1+dfsg1-10
+    available_in_trixie: true
+    native_lib_depends:
+    - libsundials-core7
+    - libsundials-arkode6
+    - libsundials-cvode7
+    - libsundials-cvodes7
+    - libsundials-ida7
+    - libsundials-idas6
+    - libsundials-kinsol7
+    - libsundials-nvecserial7
+  - package: pkg-config
+    debian_13_version: 1.8.1-4
+    available_in_trixie: true
+    native_lib_depends: []
+  cuprum-icdesign:
+  - package: xschem
+    debian_13_version: 3.4.4-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libcairo2
+    - libtcl8.6
+    - libtk8.6
+    - libx11-6
+    - libxpm4
+  - package: ngspice
+    debian_13_version: 44.2+ds-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libfontconfig1
+    - libgcc-s1
+    - libgomp1
+    - libreadline8t64
+    - libstdc++6
+    - libtinfo6
+    - libx11-6
+  - package: klayout
+    debian_13_version: 0.30.0-1+b1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libgit2-1.9
+    - libpython3.13
+    - libqt5core5t64
+    - libqt5designer5
+    - libqt5gui5t64
+    - libqt5multimedia5
+  - package: iverilog
+    debian_13_version: 12.0-2+b1
+    available_in_trixie: true
+    native_lib_depends:
+    - libbz2-1.0
+    - libc6
+    - libgcc-s1
+    - libreadline8t64
+    - libstdc++6
+    - zlib1g
+  - package: verilator
+    debian_13_version: 5.032-1+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libjs-sphinxdoc
+  - package: gtkwave
+    debian_13_version: 3.3.121-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libbz2-1.0
+    - libc6
+    - libcairo2
+    - libgcc-s1
+    - libgdk-pixbuf-2.0-0
+    - libglib2.0-0t64
+    - libgtk-3-0t64
+    - libjudydebian1
+  - package: tcl
+    debian_13_version: 8.6.16
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: tk
+    debian_13_version: 8.6.16
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: make
+    debian_13_version: 4.4.1-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+  cuprum-fpga:
+  - package: yosys
+    debian_13_version: 0.52-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libffi8
+    - libgcc-s1
+    - libreadline8t64
+    - libstdc++6
+    - libtcl8.6
+    - zlib1g
+  - package: yosys-abc
+    debian_13_version: 0.52-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libbz2-1.0
+    - libc6
+    - libgcc-s1
+    - libreadline8t64
+    - libstdc++6
+    - zlib1g
+  - package: ghdl
+    debian_13_version: 5.0.1+dfsg-1+b1
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: z3
+    debian_13_version: 4.13.3-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libstdc++6
+  - package: nextpnr-ice40
+    debian_13_version: 0.7-1+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libboost-filesystem1.83.0
+    - libboost-iostreams1.83.0
+    - libboost-program-options1.83.0
+    - libboost-thread1.83.0
+    - libc6
+    - libgcc-s1
+    - libpython3.13
+    - libstdc++6
+  - package: nextpnr-ecp5
+    debian_13_version: 0.7-1+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libboost-filesystem1.83.0
+    - libboost-iostreams1.83.0
+    - libboost-program-options1.83.0
+    - libboost-thread1.83.0
+    - libc6
+    - libgcc-s1
+    - libpython3.13
+    - libstdc++6
+  - package: fpga-icestorm
+    debian_13_version: 0~20250207git7fbf8c0+dfsg1-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libftdi1
+    - libgcc-s1
+    - libstdc++6
+    - libjs-jquery
+    - libjs-sphinxdoc
+  - package: fpga-trellis
+    debian_13_version: 1.4-2+b4
+    available_in_trixie: true
+    native_lib_depends:
+    - libboost-filesystem1.83.0
+    - libboost-program-options1.83.0
+    - libboost-thread1.83.0
+    - libc6
+    - libgcc-s1
+    - libstdc++6
+  - package: iverilog
+    debian_13_version: 12.0-2+b1
+    available_in_trixie: true
+    native_lib_depends:
+    - libbz2-1.0
+    - libc6
+    - libgcc-s1
+    - libreadline8t64
+    - libstdc++6
+    - zlib1g
+  - package: verilator
+    debian_13_version: 5.032-1+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libjs-sphinxdoc
+  - package: make
+    debian_13_version: 4.4.1-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+  - package: cmake
+    debian_13_version: 3.31.6-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libarchive13t64
+    - libc6
+    - libcurl4t64
+    - libexpat1
+    - libgcc-s1
+    - libjsoncpp26
+    - librhash1
+    - libstdc++6
+  - package: g++
+    debian_13_version: 4:14.2.0-1
+    available_in_trixie: true
+    native_lib_depends: []
+  cuprum-pcb:
+  - package: kicad
+    debian_13_version: 9.0.2+dfsg-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libngspice0
+    - libc6
+    - libcairo2
+    - libcurl4t64
+    - libfontconfig1
+    - libfreetype6
+    - libgcc-s1
+    - libgit2-1.9
+  - package: freecad
+    debian_13_version: 1.0.0+dfsg-8+deb13u3
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: ngspice
+    debian_13_version: 44.2+ds-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libfontconfig1
+    - libgcc-s1
+    - libgomp1
+    - libreadline8t64
+    - libstdc++6
+    - libtinfo6
+    - libx11-6
+  cuprum-embedded:
+  - package: gcc
+    debian_13_version: 4:14.2.0-1
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: g++
+    debian_13_version: 4:14.2.0-1
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: clang
+    debian_13_version: 1:19.0-63
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: lld
+    debian_13_version: 1:19.0-63
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: gcc-arm-none-eabi
+    debian_13_version: 15:14.2.rel1-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libgmp10
+    - libisl23
+    - libmpc3
+    - libmpfr6
+    - libstdc++6
+    - zlib1g
+  - package: gcc-riscv64-unknown-elf
+    debian_13_version: 14.2.0+19
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libgmp10
+    - libisl23
+    - libmpc3
+    - libmpfr6
+    - libstdc++6
+    - zlib1g
+  - package: gdb-multiarch
+    debian_13_version: 16.3-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libbabeltrace1
+    - libc6
+    - libdebuginfod1t64
+    - libexpat1
+    - libgcc-s1
+    - libgmp10
+    - libipt2
+    - liblzma5
+  - package: openocd
+    debian_13_version: 0.12.0-3+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libcapstone5
+    - libftdi1-2
+    - libhidapi-hidraw0
+    - libjaylink0
+    - libjim0.83
+    - libusb-1.0-0
+  - package: dfu-util
+    debian_13_version: 0.11-3
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libusb-1.0-0
+  - package: avrdude
+    debian_13_version: 7.1+dfsg-3+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libelf1t64
+    - libftdi1
+    - libhidapi-libusb0
+    - libreadline8t64
+    - libusb-0.1-4
+  - package: qemu-system-arm
+    debian_13_version: 1:10.0.13+ds-0+deb13u1
+    available_in_trixie: true
+    native_lib_depends:
+    - libaio1t64
+    - libbpf1
+    - libc6
+    - libcapstone5
+    - libfdt1
+    - libfuse3-4
+    - libglib2.0-0t64
+    - libgmp10
+  - package: qemu-system-misc
+    debian_13_version: 1:10.0.13+ds-0+deb13u1
+    available_in_trixie: true
+    native_lib_depends:
+    - libaio1t64
+    - libbpf1
+    - libc6
+    - libcapstone5
+    - libfdt1
+    - libfuse3-4
+    - libglib2.0-0t64
+    - libgmp10
+  - package: simavr
+    debian_13_version: 1.6+dfsg-3+b3
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libsimavr2
+  - package: cmake
+    debian_13_version: 3.31.6-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libarchive13t64
+    - libc6
+    - libcurl4t64
+    - libexpat1
+    - libgcc-s1
+    - libjsoncpp26
+    - librhash1
+    - libstdc++6
+  - package: ninja-build
+    debian_13_version: 1.12.1-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libstdc++6
+  cuprum-toolchain:
+  - package: golang-go
+    debian_13_version: 2:1.24~2
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: default-jdk
+    debian_13_version: 2:1.21-76
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: nodejs
+    debian_13_version: 20.19.2+dfsg-1+deb13u3
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libnode115
+  - package: npm
+    debian_13_version: 9.2.0~ds1-3
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: cmake
+    debian_13_version: 3.31.6-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libarchive13t64
+    - libc6
+    - libcurl4t64
+    - libexpat1
+    - libgcc-s1
+    - libjsoncpp26
+    - librhash1
+    - libstdc++6
+  - package: ninja-build
+    debian_13_version: 1.12.1-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libstdc++6
+  - package: meson
+    debian_13_version: 1.7.0-1
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: make
+    debian_13_version: 4.4.1-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+  - package: binutils
+    debian_13_version: 2.44-3
+    available_in_trixie: true
+    native_lib_depends:
+    - libbinutils
+    - libc6
+    - libgcc-s1
+    - libgprofng0
+    - libstdc++6
+  - package: gfortran
+    debian_13_version: 4:14.2.0-1
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: nasm
+    debian_13_version: 2.16.03-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+  - package: binutils-riscv64-unknown-elf
+    debian_13_version: 2.44-3+7+b1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libzstd1
+    - zlib1g
+  - package: clang
+    debian_13_version: 1:19.0-63
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: lld
+    debian_13_version: 1:19.0-63
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: llvm-dev
+    debian_13_version: 1:19.0-63
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: mlir-19-tools
+    debian_13_version: 1:19.1.7-3+b1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libllvm19
+    - libstdc++6
+    - libz3-4
+    - libzstd1
+    - zlib1g
+  cuprum-instrumentation:
+  - package: sigrok-cli
+    debian_13_version: 0.7.2-1+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libglib2.0-0t64
+    - libsigrok4t64
+    - libsigrokdecode4
+  - package: pulseview
+    debian_13_version: 0.4.2-3+b4
+    available_in_trixie: true
+    native_lib_depends:
+    - libboost-filesystem1.83.0
+    - libboost-serialization1.83.0
+    - libc6
+    - libgcc-s1
+    - libglib2.0-0t64
+    - libglibmm-2.4-1t64
+    - libqt5core5t64
+    - libqt5gui5t64
+  - package: tshark
+    debian_13_version: 4.4.19-0+deb13u1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libglib2.0-0t64
+    - libnl-3-200
+    - libnl-route-3-200
+    - libpcap0.8t64
+    - libwireshark18
+    - libwiretap15
+    - libwsutil16
+  - package: usbutils
+    debian_13_version: 1:018-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libudev1
+    - libusb-1.0-0
+  - package: udev
+    debian_13_version: 257.13-1~deb13u1
+    available_in_trixie: true
+    native_lib_depends:
+    - libblkid1
+    - libc6
+    - libsystemd-shared
+    - libkmod2
+    - libudev1
+  - package: iperf3
+    debian_13_version: 3.18-2+deb13u2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libiperf0
+  cuprum-rf-dsp:
+  - package: gqrx-sdr
+    debian_13_version: 2.17.6-2+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgnuradio-runtime3.10.12
+    - libqt6widgets6
+  - package: gnuradio
+    debian_13_version: 3.10.12.0-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libjs-mathjax
+    - libvolk-bin
+    - libboost-program-options1.83.0
+    - libc6
+    - libfmt10
+    - libgcc-s1
+    - libgmp10
+    - libgnuradio-analog3.10.12
+  - package: soapysdr-tools
+    debian_13_version: 0.8.1-5+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libsoapysdr0.8
+    - libstdc++6
+  - package: libsoapysdr-dev
+    debian_13_version: 0.8.1-5+b2
+    available_in_trixie: true
+    native_lib_depends:
+    - libsoapysdr0.8
+  - package: gr-osmosdr
+    debian_13_version: 0.2.6-4
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libgcc-s1
+    - libgnuradio-osmosdr0.2.0t64
+    - libgnuradio-runtime3.10.12
+    - libstdc++6
+  - package: libliquid-dev
+    debian_13_version: 1.7.0-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libliquid1
+  - package: octave
+    debian_13_version: 9.4.0-1
+    available_in_trixie: true
+    native_lib_depends:
+    - libamd3
+    - libarpack2t64
+    - libblas3
+    - libbz2-1.0
+    - libc6
+    - libccolamd3
+    - libcholmod5
+    - libcolamd3
+  cuprum-aiml:
+  - package: cmake
+    debian_13_version: 3.31.6-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libarchive13t64
+    - libc6
+    - libcurl4t64
+    - libexpat1
+    - libgcc-s1
+    - libjsoncpp26
+    - librhash1
+    - libstdc++6
+  - package: g++
+    debian_13_version: 4:14.2.0-1
+    available_in_trixie: true
+    native_lib_depends: []
+  cuprum-infra:
+  - package: openssh-client
+    debian_13_version: 1:10.0p1-7+deb13u4
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libedit2
+    - libfido2-1
+    - libgssapi-krb5-2
+    - libselinux1
+    - libssl3t64
+    - zlib1g
+  - package: tmux
+    debian_13_version: 3.5a-3
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libevent-core-2.1-7t64
+    - libjemalloc2
+    - libsystemd0
+    - libtinfo6
+  - package: neovim
+    debian_13_version: 0.10.4-8+deb13u1
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libluajit-5.1-2
+    - libmsgpack-c2
+    - libtree-sitter0.22
+    - libunibilium4
+    - libuv1t64
+    - libvterm0
+  - package: prometheus
+    debian_13_version: 2.53.3+ds1-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libjs-bootstrap4
+    - libjs-eonasdan-bootstrap-datetimepicker
+    - libjs-jquery
+    - libjs-jquery-hotkeys
+    - libjs-moment
+    - libjs-moment-timezone
+    - libjs-mustache
+    - libjs-popper.js
+  cuprum-docs:
+  - package: pandoc
+    debian_13_version: 3.1.11.1+ds-2
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libffi8
+    - libgmp10
+    - liblua5.4-0
+    - libnuma1
+    - libyaml-0-2
+    - zlib1g
+  - package: texlive-latex-recommended
+    debian_13_version: 2024.20250309-1
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: graphviz
+    debian_13_version: 2.42.4-3
+    available_in_trixie: true
+    native_lib_depends:
+    - libann0
+    - libc6
+    - libcdt5
+    - libcgraph6
+    - libexpat1
+    - libgcc-s1
+    - libgd3
+    - libglib2.0-0t64
+  - package: libreoffice-nogui
+    debian_13_version: 4:26.8.3.1-0+deb13u1
+    available_in_trixie: true
+    native_lib_depends:
+    - libreoffice-base-nogui
+    - libreoffice-calc-nogui
+    - libreoffice-core-nogui
+    - libreoffice-draw-nogui
+    - libreoffice-impress-nogui
+    - libreoffice-math-nogui
+    - libreoffice-report-builder-bin-nogui
+    - libreoffice-writer-nogui
+  - package: libsqlite3-dev
+    debian_13_version: 3.46.1-7+deb13u2
+    available_in_trixie: true
+    native_lib_depends:
+    - libsqlite3-0
+    - libc-dev
+  - package: postgresql-client
+    debian_13_version: 17+278+deb13u1
+    available_in_trixie: true
+    native_lib_depends: []
+  - package: nodejs
+    debian_13_version: 20.19.2+dfsg-1+deb13u3
+    available_in_trixie: true
+    native_lib_depends:
+    - libc6
+    - libnode115
+  - package: npm
+    debian_13_version: 9.2.0~ds1-3
+    available_in_trixie: true
+    native_lib_depends: []
+optional_hardware_and_gpu:
+- package: usbutils
+  version: 1:018-2
+  purpose: USB instrument & JTAG probe enumeration
+- package: udev
+  version: 257.13-1~deb13u1
+  purpose: USB hardware device rules
+- package: nvidia_wsl_driver
+  source: Windows Host NVIDIA WDDM + /usr/lib/wsl/lib CDI
+  purpose: Optional GPU passthrough; never required for CPU pods
+resolved_package_dependencies:
+  ansible:
+    version: 12.0.0+dfsg-0+deb13u1
+    depends_sample:
+    - ansible-core (>= 2.18.0~)
+    - python3:any
+    - openssh-client | python3-paramiko (>= 2.6.0)
+    - python3-dnspython
+    - python3-httplib2
+    - python3-jinja2
+    - python3-netaddr (>= 0.10.1-1~)
+    - python3-yaml
+  avrdude:
+    version: 7.1+dfsg-3+b2
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libelf1t64 (>= 0.142)
+    - libftdi1
+    - libhidapi-libusb0 (>= 0.8.0~rc1+git20140201.3a66d4e+dfsg)
+    - libreadline8t64 (>= 6.0)
+    - libusb-0.1-4 (>= 2:0.1.12)
+  binutils:
+    version: 2.44-3
+    depends_sample:
+    - libbinutils (= 2.44-3)
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.3.1)
+    - libgprofng0 (>= 2.44)
+    - libstdc++6 (>= 13.1)
+    - binutils-common (= 2.44-3)
+    - binutils-x86-64-linux-gnu (= 2.44-3)
+  binutils-riscv64-unknown-elf:
+    version: 2.44-3+7+b1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libzstd1 (>= 1.5.5)
+    - zlib1g (>= 1:1.2.0)
+  build-essential:
+    version: '12.12'
+    depends_sample:
+    - libc6-dev | libc-dev
+    - gcc (>= 4:14.2)
+    - g++ (>= 4:14.2)
+    - make
+    - dpkg-dev (>= 1.22.11)
+  buildah:
+    version: 1.39.3+ds1-1+b7
+    depends_sample:
+    - golang-github-containers-common (>> 0.57)
+    - uidmap
+    - libc6 (>= 2.38)
+    - libgpgme11t64 (>= 1.23.2)
+    - libseccomp2 (>= 2.5.0)
+    - libsqlite3-0 (>= 3.36.0)
+    - libsubid5 (>= 1:4.16.0)
+  ca-certificates:
+    version: 20250419+deb13u1
+    depends_sample:
+    - openssl (>= 1.1.1)
+    - debconf (>= 0.5) | debconf-2.0
+  clang:
+    version: 1:19.0-63
+    depends_sample:
+    - clang-19 (>= 19~)
+  cmake:
+    version: 3.31.6-2
+    depends_sample:
+    - cmake-data (= 3.31.6-2)
+    - procps
+    - libarchive13t64 (>= 3.3.3)
+    - libc6 (>= 2.38)
+    - libcurl4t64 (>= 7.16.2)
+    - libexpat1 (>= 2.0.1)
+    - libgcc-s1 (>= 3.0)
+    - libjsoncpp26 (>= 1.9.6)
+    - librhash1 (>= 1.2.6)
+    - libstdc++6 (>= 14)
+  curl:
+    version: 8.14.1-2+deb13u7
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libcurl4t64 (= 8.14.1-2+deb13u7)
+    - zlib1g (>= 1:1.1.4)
+  default-jdk:
+    version: 2:1.21-76
+    depends_sample:
+    - default-jre (= 2:1.21-76)
+    - default-jdk-headless (= 2:1.21-76)
+    - openjdk-21-jdk
+  dfu-util:
+    version: 0.11-3
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libusb-1.0-0 (>= 2:1.0.22)
+    - python3
+  fpga-icestorm:
+    version: 0~20250207git7fbf8c0+dfsg1-1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libftdi1
+    - libgcc-s1 (>= 3.0)
+    - libstdc++6 (>= 13.1)
+    - libjs-jquery (>= 3.6.0)
+    - libjs-sphinxdoc (>= 8.1)
+    - sphinx-rtd-theme-common (>= 3.0.2+dfsg)
+    - python3
+  fpga-trellis:
+    version: 1.4-2+b4
+    depends_sample:
+    - libboost-filesystem1.83.0 (>= 1.83.0)
+    - libboost-program-options1.83.0 (>= 1.83.0)
+    - libboost-thread1.83.0 (>= 1.83.0)
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libstdc++6 (>= 14)
+    - fpga-trellis-database
+  freecad:
+    version: 1.0.0+dfsg-8+deb13u3
+    depends_sample:
+    - freecad-python3 (>= 1.0.0+dfsg-8+deb13u3)
+    - freecad-python3 (<< 1.0.0+dfsg-8+deb13u3.1~)
+    - python3:any
+  fuse-overlayfs:
+    version: 1.14-1+b1
+    depends_sample:
+    - fuse3
+    - libc6 (>= 2.38)
+    - libfuse3-4 (>= 3.17.1~rc0)
+  g++:
+    version: 4:14.2.0-1
+    depends_sample:
+    - cpp (= 4:14.2.0-1)
+    - cpp-x86-64-linux-gnu (= 4:14.2.0-1)
+    - gcc (= 4:14.2.0-1)
+    - g++-14 (>= 14.2.0-6~)
+    - g++-x86-64-linux-gnu (= 4:14.2.0-1)
+    - gcc-14 (>= 14.2.0-6~)
+  gcc:
+    version: 4:14.2.0-1
+    depends_sample:
+    - cpp (= 4:14.2.0-1)
+    - cpp-x86-64-linux-gnu (= 4:14.2.0-1)
+    - gcc-14 (>= 14.2.0-6~)
+    - gcc-x86-64-linux-gnu (= 4:14.2.0-1)
+  gcc-arm-none-eabi:
+    version: 15:14.2.rel1-1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libgmp10 (>= 2:6.3.0+dfsg)
+    - libisl23 (>= 0.15)
+    - libmpc3 (>= 1.1.0)
+    - libmpfr6 (>= 3.1.3)
+    - libstdc++6 (>= 5)
+    - zlib1g (>= 1:1.2.2)
+    - binutils-arm-none-eabi
+  gcc-riscv64-unknown-elf:
+    version: 14.2.0+19
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libgmp10 (>= 2:6.3.0+dfsg)
+    - libisl23 (>= 0.15)
+    - libmpc3 (>= 1.1.0)
+    - libmpfr6 (>= 3.1.3)
+    - libstdc++6 (>= 5)
+    - zlib1g (>= 1:1.2.2)
+    - binutils-riscv64-unknown-elf (>= 2.38.90)
+  gdb-multiarch:
+    version: 16.3-1
+    depends_sample:
+    - gdb (= 16.3-1)
+    - libbabeltrace1 (>= 1.5.4)
+    - libc6 (>= 2.38)
+    - libdebuginfod1t64 (>= 0.188)
+    - libexpat1 (>= 2.0.1)
+    - libgcc-s1 (>= 4.2)
+    - libgmp10 (>= 2:6.3.0+dfsg)
+    - libipt2 (>= 2.0)
+    - liblzma5 (>= 5.1.1alpha+20110809)
+    - libmpfr6 (>= 3.1.3)
+  gfortran:
+    version: 4:14.2.0-1
+    depends_sample:
+    - cpp (= 4:14.2.0-1)
+    - cpp-x86-64-linux-gnu (= 4:14.2.0-1)
+    - gcc (= 4:14.2.0-1)
+    - gfortran-14 (>= 14.2.0-6~)
+    - gfortran-x86-64-linux-gnu (= 4:14.2.0-1)
+  ghdl:
+    version: 5.0.1+dfsg-1+b1
+    depends_sample:
+    - ghdl-common (= 5.0.1+dfsg-1+b1)
+    - ghdl-mcode | ghdl-gcc | ghdl-llvm
+  git:
+    version: 1:2.47.3-0+deb13u1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libcurl3t64-gnutls (>= 7.56.1)
+    - libexpat1 (>= 2.0.1)
+    - libpcre2-8-0 (>= 10.34)
+    - zlib1g (>= 1:1.2.2)
+    - perl
+    - liberror-perl
+    - git-man (>> 1:2.47.3)
+    - git-man (<< 1:2.47.3-.)
+  gmsh:
+    version: 4.13.1+ds1-6
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libgmsh4.13 (>= 4.13.1+ds1)
+  gnuradio:
+    version: 3.10.12.0-1
+    depends_sample:
+    - gnome-terminal | x-terminal-emulator
+    - libjs-mathjax
+    - libvolk-bin
+    - python3-click
+    - python3-click-plugins
+    - python3-gi
+    - python3-gi-cairo
+    - python3-jsonschema
+    - python3-lxml
+    - python3-mako
+  golang-go:
+    version: 2:1.24~2
+    depends_sample:
+    - golang-1.24-go
+    - golang-src (>= 2:1.24~2)
+  gqrx-sdr:
+    version: 2.17.6-2+b2
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libgcc-s1 (>= 4.0)
+    - libgnuradio-analog3.10.12 (>= 3.10.12.0)
+    - libgnuradio-blocks3.10.12 (>= 3.10.12.0)
+    - libgnuradio-digital3.10.12 (>= 3.10.12.0)
+    - libgnuradio-fft3.10.12 (>= 3.10.12.0)
+    - libgnuradio-filter3.10.12 (>= 3.10.12.0)
+    - libgnuradio-network3.10.12 (>= 3.10.12.0)
+    - libgnuradio-osmosdr0.2.0t64 (>= 0.2.6)
+    - libgnuradio-pmt3.10.12 (>= 3.10.12.0)
+  gr-osmosdr:
+    version: 0.2.6-4
+    depends_sample:
+    - python3 (<< 3.14)
+    - python3 (>= 3.13~)
+    - python3-numpy2-abi0 | python3-numpy-abi9
+    - python3:any
+    - libc6 (>= 2.32)
+    - libgcc-s1 (>= 3.3.1)
+    - libgnuradio-osmosdr0.2.0t64 (>= 0.2.6)
+    - libgnuradio-runtime3.10.12 (>= 3.10.12.0)
+    - libstdc++6 (>= 14)
+  graphviz:
+    version: 2.42.4-3
+    depends_sample:
+    - libann0 (>= 1.1.2+doc)
+    - libc6 (>= 2.34)
+    - libcdt5 (>= 2.42.4)
+    - libcgraph6 (>= 2.42.4)
+    - libexpat1 (>= 2.0.1)
+    - libgcc-s1 (>= 3.0)
+    - libgd3 (>= 2.1.0~alpha~)
+    - libglib2.0-0t64 (>= 2.16.0)
+    - libgts-0.7-5t64 (>= 0.7.6)
+    - libgvc6 (>= 2.42.4)
+  gtkwave:
+    version: 3.3.121-1
+    depends_sample:
+    - libbz2-1.0
+    - libc6 (>= 2.38)
+    - libcairo2 (>= 1.10.0)
+    - libgcc-s1 (>= 3.0)
+    - libgdk-pixbuf-2.0-0 (>= 2.22.0)
+    - libglib2.0-0t64 (>= 2.50.0)
+    - libgtk-3-0t64 (>= 3.21.5)
+    - libjudydebian1
+    - liblzma5 (>= 5.1.1alpha+20120614)
+    - libpango-1.0-0 (>= 1.14.0)
+  iperf3:
+    version: 3.18-2+deb13u2
+    depends_sample:
+    - debconf
+    - adduser
+    - libc6 (>= 2.34)
+    - libiperf0 (>= 3.1.3)
+    - debconf (>= 0.5) | debconf-2.0
+  iverilog:
+    version: 12.0-2+b1
+    depends_sample:
+    - libbz2-1.0
+    - libc6 (>= 2.35)
+    - libgcc-s1 (>= 3.0)
+    - libreadline8t64 (>= 6.0)
+    - libstdc++6 (>= 13.1)
+    - zlib1g (>= 1:1.2.0)
+  kicad:
+    version: 9.0.2+dfsg-1
+    depends_sample:
+    - libngspice0
+    - python3-wxgtk4.0 (>= 4.2.0+dfsg-1~)
+    - python3:any
+    - libc6 (>= 2.38)
+    - libcairo2 (>= 1.14.0)
+    - libcurl4t64 (>= 7.16.2)
+    - libfontconfig1 (>= 2.12.6)
+    - libfreetype6 (>= 2.2.1)
+    - libgcc-s1 (>= 3.4)
+    - libgit2-1.9 (>= 1.9.0)
+  klayout:
+    version: 0.30.0-1+b1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libgit2-1.9 (>= 1.9.0)
+    - libpython3.13 (>= 3.13.0~rc3)
+    - libqt5core5t64 (>= 5.15.1)
+    - libqt5designer5 (>= 5.6.0~beta)
+    - libqt5gui5t64 (>= 5.14.1) | libqt5gui5-gles (>= 5.14.1)
+    - libqt5multimedia5 (>= 5.11.1)
+    - libqt5multimediawidgets5 (>= 5.6.0~beta)
+    - libqt5network5t64 (>= 5.14.1)
+  lammps:
+    version: 20250204+dfsg.1-2
+    depends_sample:
+    - lammps-data
+    - libc6 (>= 2.34)
+    - libgcc-s1 (>= 3.0)
+    - liblammps0t64 (>= 20250204+dfsg.1)
+    - libopenmpi40 (>= 5.0.7)
+    - libstdc++6 (>= 5)
+    - mpi-default-bin
+  libcurl4-openssl-dev:
+    version: 8.14.1-2+deb13u7
+    depends_sample:
+    - libbrotli-dev
+    - libcurl4t64 (= 8.14.1-2+deb13u7)
+    - libidn2-dev
+    - libkrb5-dev
+    - libldap-dev
+    - libnghttp2-dev
+    - libnghttp3-dev (>= 1.1.0)
+    - libpsl-dev
+    - librtmp-dev
+    - libssh2-1-dev
+  libhdf5-dev:
+    version: 1.14.5+repack-3
+    depends_sample:
+    - libhdf5-310 (= 1.14.5+repack-3)
+    - libhdf5-fortran-310 (= 1.14.5+repack-3)
+    - libhdf5-hl-310 (= 1.14.5+repack-3)
+    - libhdf5-hl-fortran-310 (= 1.14.5+repack-3)
+    - libhdf5-cpp-310 (= 1.14.5+repack-3)
+    - libhdf5-hl-cpp-310 (= 1.14.5+repack-3)
+    - zlib1g-dev
+    - libjpeg-dev
+    - libaec-dev
+    - libcurl4-openssl-dev | libcurl-dev
+  libliquid-dev:
+    version: 1.7.0-1
+    depends_sample:
+    - libliquid1 (= 1.7.0-1)
+  libopenmpi-dev:
+    version: 5.0.7-1
+    depends_sample:
+    - gfortran-14 | gfortran-mod-15
+    - libopenmpi40 (= 5.0.7-1)
+    - openmpi-common (>= 5.0.7-1)
+    - libibverbs-dev (>= 1.1.7)
+    - libhwloc-dev
+    - libevent-dev
+    - libpmix-dev
+    - libjs-jquery
+    - libjs-jquery-ui
+    - zlib1g-dev
+  libreoffice-nogui:
+    version: 4:26.8.3.1-0+deb13u1
+    depends_sample:
+    - libreoffice-base-nogui
+    - libreoffice-calc-nogui
+    - libreoffice-core-nogui (= 4:26.8.3.1-0+deb13u1)
+    - libreoffice-draw-nogui
+    - libreoffice-impress-nogui
+    - libreoffice-math-nogui
+    - libreoffice-report-builder-bin-nogui
+    - libreoffice-writer-nogui
+    - python3-uno
+  libsoapysdr-dev:
+    version: 0.8.1-5+b2
+    depends_sample:
+    - libsoapysdr0.8 (= 0.8.1-5+b2)
+  libsqlite3-dev:
+    version: 3.46.1-7+deb13u2
+    depends_sample:
+    - libsqlite3-0 (= 3.46.1-7+deb13u2)
+    - libc-dev
+  libsundials-dev:
+    version: 7.1.1+dfsg1-10
+    depends_sample:
+    - libsundials-core7 (= 7.1.1+dfsg1-10)
+    - libsundials-arkode6 (= 7.1.1+dfsg1-10)
+    - libsundials-cvode7 (= 7.1.1+dfsg1-10)
+    - libsundials-cvodes7 (= 7.1.1+dfsg1-10)
+    - libsundials-ida7 (= 7.1.1+dfsg1-10)
+    - libsundials-idas6 (= 7.1.1+dfsg1-10)
+    - libsundials-kinsol7 (= 7.1.1+dfsg1-10)
+    - libsundials-nvecserial7 (= 7.1.1+dfsg1-10)
+    - libsundials-nvecparallel-mpi7 (= 7.1.1+dfsg1-10)
+    - libsundials-nvecparallel-pthread7 (= 7.1.1+dfsg1-10)
+  libtinyxml-dev:
+    version: 2.6.2-7
+    depends_sample:
+    - libtinyxml2.6.2v5 (= 2.6.2-7)
+  libvtk9-dev:
+    version: 9.3.0+dfsg1-4+b1
+    depends_sample:
+    - default-jdk
+    - default-libmysqlclient-dev
+    - libavcodec-dev
+    - libavformat-dev
+    - libavutil-dev
+    - libc6-dev
+    - libdouble-conversion-dev
+    - libeigen3-dev
+    - libexpat-dev
+    - libfreetype-dev
+  libxc-dev:
+    version: 5.2.3-3
+    depends_sample:
+    - libxc9 (= 5.2.3-3)
+    - libc6 (>= 2.34)
+  lld:
+    version: 1:19.0-63
+    depends_sample:
+    - lld-19 (>= 19~)
+  llvm-dev:
+    version: 1:19.0-63
+    depends_sample:
+    - llvm-runtime (= 1:19.0-63)
+    - llvm-19-dev (>= 19~)
+    - llvm
+  make:
+    version: 4.4.1-2
+    depends_sample:
+    - libc6 (>= 2.38)
+  meson:
+    version: 1.7.0-1
+    depends_sample:
+    - python3:any (>= 3.7~)
+    - ninja-build (>= 1.6)
+    - python3-setuptools
+  mlir-19-tools:
+    version: 1:19.1.7-3+b1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.3)
+    - libllvm19 (>= 1:19.1.0)
+    - libstdc++6 (>= 12)
+    - libz3-4 (>= 4.13.3)
+    - libzstd1 (>= 1.5.5)
+    - zlib1g (>= 1:1.1.4)
+  nasm:
+    version: 2.16.03-1
+    depends_sample:
+    - libc6 (>= 2.38)
+  neovim:
+    version: 0.10.4-8+deb13u1
+    depends_sample:
+    - neovim-runtime (= 0.10.4-8+deb13u1)
+    - libc6 (>= 2.38)
+    - libluajit-5.1-2 (>= 2.0.4) | libluajit-5.1-2 (>= 2.1.0+openresty)
+    - libmsgpack-c2 (>= 2.1.0)
+    - libtree-sitter0.22 (>= 0.22.4)
+    - libunibilium4 (>= 2.0)
+    - libuv1t64 (>= 1.34.2)
+    - libvterm0 (>= 0.3.3)
+    - lua-lpeg (>= 1.1.0)
+    - lua-luv (>= 1.48.0-2)
+  nextpnr-ecp5:
+    version: 0.7-1+b2
+    depends_sample:
+    - libboost-filesystem1.83.0 (>= 1.83.0)
+    - libboost-iostreams1.83.0 (>= 1.83.0)
+    - libboost-program-options1.83.0 (>= 1.83.0)
+    - libboost-thread1.83.0 (>= 1.83.0)
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.3.1)
+    - libpython3.13 (>= 3.13.0~rc3)
+    - libstdc++6 (>= 14)
+    - nextpnr-ecp5-chipdb (= 0.7-1+b2)
+  nextpnr-ice40:
+    version: 0.7-1+b2
+    depends_sample:
+    - libboost-filesystem1.83.0 (>= 1.83.0)
+    - libboost-iostreams1.83.0 (>= 1.83.0)
+    - libboost-program-options1.83.0 (>= 1.83.0)
+    - libboost-thread1.83.0 (>= 1.83.0)
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.3.1)
+    - libpython3.13 (>= 3.13.0~rc3)
+    - libstdc++6 (>= 14)
+    - nextpnr-ice40-chipdb (= 0.7-1+b2)
+  ngspice:
+    version: 44.2+ds-1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libfontconfig1 (>= 2.12.6)
+    - libgcc-s1 (>= 3.0)
+    - libgomp1 (>= 4.9)
+    - libreadline8t64 (>= 6.0)
+    - libstdc++6 (>= 13.1)
+    - libtinfo6 (>= 6)
+    - libx11-6
+    - libxaw7 (>= 2:1.0.16)
+    - libxft2 (>> 2.1.1)
+  ninja-build:
+    version: 1.12.1-1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.3.1)
+    - libstdc++6 (>= 13.1)
+  nodejs:
+    version: 20.19.2+dfsg-1+deb13u3
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libnode115 (= 20.19.2+dfsg-1+deb13u3)
+    - node-corepack
+  npm:
+    version: 9.2.0~ds1-3
+    depends_sample:
+    - ca-certificates
+    - node-abbrev
+    - node-agent-base
+    - node-aproba
+    - node-archy
+    - node-base64-js
+    - node-binary-extensions
+    - node-cacache (>= 17)
+    - node-chalk (>= 5.1.2-2~)
+    - node-chownr
+  octave:
+    version: 9.4.0-1
+    depends_sample:
+    - libamd3 (>= 1:7.0.1)
+    - libarpack2t64 (>= 2.1)
+    - libblas3 | libblas.so.3
+    - libbz2-1.0
+    - libc6 (>= 2.38)
+    - libccolamd3 (>= 1:7.0.1)
+    - libcholmod5 (>= 1:7.3.1)
+    - libcolamd3 (>= 1:7.0.1)
+    - libcurl3t64-gnutls (>= 7.56.1)
+    - libcxsparse4 (>= 1:7.0.1)
+  openmpi-bin:
+    version: 5.0.7-1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libevent-core-2.1-7t64 (>= 2.1.8-stable)
+    - libhwloc15 (>= 2.11.2)
+    - libopenmpi40 (>= 5.0.7)
+    - libpmix2t64 (>= 5.0.6)
+    - openmpi-common (>= 5.0.7-1)
+    - openssh-client | ssh-client
+  openocd:
+    version: 0.12.0-3+b2
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libcapstone5 (>= 5)
+    - libftdi1-2 (>= 1.5)
+    - libhidapi-hidraw0 (>= 0.8.0~rc1+git20140201.3a66d4e+dfsg)
+    - libjaylink0 (>= 0.4.0)
+    - libjim0.83 (>= 0.81)
+    - libusb-1.0-0 (>= 2:1.0.16)
+  openssh-client:
+    version: 1:10.0p1-7+deb13u4
+    depends_sample:
+    - adduser
+    - init-system-helpers (>= 1.66~)
+    - passwd
+    - libc6 (>= 2.38)
+    - libedit2 (>= 2.11-20080614-0)
+    - libfido2-1 (>= 1.8.0)
+    - libgssapi-krb5-2 (>= 1.17)
+    - libselinux1 (>= 3.1~)
+    - libssl3t64 (>= 3.0.0)
+    - zlib1g (>= 1:1.1.4)
+  pandoc:
+    version: 3.1.11.1+ds-2
+    depends_sample:
+    - pandoc-data (<< 3.1.11.1.~)
+    - pandoc-data (>= 3.1.11.1)
+    - libc6 (>= 2.38)
+    - libffi8 (>= 3.4)
+    - libgmp10 (>= 2:6.3.0+dfsg)
+    - liblua5.4-0 (>= 5.4.6)
+    - libnuma1 (>= 2.0.11)
+    - libyaml-0-2
+    - zlib1g (>= 1:1.1.4)
+  passt:
+    version: 0.0~git20250503.587980c-2+deb13u1
+    depends_sample:
+    - libc6 (>= 2.38)
+  petsc-dev:
+    version: 3.22.5+dfsg1-2
+    depends_sample:
+    - libpetsc-real-dev
+  pkg-config:
+    version: 1.8.1-4
+    depends_sample:
+    - pkgconf (>= 1.8.1-4)
+  podman:
+    version: 5.4.2+ds1-2+b2
+    depends_sample:
+    - conmon
+    - crun | runc
+    - golang-github-containers-common
+    - netavark
+    - init-system-helpers (>= 1.52)
+    - libc6 (>= 2.38)
+    - libgpgme11t64 (>= 1.23.2)
+    - libseccomp2 (>= 2.5.0)
+    - libsqlite3-0 (>= 3.36.0)
+    - libsubid5 (>= 1:4.16.0)
+  postgresql-client:
+    version: 17+278+deb13u1
+    depends_sample:
+    - postgresql-client-17
+  prometheus:
+    version: 2.53.3+ds1-2
+    depends_sample:
+    - adduser
+    - fonts-glyphicons-halflings
+    - libjs-bootstrap4
+    - libjs-eonasdan-bootstrap-datetimepicker
+    - libjs-jquery (>= 3.5.1~)
+    - libjs-jquery-hotkeys
+    - libjs-moment
+    - libjs-moment-timezone
+    - libjs-mustache (>= 2.3.0-1~)
+    - libjs-popper.js
+  pulseview:
+    version: 0.4.2-3+b4
+    depends_sample:
+    - libboost-filesystem1.83.0 (>= 1.83.0)
+    - libboost-serialization1.83.0 (>= 1.83.0)
+    - libc6 (>= 2.34)
+    - libgcc-s1 (>= 3.0)
+    - libglib2.0-0t64 (>= 2.28.0)
+    - libglibmm-2.4-1t64 (>= 2.66.6)
+    - libqt5core5t64 (>= 5.15.1)
+    - libqt5gui5t64 (>= 5.14.1) | libqt5gui5-gles (>= 5.14.1)
+    - libqt5widgets5t64 (>= 5.15.1)
+    - libsigrok4t64 (>= 0.5.2)
+  python3:
+    version: 3.13.5-1
+    depends_sample:
+    - python3.13 (>= 3.13.5-1~)
+    - libpython3-stdlib (= 3.13.5-1)
+  python3-dev:
+    version: 3.13.5-1
+    depends_sample:
+    - python3 (= 3.13.5-1)
+    - libpython3-dev (= 3.13.5-1)
+    - python3.13-dev (>= 3.13.5-1~)
+    - libjs-sphinxdoc (>= 8.1)
+  python3-pip:
+    version: 25.1.1+dfsg-1
+    depends_sample:
+    - ca-certificates
+    - python3-wheel
+    - python3:any
+  python3-venv:
+    version: 3.13.5-1
+    depends_sample:
+    - python3.13-venv (>= 3.13.5-1~)
+    - python3 (= 3.13.5-1)
+  qemu-system:
+    version: 1:10.0.13+ds-0+deb13u1
+    depends_sample:
+    - qemu-system-arm
+    - qemu-system-mips
+    - qemu-system-ppc
+    - qemu-system-riscv
+    - qemu-system-s390x
+    - qemu-system-sparc
+    - qemu-system-x86
+    - qemu-system-misc
+  qemu-system-arm:
+    version: 1:10.0.13+ds-0+deb13u1
+    depends_sample:
+    - libaio1t64 (>= 0.3.93)
+    - libbpf1 (>= 1:0.0.8)
+    - libc6 (>= 2.38)
+    - libcapstone5 (>= 5)
+    - libfdt1 (>= 1.7.2)
+    - libfuse3-4 (>= 3.17.2)
+    - libglib2.0-0t64 (>= 2.78.0)
+    - libgmp10 (>= 2:6.3.0+dfsg)
+    - libgnutls30t64 (>= 3.8.6)
+    - libhogweed6t64
+  qemu-system-misc:
+    version: 1:10.0.13+ds-0+deb13u1
+    depends_sample:
+    - libaio1t64 (>= 0.3.93)
+    - libbpf1 (>= 1:0.0.8)
+    - libc6 (>= 2.38)
+    - libcapstone5 (>= 5)
+    - libfdt1 (>= 1.7.2)
+    - libfuse3-4 (>= 3.17.2)
+    - libglib2.0-0t64 (>= 2.78.0)
+    - libgmp10 (>= 2:6.3.0+dfsg)
+    - libgnutls30t64 (>= 3.8.6)
+    - libhogweed6t64
+  quantum-espresso:
+    version: 6.7-3+b1
+    depends_sample:
+    - libblas3 | libblas.so.3
+    - libc6 (>= 2.35)
+    - libfftw3-double3 (>= 3.3.10)
+    - libgcc-s1 (>= 4.0)
+    - libgfortran5 (>= 10)
+    - liblapack3 | liblapack.so.3
+    - libopenmpi40 (>= 5.0.6)
+    - libscalapack-openmpi2.2 (>= 2.2.1)
+  sigrok-cli:
+    version: 0.7.2-1+b2
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libglib2.0-0t64 (>= 2.32.0)
+    - libsigrok4t64 (>= 0.5.2)
+    - libsigrokdecode4
+  simavr:
+    version: 1.6+dfsg-3+b3
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libsimavr2 (>= 1.6)
+  skopeo:
+    version: 1.18.0+ds1-1+b5
+    depends_sample:
+    - golang-github-containers-common (>> 0.49)
+    - libc6 (>= 2.38)
+    - libgpgme11t64 (>= 1.23.2)
+    - libsqlite3-0 (>= 3.36.0)
+  slirp4netns:
+    version: 1.2.1-1.1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libglib2.0-0t64 (>= 2.28.0)
+    - libseccomp2 (>= 2.3.0)
+    - libslirp0 (>= 4.1.0)
+  soapysdr-tools:
+    version: 0.8.1-5+b2
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libsoapysdr0.8 (>= 0.8.1)
+    - libstdc++6 (>= 13.1)
+  sqlite3:
+    version: 3.46.1-7+deb13u2
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libreadline8t64 (>= 6.0)
+    - libsqlite3-0 (= 3.46.1-7+deb13u2)
+    - zlib1g (>= 1:1.2.0)
+  swig:
+    version: 4.3.0-1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libpcre2-8-0 (>= 10.22)
+    - libstdc++6 (>= 13.1)
+  tcl:
+    version: 8.6.16
+    depends_sample:
+    - tcl8.6 (>= 8.6.16+dfsg-1~)
+  tcl-dev:
+    version: 8.6.16
+    depends_sample:
+    - tcl8.6-dev (>= 8.6.16+dfsg-1~)
+    - tcl
+  texlive-latex-recommended:
+    version: 2024.20250309-1
+    depends_sample:
+    - tex-common (>= 6.13)
+    - texlive-base (>= 2022.20220405)
+    - texlive-binaries (>= 2024.20240313)
+    - texlive-latex-base (>= 2024.20240401)
+  tk:
+    version: 8.6.16
+    depends_sample:
+    - tk8.6 (>= 8.6.16-1~)
+    - tcl
+  tk-dev:
+    version: 8.6.16
+    depends_sample:
+    - tk8.6-dev (>= 8.6.16-1~)
+    - tk
+    - tcl-dev
+  tmux:
+    version: 3.5a-3
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libevent-core-2.1-7t64 (>= 2.1.8-stable)
+    - libjemalloc2 (>= 2.1.1)
+    - libsystemd0 (>= 221)
+    - libtinfo6 (>= 6.5)
+  tshark:
+    version: 4.4.19-0+deb13u1
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libglib2.0-0t64 (>= 2.76.0)
+    - libnl-3-200 (>= 3.2.21)
+    - libnl-route-3-200 (>= 3.2.7)
+    - libpcap0.8t64 (>= 1.5.1)
+    - libwireshark18 (>= 4.4.0)
+    - libwiretap15 (>= 4.4.0)
+    - libwsutil16 (>= 4.4.0)
+    - wireshark-common (= 4.4.19-0+deb13u1)
+  udev:
+    version: 257.13-1~deb13u1
+    depends_sample:
+    - libblkid1 (>= 2.37.2)
+    - libc6 (>= 2.38)
+    - libsystemd-shared (= 257.13-1~deb13u1)
+    - systemd | systemd-standalone-sysusers | systemd-sysusers
+    - libkmod2
+    - libudev1 (= 257.13-1~deb13u1)
+  uidmap:
+    version: 1:4.17.4-2+deb13u1
+    depends_sample:
+    - libaudit1 (>= 1:2.2.1)
+    - libbsd0 (>= 0.7.0)
+    - libc6 (>= 2.38)
+    - libselinux1 (>= 3.1~)
+    - libsubid5 (= 1:4.17.4-2+deb13u1)
+  usbutils:
+    version: 1:018-2
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libudev1 (>= 196)
+    - libusb-1.0-0 (>= 2:1.0.22)
+  verilator:
+    version: 5.032-1+b2
+    depends_sample:
+    - python3
+    - g++
+    - ccache
+    - perl:any
+    - libc6 (>= 2.38)
+    - libjs-sphinxdoc (>= 8.1)
+    - sphinx-rtd-theme-common (>= 3.0.2+dfsg)
+  wireshark:
+    version: 4.4.19-0+deb13u1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libgcrypt20 (>= 1.11.0)
+    - libglib2.0-0t64 (>= 2.76.0)
+    - libminizip1t64
+    - libnl-3-200 (>= 3.2.21)
+    - libnl-genl-3-200 (>= 3.2.7)
+    - libnl-route-3-200 (>= 3.2.7)
+    - libpcap0.8t64 (>= 1.5.1)
+    - libqt6core5compat6 (>= 6.6.0)
+  xschem:
+    version: 3.4.4-1
+    depends_sample:
+    - libc6 (>= 2.34)
+    - libcairo2 (>= 1.7.2)
+    - libtcl8.6 (>= 8.6.0)
+    - libtk8.6 (>= 8.6.0)
+    - libx11-6
+    - libxpm4
+  yosys:
+    version: 0.52-2
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libffi8 (>= 3.4)
+    - libgcc-s1 (>= 3.3.1)
+    - libreadline8t64 (>= 6.0)
+    - libstdc++6 (>= 14)
+    - libtcl8.6 (>= 8.6.0)
+    - zlib1g (>= 1:1.2.0)
+    - python3:any
+    - python3-click
+    - yosys-abc (>= 0.32-1)
+  yosys-abc:
+    version: 0.52-2
+    depends_sample:
+    - libbz2-1.0
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.0)
+    - libreadline8t64 (>= 6.0)
+    - libstdc++6 (>= 13.1)
+    - zlib1g (>= 1:1.1.4)
+  z3:
+    version: 4.13.3-1
+    depends_sample:
+    - libc6 (>= 2.38)
+    - libgcc-s1 (>= 3.4)
+    - libstdc++6 (>= 14)
+  zlib1g-dev:
+    version: 1:1.3.dfsg+really1.3.1-1+deb13u1
+    depends_sample:
+    - zlib1g (= 1:1.3.dfsg+really1.3.1-1+deb13u1)
+    - libc6-dev | libc-dev

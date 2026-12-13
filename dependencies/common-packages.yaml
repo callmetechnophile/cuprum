@@ -1,0 +1,76 @@
+schema_version: '1.0'
+generated_from: Phase 1/2 Debian 13.5 WSL2 & PyPI JSON live audit
+scope: Shared Cuprum runtime foundation ONLY (pod compilers like rust/go/gcc/java/node remain on-demand per pod)
+windows_host_prerequisites:
+- name: powershell
+  min_version: '5.1'
+  purpose: UAC elevation, WSL feature check, bootstrap launcher
+- name: wsl.exe
+  required_features:
+  - Microsoft-Windows-Subsystem-Linux
+  - VirtualMachinePlatform
+  purpose: WSL2 Debian 13 host provisioning
+- name: dotnet_x509_rsa
+  purpose: Release manifest signature verification (builtin .NET RSA/SHA256)
+wsl2_debian_prerequisites:
+- package: systemd
+  config_file: /etc/wsl.conf
+  setting: '[boot]\nsystemd=true'
+  purpose: Cuprum daemon (cuprumd) & 14-day version-discovery timer
+- package: subuid_subgid
+  config_files:
+  - /etc/subuid
+  - /etc/subgid
+  purpose: Rootless Podman user namespace UID/GID mapping (65536 count)
+common_debian_apt_packages:
+- package: podman
+  debian_13_version: 5.4.2+ds1-2+b2
+  role: common_runtime
+- package: buildah
+  debian_13_version: 1.39.3+ds1-1+b7
+  role: common_runtime
+- package: skopeo
+  debian_13_version: 1.18.0+ds1-1+b5
+  role: common_runtime
+- package: uidmap
+  debian_13_version: 1:4.17.4-2+deb13u1
+  role: common_runtime
+- package: passt
+  debian_13_version: 0.0~git20250503.587980c-2+deb13u1
+  role: common_runtime
+- package: slirp4netns
+  debian_13_version: 1.2.1-1.1
+  role: common_runtime
+- package: fuse-overlayfs
+  debian_13_version: 1.14-1+b1
+  role: common_runtime
+- package: sqlite3
+  debian_13_version: 3.46.1-7+deb13u2
+  role: common_runtime
+- package: python3
+  debian_13_version: 3.13.5-1
+  role: common_runtime
+- package: python3-venv
+  debian_13_version: 3.13.5-1
+  role: common_runtime
+- package: python3-pip
+  debian_13_version: 25.1.1+dfsg-1
+  role: common_runtime
+- package: git
+  debian_13_version: 1:2.47.3-0+deb13u1
+  role: common_runtime
+- package: curl
+  debian_13_version: 8.14.1-2+deb13u7
+  role: common_runtime
+- package: ca-certificates
+  debian_13_version: 20250419+deb13u1
+  role: common_runtime
+common_python_venv:
+  venv_path: /opt/cuprum/venv
+  python_version: 3.13.5
+  isolation_policy: PEP 668 compliant isolated venv; zero global system pip installs
+  requirements_lock: dependencies/python-requirements.lock
+storage_and_paths:
+  windows_install_root_default: D:\Electronics
+  windows_packages_cache_default: D:\Packages
+  wsl_podman_storage_driver: overlay (fuse-overlayfs)

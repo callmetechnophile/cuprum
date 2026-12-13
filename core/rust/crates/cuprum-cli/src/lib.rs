@@ -188,7 +188,8 @@ Commands:
   version                         Show Cuprum application version & update policy
   status                          Show workspace, daemon, container & update status
   health                          Check Rust daemon health & schema version
-  doctor                          Run local Rust workspace & host/WSL2 diagnostics
+  doctor                          Run local Rust workspace, Podman & WSL2 diagnostics
+  preflight [<pod|tool>]          Check common, pod, conflict & runtime readiness
   uninstall                       Show/guide data-preserving uninstallation command
   env                             Discover local OS, Debian, RAM, disk, Podman, CUDA
   storage                         Inspect 50 GB logical cache/staging budget
@@ -290,10 +291,42 @@ pub async fn run_cli(
                 let ws = environment_engine::discover_workspace_info(None, None, true)
                     .map(|w| serde_json::to_value(w).unwrap_or_default())
                     .unwrap_or_else(|e| json!({ "found": false, "valid": false, "error": e.to_string() }));
-                Ok(json!({ "workspace": ws, "host": host, "daemon_connected": false }))
+                let checks = vec![
+                    json!({
+                        "name": "debian_execution_environment",
+                        "status": if !cfg!(windows) && host.debian_release.is_some() { "PASS" } else if cfg!(windows) && host.wsl.debian_status == "compatible" { "WARNING" } else { "FAIL" },
+                        "detail": format!("os={} wsl2={} debian_release={:?} wsl_debian={}", host.os_platform, host.is_wsl2, host.debian_release, host.wsl.debian_status),
+                    }),
+                    json!({
+                        "name": "rootless_podman_buildah_skopeo",
+                        "status": if host.podman_available && host.buildah_available && host.skopeo_available { "PASS" } else if cfg!(windows) { "WARNING" } else { "FAIL" },
+                        "detail": format!("podman={} buildah={} skopeo={}", host.podman_available, host.buildah_available, host.skopeo_available),
+                    }),
+                ];
+                Ok(json!({ "workspace": ws, "host": host, "checks": checks, "daemon_connected": false }))
             }
             Err(e) => Err(e),
         },
+        "preflight" => {
+            let target = args.first().cloned();
+            match endpoint.call("preflight_check", json!({ "target": target })).await {
+                Ok(v) => Ok(v),
+                Err(CliError::IpcConnection(_)) => {
+                    let host = environment_engine::discover_host_diagnostics(None);
+                    let podman_ok = host.podman_available && host.buildah_available && host.skopeo_available;
+                    Ok(json!({
+                        "target": target.unwrap_or_else(|| "common".to_string()),
+                        "daemon_connected": false,
+                        "overall_status": if podman_ok || cfg!(windows) { "WARNING" } else { "FAIL" },
+                        "host": host,
+                        "checks": [
+                            { "name": "cuprumd_ipc", "status": "WARNING", "detail": "cuprumd daemon offline; start cuprumd for full registry and pod conflict preflight." }
+                        ],
+                    }))
+                }
+                Err(e) => Err(e),
+            }
+        }
         "env" => endpoint.call("discover_environment", json!({})).await,
         "storage" => endpoint.call("get_storage_status", json!({})).await,
         "category" => {
@@ -854,6 +887,23 @@ mod tests {
             .await
             .unwrap();
         assert!(doc["host"]["architecture"].as_str().is_some());
+        assert!(doc["checks"]
+            .as_array()
+            .map(|a| !a.is_empty())
+            .unwrap_or(false));
+
+        let pre_pcb = run_cli(
+            &["preflight".into(), "cuprum-pcb".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(pre_pcb["pod_resolution"]["target_pod"], "cuprum-pcb");
+        assert!(pre_pcb["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["name"] == "conflict:CONFLICT-04"));
 
         let ws_root = tmp.join("user_ws");
         run_cli(

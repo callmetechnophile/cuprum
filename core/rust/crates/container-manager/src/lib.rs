@@ -878,6 +878,10 @@ impl ContainerManager {
             .to_string()
             .trim_end_matches(&['/', '\\'][..])
             .to_string();
+        // Raw drvfs (/mnt/<drive>/...) lacks Linux overlay xattr semantics; preserve native ext4 storage paths.
+        if root_str.starts_with("/mnt/") {
+            return Ok(template);
+        }
         let podman_graphroot = format!("{root_str}/podman/storage");
         let podman_runroot = format!("{root_str}/podman/runroot");
         Ok(template
@@ -1050,6 +1054,12 @@ mod tests {
                 .expect("render storage.conf");
         assert!(rendered.contains("/opt/electronics/podman/storage"));
         assert!(!rendered.contains("/var/lib/containers/storage"));
+
+        let drvfs_rendered =
+            ContainerManager::render_storage_conf(&repo_root, Path::new("/mnt/d/Electronics"))
+                .expect("render drvfs storage.conf");
+        assert!(drvfs_rendered.contains("/var/lib/containers/storage"));
+        assert!(!drvfs_rendered.contains("/mnt/d/Electronics/podman/storage"));
     }
 
     #[test]
