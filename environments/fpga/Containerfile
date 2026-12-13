@@ -1,0 +1,12 @@
+FROM docker.io/library/debian:trixie-slim
+LABEL org.cuprum.category="fpga_rtl" org.cuprum.image="cuprum-fpga"
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    yosys berkeley-abc ghdl z3 nextpnr-ice40 nextpnr-ecp5 fpga-icestorm prjtrellis \
+    iverilog verilator python3 python3-pip make cmake g++ ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m pip install --no-cache-dir --break-system-packages cocotb
+
+WORKDIR /workspace

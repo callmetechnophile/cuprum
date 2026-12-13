@@ -1,0 +1,12 @@
+# Cuprum Conductor Index
+
+## Project Context
+
+- [Product Context](file:///d:/cuprum/conductor/product.md)
+- [Tech Stack](file:///d:/cuprum/conductor/tech-stack.md)
+- [Engineering Workflow](file:///d:/cuprum/conductor/workflow.md)
+
+## Active Tracks
+
+- [cuprum-platform_20261213 — Cuprum Platform Foundation & Phased Implementation](file:///d:/cuprum/conductor/tracks/cuprum-platform_20261213/index.md)
+- [drive-folder-connection_20261213 — Google Drive User-Defined Folder Connection](file:///d:/cuprum/conductor/tracks/drive-folder-connection_20261213/index.md)

@@ -1,0 +1,25 @@
+[package]
+name = "cuprum-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+colab-manager = { path = "../colab-manager" }
+container-manager = { path = "../container-manager" }
+environment-engine = { path = "../environment-engine" }
+execution-policy = { path = "../execution-policy" }
+registry-engine = { path = "../registry-engine" }
+resolver-engine = { path = "../resolver-engine" }
+result-manager = { path = "../result-manager" }
+scheduler-engine = { path = "../scheduler-engine" }
+security-manager = { path = "../security-manager" }
+serde.workspace = true
+serde_json.workspace = true
+storage-manager = { path = "../storage-manager" }
+telemetry-engine = { path = "../telemetry-engine" }
+thiserror.workspace = true
+transfer-manager = { path = "../transfer-manager" }
+uuid.workspace = true
+workload-analyzer = { path = "../workload-analyzer" }

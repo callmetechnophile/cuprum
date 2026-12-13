@@ -1,0 +1,1906 @@
+{
+  "registry_version": "1.0.0",
+  "last_updated": "2026-12-13T01:35:00+05:30",
+  "excluded_externally_managed": [
+    "ANSYS",
+    "COMSOL"
+  ],
+  "tools": {
+    "devsim": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gmsh": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "meshio": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "elmer_fem": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "moose": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "petsc": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "sundials": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "lammps": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "ase": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "ovito": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "quantum_espresso": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gpaw": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openmm": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "numpy": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "scipy": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "sympy": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "jupyterlab": {
+      "category_id": "semiconductor_tcad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "xschem": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "ngspice": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "magic_vlsi": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "partial",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "klayout": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "partial",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "netgen": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openvaf": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "cace": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "iverilog": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "verilator": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gtkwave": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "sky130_pdk": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gf180mcu_pdk": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "asap7_pdk": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openroad_flow_scripts": {
+      "category_id": "ic_design",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "yosys": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "abc": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "ghdl": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "surelog": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "verible": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "symbiyosys": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "z3": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "opensta": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openroad": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "cocotb": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "nextpnr": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "icestorm": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "prjtrellis": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "prjxray": {
+      "category_id": "fpga_rtl",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "kicad": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "kikit": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "skidl": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gerbonara": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "flatcam": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "freecad": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openems": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "qucs_s": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "librepcb": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "pcb_tools": {
+      "category_id": "pcb_cad",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gcc": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "clang_llvm": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "arm_gnu_toolchain": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "riscv_gnu_toolchain": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gdb": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openocd": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb",
+        "jtag",
+        "swd"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "pyocd": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "probe_rs": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "esp_idf": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "partial",
+      "gui_required": false,
+      "hardware_access": [
+        "serial",
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "zephyr_rtos": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "partial",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "freertos": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "platformio_core": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "partial",
+      "gui_required": false,
+      "hardware_access": [
+        "serial",
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "west": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "esptool": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "serial",
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "dfu_util": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "avrdude": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb",
+        "serial"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "renode": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "qemu": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "simavr": {
+      "category_id": "embedded_firmware",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "python": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "rust_cargo": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "go": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "java_jdk": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "nodejs": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "cmake": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "ninja": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "meson": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "make": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "llvm_mlir": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gnu_binutils": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gfortran": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "nasm": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "riscv_assembler": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "git": {
+      "category_id": "programming_build",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "sigrok": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "pulseview": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openhtf": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "pyvisa": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [
+        "usb",
+        "serial"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "pyserial": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [
+        "serial"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "saleae_logic": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "wireshark": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "network",
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "usbutils": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "udev_tools": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb",
+        "serial"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "iperf3": {
+      "category_id": "instrumentation",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [
+        "network"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gnuradio": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "partial",
+      "gui_required": true,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gqrx": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": true,
+      "hardware_access": [
+        "usb",
+        "audio"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "soapysdr": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gr_osmosdr": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [
+        "usb"
+      ],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "liquid_dsp": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "gnu_octave": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "scikit_rf": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "python_sci_stack": {
+      "category_id": "rf_dsp",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "pytorch": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu",
+        "hybrid"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "onnxruntime": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "litert": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "opencv": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "scikit_learn": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "hf_transformers": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu",
+        "hybrid"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "apache_tvm": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "llama_cpp": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "jax": {
+      "category_id": "ai_ml",
+      "supported_modes": [
+        "local",
+        "colab_cpu",
+        "colab_gpu",
+        "colab_tpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "podman": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "buildah": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "skopeo": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "openssh": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "ansible": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "opentofu": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "k3s": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "prometheus": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "grafana": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "tmux": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "neovim": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "vscode_server": {
+      "category_id": "infrastructure_devops",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "unsupported",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "pandoc": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "texlive": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "typst": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "graphviz": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "mermaid_cli": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "libreoffice_headless": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "sqlite": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "postgresql_client": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "duckdb": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    },
+    "dvc": {
+      "category_id": "documentation_data",
+      "supported_modes": [
+        "local",
+        "colab_cpu"
+      ],
+      "colab_compatibility": "requires_validation",
+      "gui_required": false,
+      "hardware_access": [],
+      "gpu_required": false,
+      "architecture": [
+        "amd64"
+      ]
+    }
+  }
+}

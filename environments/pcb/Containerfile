@@ -1,0 +1,12 @@
+FROM docker.io/library/debian:trixie-slim
+LABEL org.cuprum.category="pcb_cad" org.cuprum.image="cuprum-pcb"
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    kicad freecad ngspice python3 python3-pip ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m pip install --no-cache-dir --break-system-packages \
+    KiKit skidl gerbonara pcb-tools
+
+WORKDIR /workspace

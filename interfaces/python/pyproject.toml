@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cuprum-api"
+version = "0.1.0"
+description = "Python API, CLI, and cloud data adapters for the Cuprum electronics engineering platform"
+requires-python = ">=3.11"
+dependencies = [
+  "jsonschema>=4.20",
+  "PyYAML>=6.0",
+]
+
+[project.scripts]
+cuprum = "cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["cuprum_api*", "cli*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "../../tests/unit", "../../tests/security"]
+pythonpath = [".", "../.."]

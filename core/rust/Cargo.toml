@@ -1,0 +1,33 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/cuprum-core",
+  "crates/registry-engine",
+  "crates/resolver-engine",
+  "crates/container-manager",
+  "crates/environment-engine",
+  "crates/workload-analyzer",
+  "crates/execution-policy",
+  "crates/scheduler-engine",
+  "crates/colab-manager",
+  "crates/transfer-manager",
+  "crates/result-manager",
+  "crates/storage-manager",
+  "crates/security-manager",
+  "crates/telemetry-engine",
+  "crates/ipc-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+chrono = { version = "0.4", features = ["serde"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
+uuid = { version = "1.11", features = ["v4", "serde"] }

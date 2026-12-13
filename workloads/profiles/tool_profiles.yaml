@@ -1,0 +1,146 @@
+schema_version: "1.0"
+profiles:
+  devsim:
+    category: semiconductor_tcad
+    adapter: fem_tcad
+    parallelization_support: true
+    baseline_ram_mb: 1024
+    ram_mb_per_million_elements: 2400
+    temp_storage_multiplier: 1.5
+    output_multiplier: 0.5
+    gpu_supported: false
+  elmer_fem:
+    category: semiconductor_tcad
+    adapter: fem_tcad
+    parallelization_support: true
+    baseline_ram_mb: 2048
+    ram_mb_per_million_elements: 3200
+    temp_storage_multiplier: 2.0
+    output_multiplier: 0.75
+    gpu_supported: false
+  gmsh:
+    category: semiconductor_tcad
+    adapter: meshing
+    parallelization_support: true
+    baseline_ram_mb: 512
+    ram_mb_per_million_elements: 900
+    temp_storage_multiplier: 1.2
+    output_multiplier: 1.2
+    gpu_supported: false
+  quantum_espresso:
+    category: semiconductor_tcad
+    adapter: dft_scf
+    parallelization_support: true
+    baseline_ram_mb: 4096
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 3.0
+    output_multiplier: 0.5
+    gpu_supported: true
+  ngspice:
+    category: ic_design
+    adapter: spice_transient
+    parallelization_support: true
+    baseline_ram_mb: 256
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 1.2
+    output_multiplier: 2.0
+    gpu_supported: false
+  openroad:
+    category: fpga_rtl
+    adapter: pnr_asic
+    parallelization_support: true
+    baseline_ram_mb: 4096
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 2.0
+    output_multiplier: 1.0
+    gpu_supported: false
+  verilator:
+    category: ic_design
+    adapter: rtl_sim
+    parallelization_support: true
+    baseline_ram_mb: 512
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 1.5
+    output_multiplier: 1.5
+    gpu_supported: false
+  yosys:
+    category: fpga_rtl
+    adapter: rtl_synth
+    parallelization_support: false
+    baseline_ram_mb: 512
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 1.0
+    output_multiplier: 0.5
+    gpu_supported: false
+  nextpnr:
+    category: fpga_rtl
+    adapter: fpga_pnr
+    parallelization_support: true
+    baseline_ram_mb: 1024
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 1.0
+    output_multiplier: 0.4
+    gpu_supported: false
+  openems:
+    category: pcb_cad
+    adapter: fdtd_em
+    parallelization_support: true
+    baseline_ram_mb: 2048
+    ram_mb_per_million_elements: 1600
+    temp_storage_multiplier: 1.5
+    output_multiplier: 0.8
+    gpu_supported: false
+  gnuradio:
+    category: rf_dsp
+    adapter: dsp_stream
+    parallelization_support: true
+    baseline_ram_mb: 512
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 1.0
+    output_multiplier: 1.0
+    gpu_supported: false
+  scikit_rf:
+    category: rf_dsp
+    adapter: rf_matrix
+    parallelization_support: false
+    baseline_ram_mb: 256
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 0.5
+    output_multiplier: 0.25
+    gpu_supported: false
+  pytorch:
+    category: ai_ml
+    adapter: ml_tensor
+    parallelization_support: true
+    baseline_ram_mb: 4096
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 1.2
+    output_multiplier: 0.5
+    gpu_supported: true
+  onnxruntime:
+    category: ai_ml
+    adapter: ml_inference
+    parallelization_support: true
+    baseline_ram_mb: 1024
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 0.5
+    output_multiplier: 0.1
+    gpu_supported: true
+  llama_cpp:
+    category: ai_ml
+    adapter: llm_inference
+    parallelization_support: true
+    baseline_ram_mb: 4096
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 0.5
+    output_multiplier: 0.05
+    gpu_supported: true
+  jax:
+    category: ai_ml
+    adapter: ml_tensor
+    parallelization_support: true
+    baseline_ram_mb: 4096
+    ram_mb_per_million_elements: null
+    temp_storage_multiplier: 1.2
+    output_multiplier: 0.5
+    gpu_supported: true

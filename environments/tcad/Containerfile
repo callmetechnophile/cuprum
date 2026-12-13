@@ -1,0 +1,13 @@
+FROM docker.io/library/debian:trixie-slim
+LABEL org.cuprum.category="semiconductor_tcad" org.cuprum.image="cuprum-tcad"
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 python3-pip python3-venv gmsh elmerfem-csc lammps quantum-espresso \
+    petsc-dev libsundials-dev pkg-config ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m pip install --no-cache-dir --break-system-packages \
+    numpy scipy sympy jupyterlab devsim meshio ase openmm
+
+WORKDIR /workspace

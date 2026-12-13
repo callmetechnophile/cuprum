@@ -1,0 +1,27 @@
+# Rust build outputs
+/core/rust/target/
+target/
+**/*.rs.bk
+
+# Python caches & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+
+# Credentials, tokens, and local runtime state (never commit secrets)
+*.token.json
+*credentials*.json
+client_secret*.json
+cuprum_drive_sync.yaml
+drive_state.json
+*.sqlite
+*.sqlite3
+*.db
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db

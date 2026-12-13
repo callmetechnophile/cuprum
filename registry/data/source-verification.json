@@ -1,0 +1,1386 @@
+{
+  "registry_version": "1.0.0",
+  "last_updated": "2026-12-13T01:35:00+05:30",
+  "records": {
+    "devsim": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://devsim.org",
+      "repository": "https://github.com/devsim/devsim",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gmsh": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://gmsh.info",
+      "repository": "https://gitlab.onelab.info/gmsh/gmsh",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "meshio": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/nschloe/meshio",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "elmer_fem": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.elmerfem.org",
+      "repository": "https://github.com/ElmerCSC/elmerfem",
+      "is_official_upstream": true,
+      "license": "LGPL-2.1 / GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "moose": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://mooseframework.inl.gov",
+      "repository": "https://github.com/idaholab/moose",
+      "is_official_upstream": true,
+      "license": "LGPL-2.1",
+      "is_proprietary": false,
+      "notes": "MOOSE requires dedicated libMesh/PETSc MPI build; container recipe requires validation."
+    },
+    "petsc": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://petsc.org",
+      "repository": "https://gitlab.com/petsc/petsc",
+      "is_official_upstream": true,
+      "license": "BSD-2-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sundials": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://computing.llnl.gov/projects/sundials",
+      "repository": "https://github.com/llnl/sundials",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "lammps": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.lammps.org",
+      "repository": "https://github.com/lammps/lammps",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-only",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ase": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://wiki.fysik.dtu.dk/ase/",
+      "repository": "https://github.com/Atomic-Simulation-Environment/ase",
+      "is_official_upstream": true,
+      "license": "LGPL-2.1-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ovito": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.ovito.org",
+      "repository": "https://github.com/ovito-org/ovito",
+      "is_official_upstream": true,
+      "license": "MIT (Python/Basic) / Proprietary (OVITO Pro)",
+      "is_proprietary": true,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "quantum_espresso": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.quantum-espresso.org",
+      "repository": "https://github.com/QEF/q-e",
+      "is_official_upstream": false,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Primary development is hosted on GitLab; GitHub QEF/q-e is an official mirror."
+    },
+    "gpaw": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://gpaw.readthedocs.io",
+      "repository": "https://gitlab.com/gpaw/gpaw",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openmm": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://openmm.org",
+      "repository": "https://github.com/openmm/openmm",
+      "is_official_upstream": true,
+      "license": "MIT / LGPL",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "numpy": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://numpy.org",
+      "repository": "https://github.com/numpy/numpy",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "scipy": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://scipy.org",
+      "repository": "https://github.com/scipy/scipy",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sympy": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.sympy.org",
+      "repository": "https://github.com/sympy/sympy",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "jupyterlab": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://jupyter.org",
+      "repository": "https://github.com/jupyterlab/jupyterlab",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "xschem": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/StefanSchippers/xschem",
+      "is_official_upstream": true,
+      "license": "GPL-3.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ngspice": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://ngspice.sourceforge.io",
+      "repository": "https://github.com/ngspice/ngspice",
+      "is_official_upstream": false,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Primary repo hosted on SourceForge (ngspice/ngspice); GitHub is an official mirror."
+    },
+    "magic_vlsi": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "http://opencircuitdesign.com/magic/",
+      "repository": "https://github.com/RTimothyEdwards/magic",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause / Berkeley",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "klayout": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.klayout.de",
+      "repository": "https://github.com/KLayout/klayout",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "netgen": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "http://opencircuitdesign.com/netgen/",
+      "repository": "https://github.com/RTimothyEdwards/netgen",
+      "is_official_upstream": true,
+      "license": "GPL-1.0-or-later",
+      "is_proprietary": false,
+      "notes": "Debian packaging availability varies; source build from RTimothyEdwards/netgen requires validation."
+    },
+    "openvaf": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/pascalkuthe/OpenVAF",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Requires LLVM/Rust toolchain build or upstream release binary verification."
+    },
+    "cace": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/efabless/cace",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "iverilog": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/steveicarus/iverilog",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "verilator": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.veripool.org/verilator/",
+      "repository": "https://github.com/verilator/verilator",
+      "is_official_upstream": true,
+      "license": "LGPL-3.0-only OR Artistic-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gtkwave": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/gtkwave/gtkwave",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sky130_pdk": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/google/skywater-pdk",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "PDK build via open_pdks/ciel requires several GB of disk and verification."
+    },
+    "gf180mcu_pdk": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/google/gf180mcu-pdk",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "asap7_pdk": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/The-OpenROAD-Project/asap7",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openroad_flow_scripts": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "yosys": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://yosyshq.net/yosys/",
+      "repository": "https://github.com/YosysHQ/yosys",
+      "is_official_upstream": true,
+      "license": "ISC",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "abc": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/berkeley-abc/abc",
+      "is_official_upstream": true,
+      "license": "BSD-style / MIT-compatible",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ghdl": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://ghdl.github.io/ghdl/",
+      "repository": "https://github.com/ghdl/ghdl",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "surelog": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/chipsalliance/Surelog",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "verible": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://chipsalliance.github.io/verible/",
+      "repository": "https://github.com/chipsalliance/verible",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "symbiyosys": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/YosysHQ/sby",
+      "is_official_upstream": true,
+      "license": "ISC",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "z3": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/Z3Prover/z3",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "opensta": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/The-OpenROAD-Project/OpenSTA",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-only (dual commercial option)",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openroad": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://theopenroadproject.org",
+      "repository": "https://github.com/The-OpenROAD-Project/OpenROAD",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "cocotb": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.cocotb.org",
+      "repository": "https://github.com/cocotb/cocotb",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "nextpnr": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/YosysHQ/nextpnr",
+      "is_official_upstream": true,
+      "license": "ISC",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "icestorm": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/YosysHQ/icestorm",
+      "is_official_upstream": true,
+      "license": "ISC",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "prjtrellis": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/YosysHQ/prjtrellis",
+      "is_official_upstream": true,
+      "license": "ISC (Database CC0-1.0)",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "prjxray": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/f4pga/prjxray",
+      "is_official_upstream": true,
+      "license": "ISC (Database CC0-1.0)",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "kicad": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.kicad.org",
+      "repository": "https://gitlab.com/kicad/code/kicad",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "kikit": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/yaqwsx/KiKit",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "skidl": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://devbisme.github.io/skidl/",
+      "repository": "https://github.com/devbisme/skidl",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gerbonara": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/jaseg/gerbonara",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "flatcam": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "http://flatcam.org",
+      "repository": "https://github.com/Denvi/FlatCAM",
+      "is_official_upstream": false,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Upstream Bitbucket/GitHub forks vary; verify Python 3.11+ GUI dependency compatibility."
+    },
+    "freecad": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.freecad.org",
+      "repository": "https://github.com/FreeCAD/FreeCAD",
+      "is_official_upstream": true,
+      "license": "LGPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openems": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.openems.de",
+      "repository": "https://github.com/thliebig/openEMS-Project",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "qucs_s": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://ra3xdh.github.io",
+      "repository": "https://github.com/ra3xdh/qucs_s",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "librepcb": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://librepcb.org",
+      "repository": "https://github.com/LibrePCB/LibrePCB",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pcb_tools": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/curtacircuitos/pcb-tools",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gcc": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://gcc.gnu.org/",
+      "repository": "https://gcc.gnu.org/git/gcc.git",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "clang_llvm": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://clang.llvm.org/",
+      "repository": "https://github.com/llvm/llvm-project",
+      "is_official_upstream": true,
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "arm_gnu_toolchain": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://developer.arm.com/Tools-and-Software/Arm-GNU-Toolchain",
+      "repository": null,
+      "is_official_upstream": true,
+      "license": "GPL-3.0 / LGPL / Newlib",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "riscv_gnu_toolchain": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later / GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gdb": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.gnu.org/software/gdb/",
+      "repository": "https://sourceware.org/git/binutils-gdb.git",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openocd": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://openocd.org",
+      "repository": "https://github.com/openocd-org/openocd",
+      "is_official_upstream": false,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Primary upstream git hosted at review.openocd.org; GitHub openocd-org/openocd is official mirror."
+    },
+    "pyocd": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://pyocd.io",
+      "repository": "https://github.com/pyocd/pyOCD",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "probe_rs": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://probe.rs",
+      "repository": "https://github.com/probe-rs/probe-rs",
+      "is_official_upstream": true,
+      "license": "Apache-2.0 OR MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "esp_idf": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://idf.espressif.com",
+      "repository": "https://github.com/espressif/esp-idf",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "zephyr_rtos": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.zephyrproject.org",
+      "repository": "https://github.com/zephyrproject-rtos/zephyr",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "freertos": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.freertos.org",
+      "repository": "https://github.com/FreeRTOS/FreeRTOS-Kernel",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "platformio_core": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://platformio.org",
+      "repository": "https://github.com/platformio/platformio-core",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "west": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/zephyrproject-rtos/west",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "esptool": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/espressif/esptool",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "dfu_util": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://dfu-util.sourceforge.net/",
+      "repository": "https://git.code.sf.net/p/dfu-util/dfu-util",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "avrdude": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/avrdudes/avrdude",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "renode": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://renode.io",
+      "repository": "https://github.com/renode/renode",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "qemu": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.qemu.org",
+      "repository": "https://github.com/qemu/qemu",
+      "is_official_upstream": false,
+      "license": "GPL-2.0-only",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "simavr": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/buserror/simavr",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "python": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.python.org",
+      "repository": "https://github.com/python/cpython",
+      "is_official_upstream": true,
+      "license": "PSF-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "rust_cargo": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.rust-lang.org",
+      "repository": "https://github.com/rust-lang/rust",
+      "is_official_upstream": true,
+      "license": "MIT OR Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "go": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://go.dev",
+      "repository": "https://github.com/golang/go",
+      "is_official_upstream": false,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "java_jdk": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://openjdk.org",
+      "repository": "https://github.com/openjdk/jdk",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "nodejs": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://nodejs.org",
+      "repository": "https://github.com/nodejs/node",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "cmake": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://cmake.org/",
+      "repository": "https://gitlab.kitware.com/cmake/cmake",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ninja": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://ninja-build.org/",
+      "repository": "https://github.com/ninja-build/ninja",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "meson": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://mesonbuild.com/",
+      "repository": "https://github.com/mesonbuild/meson",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "make": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.gnu.org/software/make/",
+      "repository": null,
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "llvm_mlir": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://mlir.llvm.org",
+      "repository": "https://github.com/llvm/llvm-project",
+      "is_official_upstream": true,
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gnu_binutils": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.gnu.org/software/binutils/",
+      "repository": "https://sourceware.org/git/binutils-gdb.git",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gfortran": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://gcc.gnu.org/fortran/",
+      "repository": "https://gcc.gnu.org/git/gcc.git",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "nasm": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.nasm.us/",
+      "repository": "https://github.com/netwide-assembler/nasm",
+      "is_official_upstream": true,
+      "license": "BSD-2-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "riscv_assembler": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "git": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://git-scm.com",
+      "repository": "https://github.com/git/git",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-only",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sigrok": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://sigrok.org",
+      "repository": "https://github.com/sigrokproject/sigrok-cli",
+      "is_official_upstream": false,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pulseview": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://sigrok.org/wiki/PulseView",
+      "repository": "https://github.com/sigrokproject/pulseview",
+      "is_official_upstream": false,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openhtf": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://openhtf.com",
+      "repository": "https://github.com/google/openhtf",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pyvisa": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://pyvisa.readthedocs.io",
+      "repository": "https://github.com/pyvisa/pyvisa",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pyserial": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/pyserial/pyserial",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "saleae_logic": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.saleae.com",
+      "repository": null,
+      "is_official_upstream": true,
+      "license": "Proprietary (Saleae EULA)",
+      "is_proprietary": true,
+      "notes": "Proprietary vendor download; cannot be automatically redistributed."
+    },
+    "wireshark": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.wireshark.org",
+      "repository": "https://github.com/wireshark/wireshark",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "usbutils": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usbutils.git/",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "udev_tools": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/systemd/systemd",
+      "is_official_upstream": true,
+      "license": "LGPL-2.1-or-later / GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "iperf3": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/esnet/iperf",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause-LBNL",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gnuradio": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.gnuradio.org",
+      "repository": "https://github.com/gnuradio/gnuradio",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gqrx": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.gqrx.dk",
+      "repository": "https://github.com/gqrx-sdr/gqrx",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "soapysdr": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/pothosware/SoapySDR",
+      "is_official_upstream": true,
+      "license": "BSL-1.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gr_osmosdr": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/osmocom/gr-osmosdr",
+      "is_official_upstream": false,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "liquid_dsp": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://liquidsdr.org",
+      "repository": "https://github.com/jgaeddert/liquid-dsp",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "gnu_octave": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://octave.org",
+      "repository": "https://hg.octave.org/octave",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "scikit_rf": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://scikit-rf.org",
+      "repository": "https://github.com/scikit-rf/scikit-rf",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "python_sci_stack": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://scientific-python.org",
+      "repository": null,
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause / PSF",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "pytorch": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://pytorch.org",
+      "repository": "https://github.com/pytorch/pytorch",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "onnxruntime": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://onnxruntime.ai",
+      "repository": "https://github.com/microsoft/onnxruntime",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "litert": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://ai.google.dev/edge/litert",
+      "repository": "https://github.com/google-ai-edge/LiteRT",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "opencv": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://opencv.org",
+      "repository": "https://github.com/opencv/opencv",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "scikit_learn": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://scikit-learn.org",
+      "repository": "https://github.com/scikit-learn/scikit-learn",
+      "is_official_upstream": true,
+      "license": "BSD-3-Clause",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "hf_transformers": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://huggingface.co/docs/transformers",
+      "repository": "https://github.com/huggingface/transformers",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "apache_tvm": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://tvm.apache.org",
+      "repository": "https://github.com/apache/tvm",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "llama_cpp": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/ggml-org/llama.cpp",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "jax": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://docs.jax.dev",
+      "repository": "https://github.com/jax-ml/jax",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "podman": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://podman.io",
+      "repository": "https://github.com/containers/podman",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "buildah": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://buildah.io",
+      "repository": "https://github.com/containers/buildah",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "skopeo": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/containers/skopeo",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "openssh": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.openssh.com",
+      "repository": "https://github.com/openssh/openssh-portable",
+      "is_official_upstream": false,
+      "license": "BSD-style",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "ansible": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.ansible.com",
+      "repository": "https://github.com/ansible/ansible",
+      "is_official_upstream": true,
+      "license": "GPL-3.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "opentofu": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://opentofu.org",
+      "repository": "https://github.com/opentofu/opentofu",
+      "is_official_upstream": true,
+      "license": "MPL-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "k3s": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://k3s.io",
+      "repository": "https://github.com/k3s-io/k3s",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "prometheus": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://prometheus.io",
+      "repository": "https://github.com/prometheus/prometheus",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "grafana": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://grafana.com",
+      "repository": "https://github.com/grafana/grafana",
+      "is_official_upstream": true,
+      "license": "AGPL-3.0-only",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "tmux": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/tmux/tmux",
+      "is_official_upstream": true,
+      "license": "ISC",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "neovim": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://neovim.io",
+      "repository": "https://github.com/neovim/neovim",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "vscode_server": {
+      "status": "requires_validation",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://code.visualstudio.com",
+      "repository": null,
+      "is_official_upstream": true,
+      "license": "Proprietary (Microsoft VS Code License)",
+      "is_proprietary": true,
+      "notes": "Proprietary licensing prevents image redistribution; install on-demand via official VS Code client."
+    },
+    "pandoc": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://pandoc.org",
+      "repository": "https://github.com/jgm/pandoc",
+      "is_official_upstream": true,
+      "license": "GPL-2.0-or-later",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "texlive": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://tug.org/texlive/",
+      "repository": null,
+      "is_official_upstream": true,
+      "license": "LPPL / GPL / Collection",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "typst": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://typst.app",
+      "repository": "https://github.com/typst/typst",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "graphviz": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://graphviz.org",
+      "repository": "https://gitlab.com/graphviz/graphviz",
+      "is_official_upstream": true,
+      "license": "EPL-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "mermaid_cli": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": null,
+      "repository": "https://github.com/mermaid-js/mermaid-cli",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "libreoffice_headless": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.libreoffice.org",
+      "repository": "https://git.libreoffice.org/core",
+      "is_official_upstream": true,
+      "license": "MPL-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "sqlite": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.sqlite.org",
+      "repository": null,
+      "is_official_upstream": true,
+      "license": "Public Domain",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "postgresql_client": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://www.postgresql.org",
+      "repository": "https://git.postgresql.org/git/postgresql.git",
+      "is_official_upstream": true,
+      "license": "PostgreSQL",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "duckdb": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://duckdb.org",
+      "repository": "https://github.com/duckdb/duckdb",
+      "is_official_upstream": true,
+      "license": "MIT",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    },
+    "dvc": {
+      "status": "partially_verified",
+      "last_checked": "2026-12-13T01:35:00+05:30",
+      "official_website": "https://dvc.org",
+      "repository": "https://github.com/treeverse/dvc",
+      "is_official_upstream": true,
+      "license": "Apache-2.0",
+      "is_proprietary": false,
+      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+    }
+  }
+}

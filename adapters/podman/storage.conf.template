@@ -1,0 +1,7 @@
+[storage]
+driver = "overlay"
+runroot = "/run/containers/storage"
+graphroot = "/mnt/d/Electronics/podman/storage"
+
+[storage.options]
+mount_program = "/usr/bin/fuse-overlayfs"

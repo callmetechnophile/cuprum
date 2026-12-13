@@ -1,0 +1,16 @@
+{
+  "id": "cuprum-platform_20261213",
+  "title": "Cuprum Platform Foundation & Phased Implementation",
+  "type": "feature",
+  "status": "completed",
+  "created": "2026-12-13T01:25:36+05:30",
+  "updated": "2026-12-13T01:55:00+05:30",
+  "phases": {
+    "total": 6,
+    "completed": 6
+  },
+  "tasks": {
+    "total": 26,
+    "completed": 26
+  }
+}

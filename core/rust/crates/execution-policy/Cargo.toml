@@ -1,0 +1,13 @@
+[package]
+name = "execution-policy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+environment-engine = { path = "../environment-engine" }
+registry-engine = { path = "../registry-engine" }
+workload-analyzer = { path = "../workload-analyzer" }
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

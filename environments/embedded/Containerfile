@@ -1,0 +1,14 @@
+FROM docker.io/library/debian:trixie-slim
+LABEL org.cuprum.category="embedded_firmware" org.cuprum.image="cuprum-embedded"
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc g++ clang lld gcc-arm-none-eabi gcc-riscv64-unknown-elf gdb-multiarch \
+    openocd dfu-util avrdude qemu-system-arm qemu-system-misc simavr \
+    cmake ninja-build python3 python3-pip git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python3 -m pip install --no-cache-dir --break-system-packages \
+    pyocd platformio west esptool pyserial
+
+WORKDIR /workspace
