@@ -1,0 +1,999 @@
+//! Authoritative Rust controller and SQLite store for Google Drive accounts, folders, sync, and conflicts.
+//!
+//! Strictly stores non-secret account/folder metadata and checksums only; OAuth access/refresh tokens
+//! and client secrets are never stored in Rust SQLite or returned through IPC responses.
+
+use chrono::Utc;
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
+use thiserror::Error;
+use uuid::Uuid;
+
+#[derive(Debug, Error)]
+pub enum DriveControlError {
+    #[error("SQLite error in Drive control store: {0}")]
+    Sqlite(#[from] rusqlite::Error),
+    #[error("JSON serialization error in Drive control store: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("Drive security policy violation: {0}")]
+    PolicyViolation(String),
+    #[error("Drive account is not authenticated in environment `{0}`")]
+    NotAuthenticated(String),
+    #[error("Drive folder error: {0}")]
+    FolderError(String),
+    #[error("Drive conflict `{0}` not found")]
+    ConflictNotFound(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveAccountStatus {
+    pub connected: bool,
+    pub account_email: Option<String>,
+    pub display_name: Option<String>,
+    pub environment: String,
+    pub auth_status: String,
+    pub scopes: Vec<String>,
+    pub token_expires_at: Option<String>,
+    pub has_refresh_token: bool,
+    pub credential_store_backend: String,
+    pub updated_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveFolderBinding {
+    pub account_email: String,
+    pub environment: String,
+    pub folder_id: String,
+    pub folder_name: String,
+    pub folder_url: String,
+    pub selection_method: String,
+    pub cuprum_root_id: Option<String>,
+    pub subfolders: HashMap<String, String>,
+    pub can_read: bool,
+    pub can_create: bool,
+    pub can_update: bool,
+    pub can_delete: bool,
+    pub sync_projects: bool,
+    pub sync_results: bool,
+    pub validated: bool,
+    pub initialized: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveSyncAuditRecord {
+    pub sync_id: Uuid,
+    pub direction: String,
+    pub folder_id: Option<String>,
+    pub account_email: Option<String>,
+    pub uploaded_count: usize,
+    pub downloaded_count: usize,
+    pub conflict_count: usize,
+    pub sync_status: String,
+    pub error_message: Option<String>,
+    pub recorded_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveConflictRecord {
+    pub conflict_id: String,
+    pub account_email: String,
+    pub logical_path: String,
+    pub drive_file_id: Option<String>,
+    pub local_sha256: Option<String>,
+    pub remote_sha256: Option<String>,
+    pub preserved_remote_path: String,
+    pub resolution: Option<String>,
+    pub resolved: bool,
+    pub detected_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveSyncStatusReport {
+    pub connected: bool,
+    pub account_email: Option<String>,
+    pub environment: String,
+    pub auth_status: String,
+    pub folder_id: Option<String>,
+    pub folder_name: Option<String>,
+    pub folder_validated: bool,
+    pub folder_initialized: bool,
+    pub last_sync_at: Option<String>,
+    pub last_sync_status: Option<String>,
+    pub local_pending_count: usize,
+    pub remote_pending_count: usize,
+    pub unresolved_conflicts: usize,
+    pub last_error: Option<String>,
+    pub sync_projects: bool,
+    pub sync_results: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct IncomingConflictInput {
+    pub logical_path: String,
+    pub drive_file_id: Option<String>,
+    pub local_sha256: Option<String>,
+    pub remote_sha256: Option<String>,
+    pub preserved_remote_path: String,
+}
+
+pub fn ensure_no_secret_fields(val: &serde_json::Value) -> Result<(), DriveControlError> {
+    match val {
+        serde_json::Value::Object(map) => {
+            for (k, v) in map {
+                let lower = k.to_ascii_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    "access_token" | "refresh_token" | "client_secret" | "id_token" | "oauth_token"
+                ) && !v.is_null()
+                {
+                    return Err(DriveControlError::PolicyViolation(format!(
+                        "Secret field `{k}` must never cross Rust IPC."
+                    )));
+                }
+                ensure_no_secret_fields(v)?;
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                ensure_no_secret_fields(item)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub struct DriveControlStore {
+    conn: Connection,
+}
+
+impl DriveControlStore {
+    pub fn open(db_path: Option<&Path>) -> Result<Self, DriveControlError> {
+        let conn = match db_path {
+            Some(path) => {
+                if let Some(parent) = path.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                }
+                Connection::open(path)?
+            }
+            None => Connection::open_in_memory()?,
+        };
+        let store = Self { conn };
+        store.init_schema()?;
+        Ok(store)
+    }
+
+    fn init_schema(&self) -> Result<(), DriveControlError> {
+        self.conn.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS drive_pending_sessions (
+                session_id TEXT PRIMARY KEY,
+                environment TEXT NOT NULL,
+                state TEXT NOT NULL,
+                scopes_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS drive_accounts (
+                environment TEXT NOT NULL,
+                account_email TEXT NOT NULL,
+                display_name TEXT,
+                auth_status TEXT NOT NULL,
+                scopes_json TEXT NOT NULL,
+                token_expires_at TEXT,
+                has_refresh_token INTEGER NOT NULL DEFAULT 0,
+                credential_store_backend TEXT NOT NULL,
+                is_active INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (environment, account_email)
+            );
+            CREATE TABLE IF NOT EXISTS drive_folders (
+                environment TEXT NOT NULL,
+                account_email TEXT NOT NULL,
+                folder_id TEXT NOT NULL,
+                folder_name TEXT NOT NULL,
+                folder_url TEXT NOT NULL,
+                selection_method TEXT NOT NULL,
+                cuprum_root_id TEXT,
+                subfolders_json TEXT NOT NULL,
+                can_read INTEGER NOT NULL DEFAULT 0,
+                can_create INTEGER NOT NULL DEFAULT 0,
+                can_update INTEGER NOT NULL DEFAULT 0,
+                can_delete INTEGER NOT NULL DEFAULT 0,
+                sync_projects INTEGER NOT NULL DEFAULT 0,
+                sync_results INTEGER NOT NULL DEFAULT 0,
+                validated INTEGER NOT NULL DEFAULT 0,
+                initialized INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (environment, account_email)
+            );
+            CREATE TABLE IF NOT EXISTS drive_sync_history (
+                sync_id TEXT PRIMARY KEY,
+                environment TEXT NOT NULL,
+                account_email TEXT,
+                direction TEXT NOT NULL,
+                folder_id TEXT,
+                uploaded_count INTEGER NOT NULL DEFAULT 0,
+                downloaded_count INTEGER NOT NULL DEFAULT 0,
+                conflict_count INTEGER NOT NULL DEFAULT 0,
+                local_pending_count INTEGER NOT NULL DEFAULT 0,
+                remote_pending_count INTEGER NOT NULL DEFAULT 0,
+                sync_status TEXT NOT NULL,
+                error_message TEXT,
+                recorded_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS drive_conflicts (
+                conflict_id TEXT PRIMARY KEY,
+                environment TEXT NOT NULL,
+                account_email TEXT NOT NULL,
+                logical_path TEXT NOT NULL,
+                drive_file_id TEXT,
+                local_sha256 TEXT,
+                remote_sha256 TEXT,
+                preserved_remote_path TEXT NOT NULL,
+                resolution TEXT,
+                resolved INTEGER NOT NULL DEFAULT 0,
+                detected_at TEXT NOT NULL
+            );
+            ",
+        )?;
+        Ok(())
+    }
+
+    pub fn auth_start(
+        &mut self,
+        environment: &str,
+        scopes: &[String],
+        client_id_configured: bool,
+    ) -> Result<serde_json::Value, DriveControlError> {
+        if !client_id_configured {
+            return Err(DriveControlError::PolicyViolation(
+                "CUPRUM_GOOGLE_CLIENT_ID / Desktop OAuth config is not configured.".to_string(),
+            ));
+        }
+        let session_id = Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+        let scopes_json = serde_json::to_string(scopes)?;
+        self.conn.execute(
+            "INSERT INTO drive_pending_sessions (session_id, environment, state, scopes_json, created_at) VALUES (?1, ?2, 'pending', ?3, ?4)",
+            params![session_id, environment, scopes_json, now],
+        )?;
+        Ok(serde_json::json!({
+            "session_id": session_id,
+            "environment": environment,
+            "scopes": scopes,
+            "pkce_required": true,
+            "loopback_required": true,
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn auth_complete(
+        &mut self,
+        environment: &str,
+        session_id: Option<&str>,
+        account_email: &str,
+        display_name: Option<&str>,
+        scopes: &[String],
+        token_expires_at: Option<&str>,
+        has_refresh_token: bool,
+        credential_store_backend: &str,
+    ) -> Result<DriveAccountStatus, DriveControlError> {
+        let email = account_email.trim().to_ascii_lowercase();
+        if email.is_empty() || !email.contains('@') {
+            return Err(DriveControlError::PolicyViolation(
+                "Valid authenticated Google account_email is required.".to_string(),
+            ));
+        }
+        if let Some(sid) = session_id {
+            let updated = self.conn.execute(
+                "UPDATE drive_pending_sessions SET state = 'completed' WHERE session_id = ?1 AND environment = ?2",
+                params![sid, environment],
+            )?;
+            if updated == 0 {
+                return Err(DriveControlError::PolicyViolation(format!(
+                    "OAuth session `{sid}` does not exist for environment `{environment}`."
+                )));
+            }
+        }
+
+        let now = Utc::now().to_rfc3339();
+        let scopes_json = serde_json::to_string(scopes)?;
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "UPDATE drive_accounts SET is_active = 0 WHERE environment = ?1",
+            params![environment],
+        )?;
+        tx.execute(
+            "
+            INSERT INTO drive_accounts (
+                environment, account_email, display_name, auth_status, scopes_json,
+                token_expires_at, has_refresh_token, credential_store_backend, is_active, updated_at
+            ) VALUES (?1, ?2, ?3, 'authenticated', ?4, ?5, ?6, ?7, 1, ?8)
+            ON CONFLICT(environment, account_email) DO UPDATE SET
+                display_name = excluded.display_name,
+                auth_status = 'authenticated',
+                scopes_json = excluded.scopes_json,
+                token_expires_at = excluded.token_expires_at,
+                has_refresh_token = excluded.has_refresh_token,
+                credential_store_backend = excluded.credential_store_backend,
+                is_active = 1,
+                updated_at = excluded.updated_at
+            ",
+            params![
+                environment,
+                email,
+                display_name,
+                scopes_json,
+                token_expires_at,
+                if has_refresh_token { 1 } else { 0 },
+                credential_store_backend,
+                now
+            ],
+        )?;
+        tx.commit()?;
+        self.account_status(environment)
+    }
+
+    pub fn account_status(&self, environment: &str) -> Result<DriveAccountStatus, DriveControlError> {
+        let row = self
+            .conn
+            .query_row(
+                "
+                SELECT account_email, display_name, auth_status, scopes_json, token_expires_at,
+                       has_refresh_token, credential_store_backend, updated_at
+                FROM drive_accounts
+                WHERE environment = ?1 AND is_active = 1
+                LIMIT 1
+                ",
+                params![environment],
+                |r| {
+                    let scopes_raw: String = r.get(3)?;
+                    let scopes: Vec<String> = serde_json::from_str(&scopes_raw).unwrap_or_default();
+                    let auth_status: String = r.get(2)?;
+                    Ok(DriveAccountStatus {
+                        connected: auth_status == "authenticated",
+                        account_email: Some(r.get(0)?),
+                        display_name: r.get(1)?,
+                        environment: environment.to_string(),
+                        auth_status,
+                        scopes,
+                        token_expires_at: r.get(4)?,
+                        has_refresh_token: r.get::<_, i64>(5)? != 0,
+                        credential_store_backend: r.get(6)?,
+                        updated_at: r.get(7)?,
+                    })
+                },
+            )
+            .optional()?;
+
+        Ok(row.unwrap_or_else(|| DriveAccountStatus {
+            connected: false,
+            account_email: None,
+            display_name: None,
+            environment: environment.to_string(),
+            auth_status: "disconnected".to_string(),
+            scopes: vec![],
+            token_expires_at: None,
+            has_refresh_token: false,
+            credential_store_backend: "none".to_string(),
+            updated_at: None,
+        }))
+    }
+
+    fn require_active_account(&self, environment: &str, requested_email: Option<&str>) -> Result<String, DriveControlError> {
+        let status = self.account_status(environment)?;
+        let Some(active) = status.account_email else {
+            return Err(DriveControlError::NotAuthenticated(environment.to_string()));
+        };
+        if !status.connected {
+            return Err(DriveControlError::NotAuthenticated(environment.to_string()));
+        }
+        if let Some(req_email) = requested_email {
+            if !req_email.trim().eq_ignore_ascii_case(&active) {
+                return Err(DriveControlError::PolicyViolation(format!(
+                    "Cross-account operation blocked: active account is `{active}`, request specified `{req_email}`."
+                )));
+            }
+        }
+        Ok(active)
+    }
+
+    pub fn disconnect(&mut self, environment: &str, account_email: Option<&str>) -> Result<DriveAccountStatus, DriveControlError> {
+        let now = Utc::now().to_rfc3339();
+        if let Some(email) = account_email {
+            self.conn.execute(
+                "UPDATE drive_accounts SET auth_status = 'disconnected', is_active = 0, updated_at = ?3 WHERE environment = ?1 AND account_email = ?2",
+                params![environment, email.trim().to_ascii_lowercase(), now],
+            )?;
+        } else {
+            self.conn.execute(
+                "UPDATE drive_accounts SET auth_status = 'disconnected', is_active = 0, updated_at = ?2 WHERE environment = ?1 AND is_active = 1",
+                params![environment, now],
+            )?;
+        }
+        self.account_status(environment)
+    }
+
+    pub fn revoke_access(&mut self, environment: &str, account_email: Option<&str>) -> Result<DriveAccountStatus, DriveControlError> {
+        let now = Utc::now().to_rfc3339();
+        let target = if let Some(e) = account_email {
+            Some(e.trim().to_ascii_lowercase())
+        } else {
+            self.account_status(environment)?.account_email
+        };
+        if let Some(email) = target {
+            self.conn.execute(
+                "UPDATE drive_accounts SET auth_status = 'revoked', has_refresh_token = 0, is_active = 0, updated_at = ?3 WHERE environment = ?1 AND account_email = ?2",
+                params![environment, email, now],
+            )?;
+            self.conn.execute(
+                "UPDATE drive_folders SET validated = 0, updated_at = ?3 WHERE environment = ?1 AND account_email = ?2",
+                params![environment, email, now],
+            )?;
+        }
+        self.account_status(environment)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn select_folder(
+        &mut self,
+        environment: &str,
+        account_email: Option<&str>,
+        folder_id: &str,
+        folder_name: &str,
+        folder_url: &str,
+        selection_method: &str,
+    ) -> Result<DriveFolderBinding, DriveControlError> {
+        let active = self.require_active_account(environment, account_email)?;
+        let existing_other: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT account_email FROM drive_folders WHERE environment = ?1 AND folder_id = ?2 AND account_email != ?3 LIMIT 1",
+                params![environment, folder_id, active],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(other) = existing_other {
+            return Err(DriveControlError::PolicyViolation(format!(
+                "Folder `{folder_id}` is already bound to another builder account (`{other}`) on this workstation."
+            )));
+        }
+
+        let now = Utc::now().to_rfc3339();
+        self.conn.execute(
+            "
+            INSERT INTO drive_folders (
+                environment, account_email, folder_id, folder_name, folder_url, selection_method,
+                cuprum_root_id, subfolders_json, can_read, can_create, can_update, can_delete,
+                sync_projects, sync_results, validated, initialized, updated_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, '{}', 0, 0, 0, 0, 0, 0, 0, 0, ?7)
+            ON CONFLICT(environment, account_email) DO UPDATE SET
+                folder_id = excluded.folder_id,
+                folder_name = excluded.folder_name,
+                folder_url = excluded.folder_url,
+                selection_method = excluded.selection_method,
+                validated = 0,
+                initialized = 0,
+                updated_at = excluded.updated_at
+            ",
+            params![environment, active, folder_id, folder_name, folder_url, selection_method, now],
+        )?;
+        self.get_folder_binding(environment, &active)?
+            .ok_or_else(|| DriveControlError::FolderError("Failed reading back selected folder binding".to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn validate_folder(
+        &mut self,
+        environment: &str,
+        account_email: Option<&str>,
+        folder_id: &str,
+        can_read: bool,
+        can_create: bool,
+        can_update: bool,
+        can_delete: bool,
+        trashed: bool,
+    ) -> Result<DriveFolderBinding, DriveControlError> {
+        let active = self.require_active_account(environment, account_email)?;
+        if trashed {
+            return Err(DriveControlError::FolderError(format!(
+                "Drive folder `{folder_id}` is trashed; select or restore a non-trashed folder."
+            )));
+        }
+        if !can_read {
+            return Err(DriveControlError::FolderError(format!(
+                "Account `{active}` lacks read access on folder `{folder_id}`."
+            )));
+        }
+        let now = Utc::now().to_rfc3339();
+        let updated = self.conn.execute(
+            "
+            UPDATE drive_folders
+            SET can_read = ?3, can_create = ?4, can_update = ?5, can_delete = ?6, validated = 1, updated_at = ?7
+            WHERE environment = ?1 AND account_email = ?2 AND folder_id = ?8
+            ",
+            params![
+                environment,
+                active,
+                if can_read { 1 } else { 0 },
+                if can_create { 1 } else { 0 },
+                if can_update { 1 } else { 0 },
+                if can_delete { 1 } else { 0 },
+                now,
+                folder_id
+            ],
+        )?;
+        if updated == 0 {
+            return Err(DriveControlError::FolderError(format!(
+                "Folder `{folder_id}` must be selected via google_select_folder before validation."
+            )));
+        }
+        self.get_folder_binding(environment, &active)?
+            .ok_or_else(|| DriveControlError::FolderError("Missing validated folder binding".to_string()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn initialize_folder(
+        &mut self,
+        environment: &str,
+        account_email: Option<&str>,
+        folder_id: &str,
+        cuprum_root_id: &str,
+        subfolders: &HashMap<String, String>,
+        sync_projects: bool,
+        sync_results: bool,
+    ) -> Result<DriveFolderBinding, DriveControlError> {
+        let active = self.require_active_account(environment, account_email)?;
+        let binding = self
+            .get_folder_binding(environment, &active)?
+            .ok_or_else(|| DriveControlError::FolderError("No folder selected".to_string()))?;
+        if binding.folder_id != folder_id || !binding.validated {
+            return Err(DriveControlError::FolderError(format!(
+                "Folder `{folder_id}` must be validated before initializing Cuprum structure."
+            )));
+        }
+        let now = Utc::now().to_rfc3339();
+        let sub_json = serde_json::to_string(subfolders)?;
+        self.conn.execute(
+            "
+            UPDATE drive_folders
+            SET cuprum_root_id = ?3, subfolders_json = ?4, sync_projects = ?5, sync_results = ?6, initialized = 1, updated_at = ?7
+            WHERE environment = ?1 AND account_email = ?2 AND folder_id = ?8
+            ",
+            params![
+                environment,
+                active,
+                cuprum_root_id,
+                sub_json,
+                if sync_projects { 1 } else { 0 },
+                if sync_results { 1 } else { 0 },
+                now,
+                folder_id
+            ],
+        )?;
+        self.get_folder_binding(environment, &active)?
+            .ok_or_else(|| DriveControlError::FolderError("Missing initialized folder binding".to_string()))
+    }
+
+    pub fn get_folder_binding(
+        &self,
+        environment: &str,
+        account_email: &str,
+    ) -> Result<Option<DriveFolderBinding>, DriveControlError> {
+        let row = self
+            .conn
+            .query_row(
+                "
+                SELECT account_email, folder_id, folder_name, folder_url, selection_method,
+                       cuprum_root_id, subfolders_json, can_read, can_create, can_update, can_delete,
+                       sync_projects, sync_results, validated, initialized, updated_at
+                FROM drive_folders
+                WHERE environment = ?1 AND account_email = ?2
+                ",
+                params![environment, account_email],
+                |r| {
+                    let sub_raw: String = r.get(6)?;
+                    let subfolders: HashMap<String, String> = serde_json::from_str(&sub_raw).unwrap_or_default();
+                    Ok(DriveFolderBinding {
+                        account_email: r.get(0)?,
+                        environment: environment.to_string(),
+                        folder_id: r.get(1)?,
+                        folder_name: r.get(2)?,
+                        folder_url: r.get(3)?,
+                        selection_method: r.get(4)?,
+                        cuprum_root_id: r.get(5)?,
+                        subfolders,
+                        can_read: r.get::<_, i64>(7)? != 0,
+                        can_create: r.get::<_, i64>(8)? != 0,
+                        can_update: r.get::<_, i64>(9)? != 0,
+                        can_delete: r.get::<_, i64>(10)? != 0,
+                        sync_projects: r.get::<_, i64>(11)? != 0,
+                        sync_results: r.get::<_, i64>(12)? != 0,
+                        validated: r.get::<_, i64>(13)? != 0,
+                        initialized: r.get::<_, i64>(14)? != 0,
+                        updated_at: r.get(15)?,
+                    })
+                },
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_sync_run(
+        &mut self,
+        environment: &str,
+        account_email: Option<&str>,
+        direction: &str,
+        folder_id: Option<&str>,
+        uploaded_count: usize,
+        downloaded_count: usize,
+        local_pending_count: usize,
+        remote_pending_count: usize,
+        sync_status: &str,
+        error_message: Option<&str>,
+        conflicts: &[IncomingConflictInput],
+        require_active_account: bool,
+    ) -> Result<DriveSyncAuditRecord, DriveControlError> {
+        let resolved_email = if require_active_account {
+            Some(self.require_active_account(environment, account_email)?)
+        } else {
+            account_email.map(|e| e.trim().to_ascii_lowercase())
+        };
+
+        if let (Some(email), Some(fid)) = (resolved_email.as_deref(), folder_id) {
+            if let Some(binding) = self.get_folder_binding(environment, email)? {
+                if binding.folder_id != fid && !binding.subfolders.values().any(|v| v == fid) {
+                    return Err(DriveControlError::PolicyViolation(format!(
+                        "Folder `{fid}` does not belong to connected account `{email}`."
+                    )));
+                }
+            }
+        }
+
+        let sync_id = Uuid::new_v4();
+        let now = Utc::now().to_rfc3339();
+        let tx = self.conn.transaction()?;
+        tx.execute(
+            "
+            INSERT INTO drive_sync_history (
+                sync_id, environment, account_email, direction, folder_id,
+                uploaded_count, downloaded_count, conflict_count,
+                local_pending_count, remote_pending_count, sync_status, error_message, recorded_at
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+            ",
+            params![
+                sync_id.to_string(),
+                environment,
+                resolved_email,
+                direction,
+                folder_id,
+                uploaded_count as i64,
+                downloaded_count as i64,
+                conflicts.len() as i64,
+                local_pending_count as i64,
+                remote_pending_count as i64,
+                sync_status,
+                error_message,
+                now
+            ],
+        )?;
+
+        let conflict_owner = resolved_email.clone().unwrap_or_else(|| "legacy".to_string());
+        for c in conflicts {
+            let cid = Uuid::new_v4().to_string();
+            tx.execute(
+                "
+                INSERT INTO drive_conflicts (
+                    conflict_id, environment, account_email, logical_path, drive_file_id,
+                    local_sha256, remote_sha256, preserved_remote_path, resolution, resolved, detected_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0, ?9)
+                ",
+                params![
+                    cid,
+                    environment,
+                    conflict_owner,
+                    c.logical_path,
+                    c.drive_file_id,
+                    c.local_sha256,
+                    c.remote_sha256,
+                    c.preserved_remote_path,
+                    now
+                ],
+            )?;
+        }
+        tx.commit()?;
+
+        Ok(DriveSyncAuditRecord {
+            sync_id,
+            direction: direction.to_string(),
+            folder_id: folder_id.map(ToString::to_string),
+            account_email: resolved_email,
+            uploaded_count,
+            downloaded_count,
+            conflict_count: conflicts.len(),
+            sync_status: sync_status.to_string(),
+            error_message: error_message.map(ToString::to_string),
+            recorded_at: now,
+        })
+    }
+
+    pub fn sync_status(&self, environment: &str) -> Result<DriveSyncStatusReport, DriveControlError> {
+        let acct = self.account_status(environment)?;
+        let binding = match acct.account_email.as_deref() {
+            Some(email) => self.get_folder_binding(environment, email)?,
+            None => None,
+        };
+        let last_row: Option<(String, String, i64, i64, Option<String>)> = self
+            .conn
+            .query_row(
+                "
+                SELECT recorded_at, sync_status, local_pending_count, remote_pending_count, error_message
+                FROM drive_sync_history
+                WHERE environment = ?1
+                ORDER BY rowid DESC LIMIT 1
+                ",
+                params![environment],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?;
+        let unresolved: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM drive_conflicts WHERE environment = ?1 AND resolved = 0",
+            params![environment],
+            |r| r.get(0),
+        )?;
+
+        let (last_sync_at, last_sync_status, local_pending, remote_pending, last_error) = match last_row {
+            Some((at, st, lp, rp, err)) => (Some(at), Some(st), lp as usize, rp as usize, err),
+            None => (None, None, 0, 0, None),
+        };
+
+        Ok(DriveSyncStatusReport {
+            connected: acct.connected,
+            account_email: acct.account_email,
+            environment: environment.to_string(),
+            auth_status: acct.auth_status,
+            folder_id: binding.as_ref().map(|b| b.folder_id.clone()),
+            folder_name: binding.as_ref().map(|b| b.folder_name.clone()),
+            folder_validated: binding.as_ref().map(|b| b.validated).unwrap_or(false),
+            folder_initialized: binding.as_ref().map(|b| b.initialized).unwrap_or(false),
+            last_sync_at,
+            last_sync_status,
+            local_pending_count: local_pending,
+            remote_pending_count: remote_pending,
+            unresolved_conflicts: unresolved as usize,
+            last_error,
+            sync_projects: binding.as_ref().map(|b| b.sync_projects).unwrap_or(false),
+            sync_results: binding.as_ref().map(|b| b.sync_results).unwrap_or(false),
+        })
+    }
+
+    pub fn sync_history(&self, environment: &str, limit: usize) -> Result<Vec<DriveSyncAuditRecord>, DriveControlError> {
+        let mut stmt = self.conn.prepare(
+            "
+            SELECT sync_id, direction, folder_id, account_email, uploaded_count, downloaded_count,
+                   conflict_count, sync_status, error_message, recorded_at
+            FROM drive_sync_history
+            WHERE environment = ?1
+            ORDER BY rowid DESC
+            LIMIT ?2
+            ",
+        )?;
+        let rows = stmt.query_map(params![environment, limit as i64], |r| {
+            let sid_str: String = r.get(0)?;
+            Ok(DriveSyncAuditRecord {
+                sync_id: Uuid::parse_str(&sid_str).unwrap_or_else(|_| Uuid::nil()),
+                direction: r.get(1)?,
+                folder_id: r.get(2)?,
+                account_email: r.get(3)?,
+                uploaded_count: r.get::<_, i64>(4)? as usize,
+                downloaded_count: r.get::<_, i64>(5)? as usize,
+                conflict_count: r.get::<_, i64>(6)? as usize,
+                sync_status: r.get(7)?,
+                error_message: r.get(8)?,
+                recorded_at: r.get(9)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn list_conflicts(&self, environment: &str, include_resolved: bool) -> Result<Vec<DriveConflictRecord>, DriveControlError> {
+        let sql = if include_resolved {
+            "SELECT conflict_id, account_email, logical_path, drive_file_id, local_sha256, remote_sha256, preserved_remote_path, resolution, resolved, detected_at FROM drive_conflicts WHERE environment = ?1 ORDER BY rowid DESC"
+        } else {
+            "SELECT conflict_id, account_email, logical_path, drive_file_id, local_sha256, remote_sha256, preserved_remote_path, resolution, resolved, detected_at FROM drive_conflicts WHERE environment = ?1 AND resolved = 0 ORDER BY rowid DESC"
+        };
+        let mut stmt = self.conn.prepare(sql)?;
+        let rows = stmt.query_map(params![environment], |r| {
+            Ok(DriveConflictRecord {
+                conflict_id: r.get(0)?,
+                account_email: r.get(1)?,
+                logical_path: r.get(2)?,
+                drive_file_id: r.get(3)?,
+                local_sha256: r.get(4)?,
+                remote_sha256: r.get(5)?,
+                preserved_remote_path: r.get(6)?,
+                resolution: r.get(7)?,
+                resolved: r.get::<_, i64>(8)? != 0,
+                detected_at: r.get(9)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn resolve_conflict(
+        &mut self,
+        environment: &str,
+        conflict_id: &str,
+        resolution: &str,
+    ) -> Result<DriveConflictRecord, DriveControlError> {
+        if !matches!(resolution, "keep_local" | "keep_remote" | "keep_both") {
+            return Err(DriveControlError::PolicyViolation(format!(
+                "Invalid conflict resolution `{resolution}`; expected keep_local, keep_remote, or keep_both."
+            )));
+        }
+        let updated = self.conn.execute(
+            "UPDATE drive_conflicts SET resolution = ?3, resolved = 1 WHERE environment = ?1 AND conflict_id = ?2",
+            params![environment, conflict_id, resolution],
+        )?;
+        if updated == 0 {
+            return Err(DriveControlError::ConflictNotFound(conflict_id.to_string()));
+        }
+        self.conn
+            .query_row(
+                "SELECT conflict_id, account_email, logical_path, drive_file_id, local_sha256, remote_sha256, preserved_remote_path, resolution, resolved, detected_at FROM drive_conflicts WHERE conflict_id = ?1",
+                params![conflict_id],
+                |r| {
+                    Ok(DriveConflictRecord {
+                        conflict_id: r.get(0)?,
+                        account_email: r.get(1)?,
+                        logical_path: r.get(2)?,
+                        drive_file_id: r.get(3)?,
+                        local_sha256: r.get(4)?,
+                        remote_sha256: r.get(5)?,
+                        preserved_remote_path: r.get(6)?,
+                        resolution: r.get(7)?,
+                        resolved: r.get::<_, i64>(8)? != 0,
+                        detected_at: r.get(9)?,
+                    })
+                },
+            )
+            .map_err(DriveControlError::from)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enforces_secret_rejection_cross_account_isolation_and_conflict_lifecycle() {
+        let mut store = DriveControlStore::open(None).expect("open memory drive store");
+
+        let bad = serde_json::json!({"account_email": "alice@example.com", "access_token": "secret"});
+        assert!(matches!(
+            ensure_no_secret_fields(&bad),
+            Err(DriveControlError::PolicyViolation(_))
+        ));
+
+        let started = store
+            .auth_start("prod", &["https://www.googleapis.com/auth/drive.file".into()], true)
+            .expect("auth start");
+        let sid = started["session_id"].as_str().unwrap();
+
+        let acct_a = store
+            .auth_complete(
+                "prod",
+                Some(sid),
+                "alice@example.com",
+                Some("Alice"),
+                &["https://www.googleapis.com/auth/drive.file".into()],
+                None,
+                true,
+                "windows_dpapi",
+            )
+            .expect("complete alice");
+        assert!(acct_a.connected);
+        assert_eq!(acct_a.account_email.as_deref(), Some("alice@example.com"));
+
+        store
+            .select_folder(
+                "prod",
+                Some("alice@example.com"),
+                "fld_alice_1234",
+                "Cuprum",
+                "https://drive.google.com/drive/folders/fld_alice_1234",
+                "picker",
+            )
+            .expect("select folder");
+
+        // Switch active user to Bob and ensure Bob cannot hijack Alice's folder binding
+        store
+            .auth_complete(
+                "prod",
+                None,
+                "bob@example.com",
+                Some("Bob"),
+                &["https://www.googleapis.com/auth/drive.file".into()],
+                None,
+                true,
+                "windows_dpapi",
+            )
+            .expect("complete bob");
+
+        let hijack = store.select_folder(
+            "prod",
+            Some("bob@example.com"),
+            "fld_alice_1234",
+            "Cuprum",
+            "https://drive.google.com/drive/folders/fld_alice_1234",
+            "manual_url",
+        );
+        assert!(matches!(hijack, Err(DriveControlError::PolicyViolation(_))));
+
+        // Conflict creation & resolution for Bob
+        let mut subs = HashMap::new();
+        subs.insert("registry".into(), "sub_reg_1".into());
+        store
+            .select_folder(
+                "prod",
+                Some("bob@example.com"),
+                "fld_bob_5678",
+                "Cuprum",
+                "https://drive.google.com/drive/folders/fld_bob_5678",
+                "picker",
+            )
+            .expect("select bob folder");
+        store
+            .validate_folder("prod", Some("bob@example.com"), "fld_bob_5678", true, true, true, false, false)
+            .expect("validate");
+        store
+            .initialize_folder("prod", Some("bob@example.com"), "fld_bob_5678", "root_bob", &subs, false, false)
+            .expect("init");
+
+        let sync_rec = store
+            .record_sync_run(
+                "prod",
+                Some("bob@example.com"),
+                "bidirectional",
+                Some("fld_bob_5678"),
+                1,
+                1,
+                0,
+                0,
+                "completed_with_conflicts",
+                None,
+                &[IncomingConflictInput {
+                    logical_path: "registry/electronics-tools.json".into(),
+                    drive_file_id: Some("file_1".into()),
+                    local_sha256: Some("abc".into()),
+                    remote_sha256: Some("def".into()),
+                    preserved_remote_path: "electronics-tools.remote_conflict.json".into(),
+                }],
+                true,
+            )
+            .expect("record sync");
+        assert_eq!(sync_rec.conflict_count, 1);
+
+        let conflicts = store.list_conflicts("prod", false).expect("list conflicts");
+        assert_eq!(conflicts.len(), 1);
+        let resolved = store
+            .resolve_conflict("prod", &conflicts[0].conflict_id, "keep_both")
+            .expect("resolve");
+        assert!(resolved.resolved);
+        assert_eq!(store.sync_history("prod", 10).unwrap().len(), 1);
+    }
+}

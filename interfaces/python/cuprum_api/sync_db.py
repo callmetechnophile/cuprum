@@ -55,7 +55,17 @@ class DriveSyncMetadataStore:
                 remote_sha256 TEXT,
                 preserved_remote_path TEXT NOT NULL,
                 detected_at TEXT NOT NULL,
+                resolution TEXT,
                 resolved INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS drive_sync_checkpoints (
+                checkpoint_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                target_subfolder TEXT NOT NULL,
+                logical_path TEXT NOT NULL,
+                operation TEXT NOT NULL,
+                status TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(target_subfolder, logical_path)
             );
             """
         )
@@ -158,6 +168,67 @@ class DriveSyncMetadataStore:
                 "remote_sha256": r[4],
                 "preserved_remote_path": r[5],
                 "detected_at": r[6],
+            }
+            for r in rows
+        ]
+
+    def resolve_conflict(self, conflict_id: int, resolution: str) -> dict[str, object] | None:
+        if resolution not in {"keep_local", "keep_remote", "keep_both"}:
+            raise ValueError(f"Unsupported conflict resolution `{resolution}`.")
+        with self._conn:
+            cur = self._conn.execute(
+                "UPDATE drive_conflicts SET resolved = 1 WHERE conflict_id = ?",
+                (conflict_id,),
+            )
+            if cur.rowcount == 0:
+                return None
+        row = self._conn.execute(
+            "SELECT conflict_id, logical_path, drive_file_id, preserved_remote_path, resolved FROM drive_conflicts WHERE conflict_id = ?",
+            (conflict_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "conflict_id": row[0],
+            "logical_path": row[1],
+            "drive_file_id": row[2],
+            "preserved_remote_path": row[3],
+            "resolved": bool(row[4]),
+            "resolution": resolution,
+        }
+
+    def set_checkpoint(self, target_subfolder: str, logical_path: str, operation: str, status: str) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO drive_sync_checkpoints (target_subfolder, logical_path, operation, status, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(target_subfolder, logical_path) DO UPDATE SET
+                    operation = excluded.operation,
+                    status = excluded.status,
+                    updated_at = excluded.updated_at
+                """,
+                (target_subfolder, logical_path, operation, status, now),
+            )
+
+    def list_incomplete_checkpoints(self, target_subfolder: str | None = None) -> list[dict[str, str]]:
+        if target_subfolder:
+            rows = self._conn.execute(
+                "SELECT target_subfolder, logical_path, operation, status, updated_at FROM drive_sync_checkpoints WHERE status != 'done' AND target_subfolder = ?",
+                (target_subfolder,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT target_subfolder, logical_path, operation, status, updated_at FROM drive_sync_checkpoints WHERE status != 'done'"
+            ).fetchall()
+        return [
+            {
+                "target_subfolder": r[0],
+                "logical_path": r[1],
+                "operation": r[2],
+                "status": r[3],
+                "updated_at": r[4],
             }
             for r in rows
         ]

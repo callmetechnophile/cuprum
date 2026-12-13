@@ -13,6 +13,7 @@ execution-policy = { path = "../execution-policy" }
 registry-engine = { path = "../registry-engine" }
 resolver-engine = { path = "../resolver-engine" }
 result-manager = { path = "../result-manager" }
+rusqlite.workspace = true
 scheduler-engine = { path = "../scheduler-engine" }
 security-manager = { path = "../security-manager" }
 serde.workspace = true

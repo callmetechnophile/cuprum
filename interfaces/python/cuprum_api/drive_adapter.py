@@ -53,7 +53,14 @@ FORBIDDEN_BINARY_EXTENSIONS = {
 ALLOWED_CONFIG_MANIFEST_EXTENSIONS = {".json", ".yaml", ".yml"}
 DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder"
 _FOLDER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
-CUPRUM_SUBFOLDERS = ("registry", "schemas", "configs", "backups")
+CUPRUM_SUBFOLDERS = (
+    "registry",
+    "schemas",
+    "configs",
+    "backups",
+    "projects",
+    "simulation_results",
+)
 
 
 class DrivePolicyError(ValueError):
@@ -160,6 +167,7 @@ class RemoteFolderMetadata:
     name: str
     mime_type: str
     capabilities: FolderCapabilities
+    trashed: bool = False
 
 
 @dataclass(slots=True)
@@ -172,6 +180,9 @@ class FolderConnectionConfig:
     capabilities: FolderCapabilities
     sync_mode: str = "manual"
     oauth_scope: str = DRIVE_FILE_SCOPE
+    sync_projects: bool = False
+    sync_results: bool = False
+    account_email: str | None = None
 
     def to_safe_yaml_dict(self) -> dict[str, Any]:
         return {
@@ -183,6 +194,9 @@ class FolderConnectionConfig:
             "capabilities": self.capabilities.to_dict(),
             "sync_mode": self.sync_mode,
             "oauth_scope": self.oauth_scope,
+            "sync_projects": self.sync_projects,
+            "sync_results": self.sync_results,
+            "account_email": self.account_email,
         }
 
 
@@ -329,6 +343,9 @@ class DriveAdapter:
             capabilities=caps,
             sync_mode=raw.get("sync_mode", "manual"),
             oauth_scope=raw.get("oauth_scope", DRIVE_FILE_SCOPE),
+            sync_projects=bool(raw.get("sync_projects", False)),
+            sync_results=bool(raw.get("sync_results", False)),
+            account_email=raw.get("account_email"),
         )
 
     def save_folder_config(self, config: FolderConnectionConfig, path: Path | None = None) -> Path | None:
@@ -405,6 +422,29 @@ class DriveAdapter:
                 raise RuntimeError(redact_sensitive_text(str(exc))) from exc
         raise RuntimeError(f"Drive operation failed after {self._max_retries} retries: {last_exc}")
 
+    def discover_account_identity(self) -> dict[str, Any]:
+        """Queries authenticated Google account email and persists it inside CredentialStore."""
+        token = self._require_auth()
+        if self._backend is None or not hasattr(self._backend, "get_authenticated_user"):
+            return {"email_address": token.account_email, "display_name": token.display_name}
+        info = self._with_retry(lambda: self._backend.get_authenticated_user(token))  # type: ignore[attr-defined]
+        email = info.get("email_address")
+        display = info.get("display_name")
+        if email and (email != token.account_email or display != token.display_name) and self._credential_store is not None:
+            updated = OAuthTokenBundle(
+                access_token=token.access_token,
+                refresh_token=token.refresh_token,
+                token_uri=token.token_uri,
+                scopes=token.scopes,
+                expires_at_epoch=token.expires_at_epoch,
+                picker_granted_folder_ids=token.picker_granted_folder_ids,
+                account_email=email,
+                display_name=display,
+                environment=token.environment,
+            )
+            self._credential_store.save_token(self._profile, updated)
+        return info
+
     def connect_folder(
         self,
         folder_url: str,
@@ -413,6 +453,8 @@ class DriveAdapter:
         verify_write: bool = True,
         sync_mode: str = "manual",
         require_picker_grant: bool = True,
+        sync_projects: bool = False,
+        sync_results: bool = False,
     ) -> FolderConnectionResult:
         folder_id = parse_drive_folder_url(folder_url)
         token = self._require_auth()
@@ -421,7 +463,7 @@ class DriveAdapter:
         if require_picker_grant and not token.grants_folder_via_picker(folder_id):
             raise DriveAccessDeniedError(
                 f"Folder `{folder_id}` has not been authorized via Google Picker under `{DRIVE_FILE_SCOPE}`. "
-                "Possession of a folder URL alone does not grant Drive API access."
+                "Possession of a folder URL alone does not grant Drive API access; select the folder with `cuprum drive picker`."
             )
 
         if not hasattr(self._backend, "get_folder_metadata"):
@@ -430,6 +472,10 @@ class DriveAdapter:
         meta: RemoteFolderMetadata = self._with_retry(
             lambda: self._backend.get_folder_metadata(token, folder_id)  # type: ignore[attr-defined]
         )
+        if getattr(meta, "trashed", False):
+            raise DriveFolderNotFoundError(
+                f"Drive folder `{meta.name}` ({folder_id}) is trashed. Restore it or select a non-trashed folder."
+            )
         if meta.mime_type != DRIVE_FOLDER_MIME:
             raise DriveFolderUrlError(f"Drive item `{folder_id}` is not a folder (mimeType={meta.mime_type}).")
 
@@ -464,14 +510,26 @@ class DriveAdapter:
             else:
                 caps.delete_note = "Read/write verified without delete permission; user files remain protected."
 
-        cuprum_root_id = self._with_retry(
-            lambda: self._backend.ensure_subfolder(token, folder_id, "cuprum")  # type: ignore[attr-defined]
-        )
+        if meta.name.lower() == "cuprum":
+            cuprum_root_id = folder_id
+        else:
+            try:
+                cuprum_root_id = self._with_retry(
+                    lambda: self._backend.ensure_subfolder(token, folder_id, "Cuprum", case_insensitive=True)  # type: ignore[attr-defined]
+                )
+            except TypeError:
+                cuprum_root_id = self._with_retry(
+                    lambda: self._backend.ensure_subfolder(token, folder_id, "Cuprum")  # type: ignore[attr-defined]
+                )
         subfolders: dict[str, str] = {}
         for sub in CUPRUM_SUBFOLDERS:
             subfolders[sub] = self._with_retry(
                 lambda s=sub: self._backend.ensure_subfolder(token, cuprum_root_id, s)  # type: ignore[attr-defined]
             )
+
+        acct_email = token.account_email
+        if acct_email is None and hasattr(self._backend, "get_authenticated_user"):
+            acct_email = self.discover_account_identity().get("email_address")
 
         conn_cfg = FolderConnectionConfig(
             folder_id=folder_id,
@@ -482,6 +540,9 @@ class DriveAdapter:
             capabilities=caps,
             sync_mode=sync_mode,
             oauth_scope=token.scopes[0] if token.scopes else DRIVE_FILE_SCOPE,
+            sync_projects=sync_projects,
+            sync_results=sync_results,
+            account_email=acct_email,
         )
         self.save_folder_config(conn_cfg, path=config_path)
 
@@ -524,6 +585,47 @@ class DriveAdapter:
 
     def list_backup_files(self) -> list[RemoteDriveFile]:
         return self.list_files(self._resolve_subfolder_id("backups"))
+
+    def list_project_files(self) -> list[RemoteDriveFile]:
+        return self.list_files(self._resolve_subfolder_id("projects"))
+
+    def list_simulation_result_files(self) -> list[RemoteDriveFile]:
+        return self.list_files(self._resolve_subfolder_id("simulation_results"))
+
+    def resolve_conflict(
+        self,
+        conflict_id: int,
+        resolution: str,
+        *,
+        local_dir: Path | None = None,
+        target_subfolder: str = "registry",
+    ) -> dict[str, Any]:
+        """Resolves a recorded sync conflict using keep_local, keep_remote, or keep_both."""
+        conflicts = self._sync_db.list_unresolved_conflicts()
+        target = next((c for c in conflicts if c["conflict_id"] == conflict_id), None)
+        if target is None:
+            raise DriveFolderNotFoundError(f"Unresolved conflict `{conflict_id}` not found.")
+
+        logical_path = str(target["logical_path"])
+        filename = Path(logical_path).name
+        preserved = Path(str(target["preserved_remote_path"]))
+        dest_dir = local_dir or preserved.parent
+
+        if resolution == "keep_local":
+            local_file = dest_dir / filename
+            if local_file.exists():
+                self.upload_registry(local_file, force_overwrite=True, target_subfolder=target_subfolder)
+        elif resolution == "keep_remote":
+            local_file = dest_dir / filename
+            if preserved.exists():
+                local_file.write_bytes(preserved.read_bytes())
+                self.download_registry(dest_dir, filename_filter={filename}, target_subfolder=target_subfolder)
+        elif resolution != "keep_both":
+            raise ValueError(f"Unsupported conflict resolution `{resolution}`.")
+
+        resolved = self._sync_db.resolve_conflict(conflict_id, resolution)
+        assert resolved is not None
+        return resolved
 
     def _list_scoped_files(self, token: OAuthTokenBundle, target_subfolder: str) -> tuple[str | None, list[RemoteDriveFile]]:
         if hasattr(self._backend, "list_files_in_folder"):
@@ -772,6 +874,7 @@ class DriveAdapter:
             base_sha = entry.remote_sha256 if entry else None
 
             if local_path is not None and remote_file is None:
+                self._sync_db.set_checkpoint(target_subfolder, logical_key, "upload", "in_progress")
                 # Local-only file -> upload
                 uploaded.append(
                     self.upload_registry(
@@ -781,7 +884,9 @@ class DriveAdapter:
                         target_subfolder=target_subfolder,
                     )
                 )
+                self._sync_db.set_checkpoint(target_subfolder, logical_key, "upload", "done")
             elif local_path is None and remote_file is not None:
+                self._sync_db.set_checkpoint(target_subfolder, logical_key, "download", "in_progress")
                 # Remote-only file -> download
                 downloaded.extend(
                     self.download_registry(
@@ -791,7 +896,9 @@ class DriveAdapter:
                         target_subfolder=target_subfolder,
                     )
                 )
+                self._sync_db.set_checkpoint(target_subfolder, logical_key, "download", "done")
             elif local_sha == remote_sha:
+                self._sync_db.set_checkpoint(target_subfolder, logical_key, "noop", "done")
                 unchanged.append(name)
             else:
                 local_changed = base_sha is None or local_sha != base_sha
@@ -799,6 +906,7 @@ class DriveAdapter:
 
                 if local_changed and not remote_changed:
                     assert local_path is not None
+                    self._sync_db.set_checkpoint(target_subfolder, logical_key, "upload", "in_progress")
                     uploaded.append(
                         self.upload_registry(
                             local_path,
@@ -807,7 +915,9 @@ class DriveAdapter:
                             target_subfolder=target_subfolder,
                         )
                     )
+                    self._sync_db.set_checkpoint(target_subfolder, logical_key, "upload", "done")
                 elif remote_changed and not local_changed:
+                    self._sync_db.set_checkpoint(target_subfolder, logical_key, "download", "in_progress")
                     downloaded.extend(
                         self.download_registry(
                             local_dir,
@@ -816,6 +926,7 @@ class DriveAdapter:
                             target_subfolder=target_subfolder,
                         )
                     )
+                    self._sync_db.set_checkpoint(target_subfolder, logical_key, "download", "done")
                 else:
                     # Simultaneous modification conflict -> preserve BOTH versions!
                     assert remote_file is not None and local_path is not None
@@ -865,26 +976,49 @@ class DriveAdapter:
 
     def sync_now(
         self,
-        local_files: list[Path],
+        local_files_or_dir: list[Path] | Path,
         *,
         version: str = "1.0.0",
         explicit_permission: bool = True,
         target_subfolder: str = "registry",
     ) -> dict[str, Any]:
-        uploaded = []
+        if isinstance(local_files_or_dir, Path) and local_files_or_dir.is_dir():
+            return self.sync_bidirectional(
+                local_files_or_dir,
+                target_subfolder=target_subfolder,
+                version=version,
+                explicit_permission=explicit_permission,
+            )
+        local_files = [local_files_or_dir] if isinstance(local_files_or_dir, Path) else list(local_files_or_dir)
+        uploaded: list[dict[str, Any]] = []
+        downloaded: list[dict[str, Any]] = []
+        conflicts: list[dict[str, Any]] = []
         for path in local_files:
-            uploaded.append(
-                self.upload_registry(
-                    path,
+            try:
+                uploaded.append(
+                    self.upload_registry(
+                        path,
+                        version=version,
+                        explicit_permission=explicit_permission,
+                        target_subfolder=target_subfolder,
+                    )
+                )
+            except DriveSyncConflictError:
+                res = self.sync_bidirectional(
+                    path.parent,
+                    target_subfolder=target_subfolder,
                     version=version,
                     explicit_permission=explicit_permission,
-                    target_subfolder=target_subfolder,
                 )
-            )
+                conflicts.extend(res.get("conflicts", []))
+                downloaded.extend(res.get("downloaded", []))
         return {
-            "mode": "manual",
+            "mode": "bidirectional" if (conflicts or downloaded) else "manual",
             "uploaded_count": len(uploaded),
+            "downloaded_count": len(downloaded),
+            "conflict_count": len(conflicts),
             "files": uploaded,
+            "conflicts": conflicts,
         }
 
 

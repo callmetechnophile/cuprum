@@ -11,6 +11,8 @@ import json
 import os
 import re
 import secrets
+import shutil
+import subprocess
 import threading
 import time
 import urllib.error
@@ -86,6 +88,10 @@ def validate_requested_scopes(
     return scopes
 
 
+def sanitize_account_key(profile_or_email: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9_.-]", "_", profile_or_email.strip().lower() or "default")
+
+
 @dataclass(slots=True)
 class OAuth2ClientConfig:
     """Google Desktop OAuth2 client configuration loaded from external JSON/env (never hardcoded)."""
@@ -95,9 +101,22 @@ class OAuth2ClientConfig:
     auth_uri: str = GOOGLE_AUTH_URL
     token_uri: str = GOOGLE_TOKEN_URL
     revoke_uri: str = GOOGLE_REVOKE_URL
+    environment: str = "prod"
+    picker_api_key: str | None = None
+
+    @property
+    def project_number(self) -> str:
+        prefix = self.client_id.split("-", 1)[0]
+        return prefix if prefix.isdigit() else ""
 
     @classmethod
-    def from_installed_json(cls, path: Path) -> OAuth2ClientConfig:
+    def from_installed_json(
+        cls,
+        path: Path,
+        *,
+        environment: str = "prod",
+        picker_api_key: str | None = None,
+    ) -> OAuth2ClientConfig:
         raw = json.loads(path.read_text(encoding="utf-8"))
         section = raw.get("installed") or raw.get("web") or raw
         client_id = section.get("client_id")
@@ -108,6 +127,58 @@ class OAuth2ClientConfig:
             client_secret=section.get("client_secret"),
             auth_uri=section.get("auth_uri", GOOGLE_AUTH_URL),
             token_uri=section.get("token_uri", GOOGLE_TOKEN_URL),
+            environment=environment,
+            picker_api_key=picker_api_key or os.environ.get("CUPRUM_GOOGLE_PICKER_API_KEY"),
+        )
+
+    @classmethod
+    def from_env(
+        cls,
+        *,
+        environment: str | None = None,
+        config_path: Path | None = None,
+    ) -> OAuth2ClientConfig:
+        env_name = (environment or os.environ.get("CUPRUM_ENV") or "prod").strip().lower()
+        if env_name not in {"dev", "prod"}:
+            raise AuthenticationError(f"Unsupported Cuprum OAuth environment `{env_name}`; expected 'dev' or 'prod'.")
+        suffix = f"_{env_name.upper()}"
+        explicit_file = config_path or (
+            Path(os.environ[f"CUPRUM_GOOGLE_OAUTH_CLIENT{suffix}"])
+            if os.environ.get(f"CUPRUM_GOOGLE_OAUTH_CLIENT{suffix}")
+            else (
+                Path(os.environ["CUPRUM_GOOGLE_OAUTH_CLIENT"])
+                if os.environ.get("CUPRUM_GOOGLE_OAUTH_CLIENT")
+                else None
+            )
+        )
+        if explicit_file is not None and explicit_file.exists():
+            return cls.from_installed_json(explicit_file, environment=env_name)
+
+        client_id = os.environ.get(f"CUPRUM_GOOGLE_CLIENT_ID{suffix}") or os.environ.get("CUPRUM_GOOGLE_CLIENT_ID")
+        client_secret = os.environ.get(f"CUPRUM_GOOGLE_CLIENT_SECRET{suffix}") or os.environ.get(
+            "CUPRUM_GOOGLE_CLIENT_SECRET"
+        )
+        picker_key = os.environ.get(f"CUPRUM_GOOGLE_PICKER_API_KEY{suffix}") or os.environ.get(
+            "CUPRUM_GOOGLE_PICKER_API_KEY"
+        )
+        if client_id:
+            return cls(
+                client_id=client_id,
+                client_secret=client_secret,
+                environment=env_name,
+                picker_api_key=picker_key,
+            )
+
+        default_path = Path(
+            "/mnt/d/Electronics/secrets/google-oauth-client.json"
+            if os.name != "nt"
+            else r"D:\Electronics\secrets\google-oauth-client.json"
+        )
+        if default_path.exists():
+            return cls.from_installed_json(default_path, environment=env_name, picker_api_key=picker_key)
+
+        raise AuthenticationError(
+            "Google OAuth client is not configured. Set CUPRUM_GOOGLE_CLIENT_ID or CUPRUM_GOOGLE_OAUTH_CLIENT."
         )
 
 
@@ -145,6 +216,9 @@ class OAuthTokenBundle:
     scopes: tuple[str, ...] = (DRIVE_FILE_SCOPE,)
     expires_at_epoch: float | None = None
     picker_granted_folder_ids: tuple[str, ...] = ()
+    account_email: str | None = None
+    display_name: str | None = None
+    environment: str = "prod"
 
     def is_expired(self, now_epoch: float | None = None) -> bool:
         if self.expires_at_epoch is None:
@@ -165,6 +239,9 @@ class OAuthTokenBundle:
             "authenticated": bool(self.access_token),
             "expired": self.is_expired(),
             "has_refresh_token": bool(self.refresh_token),
+            "account_email": self.account_email,
+            "display_name": self.display_name,
+            "environment": self.environment,
             "scopes": list(self.scopes),
             "expires_at_epoch": self.expires_at_epoch,
             "picker_granted_folder_count": len(self.picker_granted_folder_ids),
@@ -186,6 +263,9 @@ def authorize_folder_via_picker(
         scopes=bundle.scopes,
         expires_at_epoch=bundle.expires_at_epoch,
         picker_granted_folder_ids=(*bundle.picker_granted_folder_ids, grant.folder_id),
+        account_email=bundle.account_email,
+        display_name=bundle.display_name,
+        environment=bundle.environment,
     )
 
 
@@ -350,6 +430,7 @@ class LoopbackOAuthFlow:
             token_uri=self._config.token_uri,
             scopes=scopes,
             expires_at_epoch=expires_at,
+            environment=self._config.environment,
         )
 
     def refresh_access_token(self, bundle: OAuthTokenBundle) -> OAuthTokenBundle:
@@ -379,12 +460,32 @@ class LoopbackOAuthFlow:
             scopes=bundle.scopes,
             expires_at_epoch=expires_at,
             picker_granted_folder_ids=bundle.picker_granted_folder_ids,
+            account_email=bundle.account_email,
+            display_name=bundle.display_name,
+            environment=bundle.environment,
         )
 
     def revoke_token(self, token_value: str) -> None:
         status, body = self._http.post_form(self._config.revoke_uri, {"token": token_value})
         if status >= 400:
             raise AuthenticationError(redact_sensitive_text(f"OAuth2 token revocation failed: {body}"))
+
+    def revoke_and_logout(self, store: CredentialStore, profile: str = "default") -> bool:
+        """Revokes the active token with Google OAuth and deletes locally persisted credentials."""
+        bundle = store.load_token(profile)
+        if bundle is None:
+            return False
+        target = bundle.refresh_token or bundle.access_token
+        revoked_remote = False
+        if target:
+            try:
+                self.revoke_token(target)
+                revoked_remote = True
+            except AuthenticationError:
+                store.delete_token(profile)
+                raise
+        store.delete_token(profile)
+        return revoked_remote
 
 
 class CredentialStore(Protocol):
@@ -393,28 +494,51 @@ class CredentialStore(Protocol):
     def delete_token(self, profile: str) -> None: ...
 
 
-class FileCredentialStore:
-    """Stores OAuth tokens in an owner-restricted store outside repo/manifests."""
-
-    def __init__(self, store_dir: Path) -> None:
-        self.store_dir = store_dir
-
-    def _token_path(self, profile: str) -> Path:
-        safe = re.sub(r"[^a-zA-Z0-9_-]", "_", profile)
-        return self.store_dir / f"{safe}.token.json"
-
-    def save_token(self, profile: str, bundle: OAuthTokenBundle) -> None:
-        self.store_dir.mkdir(parents=True, exist_ok=True)
-        path = self._token_path(profile)
-        payload = {
+def _bundle_to_json_bytes(bundle: OAuthTokenBundle) -> bytes:
+    return json.dumps(
+        {
             "access_token": bundle.access_token,
             "refresh_token": bundle.refresh_token,
             "token_uri": bundle.token_uri,
             "scopes": list(bundle.scopes),
             "expires_at_epoch": bundle.expires_at_epoch,
             "picker_granted_folder_ids": list(bundle.picker_granted_folder_ids),
+            "account_email": bundle.account_email,
+            "display_name": bundle.display_name,
+            "environment": bundle.environment,
         }
-        path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    ).encode("utf-8")
+
+
+def _bundle_from_json_dict(raw: dict[str, Any]) -> OAuthTokenBundle:
+    return OAuthTokenBundle(
+        access_token=raw["access_token"],
+        refresh_token=raw.get("refresh_token"),
+        token_uri=raw.get("token_uri", GOOGLE_TOKEN_URL),
+        scopes=tuple(raw.get("scopes", (DRIVE_FILE_SCOPE,))),
+        expires_at_epoch=raw.get("expires_at_epoch"),
+        picker_granted_folder_ids=tuple(raw.get("picker_granted_folder_ids", ())),
+        account_email=raw.get("account_email"),
+        display_name=raw.get("display_name"),
+        environment=raw.get("environment", "prod"),
+    )
+
+
+class FileCredentialStore:
+    """Stores OAuth tokens in an owner-restricted store outside repo/manifests."""
+
+    def __init__(self, store_dir: Path, *, environment: str = "prod") -> None:
+        self.store_dir = store_dir
+        self.environment = environment
+
+    def _token_path(self, profile: str) -> Path:
+        safe = sanitize_account_key(profile)
+        return self.store_dir / self.environment / f"{safe}.token.json"
+
+    def save_token(self, profile: str, bundle: OAuthTokenBundle) -> None:
+        path = self._token_path(profile)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_bundle_to_json_bytes(bundle).decode("utf-8") + "\n", encoding="utf-8")
         try:
             os.chmod(path, 0o600)
         except OSError:
@@ -423,21 +547,19 @@ class FileCredentialStore:
     def load_token(self, profile: str) -> OAuthTokenBundle | None:
         path = self._token_path(profile)
         if not path.exists():
-            return None
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return OAuthTokenBundle(
-            access_token=raw["access_token"],
-            refresh_token=raw.get("refresh_token"),
-            token_uri=raw.get("token_uri", GOOGLE_TOKEN_URL),
-            scopes=tuple(raw.get("scopes", (DRIVE_FILE_SCOPE,))),
-            expires_at_epoch=raw.get("expires_at_epoch"),
-            picker_granted_folder_ids=tuple(raw.get("picker_granted_folder_ids", ())),
-        )
+            legacy = self.store_dir / f"{sanitize_account_key(profile)}.token.json"
+            if not legacy.exists():
+                return None
+            path = legacy
+        return _bundle_from_json_dict(json.loads(path.read_text(encoding="utf-8")))
 
     def delete_token(self, profile: str) -> None:
-        path = self._token_path(profile)
-        if path.exists():
-            path.unlink()
+        for path in (
+            self._token_path(profile),
+            self.store_dir / f"{sanitize_account_key(profile)}.token.json",
+        ):
+            if path.exists():
+                path.unlink()
 
 
 class _DataBlob(ctypes.Structure):
@@ -472,54 +594,125 @@ def _dpapi_unprotect(cipher: bytes) -> bytes:
         kernel32.LocalFree(out_blob.pbData)
 
 
-class WindowsDpapiCredentialStore:
-    """Encrypts OAuth credentials at rest using Windows DPAPI (falls back to 0o600 on Linux)."""
+def _ps_protect_via_wsl_bridge(raw: bytes) -> bytes:
+    """Invokes Windows DPAPI ProtectedData from WSL2 without passing secrets in CLI arguments."""
+    ps_bin = shutil.which("powershell.exe")
+    if not ps_bin:
+        raise AuthenticationError("Windows DPAPI bridge unavailable: powershell.exe not found on WSL2 PATH.")
+    script = (
+        "Add-Type -AssemblyName System.Security; "
+        "$b64 = [Console]::In.ReadToEnd().Trim(); "
+        "$raw = [Convert]::FromBase64String($b64); "
+        "$enc = [System.Security.Cryptography.ProtectedData]::Protect($raw, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser); "
+        "[Console]::Out.Write([Convert]::ToBase64String($enc))"
+    )
+    proc = subprocess.run(
+        [ps_bin, "-NoProfile", "-NonInteractive", "-Command", script],
+        input=base64.b64encode(raw).decode("ascii"),
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise AuthenticationError(f"Windows DPAPI bridge encryption failed: {redact_sensitive_text(proc.stderr)}")
+    return base64.b64decode(proc.stdout.strip().encode("ascii"))
 
-    def __init__(self, store_dir: Path) -> None:
+
+def _ps_unprotect_via_wsl_bridge(cipher: bytes) -> bytes:
+    ps_bin = shutil.which("powershell.exe")
+    if not ps_bin:
+        raise AuthenticationError("Windows DPAPI bridge unavailable: powershell.exe not found on WSL2 PATH.")
+    script = (
+        "Add-Type -AssemblyName System.Security; "
+        "$b64 = [Console]::In.ReadToEnd().Trim(); "
+        "$enc = [Convert]::FromBase64String($b64); "
+        "$raw = [System.Security.Cryptography.ProtectedData]::Unprotect($enc, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser); "
+        "[Console]::Out.Write([Convert]::ToBase64String($raw))"
+    )
+    proc = subprocess.run(
+        [ps_bin, "-NoProfile", "-NonInteractive", "-Command", script],
+        input=base64.b64encode(cipher).decode("ascii"),
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise AuthenticationError(f"Windows DPAPI bridge decryption failed: {redact_sensitive_text(proc.stderr)}")
+    return base64.b64decode(proc.stdout.strip().encode("ascii"))
+
+
+class WindowsDpapiCredentialStore:
+    """Encrypts OAuth credentials at rest using Windows DPAPI (with WSL2->Windows DPAPI bridge)."""
+
+    def __init__(
+        self,
+        store_dir: Path,
+        *,
+        environment: str = "prod",
+        allow_linux_file_fallback: bool = False,
+    ) -> None:
         self.store_dir = store_dir
-        self._fallback = FileCredentialStore(store_dir)
+        self.environment = environment
+        self.allow_linux_file_fallback = allow_linux_file_fallback
+        self._fallback = FileCredentialStore(store_dir, environment=environment)
+
+    @property
+    def backend_name(self) -> str:
+        if os.name == "nt":
+            return "windows_dpapi"
+        if shutil.which("powershell.exe"):
+            return "wsl2_windows_dpapi_bridge"
+        return "linux_0600_file"
 
     def _dpapi_path(self, profile: str) -> Path:
-        safe = re.sub(r"[^a-zA-Z0-9_-]", "_", profile)
-        return self.store_dir / f"{safe}.dpapi.bin"
+        safe = sanitize_account_key(profile)
+        return self.store_dir / self.environment / f"{safe}.dpapi.bin"
 
     def save_token(self, profile: str, bundle: OAuthTokenBundle) -> None:
-        if os.name != "nt":
+        raw = _bundle_to_json_bytes(bundle)
+        path = self._dpapi_path(profile)
+        if os.name == "nt":
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(_dpapi_protect(raw))
+            return
+        if shutil.which("powershell.exe"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(_ps_protect_via_wsl_bridge(raw))
+            return
+        if self.allow_linux_file_fallback:
             self._fallback.save_token(profile, bundle)
             return
-        self.store_dir.mkdir(parents=True, exist_ok=True)
-        raw = json.dumps(
-            {
-                "access_token": bundle.access_token,
-                "refresh_token": bundle.refresh_token,
-                "token_uri": bundle.token_uri,
-                "scopes": list(bundle.scopes),
-                "expires_at_epoch": bundle.expires_at_epoch,
-                "picker_granted_folder_ids": list(bundle.picker_granted_folder_ids),
-            }
-        ).encode("utf-8")
-        self._dpapi_path(profile).write_bytes(_dpapi_protect(raw))
-
-    def load_token(self, profile: str) -> OAuthTokenBundle | None:
-        if os.name != "nt":
-            return self._fallback.load_token(profile)
-        path = self._dpapi_path(profile)
-        if not path.exists():
-            return None
-        raw = json.loads(_dpapi_unprotect(path.read_bytes()).decode("utf-8"))
-        return OAuthTokenBundle(
-            access_token=raw["access_token"],
-            refresh_token=raw.get("refresh_token"),
-            token_uri=raw.get("token_uri", GOOGLE_TOKEN_URL),
-            scopes=tuple(raw.get("scopes", (DRIVE_FILE_SCOPE,))),
-            expires_at_epoch=raw.get("expires_at_epoch"),
-            picker_granted_folder_ids=tuple(raw.get("picker_granted_folder_ids", ())),
+        raise AuthenticationError(
+            "Secure OS credential bridge unavailable on non-WSL Linux without explicit file fallback."
         )
 
-    def delete_token(self, profile: str) -> None:
-        if os.name != "nt":
-            self._fallback.delete_token(profile)
-            return
+    def load_token(self, profile: str) -> OAuthTokenBundle | None:
         path = self._dpapi_path(profile)
-        if path.exists():
-            path.unlink()
+        if os.name == "nt":
+            if not path.exists():
+                legacy = self.store_dir / f"{sanitize_account_key(profile)}.dpapi.bin"
+                if not legacy.exists():
+                    return None
+                path = legacy
+            return _bundle_from_json_dict(json.loads(_dpapi_unprotect(path.read_bytes()).decode("utf-8")))
+        if shutil.which("powershell.exe"):
+            if not path.exists():
+                legacy = self.store_dir / f"{sanitize_account_key(profile)}.dpapi.bin"
+                if not legacy.exists():
+                    return None
+                path = legacy
+            return _bundle_from_json_dict(json.loads(_ps_unprotect_via_wsl_bridge(path.read_bytes()).decode("utf-8")))
+        if self.allow_linux_file_fallback:
+            return self._fallback.load_token(profile)
+        return None
+
+    def delete_token(self, profile: str) -> None:
+        for path in (
+            self._dpapi_path(profile),
+            self.store_dir / f"{sanitize_account_key(profile)}.dpapi.bin",
+        ):
+            if path.exists():
+                path.unlink()
+        self._fallback.delete_token(profile)

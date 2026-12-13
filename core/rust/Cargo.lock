@@ -113,6 +113,7 @@ dependencies = [
  "registry-engine",
  "resolver-engine",
  "result-manager",
+ "rusqlite",
  "scheduler-engine",
  "security-manager",
  "serde",

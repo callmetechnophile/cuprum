@@ -5,7 +5,9 @@
 use chrono::Utc;
 use colab_manager::ColabCapabilities;
 use container_manager::ContainerManager;
-use cuprum_core::{CoreError, CuprumEngine, DriveSyncAuditRecord};
+use cuprum_core::{
+    ensure_no_secret_fields, CoreError, CuprumEngine, DriveSyncAuditRecord, IncomingConflictInput,
+};
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use result_manager::ExecutionProvenance;
 use scheduler_engine::{HybridWorkflowGraph, JobState};
@@ -541,6 +543,9 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             )
         }
         "sync_drive" => {
+            if let Err(e) = ensure_no_secret_fields(&req.payload) {
+                return map_core_error(req_id, e.into());
+            }
             let direction = req
                 .payload
                 .get("direction")
@@ -552,6 +557,11 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 .get("folder_id")
                 .and_then(|v| v.as_str())
                 .map(ToString::to_string);
+            let account_email = req
+                .payload
+                .get("account_email")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string);
             let uploaded_count = req.payload.get("uploaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
             let downloaded_count = req.payload.get("downloaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
             let conflict_count = req.payload.get("conflict_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
@@ -560,13 +570,249 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 sync_id: Uuid::new_v4(),
                 direction,
                 folder_id,
+                account_email,
                 uploaded_count,
                 downloaded_count,
                 conflict_count,
+                sync_status: "completed".to_string(),
+                error_message: None,
                 recorded_at: Utc::now().to_rfc3339(),
             };
             guard.record_drive_sync(audit.clone());
             IpcResponse::success(req_id, serde_json::to_value(audit).unwrap_or_default())
+        }
+        "google_auth_start" => {
+            if let Err(e) = ensure_no_secret_fields(&req.payload) {
+                return map_core_error(req_id, e.into());
+            }
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let scopes: Vec<String> = req
+                .payload
+                .get("scopes")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_else(|| vec!["https://www.googleapis.com/auth/drive.file".to_string()]);
+            let client_ok = req
+                .payload
+                .get("client_id_configured")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.drive_store.auth_start(env, &scopes, client_ok) {
+                Ok(v) => IpcResponse::success(req_id, v),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_auth_complete" => {
+            if let Err(e) = ensure_no_secret_fields(&req.payload) {
+                return map_core_error(req_id, e.into());
+            }
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let session_id = req.payload.get("session_id").and_then(|v| v.as_str());
+            let Some(email) = req.payload.get("account_email").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `account_email`");
+            };
+            let display_name = req.payload.get("display_name").and_then(|v| v.as_str());
+            let scopes: Vec<String> = req
+                .payload
+                .get("scopes")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_else(|| vec!["https://www.googleapis.com/auth/drive.file".to_string()]);
+            let expires_at = req.payload.get("token_expires_at").and_then(|v| v.as_str());
+            let has_refresh = req.payload.get("has_refresh_token").and_then(|v| v.as_bool()).unwrap_or(false);
+            let backend = req
+                .payload
+                .get("credential_store_backend")
+                .and_then(|v| v.as_str())
+                .unwrap_or("windows_dpapi");
+            match guard.drive_store.auth_complete(
+                env,
+                session_id,
+                email,
+                display_name,
+                &scopes,
+                expires_at,
+                has_refresh,
+                backend,
+            ) {
+                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_account_status" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            match guard.drive_store.account_status(env) {
+                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_disconnect" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            match guard.drive_store.disconnect(env, email) {
+                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_revoke_access" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            match guard.drive_store.revoke_access(env, email) {
+                Ok(acct) => IpcResponse::success(req_id, serde_json::to_value(acct).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_select_folder" => {
+            if let Err(e) = ensure_no_secret_fields(&req.payload) {
+                return map_core_error(req_id, e.into());
+            }
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            let Some(folder_id) = req.payload.get("folder_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `folder_id`");
+            };
+            let folder_name = req.payload.get("folder_name").and_then(|v| v.as_str()).unwrap_or("Cuprum");
+            let folder_url = req.payload.get("folder_url").and_then(|v| v.as_str()).unwrap_or("");
+            let method = req.payload.get("selection_method").and_then(|v| v.as_str()).unwrap_or("picker");
+            match guard
+                .drive_store
+                .select_folder(env, email, folder_id, folder_name, folder_url, method)
+            {
+                Ok(b) => IpcResponse::success(req_id, serde_json::to_value(b).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_validate_folder" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            let Some(folder_id) = req.payload.get("folder_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `folder_id`");
+            };
+            let can_read = req.payload.get("can_read").and_then(|v| v.as_bool()).unwrap_or(false);
+            let can_create = req.payload.get("can_create").and_then(|v| v.as_bool()).unwrap_or(false);
+            let can_update = req.payload.get("can_update").and_then(|v| v.as_bool()).unwrap_or(false);
+            let can_delete = req.payload.get("can_delete").and_then(|v| v.as_bool()).unwrap_or(false);
+            let trashed = req.payload.get("trashed").and_then(|v| v.as_bool()).unwrap_or(false);
+            match guard.drive_store.validate_folder(
+                env, email, folder_id, can_read, can_create, can_update, can_delete, trashed,
+            ) {
+                Ok(b) => IpcResponse::success(req_id, serde_json::to_value(b).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_initialize_folder" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            let Some(folder_id) = req.payload.get("folder_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `folder_id`");
+            };
+            let Some(root_id) = req.payload.get("cuprum_root_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `cuprum_root_id`");
+            };
+            let subfolders: HashMap<String, String> = req
+                .payload
+                .get("subfolders")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let sync_projects = req.payload.get("sync_projects").and_then(|v| v.as_bool()).unwrap_or(false);
+            let sync_results = req.payload.get("sync_results").and_then(|v| v.as_bool()).unwrap_or(false);
+            match guard.drive_store.initialize_folder(
+                env,
+                email,
+                folder_id,
+                root_id,
+                &subfolders,
+                sync_projects,
+                sync_results,
+            ) {
+                Ok(b) => IpcResponse::success(req_id, serde_json::to_value(b).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_sync_status" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            match guard.drive_store.sync_status(env) {
+                Ok(st) => {
+                    let conflicts = guard.drive_store.list_conflicts(env, false).unwrap_or_default();
+                    let mut val = serde_json::to_value(st).unwrap_or_default();
+                    if let Some(obj) = val.as_object_mut() {
+                        obj.insert("conflicts".to_string(), serde_json::to_value(conflicts).unwrap_or_default());
+                    }
+                    IpcResponse::success(req_id, val)
+                }
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_sync_now" => {
+            if let Err(e) = ensure_no_secret_fields(&req.payload) {
+                return map_core_error(req_id, e.into());
+            }
+            let budget = guard.storage_status();
+            if !budget.staging_allowed {
+                return IpcResponse::failure(req_id, "STORAGE_BUDGET_ERROR", budget.message);
+            }
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let email = req.payload.get("account_email").and_then(|v| v.as_str());
+            let direction = req.payload.get("direction").and_then(|v| v.as_str()).unwrap_or("bidirectional");
+            let folder_id = req.payload.get("folder_id").and_then(|v| v.as_str());
+            let uploaded = req.payload.get("uploaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let downloaded = req.payload.get("downloaded_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let local_pending = req.payload.get("local_pending_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let remote_pending = req.payload.get("remote_pending_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+            let sync_status = req.payload.get("sync_status").and_then(|v| v.as_str()).unwrap_or("completed");
+            let error_msg = req.payload.get("error_message").and_then(|v| v.as_str());
+            let conflicts: Vec<IncomingConflictInput> = req
+                .payload
+                .get("conflicts")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let require_active = req
+                .payload
+                .get("require_active_account")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            match guard.drive_store.record_sync_run(
+                env,
+                email,
+                direction,
+                folder_id,
+                uploaded,
+                downloaded,
+                local_pending,
+                remote_pending,
+                sync_status,
+                error_msg,
+                &conflicts,
+                require_active,
+            ) {
+                Ok(rec) => IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_sync_history" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let limit = req.payload.get("limit").and_then(|v| v.as_u64()).unwrap_or(20) as usize;
+            match guard.drive_store.sync_history(env, limit) {
+                Ok(hist) => {
+                    let conflicts = guard.drive_store.list_conflicts(env, true).unwrap_or_default();
+                    IpcResponse::success(
+                        req_id,
+                        serde_json::json!({ "history": hist, "conflicts": conflicts }),
+                    )
+                }
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "google_resolve_conflict" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            let Some(cid) = req.payload.get("conflict_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `conflict_id`");
+            };
+            let Some(resolution) = req.payload.get("resolution").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `resolution`");
+            };
+            match guard.drive_store.resolve_conflict(env, cid, resolution) {
+                Ok(rec) => IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
         }
         "validate_hybrid_workflow" => {
             let graph: HybridWorkflowGraph = match serde_json::from_value(req.payload.clone()) {
@@ -608,6 +854,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::Policy(_) => "POLICY_REJECTED",
         CoreError::Scheduler(_) => "SCHEDULER_ERROR",
         CoreError::Security(_) => "SECURITY_ERROR",
+        CoreError::Drive(_) => "DRIVE_CONTROL_ERROR",
         CoreError::PendingDecisionNotFound(_) => "PENDING_DECISION_NOT_FOUND",
     };
     IpcResponse::failure(request_id, code, err.to_string())
@@ -839,6 +1086,182 @@ mod tests {
             process_request_json(Arc::clone(&engine), &sync_req, Duration::from_secs(2))
                 .await
                 .status,
+            "success"
+        );
+
+        // Exercise all 12 Google Drive control RPCs & token rejection
+        let bad_token_push = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "req-7",
+            "operation": "google_auth_complete",
+            "payload": { "account_email": "builder@example.com", "access_token": "leak" }
+        })
+        .to_string();
+        assert_eq!(
+            process_request_json(Arc::clone(&engine), &bad_token_push, Duration::from_secs(2))
+                .await
+                .status,
+            "error"
+        );
+
+        let auth_start = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "req-8",
+            "operation": "google_auth_start",
+            "payload": { "environment": "prod", "client_id_configured": true }
+        })
+        .to_string();
+        let start_resp = process_request_json(Arc::clone(&engine), &auth_start, Duration::from_secs(2)).await;
+        assert_eq!(start_resp.status, "success");
+        let sid = start_resp.data.unwrap()["session_id"].as_str().unwrap().to_string();
+
+        let auth_done = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "req-9",
+            "operation": "google_auth_complete",
+            "payload": {
+                "environment": "prod",
+                "session_id": sid,
+                "account_email": "builder@example.com",
+                "has_refresh_token": true
+            }
+        })
+        .to_string();
+        assert_eq!(
+            process_request_json(Arc::clone(&engine), &auth_done, Duration::from_secs(2))
+                .await
+                .status,
+            "success"
+        );
+
+        let sel = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "req-10",
+            "operation": "google_select_folder",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "folder_id": "fld_builder_01",
+                "folder_name": "Cuprum",
+                "folder_url": "https://drive.google.com/drive/folders/fld_builder_01",
+                "selection_method": "picker"
+            }
+        })
+        .to_string();
+        assert_eq!(
+            process_request_json(Arc::clone(&engine), &sel, Duration::from_secs(2)).await.status,
+            "success"
+        );
+
+        let val = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "req-11",
+            "operation": "google_validate_folder",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "folder_id": "fld_builder_01",
+                "can_read": true,
+                "can_create": true,
+                "can_update": true,
+                "trashed": false
+            }
+        })
+        .to_string();
+        assert_eq!(
+            process_request_json(Arc::clone(&engine), &val, Duration::from_secs(2)).await.status,
+            "success"
+        );
+
+        let init = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "req-12",
+            "operation": "google_initialize_folder",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "folder_id": "fld_builder_01",
+                "cuprum_root_id": "fld_cuprum_root",
+                "subfolders": { "registry": "fld_reg_01" }
+            }
+        })
+        .to_string();
+        assert_eq!(
+            process_request_json(Arc::clone(&engine), &init, Duration::from_secs(2)).await.status,
+            "success"
+        );
+
+        let gsync = serde_json::json!({
+            "protocol_version": "1.0",
+            "request_id": "req-13",
+            "operation": "google_sync_now",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "folder_id": "fld_builder_01",
+                "uploaded_count": 1,
+                "conflicts": [{
+                    "logical_path": "registry/electronics-tools.json",
+                    "drive_file_id": "file_abc",
+                    "local_sha256": "111",
+                    "remote_sha256": "222",
+                    "preserved_remote_path": "electronics-tools.remote_conflict.json"
+                }]
+            }
+        })
+        .to_string();
+        assert_eq!(
+            process_request_json(Arc::clone(&engine), &gsync, Duration::from_secs(2)).await.status,
+            "success"
+        );
+
+        let st = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "req-14",
+                "operation": "google_sync_status",
+                "payload": { "environment": "prod" }
+            })
+            .to_string(),
+            Duration::from_secs(2),
+        )
+        .await;
+        let st_data = st.data.unwrap();
+        assert_eq!(st_data["unresolved_conflicts"], 1);
+        let cid = st_data["conflicts"][0]["conflict_id"].as_str().unwrap().to_string();
+
+        assert_eq!(
+            process_request_json(
+                Arc::clone(&engine),
+                &serde_json::json!({
+                    "protocol_version": "1.0",
+                    "request_id": "req-15",
+                    "operation": "google_resolve_conflict",
+                    "payload": { "environment": "prod", "conflict_id": cid, "resolution": "keep_both" }
+                })
+                .to_string(),
+                Duration::from_secs(2),
+            )
+            .await
+            .status,
+            "success"
+        );
+
+        assert_eq!(
+            process_request_json(
+                Arc::clone(&engine),
+                &serde_json::json!({
+                    "protocol_version": "1.0",
+                    "request_id": "req-16",
+                    "operation": "google_revoke_access",
+                    "payload": { "environment": "prod", "account_email": "builder@example.com" }
+                })
+                .to_string(),
+                Duration::from_secs(2),
+            )
+            .await
+            .status,
             "success"
         );
     }

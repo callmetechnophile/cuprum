@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import http.server
 import json
+import secrets
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import webbrowser
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -67,10 +71,22 @@ class GoogleDriveV3Backend:
         except urllib.error.URLError as exc:
             raise TransientDriveError(f"Network error talking to Google Drive API: {exc.reason}") from exc
 
+    def get_authenticated_user(self, token: OAuthTokenBundle) -> dict[str, Any]:
+        """Retrieves authenticated Google account email and displayName via Drive v3 about endpoint."""
+        fields = urllib.parse.quote("user(displayName,emailAddress,permissionId)")
+        url = f"{DRIVE_API_V3}/about?fields={fields}"
+        data = json.loads(self._request("GET", url, token).decode("utf-8"))
+        user = data.get("user", {})
+        return {
+            "email_address": user.get("emailAddress"),
+            "display_name": user.get("displayName"),
+            "permission_id": user.get("permissionId"),
+        }
+
     def get_folder_metadata(self, token: OAuthTokenBundle, folder_id: str) -> RemoteFolderMetadata:
         validate_folder_id(folder_id)
         fields = urllib.parse.quote(
-            "id,name,mimeType,capabilities(canListChildren,canAddChildren,canEdit,canDelete)"
+            "id,name,mimeType,trashed,capabilities(canListChildren,canAddChildren,canEdit,canDelete)"
         )
         url = f"{DRIVE_API_V3}/files/{urllib.parse.quote(folder_id)}?fields={fields}&supportsAllDrives=true"
         data = json.loads(self._request("GET", url, token).decode("utf-8"))
@@ -87,6 +103,7 @@ class GoogleDriveV3Backend:
             name=data.get("name", ""),
             mime_type=data.get("mimeType", ""),
             capabilities=caps,
+            trashed=bool(data.get("trashed", False)),
         )
 
     def list_folder_children(self, token: OAuthTokenBundle, folder_id: str) -> list[dict[str, Any]]:
@@ -109,13 +126,25 @@ class GoogleDriveV3Backend:
                 break
         return items
 
-    def ensure_subfolder(self, token: OAuthTokenBundle, parent_id: str, name: str) -> str:
+    def ensure_subfolder(
+        self,
+        token: OAuthTokenBundle,
+        parent_id: str,
+        name: str,
+        *,
+        case_insensitive: bool = False,
+    ) -> str:
         validate_folder_id(parent_id)
         children = sorted(
             [
                 c
                 for c in self.list_folder_children(token, parent_id)
-                if c.get("name") == name and c.get("mimeType") == DRIVE_FOLDER_MIME
+                if c.get("mimeType") == DRIVE_FOLDER_MIME
+                and (
+                    c.get("name", "").lower() == name.lower()
+                    if case_insensitive
+                    else c.get("name") == name
+                )
             ],
             key=lambda c: str(c.get("id", "")),
         )
@@ -372,6 +401,122 @@ class GoogleDriveV3Backend:
         )
 
 
+class LocalGooglePickerFlow:
+    """Hosts an ephemeral loopback Google Picker UI so the user grants drive.file access to a folder."""
+
+    def __init__(self, *, app_id: str, developer_key: str | None = None) -> None:
+        self.app_id = app_id
+        self.developer_key = developer_key
+
+    def build_picker_html(self, *, access_token: str, csrf_state: str) -> str:
+        dev_key_line = f".setDeveloperKey({json.dumps(self.developer_key)})" if self.developer_key else ""
+        return f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Cuprum - Select Google Drive Folder</title>
+<script src="https://apis.google.com/js/api.js"></script></head>
+<body style="font-family:sans-serif;padding:24px;">
+<h2>Cuprum Google Drive Folder Selection</h2>
+<p id="status">Opening Google Picker...</p>
+<script>
+const ACCESS_TOKEN = {json.dumps(access_token)};
+const CSRF_STATE = {json.dumps(csrf_state)};
+function onPickerApiLoad() {{
+  const view = new google.picker.DocsView(google.picker.ViewId.FOLDERS)
+    .setIncludeFolders(true)
+    .setSelectFolderEnabled(true);
+  const picker = new google.picker.PickerBuilder()
+    .addView(view)
+    .setAppId({json.dumps(self.app_id)})
+    {dev_key_line}
+    .setOAuthToken(ACCESS_TOKEN)
+    .setCallback(async (data) => {{
+      if (data.action === google.picker.Action.PICKED) {{
+        const doc = data.docs[0];
+        await fetch('/selected', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ state: CSRF_STATE, folder_id: doc.id, name: doc.name }})
+        }});
+        document.getElementById('status').textContent = 'Folder selected (' + doc.name + '). You may close this window.';
+      }} else if (data.action === google.picker.Action.CANCEL) {{
+        await fetch('/selected', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ state: CSRF_STATE, cancelled: true }})
+        }});
+        document.getElementById('status').textContent = 'Folder selection cancelled.';
+      }}
+    }})
+    .build();
+  picker.setVisible(true);
+}}
+gapi.load('picker', {{ callback: onPickerApiLoad }});
+</script></body></html>"""
+
+    def run_picker(
+        self,
+        token: OAuthTokenBundle,
+        *,
+        timeout_seconds: float = 180.0,
+        open_browser: bool = True,
+        on_ready: Any | None = None,
+    ) -> dict[str, Any]:
+        if token.is_expired():
+            raise TokenExpiredError("Cannot open Google Picker with an expired access token.")
+        csrf_state = secrets.token_urlsafe(24)
+        html_payload = self.build_picker_html(access_token=token.access_token, csrf_state=csrf_state).encode("utf-8")
+        result_box: dict[str, Any] = {}
+        done = threading.Event()
+
+        class _PickerHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(html_payload)
+
+            def do_POST(self) -> None:  # noqa: N802
+                length = int(self.headers.get("Content-Length", "0"))
+                raw = self.rfile.read(length)
+                data = json.loads(raw.decode("utf-8"))
+                result_box.update(data)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+                done.set()
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), _PickerHandler)
+        port = server.server_address[1]
+        picker_url = f"http://localhost:{port}/picker"
+        srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        srv_thread.start()
+        try:
+            if on_ready is not None:
+                on_ready(picker_url)
+            if open_browser:
+                webbrowser.open(picker_url)
+            if not done.wait(timeout_seconds):
+                raise RuntimeError("Timed out waiting for Google Picker folder selection.")
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        if result_box.get("state") != csrf_state:
+            raise DriveAccessDeniedError("Google Picker callback CSRF state mismatch.")
+        if result_box.get("cancelled"):
+            raise DriveAccessDeniedError("Google Picker folder selection was cancelled by the builder.")
+        folder_id = str(result_box.get("folder_id", ""))
+        validate_folder_id(folder_id)
+        return {
+            "folder_id": folder_id,
+            "folder_name": str(result_box.get("name", "Cuprum")),
+            "folder_url": f"https://drive.google.com/drive/folders/{folder_id}",
+        }
+
+
 @dataclass
 class _MockFolderNode:
     folder_id: str
@@ -379,18 +524,21 @@ class _MockFolderNode:
     parent_id: str | None
     capabilities: FolderCapabilities
     accessible: bool = True
+    trashed: bool = False
+    owner_email: str | None = None
     mime_type: str = DRIVE_FOLDER_MIME
 
 
 class StatefulMockDriveBackend:
     """In-memory Drive API v3 simulator enforcing folder-scoped queries, stable file IDs, and ACLs."""
 
-    def __init__(self, page_size: int = 2) -> None:
+    def __init__(self, page_size: int = 2, default_user_email: str = "builder@example.com") -> None:
         self.folders: dict[str, _MockFolderNode] = {}
         self.files_by_id: dict[str, RemoteDriveFile] = {}
         self.probes_created: list[str] = []
         self.probes_deleted: list[str] = []
         self.page_size = page_size
+        self.default_user_email = default_user_email
         self.global_list_called = False
 
     def add_folder(
@@ -404,6 +552,8 @@ class StatefulMockDriveBackend:
         can_update: bool = True,
         can_delete: bool = True,
         accessible: bool = True,
+        trashed: bool = False,
+        owner_email: str | None = None,
     ) -> None:
         self.folders[folder_id] = _MockFolderNode(
             folder_id=folder_id,
@@ -416,11 +566,28 @@ class StatefulMockDriveBackend:
                 can_delete=can_delete,
             ),
             accessible=accessible,
+            trashed=trashed,
+            owner_email=owner_email,
         )
 
     def _require_valid_token(self, token: OAuthTokenBundle) -> None:
         if not token.access_token or token.is_expired():
             raise TokenExpiredError("OAuth2 access token is expired or invalid.")
+
+    def _check_owner(self, token: OAuthTokenBundle, node: _MockFolderNode) -> None:
+        if node.owner_email and token.account_email and node.owner_email.lower() != token.account_email.lower():
+            raise DriveAccessDeniedError(
+                f"Cross-account access denied on folder `{node.folder_id}`."
+            )
+
+    def get_authenticated_user(self, token: OAuthTokenBundle) -> dict[str, Any]:
+        self._require_valid_token(token)
+        email = token.account_email or self.default_user_email
+        return {
+            "email_address": email,
+            "display_name": token.display_name or email.split("@", 1)[0],
+            "permission_id": f"perm_{hashlib.sha256(email.encode()).hexdigest()[:10]}",
+        }
 
     def get_folder_metadata(self, token: OAuthTokenBundle, folder_id: str) -> RemoteFolderMetadata:
         self._require_valid_token(token)
@@ -428,6 +595,7 @@ class StatefulMockDriveBackend:
         node = self.folders.get(folder_id)
         if node is None or not node.accessible:
             raise DriveAccessDeniedError(f"Drive folder `{folder_id}` does not exist or is inaccessible (403/404).")
+        self._check_owner(token, node)
         return RemoteFolderMetadata(
             folder_id=node.folder_id,
             name=node.name,
@@ -439,6 +607,7 @@ class StatefulMockDriveBackend:
                 can_delete=node.capabilities.can_delete,
                 is_folder=node.mime_type == DRIVE_FOLDER_MIME,
             ),
+            trashed=node.trashed,
         )
 
     def list_folder_children(self, token: OAuthTokenBundle, folder_id: str) -> list[dict[str, Any]]:
@@ -447,22 +616,37 @@ class StatefulMockDriveBackend:
         node = self.folders.get(folder_id)
         if node is None or not node.accessible or not node.capabilities.can_read:
             raise DriveAccessDeniedError(f"Cannot list children of folder `{folder_id}`.")
+        self._check_owner(token, node)
         items: list[dict[str, Any]] = []
         for f in self.folders.values():
-            if f.parent_id == folder_id:
+            if f.parent_id == folder_id and not f.trashed:
                 items.append({"id": f.folder_id, "name": f.name, "mimeType": DRIVE_FOLDER_MIME})
         for rf in self.files_by_id.values():
             if rf.parent_id == folder_id:
                 items.append({"id": rf.file_id, "name": rf.name, "mimeType": rf.mime_type})
         return items
 
-    def ensure_subfolder(self, token: OAuthTokenBundle, parent_id: str, name: str) -> str:
+    def ensure_subfolder(
+        self,
+        token: OAuthTokenBundle,
+        parent_id: str,
+        name: str,
+        *,
+        case_insensitive: bool = False,
+    ) -> str:
         self._require_valid_token(token)
         parent = self.folders.get(parent_id)
         if parent is None or not parent.accessible:
             raise DriveAccessDeniedError(f"Parent folder `{parent_id}` is inaccessible.")
+        self._check_owner(token, parent)
         existing = sorted(
-            [f for f in self.folders.values() if f.parent_id == parent_id and f.name == name],
+            [
+                f
+                for f in self.folders.values()
+                if f.parent_id == parent_id
+                and not f.trashed
+                and (f.name.lower() == name.lower() if case_insensitive else f.name == name)
+            ],
             key=lambda f: f.folder_id,
         )
         if existing:
@@ -478,6 +662,7 @@ class StatefulMockDriveBackend:
             can_create=parent.capabilities.can_create,
             can_update=parent.capabilities.can_update,
             can_delete=parent.capabilities.can_delete,
+            owner_email=parent.owner_email,
         )
         return new_id
 

@@ -1,4 +1,12 @@
-//! Authoritative Cuprum core engine composing registry, policy, execution, storage, and scheduling.
+//! Authoritative Cuprum core engine composing registry, policy, execution, storage, Drive, and scheduling.
+
+pub mod drive;
+
+pub use drive::{
+    ensure_no_secret_fields, DriveAccountStatus, DriveConflictRecord, DriveControlError,
+    DriveControlStore, DriveFolderBinding, DriveSyncAuditRecord, DriveSyncStatusReport,
+    IncomingConflictInput,
+};
 
 use colab_manager::ColabCapabilities;
 use container_manager::{
@@ -46,6 +54,8 @@ pub enum CoreError {
     Scheduler(#[from] SchedulerError),
     #[error(transparent)]
     Security(#[from] SecurityError),
+    #[error(transparent)]
+    Drive(#[from] DriveControlError),
     #[error("no pending routing decision found for job `{0}`")]
     PendingDecisionNotFound(Uuid),
 }
@@ -57,26 +67,15 @@ pub struct WorkloadAnalysisOutcome {
     pub resolution: ResolutionPlan,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DriveSyncAuditRecord {
-    pub sync_id: Uuid,
-    pub direction: String,
-    pub folder_id: Option<String>,
-    pub uploaded_count: usize,
-    pub downloaded_count: usize,
-    pub conflict_count: usize,
-    pub recorded_at: String,
-}
-
 pub struct CuprumEngine {
     pub registry: RegistryStore,
     pub storage: StorageManager,
     pub containers: ContainerManager,
     pub scheduler: SchedulerEngine,
     pub telemetry: TelemetryLog,
+    pub drive_store: DriveControlStore,
     pending_decisions: HashMap<Uuid, (String, RoutingDecision)>,
     provenance_records: HashMap<Uuid, ExecutionProvenance>,
-    drive_sync_history: Vec<DriveSyncAuditRecord>,
     colab_caps: ColabCapabilities,
 }
 
@@ -88,7 +87,9 @@ impl CuprumEngine {
     ) -> Result<Self, CoreError> {
         let registry = RegistryStore::from_json_file(manifest_path, sqlite_db_path)?;
         let jobs_db_path = sqlite_db_path.map(|p| p.with_file_name("cuprum_jobs.sqlite"));
+        let drive_db_path = sqlite_db_path.map(|p| p.with_file_name("cuprum_drive.sqlite"));
         let mut scheduler = SchedulerEngine::open(jobs_db_path.as_deref())?;
+        let drive_store = DriveControlStore::open(drive_db_path.as_deref())?;
         let recovered = scheduler.recover_interrupted_jobs()?;
 
         let mut telemetry = TelemetryLog::new();
@@ -108,9 +109,9 @@ impl CuprumEngine {
             containers: ContainerManager::new(),
             scheduler,
             telemetry,
+            drive_store,
             pending_decisions: HashMap::new(),
             provenance_records: HashMap::new(),
-            drive_sync_history: Vec::new(),
             colab_caps: ColabCapabilities::default(),
         })
     }
@@ -326,11 +327,24 @@ impl CuprumEngine {
                 "conflicts": audit.conflict_count,
             }),
         );
-        self.drive_sync_history.push(audit);
+        let _ = self.drive_store.record_sync_run(
+            "prod",
+            audit.account_email.as_deref(),
+            &audit.direction,
+            audit.folder_id.as_deref(),
+            audit.uploaded_count,
+            audit.downloaded_count,
+            0,
+            0,
+            &audit.sync_status,
+            audit.error_message.as_deref(),
+            &[],
+            false,
+        );
     }
 
-    pub fn drive_sync_history(&self) -> &[DriveSyncAuditRecord] {
-        &self.drive_sync_history
+    pub fn drive_sync_history(&self) -> Vec<DriveSyncAuditRecord> {
+        self.drive_store.sync_history("prod", 50).unwrap_or_default()
     }
 
     pub fn export_registry_json(&self) -> Result<String, CoreError> {
