@@ -20,14 +20,20 @@ sys.path.insert(0, str(ROOT_DIR))
 sys.path.insert(0, str(ROOT_DIR / "interfaces" / "python"))
 sys.path.insert(0, str(ROOT_DIR / "adapters" / "google-colab"))
 
-from cuprum_api.diagnostics import inspect_wsl_state  # noqa: E402
+import json
 
 
 def _has_debian13_wsl() -> bool:
     if os.name != "nt":
         return False
-    wsl = inspect_wsl_state()
-    return wsl.state == "ready" and wsl.debian_status == "compatible"
+    cuprum_exe = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum.exe"
+    if not cuprum_exe.exists():
+        return False
+    res = subprocess.run([str(cuprum_exe), "doctor"], capture_output=True, text=True, check=False)
+    if res.returncode != 0:
+        return False
+    wsl = json.loads(res.stdout).get("host", {}).get("wsl", {})
+    return wsl.get("state") == "ready" and wsl.get("debian_status") == "compatible"
 
 
 def test_live_podman_and_buildah_integration(tmp_path: Path) -> None:

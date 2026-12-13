@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 2;
+pub const CURRENT_SCHEMA_VERSION: i64 = 3;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -180,6 +180,35 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(2);
+    }
+
+    if prev < 3 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS projects (
+                project_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL UNIQUE,
+                root_path TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                primary_tool_id TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS project_tools (
+                project_id TEXT NOT NULL,
+                tool_id TEXT NOT NULL,
+                associated_at TEXT NOT NULL,
+                PRIMARY KEY (project_id, tool_id)
+            );
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (3, 'projects, project_tools', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(3);
     }
 
     Ok(MigrationReport {

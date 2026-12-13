@@ -543,6 +543,37 @@ impl ContainerManager {
         };
         repo_root.join("environments").join(folder).join("Containerfile")
     }
+
+    pub fn render_storage_conf(
+        repo_root: &Path,
+        install_root: &Path,
+    ) -> Result<String, ContainerError> {
+        let tmpl_path = repo_root
+            .join("adapters")
+            .join("podman")
+            .join("storage.conf.template");
+        let template = std::fs::read_to_string(&tmpl_path).unwrap_or_else(|_| {
+            "[storage]\ndriver = \"overlay\"\ngraphroot = \"/mnt/d/Electronics/podman/storage\"\n".to_string()
+        });
+        let root_str = install_root.display().to_string().trim_end_matches('/').to_string();
+        Ok(template.replace("/mnt/d/Electronics", &root_str))
+    }
+
+    pub fn format_buildah_args(
+        category_image: &str,
+        containerfile: &Path,
+        context_dir: &Path,
+    ) -> Vec<String> {
+        vec![
+            "buildah".to_string(),
+            "bud".to_string(),
+            "-f".to_string(),
+            containerfile.display().to_string(),
+            "-t".to_string(),
+            format!("localhost/{category_image}:latest"),
+            context_dir.display().to_string(),
+        ]
+    }
 }
 
 #[cfg(test)]

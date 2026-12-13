@@ -408,6 +408,7 @@ mod tests {
                 numerical_precision: Some("fp16".to_string()),
                 parallel_workers: Some(4),
                 gpu_requested: true,
+                ..Default::default()
             },
         );
         let local = LocalEnvironmentSnapshot {

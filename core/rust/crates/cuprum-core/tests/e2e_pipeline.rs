@@ -64,6 +64,7 @@ fn end_to_end_simulation_pipeline_storage_and_recovery() {
                 numerical_precision: Some("fp16".to_string()),
                 parallel_workers: Some(4),
                 gpu_requested: true,
+                ..Default::default()
             },
             true,
         )

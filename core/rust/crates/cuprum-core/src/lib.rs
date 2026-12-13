@@ -3,8 +3,11 @@
 pub mod backup;
 pub mod config;
 pub mod drive;
+pub mod external_adapter;
 pub mod installer;
 pub mod migrations;
+pub mod projects;
+pub mod provision;
 pub mod sessions;
 
 pub use backup::{
@@ -14,8 +17,13 @@ pub use backup::{
 pub use config::{ConfigError, WorkspaceLayoutConfig};
 pub use drive::{
     ensure_no_secret_fields, DriveAccountStatus, DriveConflictRecord, DriveControlError,
-    DriveControlStore, DriveFolderBinding, DriveSyncAuditRecord, DriveSyncStatusReport,
-    IncomingConflictInput,
+    DriveControlStore, DriveFolderBinding, DriveSyncAuditRecord, DriveSyncCheckpointRecord,
+    DriveSyncEntryRecord, DriveSyncStatusReport, IncomingConflictInput,
+};
+pub use external_adapter::{
+    invoke_with_rust_retry_policy, is_permitted_external_operation, validate_adapter_response,
+    ExternalAdapterBridge, ExternalAdapterError, ExternalAdapterRequest, ExternalAdapterResponse,
+    SubprocessPythonAdapter, ADAPTER_PROTOCOL_VERSION,
 };
 pub use installer::{
     ensure_tool_installed, get_tool_installation, inspect_tool_readiness, record_container_image,
@@ -24,6 +32,13 @@ pub use installer::{
 pub use migrations::{
     apply_migrations, backup_sqlite_before_migration, MigrationError, MigrationReport,
     CURRENT_SCHEMA_VERSION,
+};
+pub use projects::{
+    associate_project_tool, create_project, get_project, list_projects, ProjectError, ProjectRecord,
+};
+pub use provision::{
+    inspect_provision_status, install_missing_debian_packages, validate_rootfs_archive_for_wsl,
+    DebianProvisionStatus, ProvisionError,
 };
 pub use sessions::{
     get_provenance as get_sqlite_provenance, get_session, list_session_events,
@@ -35,7 +50,10 @@ use colab_manager::ColabCapabilities;
 use container_manager::{
     ContainerError, ContainerManager, ProcessExecutionResult, ResourceLimits,
 };
-use environment_engine::{discover_local_environment, LocalEnvironmentSnapshot};
+use environment_engine::{
+    discover_host_diagnostics, discover_local_environment, discover_workspace_info,
+    CuprumWorkspaceInfo, HostDiagnosticsReport, LocalEnvironmentSnapshot, WorkspaceError,
+};
 use execution_policy::{
     enforce_confirmation, evaluate_routing, ColabCapabilityInput, ExecutionConfirmation,
     PolicyError, RoutingDecision,
@@ -89,6 +107,14 @@ pub enum CoreError {
     Install(#[from] InstallError),
     #[error(transparent)]
     Backup(#[from] BackupError),
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    #[error(transparent)]
+    Provision(#[from] ProvisionError),
+    #[error(transparent)]
+    ExternalAdapter(#[from] ExternalAdapterError),
+    #[error(transparent)]
+    Workspace(#[from] WorkspaceError),
     #[error(transparent)]
     Sqlite(#[from] rusqlite::Error),
     #[error("no pending routing decision found for job `{0}`")]
@@ -169,13 +195,28 @@ impl CuprumEngine {
         let active_session = start_session(&state_conn, env_snap.debian_release.as_deref(), None)?;
         let recovered = scheduler.recover_interrupted_jobs()?;
 
-        let repo_root = manifest_path
+        let manifest_ancestor = manifest_path
             .parent()
             .and_then(|p| p.parent())
             .and_then(|p| p.parent())
-            .filter(|p| !p.as_os_str().is_empty())
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| PathBuf::from("."));
+            .filter(|p| !p.as_os_str().is_empty() && p.join("adapters").join("external_adapter.py").exists())
+            .map(Path::to_path_buf);
+
+        let repo_root = std::env::var_os("CUPRUM_HOME")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .filter(|p| p.join("adapters").join("external_adapter.py").exists())
+            .or(manifest_ancestor)
+            .or_else(|| discover_workspace_info(None, None, false).ok().map(|w| w.root))
+            .unwrap_or_else(|| {
+                manifest_path
+                    .parent()
+                    .and_then(|p| p.parent())
+                    .and_then(|p| p.parent())
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| PathBuf::from("."))
+            });
 
         let _ = record_activity_event(
             &state_conn,
@@ -741,6 +782,171 @@ impl CuprumEngine {
         serde_json::to_string_pretty(self.registry.registry())
             .map_err(|e| CoreError::Registry(RegistryError::Json(e)))
     }
+
+    pub fn host_diagnostics(&self) -> HostDiagnosticsReport {
+        discover_host_diagnostics(Some(&self.layout.workspace_root))
+    }
+
+    pub fn discover_workspace(&self) -> Result<CuprumWorkspaceInfo, CoreError> {
+        Ok(discover_workspace_info(None, Some(&self.repo_root), true)?)
+    }
+
+    pub fn create_project(
+        &mut self,
+        name: &str,
+        description: &str,
+        primary_tool_id: Option<&str>,
+    ) -> Result<ProjectRecord, CoreError> {
+        if let Some(tid) = primary_tool_id {
+            let _ = self.registry.get_tool(tid)?;
+        }
+        let rec = create_project(
+            &self.state_conn,
+            &self.layout,
+            name,
+            description,
+            primary_tool_id,
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "project-manager",
+            "project_created",
+            &format!("Created project `{}` at `{}`", rec.name, rec.root_path.display()),
+            &serde_json::to_value(&rec).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(rec)
+    }
+
+    pub fn list_projects(&self) -> Result<Vec<ProjectRecord>, CoreError> {
+        Ok(list_projects(&self.state_conn)?)
+    }
+
+    pub fn get_project(&self, name_or_id: &str) -> Result<Option<ProjectRecord>, CoreError> {
+        Ok(get_project(&self.state_conn, name_or_id)?)
+    }
+
+    pub fn associate_project_tool(
+        &mut self,
+        name_or_id: &str,
+        tool_id: &str,
+    ) -> Result<ProjectRecord, CoreError> {
+        let _ = self.registry.get_tool(tool_id)?;
+        let rec = associate_project_tool(&self.state_conn, name_or_id, tool_id)?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "project-manager",
+            "project_tool_associated",
+            &format!("Associated tool `{tool_id}` with project `{}`", rec.name),
+            &serde_json::json!({ "project_id": rec.project_id, "tool_id": tool_id }),
+        );
+        Ok(rec)
+    }
+
+    pub fn inspect_provision(&self) -> Result<DebianProvisionStatus, CoreError> {
+        Ok(inspect_provision_status(&self.repo_root, &self.layout)?)
+    }
+
+    /// Authoritative 8-step Rust orchestration for permitted Python external service operations.
+    pub fn invoke_external_service(
+        &mut self,
+        bridge: &dyn ExternalAdapterBridge,
+        service: &str,
+        operation: &str,
+        idempotent: bool,
+        payload: serde_json::Value,
+        timeout: Duration,
+        max_retries: usize,
+    ) -> Result<ExternalAdapterResponse, CoreError> {
+        // 1-2. Validate service boundary, secrets, and storage budget on uploads/sync
+        if service == "google_drive" && operation == "sync_bidirectional" {
+            let budget = self.storage_status();
+            if !budget.staging_allowed {
+                return Err(CoreError::Storage(StorageError::BudgetExceeded {
+                    used_bytes: budget.used_cache_bytes,
+                    requested_bytes: 0,
+                    limit_bytes: budget.budget_bytes,
+                }));
+            }
+        }
+
+        // 3-6. Execute Python external adapter with Rust retry control & response validation
+        let result = invoke_with_rust_retry_policy(
+            bridge,
+            service,
+            operation,
+            idempotent,
+            payload,
+            timeout,
+            max_retries,
+        );
+
+        // 7-8. Update SQLite state and log secret-redacted activity events without corrupting Rust on failure
+        match &result {
+            Ok(resp) => {
+                if service == "google_drive" && operation == "sync_bidirectional" {
+                    let uploaded = resp
+                        .data
+                        .get("uploaded_count")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as usize;
+                    let downloaded = resp
+                        .data
+                        .get("downloaded_count")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(0) as usize;
+                    let conflicts: Vec<IncomingConflictInput> = resp
+                        .data
+                        .get("conflicts")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok())
+                        .unwrap_or_default();
+                    let _ = self.drive_store.record_sync_run(
+                        "prod",
+                        resp.data.get("account_email").and_then(|v| v.as_str()),
+                        "bidirectional",
+                        resp.data.get("folder_id").and_then(|v| v.as_str()),
+                        uploaded,
+                        downloaded,
+                        0,
+                        0,
+                        if conflicts.is_empty() {
+                            "completed"
+                        } else {
+                            "completed_with_conflicts"
+                        },
+                        None,
+                        &conflicts,
+                        false,
+                    );
+                }
+                let _ = record_activity_event(
+                    &self.state_conn,
+                    &self.active_session.session_id,
+                    "info",
+                    "external-adapter",
+                    "external_service_succeeded",
+                    &format!("External service `{service}.{operation}` completed cleanly"),
+                    &serde_json::json!({ "service": service, "operation": operation }),
+                );
+            }
+            Err(err) => {
+                let _ = record_activity_event(
+                    &self.state_conn,
+                    &self.active_session.session_id,
+                    "error",
+                    "external-adapter",
+                    "external_service_failed",
+                    &format!("External service `{service}.{operation}` failed: {err}"),
+                    &serde_json::json!({ "service": service, "operation": operation }),
+                );
+            }
+        }
+
+        Ok(result?)
+    }
 }
 
 #[cfg(test)]
@@ -780,6 +986,7 @@ mod tests {
                     numerical_precision: Some("float64".to_string()),
                     parallel_workers: Some(2),
                     gpu_requested: false,
+                    ..Default::default()
                 },
                 false,
             )
@@ -984,6 +1191,187 @@ mod tests {
             evil_res,
             Err(CoreError::Backup(BackupError::UnsafeArchiveEntry { .. }))
         ));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    struct FlakyExternalBridge {
+        attempts: std::sync::atomic::AtomicUsize,
+        fail_first_retryable: bool,
+        leak_secret: bool,
+    }
+
+    impl ExternalAdapterBridge for FlakyExternalBridge {
+        fn invoke(
+            &self,
+            request: &ExternalAdapterRequest,
+            _timeout: Duration,
+        ) -> Result<ExternalAdapterResponse, ExternalAdapterError> {
+            let n = self
+                .attempts
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if self.fail_first_retryable && n == 0 {
+                return Ok(ExternalAdapterResponse {
+                    protocol_version: ADAPTER_PROTOCOL_VERSION.to_string(),
+                    request_id: request.request_id.clone(),
+                    status: "error".to_string(),
+                    data: serde_json::json!({}),
+                    error: Some(external_adapter::ExternalAdapterErrorBody {
+                        code: "TRANSIENT_429".to_string(),
+                        message: "rate limited".to_string(),
+                        retryable: true,
+                    }),
+                });
+            }
+            let data = if self.leak_secret {
+                serde_json::json!({"access_token": "secret-leak"})
+            } else {
+                serde_json::json!({"ok": true, "operation": request.operation})
+            };
+            Ok(ExternalAdapterResponse {
+                protocol_version: ADAPTER_PROTOCOL_VERSION.to_string(),
+                request_id: request.request_id.clone(),
+                status: "success".to_string(),
+                data,
+                error: None,
+            })
+        }
+    }
+
+    #[test]
+    fn rust_owns_projects_provision_and_strict_external_adapter_policy() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-strict-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_file = tmp.join("cuprum.sqlite");
+        let ws = tmp.join("ws");
+
+        let mut engine =
+            CuprumEngine::open(&manifest_path(), Some(&db_file), StorageUsage::default()).unwrap();
+        engine
+            .set_workspace_layout(WorkspaceLayoutConfig::from_root(&ws), true)
+            .unwrap();
+
+        // 1. Project lifecycle in Rust SQLite (schema v3)
+        let proj = engine
+            .create_project("mosfet-tcad", "2D planar MOSFET", Some("devsim"))
+            .expect("create project");
+        assert!(proj.root_path.exists());
+        assert_eq!(proj.associated_tools, vec!["devsim".to_string()]);
+        let updated = engine
+            .associate_project_tool("mosfet-tcad", "gmsh")
+            .expect("associate gmsh");
+        assert_eq!(
+            updated.associated_tools,
+            vec!["devsim".to_string(), "gmsh".to_string()]
+        );
+        assert_eq!(engine.list_projects().unwrap().len(), 1);
+
+        // 2. Provisioning refuses ISO import & gates privileged APT install
+        assert!(validate_rootfs_archive_for_wsl(Path::new("debian-13.iso")).is_err());
+        assert!(install_missing_debian_packages(&["skopeo".into()], &tmp, false).is_err());
+        let prov = engine.inspect_provision().expect("inspect provision");
+        assert!(!prov.storage_conf_preview.is_empty());
+
+        // 3. Disallowed local-system operation over external adapter boundary blocked
+        let good_bridge = FlakyExternalBridge {
+            attempts: std::sync::atomic::AtomicUsize::new(0),
+            fail_first_retryable: false,
+            leak_secret: false,
+        };
+        assert!(matches!(
+            engine.invoke_external_service(
+                &good_bridge,
+                "podman",
+                "run_container",
+                false,
+                serde_json::json!({}),
+                Duration::from_secs(2),
+                1
+            ),
+            Err(CoreError::ExternalAdapter(ExternalAdapterError::SecurityViolation(_)))
+        ));
+
+        // 4. Idempotent operation retried by Rust & succeeds on attempt 2
+        let retry_bridge = FlakyExternalBridge {
+            attempts: std::sync::atomic::AtomicUsize::new(0),
+            fail_first_retryable: true,
+            leak_secret: false,
+        };
+        let res = engine
+            .invoke_external_service(
+                &retry_bridge,
+                "google_drive",
+                "list_files",
+                true,
+                serde_json::json!({}),
+                Duration::from_secs(2),
+                2,
+            )
+            .expect("idempotent retry succeeds");
+        assert_eq!(res.status, "success");
+        assert_eq!(
+            retry_bridge.attempts.load(std::sync::atomic::Ordering::SeqCst),
+            2
+        );
+
+        // 5. Non-idempotent Colab execution MUST NOT be retried blindly
+        let non_idem_bridge = FlakyExternalBridge {
+            attempts: std::sync::atomic::AtomicUsize::new(0),
+            fail_first_retryable: true,
+            leak_secret: false,
+        };
+        let err = engine.invoke_external_service(
+            &non_idem_bridge,
+            "google_colab",
+            "execute_script",
+            false,
+            serde_json::json!({}),
+            Duration::from_secs(2),
+            3,
+        );
+        assert!(err.is_err());
+        assert_eq!(
+            non_idem_bridge.attempts.load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+
+        // 6. Response leaking secret is blocked
+        let leaky_bridge = FlakyExternalBridge {
+            attempts: std::sync::atomic::AtomicUsize::new(0),
+            fail_first_retryable: false,
+            leak_secret: true,
+        };
+        assert!(matches!(
+            engine.invoke_external_service(
+                &leaky_bridge,
+                "google_oauth",
+                "account_status",
+                true,
+                serde_json::json!({}),
+                Duration::from_secs(2),
+                1
+            ),
+            Err(CoreError::ExternalAdapter(ExternalAdapterError::SecurityViolation(_)))
+        ));
+
+        // 7. Missing Python external adapter degrades gracefully without breaking local workload ops
+        let missing_py = SubprocessPythonAdapter {
+            repo_root: tmp.join("missing_repo"),
+            python_bin: PathBuf::from("nonexistent_python"),
+        };
+        assert!(matches!(
+            engine.invoke_external_service(
+                &missing_py,
+                "google_drive",
+                "list_files",
+                true,
+                serde_json::json!({}),
+                Duration::from_secs(1),
+                1
+            ),
+            Err(CoreError::ExternalAdapter(ExternalAdapterError::Unavailable(_, _)))
+        ));
+        assert!(engine.get_tool("devsim").is_ok());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

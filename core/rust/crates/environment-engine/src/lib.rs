@@ -1,8 +1,87 @@
 //! Local host, WSL2/Debian, filesystem disk capacity, GPU, and container runtime discovery.
 
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use thiserror::Error;
+
+pub const REQUIRED_WORKSPACE_FILES: [&str; 3] = [
+    "registry/data/electronics-tools.json",
+    "registry/schema/tool-registry.schema.json",
+    "core/rust/Cargo.toml",
+];
+
+#[derive(Debug, Error)]
+pub enum WorkspaceError {
+    #[error("Cuprum workspace not found: {0}")]
+    NotFound(String),
+    #[error("Cuprum workspace validation failed: {0}")]
+    Validation(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CuprumWorkspaceInfo {
+    pub root: PathBuf,
+    pub source: String,
+    pub valid: bool,
+    pub missing_files: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PythonCandidateReport {
+    pub path: String,
+    pub is_windows_store_alias: bool,
+    pub executable_works: bool,
+    pub version: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UvDiagnostics {
+    pub uv_available: bool,
+    pub uv_version: Option<String>,
+    pub config_path: Option<String>,
+    pub config_valid: Option<bool>,
+    pub config_error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WslDistroInfo {
+    pub name: String,
+    pub version: Option<u32>,
+    pub base_path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WslDiagnostics {
+    pub wsl_exe_present: bool,
+    pub state: String,
+    pub wsl_version_output: Option<String>,
+    pub registered_distros: Vec<WslDistroInfo>,
+    pub debian_status: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostDiagnosticsReport {
+    pub os_platform: String,
+    pub architecture: String,
+    pub is_wsl2: bool,
+    pub debian_release: Option<String>,
+    pub disk_total_bytes: Option<u64>,
+    pub disk_available_bytes: Option<u64>,
+    pub git_available: bool,
+    pub git_version: Option<String>,
+    pub podman_available: bool,
+    pub podman_version: Option<String>,
+    pub buildah_available: bool,
+    pub buildah_version: Option<String>,
+    pub skopeo_available: bool,
+    pub skopeo_version: Option<String>,
+    pub python_interpreters: Vec<PythonCandidateReport>,
+    pub uv: UvDiagnostics,
+    pub wsl: WslDiagnostics,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GpuInfo {
@@ -348,6 +427,403 @@ fn probe_nvidia_smi() -> Option<GpuInfo> {
     })
 }
 
+pub fn discover_workspace_info(
+    explicit_root: Option<&Path>,
+    start_dir: Option<&Path>,
+    validate_files: bool,
+) -> Result<CuprumWorkspaceInfo, WorkspaceError> {
+    let (root, source) = if let Some(exp) = explicit_root {
+        if !exp.exists() {
+            return Err(WorkspaceError::NotFound(format!(
+                "Configured Cuprum workspace `{}` does not exist.",
+                exp.display()
+            )));
+        }
+        (exp.to_path_buf(), "explicit".to_string())
+    } else if let Some(env_home) = std::env::var_os("CUPRUM_HOME").filter(|v| !v.is_empty()) {
+        let p = PathBuf::from(env_home);
+        if !p.exists() {
+            return Err(WorkspaceError::NotFound(format!(
+                "CUPRUM_HOME points to missing directory `{}`.",
+                p.display()
+            )));
+        }
+        (p, "CUPRUM_HOME".to_string())
+    } else {
+        let base = start_dir
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        let git_root = Command::new("git")
+            .args(["-C", &base.display().to_string(), "rev-parse", "--show-toplevel"])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| PathBuf::from(String::from_utf8_lossy(&o.stdout).trim()))
+            .filter(|p| p.exists());
+
+        if let Some(gr) = git_root {
+            (gr, "git_root".to_string())
+        } else {
+            let mut found = None;
+            let mut cur = Some(base.as_path());
+            while let Some(d) = cur {
+                if d.join(".git").exists() && d.join("core").join("rust").join("Cargo.toml").exists() {
+                    found = Some(d.to_path_buf());
+                    break;
+                }
+                cur = d.parent();
+            }
+            match found {
+                Some(p) => (p, "git_root".to_string()),
+                None => {
+                    return Err(WorkspaceError::NotFound(
+                        "Unable to locate existing Cuprum Git repository; set CUPRUM_HOME.".to_string(),
+                    ));
+                }
+            }
+        }
+    };
+
+    let missing: Vec<String> = REQUIRED_WORKSPACE_FILES
+        .iter()
+        .filter(|rel| !root.join(rel).exists())
+        .map(|s| (*s).to_string())
+        .collect();
+    if validate_files && !missing.is_empty() {
+        return Err(WorkspaceError::Validation(format!(
+            "Workspace `{}` is missing required files: {}",
+            root.display(),
+            missing.join(", ")
+        )));
+    }
+    Ok(CuprumWorkspaceInfo {
+        root,
+        source,
+        valid: missing.is_empty(),
+        missing_files: missing,
+    })
+}
+
+pub fn validate_workspace_relative_path(
+    workspace_root: &Path,
+    rel: &Path,
+) -> Result<PathBuf, WorkspaceError> {
+    if rel.is_absolute() {
+        return Ok(rel.to_path_buf());
+    }
+    for comp in rel.components() {
+        if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
+            return Err(WorkspaceError::Validation(format!(
+                "Path `{}` escapes Cuprum workspace `{}`.",
+                rel.display(),
+                workspace_root.display()
+            )));
+        }
+    }
+    Ok(workspace_root.join(rel))
+}
+
+pub fn probe_python_executable(path: &Path) -> PythonCandidateReport {
+    let p_str = path.display().to_string();
+    let is_alias = p_str.contains("Microsoft\\WindowsApps") || p_str.contains("Microsoft/WindowsApps");
+    if !path.exists() {
+        return PythonCandidateReport {
+            path: p_str,
+            is_windows_store_alias: is_alias,
+            executable_works: false,
+            version: None,
+            error: Some("Executable path does not exist on disk".to_string()),
+        };
+    }
+    match Command::new(path).arg("--version").output() {
+        Ok(out) if out.status.success() => {
+            let ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            PythonCandidateReport {
+                path: p_str,
+                is_windows_store_alias: is_alias,
+                executable_works: !is_alias && !ver.is_empty(),
+                version: if ver.is_empty() { None } else { Some(ver) },
+                error: if is_alias {
+                    Some("Windows Store alias skipped".to_string())
+                } else {
+                    None
+                },
+            }
+        }
+        Ok(out) => PythonCandidateReport {
+            path: p_str,
+            is_windows_store_alias: is_alias,
+            executable_works: false,
+            version: None,
+            error: Some(
+                String::from_utf8_lossy(&out.stderr)
+                    .trim()
+                    .to_string(),
+            ),
+        },
+        Err(e) => PythonCandidateReport {
+            path: p_str,
+            is_windows_store_alias: is_alias,
+            executable_works: false,
+            version: None,
+            error: Some(e.to_string()),
+        },
+    }
+}
+
+pub fn inspect_uv_configuration(uv_config_path: Option<&Path>) -> UvDiagnostics {
+    let uv_ver = probe_command_version("uv", &["--version"]);
+    let uv_available = uv_ver.is_some();
+
+    let default_cfg = if cfg!(windows) {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .map(|p| p.join("uv").join("uv.toml"))
+    } else {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .map(|p| p.join(".config").join("uv").join("uv.toml"))
+    };
+    let cfg_path = uv_config_path.map(Path::to_path_buf).or(default_cfg);
+    let Some(cfg) = cfg_path.filter(|p| p.exists()) else {
+        return UvDiagnostics {
+            uv_available,
+            uv_version: uv_ver,
+            config_path: None,
+            config_valid: None,
+            config_error: None,
+        };
+    };
+
+    let cfg_display = cfg.display().to_string();
+    let raw = match std::fs::read_to_string(&cfg) {
+        Ok(s) => s,
+        Err(e) => {
+            return UvDiagnostics {
+                uv_available,
+                uv_version: uv_ver,
+                config_path: Some(cfg_display),
+                config_valid: Some(false),
+                config_error: Some(e.to_string()),
+            };
+        }
+    };
+
+    match raw.parse::<toml::Table>() {
+        Ok(tbl) => {
+            if tbl.contains_key("python-install-dir") {
+                UvDiagnostics {
+                    uv_available,
+                    uv_version: uv_ver,
+                    config_path: Some(cfg_display),
+                    config_valid: Some(false),
+                    config_error: Some(
+                        "Unsupported key `python-install-dir` in uv.toml (use UV_PYTHON_INSTALL_DIR).".to_string(),
+                    ),
+                }
+            } else {
+                UvDiagnostics {
+                    uv_available,
+                    uv_version: uv_ver,
+                    config_path: Some(cfg_display),
+                    config_valid: Some(true),
+                    config_error: None,
+                }
+            }
+        }
+        Err(e) => UvDiagnostics {
+            uv_available,
+            uv_version: uv_ver,
+            config_path: Some(cfg_display),
+            config_valid: Some(false),
+            config_error: Some(format!("TOML parse error: {e}")),
+        },
+    }
+}
+
+pub fn inspect_wsl_state() -> WslDiagnostics {
+    if !cfg!(windows) {
+        let debian_ok = Path::new("/etc/debian_version").exists();
+        return WslDiagnostics {
+            wsl_exe_present: false,
+            state: "not_applicable".to_string(),
+            wsl_version_output: None,
+            registered_distros: Vec::new(),
+            debian_status: if debian_ok { "compatible" } else { "missing" }.to_string(),
+            detail: "Running directly inside Linux environment.".to_string(),
+        };
+    }
+
+    let wsl_path = Path::new(r"C:\Windows\System32\wsl.exe");
+    let has_wsl = wsl_path.exists() || probe_command_version("where.exe", &["wsl.exe"]).is_some();
+    if !has_wsl {
+        return WslDiagnostics {
+            wsl_exe_present: false,
+            state: "not_installed".to_string(),
+            wsl_version_output: None,
+            registered_distros: Vec::new(),
+            debian_status: "missing".to_string(),
+            detail: "wsl.exe not found on Windows host.".to_string(),
+        };
+    }
+
+    let mut distros = Vec::new();
+    if let Ok(out) = Command::new("reg")
+        .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss", "/s"])
+        .output()
+    {
+        if out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let mut cur_name: Option<String> = None;
+            let mut cur_ver: Option<u32> = None;
+            let mut cur_base: Option<String> = None;
+            for line in text.lines() {
+                let trimmed = line.trim();
+                if trimmed.starts_with("HKEY_") {
+                    if let Some(n) = cur_name.take() {
+                        distros.push(WslDistroInfo {
+                            name: n,
+                            version: cur_ver.take(),
+                            base_path: cur_base.take(),
+                        });
+                    }
+                    cur_ver = None;
+                    cur_base = None;
+                } else if trimmed.starts_with("DistributionName") {
+                    cur_name = trimmed.split("REG_SZ").nth(1).map(|s| s.trim().to_string());
+                } else if trimmed.starts_with("BasePath") {
+                    cur_base = trimmed.split("REG_SZ").nth(1).map(|s| s.trim().to_string());
+                } else if trimmed.starts_with("Version") {
+                    if let Some(hex) = trimmed.split("REG_DWORD").nth(1) {
+                        let s = hex.trim().trim_start_matches("0x");
+                        cur_ver = u32::from_str_radix(s, 16).ok();
+                    }
+                }
+            }
+            if let Some(n) = cur_name {
+                distros.push(WslDistroInfo {
+                    name: n,
+                    version: cur_ver,
+                    base_path: cur_base,
+                });
+            }
+        }
+    }
+
+    let debian_status = if !distros.iter().any(|d| d.name.to_ascii_lowercase().starts_with("debian")) {
+        "missing"
+    } else if distros
+        .iter()
+        .any(|d| d.name.to_ascii_lowercase().starts_with("debian") && d.version == Some(2))
+    {
+        "compatible"
+    } else {
+        "incompatible"
+    }
+    .to_string();
+
+    match Command::new(if wsl_path.exists() { "C:\\Windows\\System32\\wsl.exe" } else { "wsl.exe" })
+        .args(["-l", "-v"])
+        .output()
+    {
+        Ok(out) => {
+            let clean_out = String::from_utf8_lossy(&out.stdout).replace('\0', "").trim().to_string();
+            let clean_err = String::from_utf8_lossy(&out.stderr).replace('\0', "").trim().to_string();
+            if out.status.success() {
+                WslDiagnostics {
+                    wsl_exe_present: true,
+                    state: "ready".to_string(),
+                    wsl_version_output: if clean_out.is_empty() { None } else { Some(clean_out) },
+                    registered_distros: distros,
+                    debian_status,
+                    detail: "WSL command responded normally.".to_string(),
+                }
+            } else {
+                let combined = format!("{clean_out} {clean_err}").to_ascii_lowercase();
+                WslDiagnostics {
+                    wsl_exe_present: true,
+                    state: if combined.contains("cannot find the path") {
+                        "installed_uninitialized"
+                    } else {
+                        "error"
+                    }
+                    .to_string(),
+                    wsl_version_output: Some(if clean_out.is_empty() { clean_err.clone() } else { clean_out.clone() }),
+                    registered_distros: distros,
+                    debian_status,
+                    detail: if clean_err.is_empty() { clean_out } else { clean_err },
+                }
+            }
+        }
+        Err(e) => WslDiagnostics {
+            wsl_exe_present: true,
+            state: "error".to_string(),
+            wsl_version_output: None,
+            registered_distros: distros,
+            debian_status,
+            detail: e.to_string(),
+        },
+    }
+}
+
+pub fn discover_host_diagnostics(anchor_path: Option<&Path>) -> HostDiagnosticsReport {
+    let anchor = anchor_path
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let disk = probe_filesystem_disk(&anchor);
+    let snap = discover_local_environment();
+    let git_ver = probe_command_version("git", &["--version"]);
+    let buildah_ver = probe_command_version("buildah", &["--version"]);
+    let skopeo_ver = probe_command_version("skopeo", &["--version"]);
+
+    let mut py_candidates = Vec::new();
+    if let Some(exp) = std::env::var_os("CUPRUM_PYTHON").filter(|v| !v.is_empty()) {
+        py_candidates.push(PathBuf::from(exp));
+    }
+    if Path::new("/opt/cuprum/venv/bin/python").exists() {
+        py_candidates.push(PathBuf::from("/opt/cuprum/venv/bin/python"));
+    }
+    if let Ok(which_out) = Command::new(if cfg!(windows) { "where.exe" } else { "which" })
+        .arg(if cfg!(windows) { "python" } else { "python3" })
+        .output()
+    {
+        if which_out.status.success() {
+            for line in String::from_utf8_lossy(&which_out.stdout).lines() {
+                let t = line.trim();
+                if !t.is_empty() {
+                    py_candidates.push(PathBuf::from(t));
+                }
+            }
+        }
+    }
+    py_candidates.sort();
+    py_candidates.dedup();
+    let python_interpreters = py_candidates
+        .iter()
+        .map(|p| probe_python_executable(p))
+        .collect();
+
+    HostDiagnosticsReport {
+        os_platform: snap.os_family,
+        architecture: snap.architecture,
+        is_wsl2: snap.is_wsl2,
+        debian_release: snap.debian_release,
+        disk_total_bytes: disk.total_bytes,
+        disk_available_bytes: disk.available_bytes,
+        git_available: git_ver.is_some(),
+        git_version: git_ver,
+        podman_available: snap.podman_available,
+        podman_version: snap.podman_version,
+        buildah_available: buildah_ver.is_some(),
+        buildah_version: buildah_ver,
+        skopeo_available: skopeo_ver.is_some(),
+        skopeo_version: skopeo_ver,
+        python_interpreters,
+        uv: inspect_uv_configuration(None),
+        wsl: inspect_wsl_state(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -374,5 +850,36 @@ mod tests {
             assert!(!missing.accessible);
             assert!(missing.error.is_some());
         }
+    }
+
+    #[test]
+    fn discovers_rust_workspace_and_detects_uv_toml_and_host_diagnostics() {
+        let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let repo_root = manifest_dir.join("..").join("..").join("..");
+        let ws = discover_workspace_info(None, Some(&manifest_dir), true).expect("discover repo");
+        assert!(ws.valid);
+        assert!(ws.root.exists());
+
+        let tmp = std::env::temp_dir().join(format!("cuprum-env-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&tmp);
+        let bad_uv = tmp.join("uv.toml");
+        std::fs::write(&bad_uv, "python-install-dir = \"D:/Packages/python\"\n").unwrap();
+        let uv_rep = inspect_uv_configuration(Some(&bad_uv));
+        assert_eq!(uv_rep.config_valid, Some(false));
+        assert!(uv_rep.config_error.unwrap_or_default().contains("python-install-dir"));
+
+        let broken_uv = tmp.join("broken_uv.toml");
+        std::fs::write(&broken_uv, "broken = [\n").unwrap();
+        assert_eq!(inspect_uv_configuration(Some(&broken_uv)).config_valid, Some(false));
+
+        let alias_rep = probe_python_executable(Path::new(r"C:\Users\x\AppData\Local\Microsoft\WindowsApps\python.exe"));
+        assert!(alias_rep.is_windows_store_alias);
+        assert!(!alias_rep.executable_works);
+
+        let host = discover_host_diagnostics(Some(&repo_root));
+        assert!(!host.architecture.is_empty());
+        assert!(host.disk_total_bytes.unwrap_or(0) > 0);
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -4,20 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cuprum-api"
-version = "0.1.0"
-description = "Python API, CLI, and cloud data adapters for the Cuprum electronics engineering platform"
+version = "0.2.0"
+description = "External Google OAuth, Drive API v3, and Colab CLI adapters invoked by Rust core"
 requires-python = ">=3.11"
 dependencies = [
   "jsonschema>=4.20",
   "PyYAML>=6.0",
 ]
 
-[project.scripts]
-cuprum = "cli.main:main"
-
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["cuprum_api*", "cli*"]
+include = ["cuprum_api*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "../../tests/unit", "../../tests/security"]

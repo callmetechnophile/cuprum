@@ -20,20 +20,21 @@ sys.path.insert(0, str(ROOT_DIR))
 sys.path.insert(0, str(ROOT_DIR / "interfaces" / "python"))
 sys.path.insert(0, str(ROOT_DIR / "adapters" / "google-drive"))
 
-from cli.main import main as cli_main  # noqa: E402
 from cuprum_api import (  # noqa: E402
     DRIVE_FILE_SCOPE,
-    CuprumClient,
     DriveAccessDeniedError,
+    DriveAdapter,
     DriveFolderNotFoundError,
     DriveInsufficientPermissionsError,
     LoopbackOAuthFlow,
     OAuth2ClientConfig,
     OAuthTokenBundle,
     WindowsDpapiCredentialStore,
+    authorize_folder_via_picker,
+    PickerSelectionGrant,
 )
 from cuprum_api.authentication import AuthenticationError, TokenExpiredError  # noqa: E402
-from cuprum_api.ipc import IpcTransportError  # noqa: E402
+from cuprum_api.ipc import IpcTransportError, UnixSocketTransport, WindowsNamedPipeTransport  # noqa: E402
 from google_drive_v3 import LocalGooglePickerFlow, StatefulMockDriveBackend  # noqa: E402
 
 
@@ -274,21 +275,38 @@ def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_
         backend = StatefulMockDriveBackend(default_user_email="alice@example.com")
         backend.add_folder("fld_alice_drive_9", "Work", owner_email="alice@example.com")
         cred_store = WindowsDpapiCredentialStore(tmp_path / "creds", allow_linux_file_fallback=True)
-        client_kwargs = {"pipe_name": endpoint} if os.name == "nt" else {"socket_path": endpoint}
-        client = CuprumClient(
-            **client_kwargs,
-            drive_backend=backend,
+        transport: Any = (
+            WindowsNamedPipeTransport(endpoint) if os.name == "nt" else UnixSocketTransport(endpoint)
+        )
+        cuprum_bin = (
+            ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum.exe"
+            if os.name == "nt"
+            else next(
+                p
+                for p in (
+                    Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprum"),
+                    Path("/usr/local/bin/cuprum"),
+                    ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum",
+                )
+                if p.exists()
+            )
+        )
+        adapter = DriveAdapter(
+            backend=backend,
             credential_store=cred_store,
-            drive_state_path=tmp_path / "py_drive_sync.json",
-            drive_config_path=tmp_path / "py_drive_cfg.yaml",
+            state_path=tmp_path / "py_drive_sync.json",
+            config_path=tmp_path / "py_drive_cfg.yaml",
         )
 
         # 1. Local-only Cuprum continues working even when Drive is disconnected
-        assert client.health()["status"] == "ok"
-        assert client.google_account_status()["connected"] is False
+        assert transport.call("health_check")["status"] == "ok"
+        assert transport.call("google_account_status", {"environment": "prod"})["connected"] is False
 
         # 2. Authenticate Alice via Rust google_auth_start -> google_auth_complete
-        started = client.google_auth_start(client_id_configured=True)
+        started = transport.call(
+            "google_auth_start",
+            {"environment": "prod", "scopes": [DRIVE_FILE_SCOPE], "client_id_configured": True},
+        )
         alice_tok = OAuthTokenBundle(
             access_token="tok-alice-live",
             refresh_token="ref-alice-live",
@@ -296,18 +314,64 @@ def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_
             display_name="Alice Engineer",
             picker_granted_folder_ids=("fld_alice_drive_9",),
         )
-        acct = client.google_auth_complete(alice_tok, session_id=started["session_id"])
+        cred_store.save_token("default", alice_tok)
+        acct = transport.call(
+            "google_auth_complete",
+            {
+                "environment": "prod",
+                "session_id": started["session_id"],
+                "account_email": alice_tok.account_email,
+                "display_name": alice_tok.display_name,
+                "scopes": list(alice_tok.scopes),
+                "has_refresh_token": True,
+                "credential_store_backend": "windows_dpapi",
+            },
+        )
         assert acct["connected"] is True
         assert acct["account_email"] == "alice@example.com"
         assert "access_token" not in json.dumps(acct)
 
         # 3. Connect & initialize Cuprum/ via Rust google_select/validate/initialize_folder
-        res_conn = client.google_connect_folder(
-            "https://drive.google.com/drive/folders/fld_alice_drive_9",
-            sync_projects=True,
-            sync_results=True,
+        folder_url = "https://drive.google.com/drive/folders/fld_alice_drive_9"
+        transport.call(
+            "google_select_folder",
+            {
+                "environment": "prod",
+                "account_email": "alice@example.com",
+                "folder_id": "fld_alice_drive_9",
+                "folder_name": "Work",
+                "folder_url": folder_url,
+                "selection_method": "picker",
+            },
         )
-        assert res_conn["rust_binding"]["initialized"] is True
+        conn_res = adapter.connect_folder(folder_url, sync_projects=True, sync_results=True)
+        caps = conn_res.config.capabilities
+        transport.call(
+            "google_validate_folder",
+            {
+                "environment": "prod",
+                "account_email": "alice@example.com",
+                "folder_id": conn_res.config.folder_id,
+                "can_read": caps.can_read,
+                "can_create": caps.can_create,
+                "can_update": caps.can_update,
+                "can_delete": caps.can_delete,
+                "trashed": False,
+            },
+        )
+        binding = transport.call(
+            "google_initialize_folder",
+            {
+                "environment": "prod",
+                "account_email": "alice@example.com",
+                "folder_id": conn_res.config.folder_id,
+                "cuprum_root_id": conn_res.config.cuprum_root_id,
+                "subfolders": conn_res.config.subfolders,
+                "sync_projects": True,
+                "sync_results": False,
+            },
+        )
+        assert binding["initialized"] is True
 
         # 4. Sync registry + projects, create conflict, record in Rust & resolve
         sync_root = tmp_path / "local_cuprum"
@@ -318,49 +382,109 @@ def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_
         (reg_dir / "electronics-tools.json").write_text('{"rev": 1}\n', encoding="utf-8")
         (proj_dir / "rf_amp.json").write_text('{"sim": "sparam"}\n', encoding="utf-8")
 
-        sync1 = client.google_sync_now(reg_dir, projects_dir=proj_dir)
-        assert sync1["rust_audit"]["uploaded_count"] == 2
+        sync_reg = adapter.sync_bidirectional(reg_dir, target_subfolder="registry")
+        sync_proj = adapter.sync_bidirectional(proj_dir, target_subfolder="projects")
+        rust_audit = transport.call(
+            "google_sync_now",
+            {
+                "environment": "prod",
+                "account_email": "alice@example.com",
+                "direction": "bidirectional",
+                "folder_id": "fld_alice_drive_9",
+                "uploaded_count": len(sync_reg["uploaded"]) + len(sync_proj["uploaded"]),
+                "downloaded_count": 0,
+                "sync_status": "completed",
+            },
+        )
+        assert rust_audit["uploaded_count"] == 2
 
-        # Simulate remote + local edit simultaneously -> preserve both + resolve
-        reg_sub_id = client.drive.folder_config.subfolders["registry"]  # type: ignore[union-attr]
+        # Simulate remote + local edit simultaneously -> preserve both + resolve in Rust
+        import hashlib
+
+        reg_sub_id = adapter.folder_config.subfolders["registry"]  # type: ignore[union-attr]
+        remote_bytes = b'{"rev": "remote"}\n'
         backend.upsert_file_in_folder(
             alice_tok,
             "electronics-tools.json",
-            b'{"rev": "remote"}\n',
-            "9" * 64,
+            remote_bytes,
+            hashlib.sha256(remote_bytes).hexdigest(),
             "1.0.2",
             folder_id=reg_sub_id,
         )
-        import hashlib
-
-        # Correct remote file sha inside backend
-        rf_id = next(iter(f.file_id for f in backend.files_by_id.values() if f.name == "electronics-tools.json"))
-        backend.files_by_id[rf_id].sha256 = hashlib.sha256(b'{"rev": "remote"}\n').hexdigest()
         (reg_dir / "electronics-tools.json").write_text('{"rev": "local"}\n', encoding="utf-8")
 
-        sync2 = client.google_sync_now(reg_dir)
-        assert sync2["rust_audit"]["conflict_count"] == 1
-        st = client.google_sync_status()
+        sync2 = adapter.sync_bidirectional(reg_dir, target_subfolder="registry")
+        rust_conflicts = [
+            {
+                "logical_path": f"registry/{c['name']}",
+                "drive_file_id": c.get("drive_file_id"),
+                "local_sha256": None,
+                "remote_sha256": None,
+                "preserved_remote_path": str(c.get("preserved_remote_copy", "")),
+            }
+            for c in sync2["conflicts"]
+        ]
+        audit2 = transport.call(
+            "google_sync_now",
+            {
+                "environment": "prod",
+                "account_email": "alice@example.com",
+                "direction": "bidirectional",
+                "folder_id": "fld_alice_drive_9",
+                "uploaded_count": 0,
+                "downloaded_count": 0,
+                "sync_status": "completed_with_conflicts",
+                "conflicts": rust_conflicts,
+            },
+        )
+        assert audit2["conflict_count"] == 1
+        st = transport.call("google_sync_status", {"environment": "prod"})
         assert st["unresolved_conflicts"] == 1
         cid = st["conflicts"][0]["conflict_id"]
-        resolved = client.google_resolve_conflict(cid, "keep_both", local_dir=reg_dir)
+        resolved = transport.call(
+            "google_resolve_conflict",
+            {"environment": "prod", "conflict_id": cid, "resolution": "keep_both"},
+        )
         assert resolved["resolved"] is True
 
         # 5. Cross-user isolation: switch to Bob, Bob cannot claim Alice's folder
-        client.google_auth_complete(
-            OAuthTokenBundle(
-                access_token="tok-bob",
-                refresh_token="ref-bob",
-                account_email="bob@example.com",
-                picker_granted_folder_ids=("fld_alice_drive_9",),
-            )
+        transport.call(
+            "google_auth_complete",
+            {
+                "environment": "prod",
+                "account_email": "bob@example.com",
+                "scopes": [DRIVE_FILE_SCOPE],
+                "has_refresh_token": True,
+                "credential_store_backend": "windows_dpapi",
+            },
         )
         with pytest.raises(IpcTransportError):
-            client.google_connect_folder("https://drive.google.com/drive/folders/fld_alice_drive_9")
+            transport.call(
+                "google_select_folder",
+                {
+                    "environment": "prod",
+                    "account_email": "bob@example.com",
+                    "folder_id": "fld_alice_drive_9",
+                    "folder_name": "Work",
+                    "folder_url": folder_url,
+                    "selection_method": "manual_url",
+                },
+            )
+        bob_tok = authorize_folder_via_picker(
+            OAuthTokenBundle(access_token="tok-bob", account_email="bob@example.com"),
+            PickerSelectionGrant(folder_id="fld_alice_drive_9", granted_by_picker=True),
+        )
+        cred_store.save_token("default", bob_tok)
+        with pytest.raises(DriveAccessDeniedError):
+            adapter.connect_folder(folder_url)
 
-        # 6. CLI status must never expose tokens
-        out = cli_main(["drive", "status"], client=client)
-        assert out == 0
+        # 6. Rust CLI `cuprum drive status` works & never exposes tokens
+        ep_flag = ["--pipe", endpoint] if os.name == "nt" else ["--socket", endpoint]
+        cli_out = subprocess.run(
+            [str(cuprum_bin), *ep_flag, "drive", "status"], capture_output=True, text=True, check=False
+        )
+        assert cli_out.returncode == 0
+        assert "access_token" not in cli_out.stdout
     finally:
         if proc is not None:
             proc.terminate()

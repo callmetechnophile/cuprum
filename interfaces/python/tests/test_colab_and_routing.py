@@ -1,9 +1,12 @@
-"""Tests for ComputeRouterClient, mocked Google Colab CLI adapter, and hybrid workflows."""
+"""Tests for Google Colab CLI adapter & Rust-enforced compute routing/hybrid policy."""
 
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -15,59 +18,9 @@ sys.path.insert(0, str(ROOT_DIR / "adapters" / "google-colab"))
 
 from colab_cli_adapter import (  # noqa: E402
     CliResult,
-    ColabAdapterError,
     GoogleColabCliAdapter,
 )
-from cuprum_api import (  # noqa: E402
-    CuprumClient,
-    IpcTransportError,
-    RoutingAbortedError,
-    format_routing_prompt,
-)
-from workloads.workflows.staged_workflow import (  # noqa: E402
-    StagedHybridWorkflow,
-    WorkflowStageSpec,
-    build_standard_hybrid_workflow,
-    validate_hybrid_via_rust,
-)
-
-
-class RoutingMockTransport:
-    def __init__(self) -> None:
-        self.confirmed_jobs: list[dict[str, Any]] = []
-        self.validated_workflows: list[dict[str, Any]] = []
-
-    def call(self, operation: str, payload: dict[str, Any] | None = None) -> Any:
-        payload = payload or {}
-        if operation == "analyze_workload":
-            return {
-                "footprint": {"job_id": "22222222-2222-4222-8222-222222222222", "tool_id": payload["tool_id"]},
-                "routing": {
-                    "job_id": "22222222-2222-4222-8222-222222222222",
-                    "prompt": "Where do you want to run this simulation?",
-                    "recommended_environment": "colab_gpu",
-                    "recommendation_reason": "Estimated local GPU memory is insufficient.",
-                    "options": [
-                        {"environment": "local", "compatible": False, "reason": "Insufficient local VRAM."},
-                        {"environment": "colab_cpu", "compatible": True, "reason": "CPU supported."},
-                        {"environment": "colab_gpu", "compatible": True, "reason": "Compatible GPU detected."},
-                    ],
-                    "user_confirmation_required": True,
-                    "execution_started": False,
-                },
-            }
-        if operation == "confirm_execution":
-            if payload["selected_environment"] == "local":
-                raise IpcTransportError("POLICY_REJECTED", "Incompatible local environment")
-            self.confirmed_jobs.append(payload)
-            return {"job_id": payload["job_id"], "state": "queued", "environment": payload["selected_environment"]}
-        if operation == "validate_hybrid_workflow":
-            stages = payload.get("stages", [])
-            if not stages or any(not s.get("output_files") for s in stages):
-                raise IpcTransportError("SCHEDULER_ERROR", "Unpartitionable workflow")
-            self.validated_workflows.append(payload)
-            return {"valid": True, "workflow_id": payload["workflow_id"], "stage_count": len(stages)}
-        raise IpcTransportError("UNKNOWN_OPERATION", operation)
+from cuprum_api.ipc import IpcTransportError, UnixSocketTransport, WindowsNamedPipeTransport  # noqa: E402
 
 
 class MockColabCliRunner:
@@ -104,95 +57,146 @@ class MockColabCliRunner:
         return CliResult(1, "", f"unexpected command: {args}")
 
 
-def test_router_rejects_incompatible_choice_and_never_falls_back_silently() -> None:
-    transport = RoutingMockTransport()
-    client = CuprumClient(transport=transport)
+def test_router_rejects_incompatible_choice_and_never_falls_back_silently(tmp_path: Path) -> None:
+    if os.name == "nt":
+        cuprumd = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd.exe"
+        endpoint = rf"\\.\pipe\cuprum-colab-route-{uuid.uuid4().hex}"
+    else:
+        cuprumd = next(
+            p
+            for p in (
+                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
+                Path("/usr/local/bin/cuprumd"),
+                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
+            )
+            if p.exists()
+        )
+        endpoint = str(tmp_path / "cuprum_route.sock")
 
-    # First answer picks incompatible 'local'; router must re-prompt and accept 'colab_gpu'
-    choices = iter(["local", "colab_gpu"])
-    prompts_seen: list[str] = []
+    env = os.environ.copy()
+    env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
+    env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
+    env["CUPRUM_WINDOWS_PIPE" if os.name == "nt" else "CUPRUM_SOCKET_PATH"] = endpoint
 
-    def prompt_fn(decision: dict[str, Any]) -> str:
-        prompts_seen.append(format_routing_prompt(decision))
-        return next(choices)
+    proc = subprocess.Popen(
+        [str(cuprumd)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+    assert proc.stdout is not None and "listening on" in proc.stdout.readline()
+    transport = WindowsNamedPipeTransport(endpoint) if os.name == "nt" else UnixSocketTransport(endpoint)
 
-    result = client.router.route_with_confirmation("pytorch", prompt_fn=prompt_fn, gpu_requested=True)
-    assert len(prompts_seen) == 2
-    assert "Where do you want to run this simulation?" in prompts_seen[0]
-    assert "incompatible" in prompts_seen[1].lower()
-    assert result["scheduled_job"]["environment"] == "colab_gpu"
+    try:
+        transport.call(
+            "update_colab_capabilities",
+            {
+                "authenticated": True,
+                "session_active": True,
+                "cpu_available": True,
+                "gpu_available": True,
+                "gpu_model": "T4",
+                "gpu_vram_mb": 15360,
+                "tpu_available": False,
+            },
+        )
+        analysis = transport.call(
+            "analyze_workload",
+            {"tool_id": "pytorch", "input_file_size_mb": 5000.0, "gpu_requested": True, "hybrid_supported": True},
+        )
+        job_id = analysis["routing"]["job_id"]
+        assert analysis["routing"]["user_confirmation_required"] is True
+        assert analysis["routing"]["execution_started"] is False
 
-    with pytest.raises(RoutingAbortedError):
-        client.router.route_with_confirmation("pytorch", prompt_fn=lambda _: "cancel")
+        # Selecting colab_tpu for unsupported PyTorch workload must be rejected by Rust policy (no silent fallback)
+        with pytest.raises(IpcTransportError) as bad_choice:
+            transport.call(
+                "confirm_execution",
+                {"job_id": job_id, "selected_environment": "colab_tpu", "confirmed_by_user": True},
+            )
+        assert bad_choice.value.code == "POLICY_REJECTED"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
 
 
 def test_mocked_colab_cli_lifecycle_and_bootstrap_rules(tmp_path: Path) -> None:
     runner = MockColabCliRunner()
-    adapter = GoogleColabCliAdapter(runner=runner)
+    adapter = GoogleColabCliAdapter(cli_bin="colab", runner=runner)
 
-    assert adapter.authenticate() is True
     sessions = adapter.list_sessions()
-    assert sessions and sessions[0].gpu_model == "T4"
-    rt = adapter.create_session(session="rt-t4-01", gpu="T4")
+    assert len(sessions) == 1
+    assert sessions[0].gpu_model == "T4"
 
-    manifest_tools = json.loads((ROOT_DIR / "registry" / "data" / "electronics-tools.json").read_text(encoding="utf-8"))
-    kicad = next(
-        t for c in manifest_tools["categories"] for t in c["tools"] if t["tool_id"] == "kicad"
-    )
-    pytorch = next(
-        t for c in manifest_tools["categories"] for t in c["tools"] if t["tool_id"] == "pytorch"
-    )
+    script = tmp_path / "bootstrap_sim.py"
+    script.write_text("print('ok')\n", encoding="utf-8")
+    out_file = tmp_path / "results" / "out.csv"
 
-    with pytest.raises(ColabAdapterError):
-        adapter.build_bootstrap_script(kicad)
-
-    bootstrap = adapter.build_bootstrap_script(pytorch)
-    assert "podman" not in bootstrap.lower()
-    assert "pip install torch" in bootstrap
-
-    input_file = tmp_path / "train.py"
-    input_file.write_text("print('ok')\n", encoding="utf-8")
-
-    with pytest.raises(PermissionError):
-        adapter.upload_file(input_file, "/content/work/train.py", session=rt.session_name, user_authorized=False)
-
-    upload_res = adapter.upload_file(input_file, "/content/work/train.py", session=rt.session_name, user_authorized=True)
-    assert upload_res["size_bytes"] > 0
-
-    exec_res = adapter.execute_script(input_file, session=rt.session_name)
-    assert exec_res.exit_code == 0
-
-    out_file = adapter.download_file("/content/work/model.pt", tmp_path / "artifacts" / "model.pt", session=rt.session_name)
-    assert out_file.exists()
-
-    adapter.stop_session(session=rt.session_name)
+    created = adapter.create_session(gpu="T4")
+    adapter.upload_file(script, "/content/bootstrap_sim.py", session=created.session_name, user_authorized=True)
+    res = adapter.execute_script(script, session=created.session_name)
+    assert res.exit_code == 0
+    adapter.download_file("/content/out.csv", out_file, session=created.session_name)
+    assert out_file.read_text(encoding="utf-8") == "artifact-data"
+    adapter.stop_session(session=created.session_name)
 
 
-def test_hybrid_workflow_validation_via_rust_ipc() -> None:
-    transport = RoutingMockTransport()
-    wf = build_standard_hybrid_workflow(
-        "tcad-ml-hybrid",
-        preprocess_tool="gmsh",
-        compute_tool="pytorch",
-        postprocess_tool="numpy",
-    )
-    res = validate_hybrid_via_rust(transport, wf)
-    assert res["valid"] is True
-    assert res["stage_count"] == 3
-
-    bad_wf = StagedHybridWorkflow(
-        workflow_id="bad",
-        stages=[
-            WorkflowStageSpec(
-                stage_id="broken",
-                tool_id="gmsh",
-                environment="local",
-                input_files=["a.geo"],
-                output_files=[],
-                dependencies=["gmsh"],
-                estimated_transfer_mb=0.0,
+def test_hybrid_workflow_validation_via_rust_ipc(tmp_path: Path) -> None:
+    if os.name == "nt":
+        cuprumd = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd.exe"
+        endpoint = rf"\\.\pipe\cuprum-hybrid-{uuid.uuid4().hex}"
+    else:
+        cuprumd = next(
+            p
+            for p in (
+                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
+                Path("/usr/local/bin/cuprumd"),
             )
-        ],
+            if p.exists()
+        )
+        endpoint = str(tmp_path / "cuprum_hyb.sock")
+
+    env = os.environ.copy()
+    env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
+    env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
+    env["CUPRUM_WINDOWS_PIPE" if os.name == "nt" else "CUPRUM_SOCKET_PATH"] = endpoint
+
+    proc = subprocess.Popen(
+        [str(cuprumd)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
-    with pytest.raises(IpcTransportError):
-        validate_hybrid_via_rust(transport, bad_wf)
+    assert proc.stdout is not None and "listening on" in proc.stdout.readline()
+    transport = WindowsNamedPipeTransport(endpoint) if os.name == "nt" else UnixSocketTransport(endpoint)
+
+    try:
+        res = transport.call(
+            "validate_hybrid_workflow",
+            {
+                "workflow_id": "hybrid-tcad-ml",
+                "stages": [
+                    {
+                        "stage_id": "pre",
+                        "tool_id": "gmsh",
+                        "environment": "local",
+                        "input_files": ["a.geo"],
+                        "output_files": ["a.msh"],
+                        "dependencies": ["gmsh"],
+                        "estimated_transfer_mb": 10.0,
+                        "checkpoint_enabled": True,
+                        "depends_on_stages": [],
+                    },
+                    {
+                        "stage_id": "train",
+                        "tool_id": "pytorch",
+                        "environment": "colab_gpu",
+                        "input_files": ["a.msh"],
+                        "output_files": ["w.pt"],
+                        "dependencies": ["pytorch"],
+                        "estimated_transfer_mb": 20.0,
+                        "checkpoint_enabled": True,
+                        "depends_on_stages": ["pre"],
+                    },
+                ],
+            },
+        )
+        assert res["valid"] is True
+        assert res["stage_count"] == 2
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)

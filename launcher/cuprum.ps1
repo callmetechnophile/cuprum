@@ -56,14 +56,18 @@ $joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -joi
 $cmdLines = @(
     "set -euo pipefail"
     "export CUPRUM_HOME='$repoWsl'"
-    "export PYTHONPATH='$repoWsl/interfaces/python:$repoWsl'"
     "if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then"
     "  nohup cuprumd >/tmp/cuprumd.log 2>&1 &"
     "  sleep 1"
     "fi"
-    "PY_BIN=python3"
-    "if [ -x /opt/cuprum/venv/bin/python ]; then PY_BIN=/opt/cuprum/venv/bin/python; fi"
-    "`"`$PY_BIN`" -m cli.main $joined"
+    "if command -v cuprum >/dev/null 2>&1; then"
+    "  exec cuprum $joined"
+    "elif [ -x /mnt/d/Electronics/bin/cuprum ]; then"
+    "  exec /mnt/d/Electronics/bin/cuprum $joined"
+    "else"
+    "  echo 'ERROR: Rust cuprum CLI binary not found. Run ./installer/install.ps1 to build and install cuprum.' >&2"
+    "  exit 1"
+    "fi"
 )
 $cmdLf = ($cmdLines -join "`n")
 $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($cmdLf))

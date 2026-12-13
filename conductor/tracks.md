@@ -4,3 +4,6 @@
 |---|---|---|---|---|
 | [x] | cuprum-platform_20261213 | Cuprum Platform Foundation & Phased Implementation | 2026-12-13 | 2026-12-13 |
 | [x] | drive-folder-connection_20261213 | Google Drive User-Defined Folder Connection | 2026-12-13 | 2026-12-13 |
+| [x] | google-drive-user-auth_20261213 | Google Drive User Authentication & Folder Integration | 2026-12-13 | 2026-12-13 |
+| [x] | architecture-redesign_20261213 | Architecture Audit & Redesign | 2026-12-13 | 2026-12-13 |
+| [x] | strict-rust-core-separation_20261213 | Strict Rust Core & Python External Adapter Separation | 2026-12-13 | 2026-12-13 |

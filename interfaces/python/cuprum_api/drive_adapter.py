@@ -29,7 +29,92 @@ from .authentication import (
     redact_sensitive_text,
 )
 from .serialization import compute_sha256
-from .sync_db import DriveSyncMetadataStore, SyncMappingRecord
+
+@dataclass(slots=True)
+class SyncMappingRecord:
+    logical_path: str
+    drive_file_id: str | None
+    parent_folder_id: str | None
+    local_sha256: str | None
+    remote_sha256: str | None
+    local_mtime: str | None
+    remote_mtime: str | None
+    last_sync_at: str | None
+    sync_status: str
+    file_version: str
+
+
+class InMemorySyncMappingStore:
+    """Ephemeral in-memory working map during Drive API adapter calls; Rust SQLite is authoritative."""
+
+    def __init__(self, initial_entries: list[SyncMappingRecord] | None = None) -> None:
+        self._entries: dict[str, SyncMappingRecord] = {
+            e.logical_path: e for e in (initial_entries or [])
+        }
+        self._conflicts: list[dict[str, Any]] = []
+        self._next_conflict_id = 1
+        self._checkpoints: dict[tuple[str, str], dict[str, Any]] = {}
+
+    def get_entry(self, logical_path: str) -> SyncMappingRecord | None:
+        return self._entries.get(logical_path)
+
+    def upsert_entry(self, rec: SyncMappingRecord) -> None:
+        self._entries[rec.logical_path] = rec
+
+    def list_entries(self) -> list[SyncMappingRecord]:
+        return list(self._entries.values())
+
+    def record_conflict(
+        self,
+        *,
+        logical_path: str,
+        drive_file_id: str | None,
+        local_sha256: str | None,
+        remote_sha256: str | None,
+        preserved_remote_path: str,
+    ) -> int:
+        cid = self._next_conflict_id
+        self._next_conflict_id += 1
+        self._conflicts.append(
+            {
+                "conflict_id": cid,
+                "logical_path": logical_path,
+                "drive_file_id": drive_file_id,
+                "local_sha256": local_sha256,
+                "remote_sha256": remote_sha256,
+                "preserved_remote_path": preserved_remote_path,
+                "detected_at": datetime.now(timezone.utc).isoformat(),
+                "resolution": None,
+                "resolved": 0,
+            }
+        )
+        return cid
+
+    def list_unresolved_conflicts(self) -> list[dict[str, Any]]:
+        return [dict(c) for c in self._conflicts if not c["resolved"]]
+
+    def resolve_conflict(self, conflict_id: int, resolution: str) -> dict[str, Any] | None:
+        for c in self._conflicts:
+            if c["conflict_id"] == conflict_id:
+                c["resolution"] = resolution
+                c["resolved"] = 1
+                return dict(c)
+        return None
+
+    def set_checkpoint(
+        self,
+        target_subfolder: str,
+        logical_path: str,
+        operation: str,
+        status: str,
+    ) -> None:
+        self._checkpoints[(target_subfolder, logical_path)] = {
+            "target_subfolder": target_subfolder,
+            "logical_path": logical_path,
+            "operation": operation,
+            "status": status,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
 
 FORBIDDEN_BINARY_EXTENSIONS = {
     ".exe",
@@ -258,6 +343,7 @@ class DriveAdapter:
         state_path: Path | None = None,
         config_path: Path | None = None,
         sync_db_path: Path | str | None = None,
+        initial_entries: list[SyncMappingRecord] | None = None,
         oauth_flow: LoopbackOAuthFlow | None = None,
         max_retries: int = 3,
         backoff_base_seconds: float = 0.05,
@@ -270,15 +356,9 @@ class DriveAdapter:
         self._oauth_flow = oauth_flow
         self._max_retries = max_retries
         self._backoff_base_seconds = backoff_base_seconds
+        del sync_db_path  # Authoritative SQLite sync store lives in Rust (cuprum_drive.sqlite)
 
-        db_target: Path | str
-        if sync_db_path is not None:
-            db_target = sync_db_path
-        elif state_path is not None:
-            db_target = state_path.with_suffix(".sqlite")
-        else:
-            db_target = ":memory:"
-        self._sync_db = DriveSyncMetadataStore(db_target)
+        self._sync_db = InMemorySyncMappingStore(initial_entries=initial_entries)
         self._folder_config = self._load_folder_config()
         self._migrate_legacy_state_if_needed()
 
@@ -368,8 +448,25 @@ class DriveAdapter:
         return self._folder_config
 
     @property
-    def sync_db(self) -> DriveSyncMetadataStore:
+    def sync_db(self) -> InMemorySyncMappingStore:
         return self._sync_db
+
+    def export_sync_entries(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "logical_path": e.logical_path,
+                "drive_file_id": e.drive_file_id,
+                "parent_folder_id": e.parent_folder_id,
+                "local_sha256": e.local_sha256,
+                "remote_sha256": e.remote_sha256,
+                "local_mtime": e.local_mtime,
+                "remote_mtime": e.remote_mtime,
+                "last_sync_at": e.last_sync_at,
+                "sync_status": e.sync_status,
+                "file_version": e.file_version,
+            }
+            for e in self._sync_db.list_entries()
+        ]
 
     def _require_auth(self) -> OAuthTokenBundle:
         if self._credential_store is None:

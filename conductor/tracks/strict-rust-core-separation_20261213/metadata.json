@@ -1,0 +1,10 @@
+{
+  "track_id": "strict-rust-core-separation_20261213",
+  "title": "Architectural Correction: Strict Rust Core & Python External API Adapter Separation",
+  "status": "completed",
+  "created": "2026-12-13",
+  "updated": "2026-12-13",
+  "supersedes": [
+    "conductor/tracks/architecture-redesign_20261213/architecture-blueprint.md"
+  ]
+}

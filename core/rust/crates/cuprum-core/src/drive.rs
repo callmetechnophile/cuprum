@@ -110,13 +110,38 @@ pub struct DriveSyncStatusReport {
     pub sync_results: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IncomingConflictInput {
     pub logical_path: String,
     pub drive_file_id: Option<String>,
     pub local_sha256: Option<String>,
     pub remote_sha256: Option<String>,
     pub preserved_remote_path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveSyncEntryRecord {
+    pub environment: String,
+    pub logical_path: String,
+    pub drive_file_id: Option<String>,
+    pub parent_folder_id: Option<String>,
+    pub local_sha256: Option<String>,
+    pub remote_sha256: Option<String>,
+    pub local_mtime: Option<String>,
+    pub remote_mtime: Option<String>,
+    pub last_sync_at: Option<String>,
+    pub sync_status: String,
+    pub file_version: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DriveSyncCheckpointRecord {
+    pub environment: String,
+    pub target_subfolder: String,
+    pub logical_path: String,
+    pub operation: String,
+    pub status: String,
+    pub updated_at: String,
 }
 
 pub fn ensure_no_secret_fields(val: &serde_json::Value) -> Result<(), DriveControlError> {
@@ -238,6 +263,29 @@ impl DriveControlStore {
                 resolution TEXT,
                 resolved INTEGER NOT NULL DEFAULT 0,
                 detected_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS drive_sync_entries (
+                environment TEXT NOT NULL,
+                logical_path TEXT NOT NULL,
+                drive_file_id TEXT,
+                parent_folder_id TEXT,
+                local_sha256 TEXT,
+                remote_sha256 TEXT,
+                local_mtime TEXT,
+                remote_mtime TEXT,
+                last_sync_at TEXT,
+                sync_status TEXT NOT NULL,
+                file_version TEXT NOT NULL,
+                PRIMARY KEY (environment, logical_path)
+            );
+            CREATE TABLE IF NOT EXISTS drive_sync_checkpoints (
+                environment TEXT NOT NULL,
+                target_subfolder TEXT NOT NULL,
+                logical_path TEXT NOT NULL,
+                operation TEXT NOT NULL,
+                status TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (environment, target_subfolder, logical_path)
             );
             ",
         )?;
@@ -804,6 +852,95 @@ impl DriveControlStore {
             out.push(row?);
         }
         Ok(out)
+    }
+
+    pub fn upsert_sync_entry(&mut self, rec: &DriveSyncEntryRecord) -> Result<(), DriveControlError> {
+        self.conn.execute(
+            "
+            INSERT INTO drive_sync_entries (
+                environment, logical_path, drive_file_id, parent_folder_id, local_sha256,
+                remote_sha256, local_mtime, remote_mtime, last_sync_at, sync_status, file_version
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            ON CONFLICT(environment, logical_path) DO UPDATE SET
+                drive_file_id = excluded.drive_file_id,
+                parent_folder_id = excluded.parent_folder_id,
+                local_sha256 = excluded.local_sha256,
+                remote_sha256 = excluded.remote_sha256,
+                local_mtime = excluded.local_mtime,
+                remote_mtime = excluded.remote_mtime,
+                last_sync_at = excluded.last_sync_at,
+                sync_status = excluded.sync_status,
+                file_version = excluded.file_version
+            ",
+            params![
+                rec.environment,
+                rec.logical_path,
+                rec.drive_file_id,
+                rec.parent_folder_id,
+                rec.local_sha256,
+                rec.remote_sha256,
+                rec.local_mtime,
+                rec.remote_mtime,
+                rec.last_sync_at,
+                rec.sync_status,
+                rec.file_version
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_sync_entries(
+        &self,
+        environment: &str,
+    ) -> Result<Vec<DriveSyncEntryRecord>, DriveControlError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT environment, logical_path, drive_file_id, parent_folder_id, local_sha256, remote_sha256, local_mtime, remote_mtime, last_sync_at, sync_status, file_version FROM drive_sync_entries WHERE environment = ?1 ORDER BY logical_path ASC",
+        )?;
+        let rows = stmt.query_map(params![environment], |r| {
+            Ok(DriveSyncEntryRecord {
+                environment: r.get(0)?,
+                logical_path: r.get(1)?,
+                drive_file_id: r.get(2)?,
+                parent_folder_id: r.get(3)?,
+                local_sha256: r.get(4)?,
+                remote_sha256: r.get(5)?,
+                local_mtime: r.get(6)?,
+                remote_mtime: r.get(7)?,
+                last_sync_at: r.get(8)?,
+                sync_status: r.get(9)?,
+                file_version: r.get(10)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn record_sync_checkpoint(
+        &mut self,
+        cp: &DriveSyncCheckpointRecord,
+    ) -> Result<(), DriveControlError> {
+        self.conn.execute(
+            "
+            INSERT INTO drive_sync_checkpoints (environment, target_subfolder, logical_path, operation, status, updated_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            ON CONFLICT(environment, target_subfolder, logical_path) DO UPDATE SET
+                operation = excluded.operation,
+                status = excluded.status,
+                updated_at = excluded.updated_at
+            ",
+            params![
+                cp.environment,
+                cp.target_subfolder,
+                cp.logical_path,
+                cp.operation,
+                cp.status,
+                cp.updated_at
+            ],
+        )?;
+        Ok(())
     }
 
     pub fn list_conflicts(&self, environment: &str, include_resolved: bool) -> Result<Vec<DriveConflictRecord>, DriveControlError> {

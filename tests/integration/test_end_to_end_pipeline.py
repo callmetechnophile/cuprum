@@ -1,30 +1,35 @@
-"""End-to-end Python integration test covering registry, footprint, routing, Colab/Podman adapters, and Drive sync."""
+"""End-to-end integration test exercising Rust CLI/IPC core alongside Python external Drive adapter."""
 
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 import sys
+import uuid
 from pathlib import Path
+from typing import Any
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT_DIR))
 sys.path.insert(0, str(ROOT_DIR / "interfaces" / "python"))
-sys.path.insert(0, str(ROOT_DIR / "adapters" / "podman"))
-sys.path.insert(0, str(ROOT_DIR / "adapters" / "google-colab"))
 
-from colab_cli_adapter import CliResult, GoogleColabCliAdapter  # noqa: E402
-from cuprum_api import CuprumClient, FileCredentialStore, OAuthTokenBundle  # noqa: E402
-from interfaces.python.tests.test_client_and_roundtrip import MockRustTransport  # noqa: E402
+from cuprum_api import DriveAdapter, FileCredentialStore, OAuthTokenBundle  # noqa: E402
+from cuprum_api.ipc import UnixSocketTransport, WindowsNamedPipeTransport  # noqa: E402
 from interfaces.python.tests.test_drive_sync import MockDriveBackend  # noqa: E402
-from podman_adapter import build_storage_conf, format_buildah_command  # noqa: E402
-from workloads.analyzers.footprint_analyzer import (  # noqa: E402
-    WorkloadInputs,
-    analyze_simulation_footprint,
-)
-from workloads.workflows.staged_workflow import (  # noqa: E402
-    build_standard_hybrid_workflow,
-    validate_hybrid_via_rust,
-)
+
+
+def _locate_bin(name: str) -> Path:
+    if os.name == "nt":
+        return ROOT_DIR / "core" / "rust" / "target" / "debug" / f"{name}.exe"
+    for cand in (
+        Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
+        Path("/usr/local/bin") / name,
+        ROOT_DIR / "core" / "rust" / "target" / "debug" / name,
+    ):
+        if cand.exists():
+            return cand
+    raise FileNotFoundError(name)
 
 
 def test_all_eleven_category_containerfiles_and_verification_report() -> None:
@@ -55,63 +60,72 @@ def test_all_eleven_category_containerfiles_and_verification_report() -> None:
     assert report["total_tools"] == 138
     assert report["container_recipe_coverage"]["all_11_categories_have_containerfile"] is True
 
-    storage_conf = build_storage_conf("/mnt/d/Electronics")
-    assert 'driver = "overlay"' in storage_conf
-    assert 'graphroot = "/var/lib/containers/storage"' in storage_conf
-    cmd = format_buildah_command(
-        "cuprum-tcad",
-        ROOT_DIR / "environments" / "tcad" / "Containerfile",
-        ROOT_DIR / "environments" / "tcad",
-    )
-    assert cmd[0:2] == ["buildah", "bud"]
-
 
 def test_end_to_end_staged_workflow_and_drive_backup(tmp_path: Path) -> None:
-    transport = MockRustTransport()
-    drive_backend = MockDriveBackend()
-    cred_store = FileCredentialStore(tmp_path / "creds")
-    cred_store.save_token("default", OAuthTokenBundle(access_token="e2e-token"))
+    cuprumd_bin = _locate_bin("cuprumd")
+    cuprum_bin = _locate_bin("cuprum")
+    env = os.environ.copy()
+    env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
+    env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum_e2e.sqlite")
 
-    client = CuprumClient(
-        transport=transport,
-        schema_path=ROOT_DIR / "registry" / "schema" / "tool-registry.schema.json",
-        cache_dir=tmp_path / "cache",
-        drive_backend=drive_backend,
-        credential_store=cred_store,
-        drive_state_path=tmp_path / "drive_state.json",
+    if os.name == "nt":
+        endpoint = rf"\\.\pipe\cuprum-e2e-{uuid.uuid4().hex}"
+        env["CUPRUM_WINDOWS_PIPE"] = endpoint
+        flags = ["--pipe", endpoint]
+        transport: Any = WindowsNamedPipeTransport(endpoint)
+    else:
+        endpoint = str(tmp_path / "cuprum_e2e.sock")
+        env["CUPRUM_SOCKET_PATH"] = endpoint
+        flags = ["--socket", endpoint]
+        transport = UnixSocketTransport(endpoint)
+
+    proc = subprocess.Popen(
+        [str(cuprumd_bin)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
+    assert proc.stdout is not None and "listening on" in proc.stdout.readline()
 
-    registry = client.registry.load()
-    assert len(registry["categories"]) == 11
+    try:
+        # Rust provision status verifies rendered storage.conf cleanly
+        prov_res = subprocess.run([str(cuprum_bin), *flags, "provision"], capture_output=True, text=True, check=False)
+        assert prov_res.returncode == 0, prov_res.stderr
+        prov_json = json.loads(prov_res.stdout)
+        assert 'driver = "overlay"' in prov_json["storage_conf_preview"]
 
-    devsim_tool = client.registry.get_tool("devsim")
-    footprint = analyze_simulation_footprint(
-        WorkloadInputs(tool_id="devsim", input_file_size_mb=20.0, mesh_elements=1_000_000),
-        tool_record=devsim_tool,
-    )
-    assert footprint.runtime_ram_mb.value == 2400
-    assert footprint.temporary_storage_mb.value == 30.0
+        # Rust workload analyzer + route confirmation
+        an = subprocess.run(
+            [str(cuprum_bin), *flags, "analyze", "devsim", "--input-mb", "20", "--mesh-elements", "1000000"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert an.returncode == 0, an.stderr
+        an_json = json.loads(an.stdout)
+        assert an_json["footprint"]["runtime_ram_mb"]["value"] == 2400
+        assert an_json["footprint"]["temporary_storage_mb"]["value"] == 30.0
 
-    # Route and confirm local execution
-    routed = client.router.route_with_confirmation(
-        "devsim",
-        prompt_fn=lambda _: "local",
-        input_file_size_mb=20.0,
-        mesh_elements=1_000_000,
-    )
-    assert routed["scheduled_job"]["state"] == "queued"
+        routed = subprocess.run(
+            [str(cuprum_bin), *flags, "route", "devsim", "--input-mb", "20", "--select", "local"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert routed.returncode == 0, routed.stderr
+        assert json.loads(routed.stdout)["scheduled_job"]["state"] == "queued"
 
-    # Hybrid workflow preparation
-    wf = build_standard_hybrid_workflow(
-        "e2e-hybrid",
-        preprocess_tool="gmsh",
-        compute_tool="pytorch",
-        postprocess_tool="numpy",
-    )
-    # Use RoutingMockTransport semantics via client's MockRustTransport fallback check or direct payload check
-    assert len(wf.stages) == 3
+        # Export registry via Rust & upload via external Python Drive adapter
+        reg_json = transport.call("export_registry_json", {})["registry_json"]
+        export_file = tmp_path / "electronics-tools.json"
+        export_file.write_text(reg_json, encoding="utf-8")
 
-    # Export registry and upload to Drive
-    export_file = client.registry.export_json(tmp_path / "electronics-tools.json")
-    up = client.drive.upload_registry(export_file, version="1.0.0", explicit_permission=True)
-    assert up["name"] == "electronics-tools.json"
+        cred_store = FileCredentialStore(tmp_path / "creds")
+        cred_store.save_token("default", OAuthTokenBundle(access_token="e2e-token"))
+        adapter = DriveAdapter(
+            backend=MockDriveBackend(),
+            credential_store=cred_store,
+            state_path=tmp_path / "drive_state.json",
+        )
+        up = adapter.upload_registry(export_file, version="1.0.0", explicit_permission=True)
+        assert up["name"] == "electronics-tools.json"
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)

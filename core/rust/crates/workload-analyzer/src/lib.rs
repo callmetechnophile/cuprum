@@ -68,10 +68,12 @@ pub struct MetricEstimate<T> {
     pub measured: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct WorkloadMetadata {
     pub tool_id: String,
     pub simulation_type: Option<String>,
+    #[serde(default)]
+    pub project_path: Option<String>,
     pub project_size_mb: Option<f64>,
     pub input_file_size_mb: Option<f64>,
     pub mesh_elements: Option<u64>,
@@ -83,6 +85,37 @@ pub struct WorkloadMetadata {
     pub parallel_workers: Option<u32>,
     #[serde(default)]
     pub gpu_requested: bool,
+}
+
+pub fn measure_directory_mb(path: &Path) -> Option<f64> {
+    fn walk_size(dir: &Path) -> u64 {
+        let mut total = 0u64;
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return 0;
+        };
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file() {
+                if let Ok(meta) = entry.metadata() {
+                    total += meta.len();
+                }
+            } else if p.is_dir() {
+                total += walk_size(&p);
+            }
+        }
+        total
+    }
+    if !path.exists() {
+        return None;
+    }
+    if path.is_file() {
+        return path
+            .metadata()
+            .ok()
+            .map(|m| ((m.len() as f64 / (1024.0 * 1024.0)) * 10000.0).round() / 10000.0);
+    }
+    let bytes = walk_size(path);
+    Some(((bytes as f64 / (1024.0 * 1024.0)) * 10000.0).round() / 10000.0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -157,7 +190,13 @@ pub fn analyze_footprint_with_profiles(
         ),
     };
 
-    let input_mb = meta.input_file_size_mb.or(meta.project_size_mb);
+    let measured_project_mb = meta
+        .project_path
+        .as_deref()
+        .map(Path::new)
+        .and_then(measure_directory_mb);
+    let effective_project_mb = meta.project_size_mb.or(measured_project_mb);
+    let input_mb = meta.input_file_size_mb.or(effective_project_mb);
     let temp_mult = profile.map(|p| p.temp_storage_multiplier).unwrap_or(1.5);
     let out_mult = profile.map(|p| p.output_multiplier).unwrap_or(0.5);
     let timestep_factor = match meta.timesteps {
@@ -323,6 +362,7 @@ mod tests {
             &WorkloadMetadata {
                 tool_id: "devsim".to_string(),
                 simulation_type: Some("2d_drift_diffusion".to_string()),
+                project_path: None,
                 project_size_mb: None,
                 input_file_size_mb: Some(40.0),
                 mesh_elements: Some(2_000_000),

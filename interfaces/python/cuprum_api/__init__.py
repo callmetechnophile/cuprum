@@ -1,4 +1,4 @@
-"""Cuprum Python API package."""
+"""Cuprum Python External API Adapters (Google OAuth, Google Drive, Google Colab only)."""
 
 from .authentication import (
     DRIVE_FILE_SCOPE,
@@ -20,7 +20,6 @@ from .authentication import (
     redact_sensitive_text,
     validate_requested_scopes,
 )
-from .client import CuprumClient
 from .colab_adapter import ColabAdapter, ColabDiscoveryResult
 from .drive_adapter import (
     CUPRUM_SUBFOLDERS,
@@ -36,8 +35,10 @@ from .drive_adapter import (
     FolderCapabilities,
     FolderConnectionConfig,
     FolderConnectionResult,
+    InMemorySyncMappingStore,
     RemoteDriveFile,
     RemoteFolderMetadata,
+    SyncMappingRecord,
     TransientDriveError,
     compare_versions,
     parse_drive_folder_url,
@@ -52,9 +53,6 @@ from .ipc import (
     WindowsNamedPipeTransport,
     create_default_transport,
 )
-from .job_client import JobClient
-from .registry_client import RegistryClient
-from .router_client import ComputeRouterClient, RoutingAbortedError, format_routing_prompt
 from .serialization import (
     PROTOCOL_VERSION,
     CuprumSerializationError,
@@ -62,7 +60,6 @@ from .serialization import (
     IpcResponse,
     compute_sha256,
 )
-from .storage_client import StorageClient
 
 __all__ = [
     "AuthenticationError",
@@ -70,9 +67,7 @@ __all__ = [
     "CUPRUM_SUBFOLDERS",
     "ColabAdapter",
     "ColabDiscoveryResult",
-    "ComputeRouterClient",
     "CredentialStore",
-    "CuprumClient",
     "CuprumSerializationError",
     "DEFAULT_SOCKET_PATH",
     "DEFAULT_WINDOWS_PIPE",
@@ -89,30 +84,34 @@ __all__ = [
     "FolderCapabilities",
     "FolderConnectionConfig",
     "FolderConnectionResult",
+    "InMemorySyncMappingStore",
     "IpcRequest",
     "IpcResponse",
     "IpcTransport",
     "IpcTransportError",
-    "JobClient",
+    "LoopbackOAuthFlow",
+    "OAuth2ClientConfig",
+    "OAuthStateMismatchError",
     "OAuthTokenBundle",
     "PROTOCOL_VERSION",
     "PickerSelectionGrant",
-    "RegistryClient",
+    "PkceChallenge",
     "RemoteDriveFile",
     "RemoteFolderMetadata",
-    "RoutingAbortedError",
     "ScopeAuthorizationError",
-    "StorageClient",
+    "SyncMappingRecord",
     "TokenExpiredError",
     "TransientDriveError",
     "UnixSocketTransport",
+    "WindowsDpapiCredentialStore",
     "WindowsNamedPipeTransport",
     "authorize_folder_via_picker",
     "compare_versions",
     "compute_sha256",
     "create_default_transport",
-    "format_routing_prompt",
+    "generate_pkce_challenge",
     "parse_drive_folder_url",
     "redact_sensitive_text",
+    "validate_folder_id",
     "validate_requested_scopes",
 ]

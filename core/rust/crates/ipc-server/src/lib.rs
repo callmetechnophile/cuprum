@@ -6,8 +6,8 @@ use chrono::Utc;
 use colab_manager::ColabCapabilities;
 use container_manager::ContainerManager;
 use cuprum_core::{
-    ensure_no_secret_fields, CoreError, CuprumEngine, DriveSyncAuditRecord, IncomingConflictInput,
-    WorkspaceLayoutConfig,
+    ensure_no_secret_fields, CoreError, CuprumEngine, DriveSyncAuditRecord, DriveSyncEntryRecord,
+    ExternalAdapterError, IncomingConflictInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use result_manager::ExecutionProvenance;
@@ -1034,6 +1034,126 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "doctor" => {
+            let ws_val = match guard.discover_workspace() {
+                Ok(w) => serde_json::to_value(w).unwrap_or_default(),
+                Err(e) => serde_json::json!({ "found": false, "valid": false, "error": e.to_string() }),
+            };
+            let host = guard.host_diagnostics();
+            IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "workspace": ws_val,
+                    "host": host,
+                }),
+            )
+        }
+        "discover_workspace" => match guard.discover_workspace() {
+            Ok(w) => IpcResponse::success(req_id, serde_json::to_value(w).unwrap_or_default()),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "project_create" => {
+            let Some(name) = req.payload.get("name").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing project `name`");
+            };
+            let desc = req.payload.get("description").and_then(|v| v.as_str()).unwrap_or("");
+            let tool = req.payload.get("primary_tool_id").and_then(|v| v.as_str());
+            match guard.create_project(name, desc, tool) {
+                Ok(p) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "project_list" => match guard.list_projects() {
+            Ok(list) => IpcResponse::success(req_id, serde_json::json!({ "projects": list })),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "project_get" => {
+            let Some(name_or_id) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            match guard.get_project(name_or_id) {
+                Ok(Some(p)) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
+                Ok(None) => IpcResponse::failure(req_id, "NOT_FOUND", format!("Project `{name_or_id}` not found")),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "project_associate_tool" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            match guard.associate_project_tool(project, tool_id) {
+                Ok(p) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "provision_plan" => match guard.inspect_provision() {
+            Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "drive_sync_entries_list" => {
+            let env = req.payload.get("environment").and_then(|v| v.as_str()).unwrap_or("prod");
+            match guard.drive_store.list_sync_entries(env) {
+                Ok(entries) => IpcResponse::success(req_id, serde_json::json!({ "entries": entries })),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "drive_sync_entry_upsert" => {
+            if let Err(e) = ensure_no_secret_fields(&req.payload) {
+                return map_core_error(req_id, e.into());
+            }
+            let Ok(entry) = serde_json::from_value::<DriveSyncEntryRecord>(req.payload.clone()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Invalid `DriveSyncEntryRecord`");
+            };
+            match guard.drive_store.upsert_sync_entry(&entry) {
+                Ok(()) => IpcResponse::success(req_id, serde_json::json!({ "saved": true, "logical_path": entry.logical_path })),
+                Err(e) => map_core_error(req_id, e.into()),
+            }
+        }
+        "adapter_external_op" => {
+            let Some(service) = req.payload.get("service").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `service`");
+            };
+            let Some(operation) = req.payload.get("operation").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `operation`");
+            };
+            let idempotent = req
+                .payload
+                .get("idempotent")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let max_retries = req
+                .payload
+                .get("max_retries")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(2) as usize;
+            let timeout_secs = req
+                .payload
+                .get("timeout_secs")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(30);
+            let adapter_payload = req
+                .payload
+                .get("adapter_payload")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({}));
+
+            let bridge = SubprocessPythonAdapter::discover(&guard.repo_root);
+            match guard.invoke_external_service(
+                &bridge,
+                service,
+                operation,
+                idempotent,
+                adapter_payload,
+                Duration::from_secs(timeout_secs),
+                max_retries,
+            ) {
+                Ok(resp) => IpcResponse::success(req_id, resp.data),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         other => IpcResponse::failure(
             req_id,
             "UNKNOWN_OPERATION",
@@ -1057,6 +1177,16 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::Session(_) => "SESSION_ERROR",
         CoreError::Install(_) => "INSTALL_ERROR",
         CoreError::Backup(_) => "BACKUP_ERROR",
+        CoreError::Project(_) => "PROJECT_ERROR",
+        CoreError::Provision(_) => "PROVISION_ERROR",
+        CoreError::ExternalAdapter(e) => match e {
+            ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",
+            ExternalAdapterError::Timeout(_, _) => "EXTERNAL_ADAPTER_TIMEOUT",
+            ExternalAdapterError::SecurityViolation(_) => "SECURITY_ERROR",
+            ExternalAdapterError::InvalidResponse(_) => "EXTERNAL_ADAPTER_INVALID_RESPONSE",
+            ExternalAdapterError::RemoteError { .. } => "EXTERNAL_ADAPTER_REMOTE_ERROR",
+        },
+        CoreError::Workspace(_) => "WORKSPACE_ERROR",
         CoreError::Sqlite(_) => "SQLITE_ERROR",
         CoreError::PendingDecisionNotFound(_) => "PENDING_DECISION_NOT_FOUND",
     };

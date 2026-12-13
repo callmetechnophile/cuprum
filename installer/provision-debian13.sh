@@ -131,7 +131,7 @@ fi
 export PIP_CACHE_DIR="${PACKAGES_ROOT}/pip"
 run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install --upgrade pip
 run_priv env PIP_CACHE_DIR="${PACKAGES_ROOT}/pip" /opt/cuprum/venv/bin/pip install -e "${REPO_ROOT}/interfaces/python" pytest google-colab-cli
-run_priv ln -sf /opt/cuprum/venv/bin/cuprum /usr/local/bin/cuprum
+run_priv rm -f /usr/local/bin/cuprum
 run_priv ln -sf /opt/cuprum/venv/bin/colab /usr/local/bin/colab || true
 
 # Install Rust via rustup strictly inside D:\Packages\{rustup-linux,cargo-linux} if absent
@@ -155,21 +155,24 @@ WRAP
   run_priv chmod 0755 "/usr/local/bin/${rbin}"
 done
 
-# Build & install cuprumd (Linux ELF binary kept separate from Windows target/ via CARGO_TARGET_DIR)
+# Build & install authoritative Rust binaries cuprumd and cuprum CLI
 if command -v cargo >/dev/null 2>&1; then
   (
     cd "${REPO_ROOT}/core/rust"
     CARGO_HOME="${CARGO_HOME}" \
     RUSTUP_HOME="${RUSTUP_HOME}" \
     CARGO_TARGET_DIR="${INSTALL_ROOT}/cache/rust-target-linux" \
-    cargo build --release -p ipc-server --bin cuprumd
+    cargo build --release -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
   )
   run_priv install -m 0755 "${INSTALL_ROOT}/cache/rust-target-linux/release/cuprumd" /usr/local/bin/cuprumd
+  run_priv install -m 0755 "${INSTALL_ROOT}/cache/rust-target-linux/release/cuprum" /usr/local/bin/cuprum
   install -m 0755 "${INSTALL_ROOT}/cache/rust-target-linux/release/cuprumd" "${INSTALL_ROOT}/bin/cuprumd"
-elif [[ -x "${INSTALL_ROOT}/bin/cuprumd" ]]; then
+  install -m 0755 "${INSTALL_ROOT}/cache/rust-target-linux/release/cuprum" "${INSTALL_ROOT}/bin/cuprum"
+elif [[ -x "${INSTALL_ROOT}/bin/cuprumd" ]] && [[ -x "${INSTALL_ROOT}/bin/cuprum" ]]; then
   run_priv install -m 0755 "${INSTALL_ROOT}/bin/cuprumd" /usr/local/bin/cuprumd
+  run_priv install -m 0755 "${INSTALL_ROOT}/bin/cuprum" /usr/local/bin/cuprum
 else
-  echo "ERROR: cargo unavailable and no prebuilt cuprumd found." >&2
+  echo "ERROR: cargo unavailable and no prebuilt cuprum/cuprumd found." >&2
   exit 1
 fi
 
@@ -221,7 +224,7 @@ if [[ "$(ps -p 1 -o comm=)" == "systemd" ]] && [[ -x /usr/local/bin/cuprumd ]]; 
   run_priv systemctl restart cuprumd.service
   sleep 1
   systemctl status cuprumd.service --no-pager || true
-  su - "${TARGET_USER}" -c "CUPRUM_HOME='${REPO_ROOT}' /opt/cuprum/venv/bin/python -m cli.main health"
+  su - "${TARGET_USER}" -c "CUPRUM_HOME='${REPO_ROOT}' /usr/local/bin/cuprum health"
 fi
 
 echo "Cuprum Debian 13 WSL2 provisioning completed."
