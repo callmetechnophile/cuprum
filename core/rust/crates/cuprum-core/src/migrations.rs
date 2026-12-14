@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 5;
+pub const CURRENT_SCHEMA_VERSION: i64 = 6;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -310,6 +310,37 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(5);
+    }
+
+    if prev < 6 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS admin_profiles (
+                user_id TEXT PRIMARY KEY,
+                os_user_id TEXT NOT NULL,
+                username TEXT NOT NULL,
+                email TEXT NOT NULL,
+                provider_sub TEXT NOT NULL,
+                authentication_status TEXT NOT NULL,
+                drive_folder_id TEXT NOT NULL,
+                drive_file_id TEXT,
+                sync_status TEXT NOT NULL,
+                config_sha256 TEXT NOT NULL,
+                backup_sha256 TEXT,
+                last_sync_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(os_user_id, username)
+            );
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (6, 'admin_profiles per-os-user registration metadata', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(6);
     }
 
     Ok(MigrationReport {

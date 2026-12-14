@@ -15,6 +15,47 @@ fn write_stdout_line(line: &str) {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let wants_register_web = (args.first().map(String::as_str) == Some("register")
+        && !args.iter().any(|a| a == "--status"))
+        || (args.is_empty()
+            && std::io::stdin().is_terminal()
+            && std::io::stderr().is_terminal()
+            && std::env::var("CUPRUM_SKIP_FIRST_RUN_WEB").as_deref() != Ok("1")
+            && !cuprum_cli::is_local_profile_registered());
+
+    if wants_register_web {
+        let open_browser = !args.iter().any(|a| a == "--no-browser");
+        let port = args.windows(2).find_map(|w| {
+            if w[0] == "--port" {
+                w[1].parse::<u16>().ok()
+            } else {
+                None
+            }
+        });
+        let env_name = args
+            .windows(2)
+            .find_map(|w| {
+                if w[0] == "--env" {
+                    Some(w[1].clone())
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_else(|| "prod".to_string());
+        match cuprum_cli::run_local_registration_flow(open_browser, port, &env_name).await {
+            Ok(v) => {
+                write_stdout_line(
+                    &serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()),
+                );
+                return;
+            }
+            Err(err) => {
+                eprintln!("cuprum error: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
+
     match cuprum_cli::run_cli(&args, None).await {
         Ok(val) => {
             // Non-blocking startup notification banner on interactive terminal (or explicit flag/env)

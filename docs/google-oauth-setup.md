@@ -46,3 +46,22 @@ Every builder authenticates independently with their own Google account and Driv
    cuprum auth logout <account>
    cuprum auth revoke <account>
    ```
+
+## Part 3: Local Web Registration (`http://127.0.0.1:5204`)
+
+First-run interactive setup opens `http://127.0.0.1:5204` (or run `cuprum register` manually; pass `--no-browser` for headless terminal URL output) to configure:
+
+1. **Personal Profile & Privacy**: Local profile fields stored in `%LOCALAPPDATA%\Cuprum\config\admin.json` (Windows) or `$XDG_CONFIG_HOME/cuprum/config/admin.json` (Debian/Linux). Date of birth and profile logo metadata are kept local by default and excluded from Google Drive unless explicitly opted in.
+2. **Separated Google Cloud Inputs**: OAuth Client ID (`*.apps.googleusercontent.com`), Google Picker Project Number, Google Picker API key (AES-256-GCM encrypted before writing to `admin.json`), optional Google Drive API key, and real desktop PKCE OAuth sign-in.
+3. **Verified Drive Folder Sync**: Checks folder existence and permissions, requires confirmation, and uploads ONLY the privacy-filtered encrypted `admin.json` directly into `<USER_SELECTED_FOLDER_ID>/admin.json`. Failed Drive sync preserves the valid local `admin.json` as `pending` for retry.
+4. **Management Commands**:
+   ```powershell
+   cuprum profile show
+   cuprum profile edit --full-name "Your Name"
+   cuprum config show
+   cuprum config validate
+   cuprum registration status
+   cuprum registration repair
+   cuprum credentials status
+   cuprum credentials rotate-key
+   ```

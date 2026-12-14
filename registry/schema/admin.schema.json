@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schemas/admin.schema.json",
+  "title": "Cuprum Local Workstation User Profile and Encrypted API Configuration",
+  "description": "Versioned configuration schema for Cuprum first-run registration. Stores public metadata and AES-256-GCM encrypted API credentials with OS-backed key references. OAuth access/refresh tokens, client secrets, passwords, and master encryption keys are strictly forbidden.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "application",
+    "profile",
+    "authentication",
+    "google",
+    "storage",
+    "registration"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "application": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "configuration_type"],
+      "properties": {
+        "name": { "type": "string", "const": "Cuprum" },
+        "configuration_type": { "type": "string", "const": "user_profile" }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["user_id", "full_name", "username", "email"],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F-]{32,64}$"
+        },
+        "full_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "username": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9_-]{2,31}$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "date_of_birth": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "profile_logo": {
+          "type": ["string", "null"],
+          "pattern": "^assets/profile/logo\\.(png|jpg|jpeg|webp)$"
+        }
+      }
+    },
+    "appearance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["theme", "accent"],
+      "properties": {
+        "theme": {
+          "type": "string",
+          "enum": ["dark-technical", "dark-high-contrast", "dark-slate"]
+        },
+        "accent": {
+          "type": "string",
+          "enum": ["copper", "amber", "cyan", "emerald"]
+        }
+      }
+    },
+    "authentication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "provider_subject", "account_email", "authentication_status"],
+      "properties": {
+        "provider": { "type": "string", "const": "google" },
+        "provider_subject": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "account_email": { "type": "string", "format": "email", "maxLength": 254 },
+        "authentication_status": {
+          "type": "string",
+          "enum": ["verified", "reverification_required", "disconnected"]
+        }
+      }
+    },
+    "google": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "oauth_client_id",
+        "drive_api_enabled",
+        "picker_api_enabled",
+        "picker_api_key_reference",
+        "drive_folder"
+      ],
+      "properties": {
+        "oauth_client_id": {
+          "type": "string",
+          "pattern": "^[0-9A-Za-z._-]+\\.apps\\.googleusercontent\\.com$"
+        },
+        "drive_api_enabled": { "type": "boolean" },
+        "picker_api_enabled": { "type": "boolean" },
+        "picker_project_number": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9]{6,24}$"
+        },
+        "picker_api_key_reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "encrypted_picker_api_key": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/encryptedCredential" }
+          ]
+        },
+        "encrypted_google_api_key": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/encryptedCredential" }
+          ]
+        },
+        "drive_folder": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["folder_id", "folder_name", "folder_url"],
+          "properties": {
+            "folder_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{10,128}$"
+            },
+            "folder_name": { "type": "string", "minLength": 1, "maxLength": 256 },
+            "folder_url": { "type": "string", "format": "uri" },
+            "permissions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["can_read", "can_create", "can_update", "can_delete"],
+              "properties": {
+                "can_read": { "type": "boolean" },
+                "can_create": { "type": "boolean" },
+                "can_update": { "type": "boolean" },
+                "can_delete": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "third_party_credentials": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/encryptedCredential"
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "local_configuration",
+        "drive_synchronization",
+        "synchronize_date_of_birth",
+        "synchronize_profile_logo"
+      ],
+      "properties": {
+        "local_configuration": { "type": "boolean", "const": true },
+        "local_config_path": { "type": ["string", "null"] },
+        "drive_synchronization": { "type": "boolean" },
+        "synchronize_date_of_birth": { "type": "boolean" },
+        "synchronize_profile_logo": { "type": "boolean" },
+        "sync_status": {
+          "type": "string",
+          "enum": ["pending", "synced", "failed", "local_only", "conflict"]
+        },
+        "last_sync_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "drive_file_id": { "type": ["string", "null"] },
+        "drive_file_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "last_sync_error": { "type": ["string", "null"] }
+      }
+    },
+    "registration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["completed", "created_at", "last_updated"],
+      "properties": {
+        "completed": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "last_updated": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "$defs": {
+    "encryptedCredential": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "encryption_schema_version",
+        "algorithm",
+        "ciphertext",
+        "nonce",
+        "tag",
+        "key_reference"
+      ],
+      "properties": {
+        "encryption_schema_version": { "type": "string", "const": "1.0.0" },
+        "algorithm": { "type": "string", "const": "AES-256-GCM" },
+        "ciphertext": { "type": "string", "minLength": 1 },
+        "nonce": { "type": "string", "minLength": 16, "maxLength": 24 },
+        "tag": { "type": "string", "minLength": 24, "maxLength": 32 },
+        "key_reference": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{4,128}$"
+        }
+      }
+    }
+  }
+}

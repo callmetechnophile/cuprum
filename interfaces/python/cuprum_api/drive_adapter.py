@@ -7,6 +7,7 @@ upstream repository mirrors, and live container images are explicitly rejected.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -334,6 +335,60 @@ def compare_versions(local_version: str, remote_version: str) -> int:
     if lv > rv:
         return 1
     return 0
+
+
+_FORBIDDEN_ADMIN_KEYS = frozenset(
+    {
+        "access_token",
+        "refresh_token",
+        "client_secret",
+        "master_key",
+        "master_key_b64",
+        "key_b64",
+        "raw_api_key",
+        "plaintext",
+        "passphrase",
+        "password",
+    }
+)
+
+
+def validate_admin_config_no_secrets(payload: Any) -> dict[str, Any]:
+    """Rejects tokens, master keys, client secrets, inline Base64 logos, or local filesystem paths."""
+    if not isinstance(payload, dict):
+        raise DrivePolicyError("admin.json payload must be a JSON object.")
+
+    def _scan(node: Any, path: str) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                kl = str(k).strip().lower()
+                child_path = f"{path}.{k}" if path else str(k)
+                if kl in _FORBIDDEN_ADMIN_KEYS:
+                    raise DrivePolicyError(f"Forbidden key `{child_path}` cannot be uploaded to Google Drive.")
+                if kl == "local_config_path" and v is not None:
+                    raise DrivePolicyError(f"Non-null `{child_path}` cannot be uploaded to Google Drive.")
+                _scan(v, child_path)
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                _scan(item, f"{path}[{idx}]")
+        elif isinstance(node, str):
+            stripped = node.strip()
+            if stripped.startswith("data:image/"):
+                raise DrivePolicyError(f"Inline Base64 image `{path}` cannot be uploaded in admin.json.")
+            if stripped.startswith("AIza") or stripped.startswith("ya29.") or stripped.startswith("GOCSPX-"):
+                raise DrivePolicyError(f"Raw secret value detected at `{path}`.")
+
+    _scan(payload, "")
+    profile = payload.get("profile")
+    storage = payload.get("storage")
+    if isinstance(profile, dict) and isinstance(storage, dict):
+        sync_dob = bool(storage.get("synchronize_date_of_birth", storage.get("sync_personal_details", False)))
+        sync_logo = bool(storage.get("synchronize_profile_logo", storage.get("sync_profile_image", False)))
+        if not sync_dob and profile.get("date_of_birth") is not None:
+            raise DrivePolicyError("`date_of_birth` must be stripped when `synchronize_date_of_birth` is false.")
+        if not sync_logo and profile.get("profile_logo") is not None:
+            raise DrivePolicyError("`profile_logo` must be stripped when `synchronize_profile_logo` is false.")
+    return payload
 
 
 class DriveAdapter:
@@ -862,6 +917,114 @@ class DriveAdapter:
             "sha256": uploaded.sha256,
             "version": uploaded.version,
             "preserved_existing_id": target_file_id is not None and uploaded.file_id == target_file_id,
+        }
+
+    def upload_admin_config(
+        self,
+        admin_config: dict[str, Any] | str | bytes,
+        *,
+        folder_id: str | None = None,
+        existing_file_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Uploads privacy-filtered, encrypted `admin.json` directly to `<folder_id>/admin.json`."""
+        target_folder_raw = folder_id or (self._folder_config.folder_id if self._folder_config else "")
+        target_folder = validate_folder_id(target_folder_raw)
+        if isinstance(admin_config, (bytes, bytearray)):
+            parsed = json.loads(admin_config.decode("utf-8"))
+        elif isinstance(admin_config, str):
+            parsed = json.loads(admin_config)
+        else:
+            parsed = dict(admin_config)
+        validate_admin_config_no_secrets(parsed)
+
+        token = self._require_auth()
+        assert self._backend is not None
+        if hasattr(self._backend, "get_folder_metadata"):
+            meta = self._with_retry(lambda: self._backend.get_folder_metadata(token, target_folder))  # type: ignore[attr-defined]
+            if getattr(meta, "trashed", False):
+                raise DriveFolderNotFoundError(f"Target folder `{target_folder}` is in Trash.")
+
+        remote_files = self.list_files(target_folder)
+        target_id = existing_file_id
+        if target_id is None:
+            matches = sorted([rf for rf in remote_files if rf.name == "admin.json"], key=lambda r: r.file_id)
+            if matches:
+                target_id = matches[0].file_id
+
+        content = (json.dumps(parsed, indent=2) + "\n").encode("utf-8")
+        local_sha = hashlib.sha256(content).hexdigest()
+        version = str(parsed.get("schema_version") or "1.0.0")
+        if hasattr(self._backend, "upsert_file_in_folder"):
+            uploaded = self._with_retry(
+                lambda: self._backend.upsert_file_in_folder(  # type: ignore[attr-defined]
+                    token,
+                    "admin.json",
+                    content,
+                    local_sha,
+                    version,
+                    folder_id=target_folder,
+                    existing_file_id=target_id,
+                )
+            )
+        else:
+            uploaded = self._with_retry(
+                lambda: self._backend.upload_file(token, "admin.json", content, local_sha, version)
+            )
+        if uploaded.sha256 != local_sha:
+            raise ValueError(
+                f"Remote upload integrity mismatch for `admin.json`: expected {local_sha}, got {uploaded.sha256}"
+            )
+        return {
+            "file_id": uploaded.file_id,
+            "name": uploaded.name,
+            "folder_id": target_folder,
+            "parent_id": uploaded.parent_id or target_folder,
+            "sha256": uploaded.sha256,
+            "version": uploaded.version,
+            "modified_time": uploaded.modified_time,
+            "preserved_existing_id": target_id is not None and uploaded.file_id == target_id,
+        }
+
+    def download_admin_config(
+        self,
+        *,
+        folder_id: str | None = None,
+        file_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Downloads `<folder_id>/admin.json` for conflict check or recovery."""
+        target_folder_raw = folder_id or (self._folder_config.folder_id if self._folder_config else "")
+        target_folder = validate_folder_id(target_folder_raw)
+        token = self._require_auth()
+        assert self._backend is not None
+        if hasattr(self._backend, "get_folder_metadata"):
+            meta = self._with_retry(lambda: self._backend.get_folder_metadata(token, target_folder))  # type: ignore[attr-defined]
+            if getattr(meta, "trashed", False):
+                raise DriveFolderNotFoundError(f"Target folder `{target_folder}` is in Trash.")
+
+        target_id = file_id
+        if target_id is None:
+            remote_files = self.list_files(target_folder)
+            matches = sorted([rf for rf in remote_files if rf.name == "admin.json"], key=lambda r: r.file_id)
+            if not matches:
+                return {"found": False, "folder_id": target_folder, "admin_config": None}
+            target_id = matches[0].file_id
+
+        downloaded = self._with_retry(lambda: self._backend.download_file(token, target_id))
+        actual_sha = hashlib.sha256(downloaded.content).hexdigest()
+        if downloaded.sha256 and downloaded.sha256 != actual_sha:
+            raise ValueError(
+                f"Remote download integrity mismatch for `admin.json`: expected {downloaded.sha256}, got {actual_sha}"
+            )
+        parsed = json.loads(downloaded.content.decode("utf-8"))
+        validate_admin_config_no_secrets(parsed)
+        return {
+            "found": True,
+            "file_id": downloaded.file_id,
+            "name": downloaded.name,
+            "folder_id": target_folder,
+            "sha256": actual_sha,
+            "modified_time": downloaded.modified_time,
+            "admin_config": parsed,
         }
 
     def download_registry(

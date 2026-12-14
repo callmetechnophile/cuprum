@@ -74,6 +74,8 @@ PERMITTED_OPERATIONS: dict[str, set[str]] = {
         "initialize_folder",
         "sync_bidirectional",
         "list_files",
+        "upload_admin_config",
+        "download_admin_config",
     },
     "google_colab": {
         "detect_cli",
@@ -499,6 +501,48 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                         "sync_results": res.config.sync_results,
                         "initialized_subfolders": res.initialized_subfolders,
                         "config": res.config.to_safe_yaml_dict(),
+                    },
+                }
+            if operation == "upload_admin_config":
+                fid = str(payload.get("folder_id", ""))
+                admin_payload = payload.get("admin_config")
+                if admin_payload is None and payload.get("admin_config_json") is not None:
+                    admin_payload = payload.get("admin_config_json")
+                if admin_payload is None:
+                    raise ValueError("Missing `admin_config` or `admin_config_json` payload.")
+                res = adapter.upload_admin_config(
+                    admin_payload,
+                    folder_id=fid,
+                    existing_file_id=payload.get("existing_file_id"),
+                )
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": {
+                        "environment": env_name,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else None,
+                        "account_email": (tok.account_email if tok else None) or account_key,
+                        **res,
+                    },
+                }
+            if operation == "download_admin_config":
+                fid = str(payload.get("folder_id", ""))
+                res = adapter.download_admin_config(
+                    folder_id=fid,
+                    file_id=payload.get("file_id"),
+                )
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": {
+                        "environment": env_name,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else None,
+                        "account_email": (tok.account_email if tok else None) or account_key,
+                        **res,
                     },
                 }
             if operation == "sync_bidirectional":

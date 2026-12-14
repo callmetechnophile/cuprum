@@ -206,30 +206,7 @@ pub fn ensure_no_secret_fields(val: &serde_json::Value) -> Result<(), DriveContr
 }
 
 pub fn current_rust_os_user_id() -> String {
-    #[cfg(unix)]
-    {
-        if let Ok(uid_raw) = std::fs::read_to_string("/proc/self/status") {
-            for line in uid_raw.lines() {
-                if let Some(rest) = line.strip_prefix("Uid:") {
-                    if let Some(real_uid) = rest.split_whitespace().next() {
-                        return format!("uid:{real_uid}");
-                    }
-                }
-            }
-        }
-        let user = std::env::var("USER").unwrap_or_else(|_| "unknown".to_string());
-        format!("unix:{user}")
-    }
-    #[cfg(windows)]
-    {
-        let dom = std::env::var("USERDOMAIN").unwrap_or_default();
-        let usr = std::env::var("USERNAME").unwrap_or_else(|_| "unknown".to_string());
-        if dom.is_empty() {
-            format!("win:{usr}")
-        } else {
-            format!("win:{dom}\\{usr}")
-        }
-    }
+    security_manager::current_os_user_id()
 }
 
 pub struct DriveControlStore {

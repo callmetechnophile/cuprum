@@ -159,8 +159,10 @@ dependencies = [
  "cuprum-core",
  "environment-engine",
  "ipc-server",
+ "registration-server",
  "registry-engine",
  "resolver-engine",
+ "security-manager",
  "serde",
  "serde_json",
  "storage-manager",
@@ -695,6 +697,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
 
 [[package]]
+name = "registration-server"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "chrono",
+ "cuprum-core",
+ "ring",
+ "security-manager",
+ "serde",
+ "serde_json",
+ "sha2",
+ "storage-manager",
+ "thiserror",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "registry-engine"
 version = "0.1.0"
 dependencies = [
@@ -823,8 +843,15 @@ dependencies = [
 name = "security-manager"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "chrono",
+ "ring",
  "serde",
+ "serde_json",
+ "sha2",
  "thiserror",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

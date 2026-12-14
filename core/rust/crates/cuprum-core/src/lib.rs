@@ -1,5 +1,6 @@
 //! Authoritative Cuprum core engine composing registry, policy, execution, storage, Drive, and scheduling.
 
+pub mod admin_config;
 pub mod backup;
 pub mod config;
 pub mod drive;
@@ -10,6 +11,18 @@ pub mod projects;
 pub mod provision;
 pub mod sessions;
 
+pub use admin_config::{
+    build_drive_sync_payload, check_username_uniqueness, decrypt_admin_google_credentials,
+    delete_admin_profile, detect_verified_logo_format, load_admin_config, parse_drive_folder_url,
+    redact_admin_config_for_display, reencrypt_admin_credentials, repair_admin_config_from_backup,
+    save_admin_config, save_sanitized_profile_logo, validate_admin_config, validate_date_of_birth,
+    validate_email, validate_full_name, validate_google_api_key, validate_oauth_client_id,
+    validate_picker_project_number, validate_username, AdminAppearance, AdminApplicationMeta,
+    AdminAuthentication, AdminConfig, AdminConfigError, AdminDriveFolder, AdminDrivePermissions,
+    AdminGoogleConfig, AdminProfile, AdminRegistrationMeta, AdminStoragePaths, AdminStorageSection,
+    LogoImageFormat, StoredLogoResult, ADMIN_SCHEMA_VERSION, DOB_PRIVACY_EXPLANATION,
+    MAX_LOGO_UPLOAD_BYTES,
+};
 pub use backup::{
     compute_sha256_bytes, compute_sha256_file, create_session_backup, list_backups,
     restore_session_backup, BackupError, BackupRecord, RestoreOutcome, SessionBackupManifest,
@@ -71,7 +84,7 @@ use scheduler_engine::{
     validate_hybrid_workflow, HybridWorkflowGraph, JobState, ScheduledJob, SchedulerEngine,
     SchedulerError,
 };
-use security_manager::SecurityError;
+use security_manager::{MasterKeyStore, SecurityError};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -321,6 +334,8 @@ pub enum CoreError {
     LibraryUpdate(#[from] UpdateError),
     #[error(transparent)]
     LibraryRegistry(#[from] LibraryRegistryError),
+    #[error(transparent)]
+    AdminConfig(#[from] AdminConfigError),
     #[error("no pending routing decision found for job `{0}`")]
     PendingDecisionNotFound(Uuid),
 }
@@ -381,6 +396,8 @@ pub struct CuprumEngine {
     provenance_records: HashMap<Uuid, ExecutionProvenance>,
     colab_caps: ColabCapabilities,
     pub tool_catalog: Option<ToolCatalog>,
+    pub admin_paths: AdminStoragePaths,
+    pub key_store: MasterKeyStore,
 }
 
 impl CuprumEngine {
@@ -526,7 +543,466 @@ impl CuprumEngine {
             provenance_records: HashMap::new(),
             colab_caps: ColabCapabilities::default(),
             tool_catalog,
+            admin_paths: AdminStoragePaths::discover_default(),
+            key_store: MasterKeyStore::open_default(),
         })
+    }
+
+    pub fn set_admin_storage(&mut self, paths: AdminStoragePaths, key_store: MasterKeyStore) {
+        self.admin_paths = paths;
+        self.key_store = key_store;
+    }
+
+    pub fn registration_status(&self) -> serde_json::Value {
+        let local_path = self.admin_paths.config_path.display().to_string();
+        let backend_kind = self.key_store.backend_kind();
+        let active_key_ref = self.key_store.active_key_reference().ok().flatten();
+        match load_admin_config(&self.admin_paths) {
+            Ok(cfg) => serde_json::json!({
+                "registered": cfg.registration.completed,
+                "needs_repair": false,
+                "local_config_path": local_path,
+                "backup_exists": self.admin_paths.backup_path.exists(),
+                "key_backend": backend_kind,
+                "active_key_reference": active_key_ref,
+                "profile": redact_admin_config_for_display(&cfg),
+            }),
+            Err(AdminConfigError::NotRegistered) => serde_json::json!({
+                "registered": false,
+                "needs_repair": self.admin_paths.backup_path.exists(),
+                "local_config_path": local_path,
+                "backup_exists": self.admin_paths.backup_path.exists(),
+                "key_backend": backend_kind,
+                "active_key_reference": active_key_ref,
+            }),
+            Err(err) => serde_json::json!({
+                "registered": false,
+                "needs_repair": true,
+                "corrupt_error": security_manager::redact_secrets(&err.to_string()),
+                "local_config_path": local_path,
+                "backup_exists": self.admin_paths.backup_path.exists(),
+                "key_backend": backend_kind,
+                "active_key_reference": active_key_ref,
+            }),
+        }
+    }
+
+    pub fn save_admin_registration(&mut self, cfg: AdminConfig) -> Result<String, CoreError> {
+        let os_uid = self.key_store.os_user_id().to_string();
+        let sha = save_admin_config(
+            &self.admin_paths,
+            &cfg,
+            Some(&self.state_conn),
+            Some(&os_uid),
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "cuprum-core",
+            "admin_registration_saved",
+            &format!("Saved admin.json for username `{}`", cfg.profile.username),
+            &serde_json::json!({
+                "user_id": cfg.profile.user_id,
+                "sync_status": cfg.storage.sync_status,
+                "drive_folder_id": cfg.google.drive_folder.folder_id,
+                "config_sha256": sha,
+            }),
+        );
+        Ok(sha)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn edit_admin_profile(
+        &mut self,
+        full_name: Option<String>,
+        username: Option<String>,
+        email: Option<String>,
+        date_of_birth: Option<Option<String>>,
+        appearance: Option<AdminAppearance>,
+        sync_dob: Option<bool>,
+        sync_logo: Option<bool>,
+        drive_sync: Option<bool>,
+    ) -> Result<AdminConfig, CoreError> {
+        let mut cfg = load_admin_config(&self.admin_paths)?;
+        if let Some(name) = full_name {
+            cfg.profile.full_name = validate_full_name(&name)?;
+        }
+        if let Some(uname) = username {
+            let valid = validate_username(&uname)?;
+            check_username_uniqueness(
+                &self.state_conn,
+                self.key_store.os_user_id(),
+                &valid,
+                Some(&cfg.profile.user_id),
+            )?;
+            cfg.profile.username = valid;
+        }
+        if let Some(new_email) = email {
+            let valid_email = validate_email(&new_email)?;
+            if !valid_email.eq_ignore_ascii_case(&cfg.profile.email) {
+                cfg.authentication.authentication_status = "reverification_required".to_string();
+            }
+            cfg.profile.email = valid_email;
+        }
+        if let Some(dob_opt) = date_of_birth {
+            cfg.profile.date_of_birth = match dob_opt {
+                Some(ref raw) if !raw.trim().is_empty() => Some(validate_date_of_birth(raw)?),
+                _ => None,
+            };
+        }
+        if let Some(app) = appearance {
+            cfg.appearance = Some(app);
+        }
+        if let Some(v) = sync_dob {
+            cfg.storage.synchronize_date_of_birth = v;
+        }
+        if let Some(v) = sync_logo {
+            cfg.storage.synchronize_profile_logo = v;
+        }
+        if let Some(v) = drive_sync {
+            cfg.storage.drive_synchronization = v;
+        }
+        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        self.save_admin_registration(cfg.clone())?;
+        Ok(cfg)
+    }
+
+    pub fn update_admin_profile_logo(
+        &mut self,
+        raw_bytes: &[u8],
+    ) -> Result<AdminConfig, CoreError> {
+        let mut cfg = load_admin_config(&self.admin_paths)?;
+        let stored = save_sanitized_profile_logo(&self.admin_paths, raw_bytes)?;
+        cfg.profile.profile_logo = Some(stored.relative_path);
+        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        self.save_admin_registration(cfg.clone())?;
+        Ok(cfg)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_admin_google_credentials(
+        &mut self,
+        oauth_client_id: Option<&str>,
+        picker_project_number: Option<Option<&str>>,
+        drive_api_enabled: Option<bool>,
+        picker_api_enabled: Option<bool>,
+        picker_api_key: Option<&str>,
+        google_api_key: Option<&str>,
+    ) -> Result<AdminConfig, CoreError> {
+        let mut cfg = load_admin_config(&self.admin_paths)?;
+        if let Some(cid) = oauth_client_id {
+            cfg.google.oauth_client_id = validate_oauth_client_id(cid)?;
+        }
+        if let Some(pn_opt) = picker_project_number {
+            cfg.google.picker_project_number = match pn_opt {
+                Some(raw) if !raw.trim().is_empty() => Some(validate_picker_project_number(raw)?),
+                _ => None,
+            };
+        }
+        if let Some(v) = drive_api_enabled {
+            cfg.google.drive_api_enabled = v;
+        }
+        if let Some(v) = picker_api_enabled {
+            cfg.google.picker_api_enabled = v;
+        }
+        if let Some(raw_pk) = picker_api_key {
+            let trimmed = validate_google_api_key(raw_pk, "picker_api_key")?;
+            let enc = self
+                .key_store
+                .encrypt_field("picker_api_key", trimmed.as_bytes())
+                .map_err(AdminConfigError::from)?;
+            cfg.google.picker_api_key_reference = enc.key_reference.clone();
+            cfg.google.encrypted_picker_api_key = Some(enc);
+        }
+        if let Some(raw_gk) = google_api_key {
+            let trimmed = validate_google_api_key(raw_gk, "google_api_key")?;
+            let enc = self
+                .key_store
+                .encrypt_field("google_api_key", trimmed.as_bytes())
+                .map_err(AdminConfigError::from)?;
+            cfg.google.encrypted_google_api_key = Some(enc);
+        }
+        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        self.save_admin_registration(cfg.clone())?;
+        Ok(cfg)
+    }
+
+    pub fn update_admin_drive_folder(
+        &mut self,
+        folder_id: &str,
+        folder_name: &str,
+        folder_url: &str,
+        permissions: Option<AdminDrivePermissions>,
+    ) -> Result<AdminConfig, CoreError> {
+        let mut cfg = load_admin_config(&self.admin_paths)?;
+        let (parsed_id, canonical_url) = parse_drive_folder_url(folder_url)?;
+        if parsed_id != folder_id {
+            return Err(CoreError::AdminConfig(AdminConfigError::Validation {
+                field: "folder_id".to_string(),
+                message: "folder_id does not match extracted URL folder ID".to_string(),
+            }));
+        }
+        cfg.google.drive_folder = AdminDriveFolder {
+            folder_id: parsed_id,
+            folder_name: folder_name.trim().to_string(),
+            folder_url: canonical_url,
+            permissions,
+        };
+        cfg.storage.drive_file_id = None;
+        cfg.storage.sync_status = "pending".to_string();
+        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        self.save_admin_registration(cfg.clone())?;
+        Ok(cfg)
+    }
+
+    pub fn mark_admin_sync_result(
+        &mut self,
+        sync_status: &str,
+        drive_file_id: Option<&str>,
+        drive_file_sha256: Option<&str>,
+        error_msg: Option<&str>,
+    ) -> Result<AdminConfig, CoreError> {
+        let mut cfg = load_admin_config(&self.admin_paths)?;
+        cfg.storage.sync_status = sync_status.to_string();
+        if let Some(fid) = drive_file_id {
+            cfg.storage.drive_file_id = Some(fid.to_string());
+        }
+        if let Some(sha) = drive_file_sha256 {
+            cfg.storage.drive_file_sha256 = Some(sha.to_string());
+        }
+        if sync_status == "synced" {
+            cfg.storage.last_sync_at = Some(chrono::Utc::now().to_rfc3339());
+            cfg.storage.last_sync_error = None;
+        } else {
+            cfg.storage.last_sync_error = error_msg.map(security_manager::redact_secrets);
+        }
+        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        self.save_admin_registration(cfg.clone())?;
+        Ok(cfg)
+    }
+
+    pub fn repair_admin_registration(&mut self) -> Result<AdminConfig, CoreError> {
+        let os_uid = self.key_store.os_user_id().to_string();
+        let cfg = repair_admin_config_from_backup(
+            &self.admin_paths,
+            Some(&self.state_conn),
+            Some(&os_uid),
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "warn",
+            "cuprum-core",
+            "admin_registration_repaired",
+            "Repaired admin.json from verified backup",
+            &serde_json::json!({ "user_id": cfg.profile.user_id }),
+        );
+        Ok(cfg)
+    }
+
+    pub fn rotate_admin_master_key(&mut self) -> Result<String, CoreError> {
+        let mut cfg = load_admin_config(&self.admin_paths)?;
+        let new_ref = reencrypt_admin_credentials(&self.key_store, &mut cfg)?;
+        self.save_admin_registration(cfg)?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "cuprum-core",
+            "admin_master_key_rotated",
+            "Rotated local AES-256-GCM master encryption key and re-encrypted admin.json credentials",
+            &serde_json::json!({ "new_key_reference": new_ref }),
+        );
+        Ok(new_ref)
+    }
+
+    pub fn delete_admin_registration(&mut self) -> Result<(), CoreError> {
+        let uid = load_admin_config(&self.admin_paths)
+            .ok()
+            .map(|c| c.profile.user_id);
+        delete_admin_profile(&self.admin_paths, Some(&self.state_conn), uid.as_deref())?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "warn",
+            "cuprum-core",
+            "admin_profile_deleted",
+            "Deleted local admin profile configuration",
+            &serde_json::json!({ "user_id": uid }),
+        );
+        Ok(())
+    }
+
+    pub fn load_admin_registration(&self) -> Result<AdminConfig, CoreError> {
+        Ok(load_admin_config(&self.admin_paths)?)
+    }
+
+    pub fn admin_paths(&self) -> &AdminStoragePaths {
+        &self.admin_paths
+    }
+
+    pub fn admin_key_store(&self) -> &security_manager::MasterKeyStore {
+        &self.key_store
+    }
+
+    pub fn validate_admin_and_config(&self) -> serde_json::Value {
+        let mut errors = Vec::new();
+        let mut encryption_decryptable: Option<bool> = None;
+        let mut admin_valid = false;
+        let mut schema_version: Option<String> = None;
+        let mut sync_status: Option<String> = None;
+
+        match load_admin_config(&self.admin_paths) {
+            Ok(cfg) => {
+                schema_version = Some(cfg.schema_version.clone());
+                sync_status = Some(cfg.storage.sync_status.clone());
+                match decrypt_admin_google_credentials(&self.key_store, &cfg) {
+                    Ok(_) => {
+                        admin_valid = true;
+                        if cfg.google.encrypted_picker_api_key.is_some()
+                            || cfg.google.encrypted_google_api_key.is_some()
+                        {
+                            encryption_decryptable = Some(true);
+                        }
+                    }
+                    Err(e) => {
+                        encryption_decryptable = Some(false);
+                        errors.push(security_manager::redact_secrets(&e.to_string()));
+                    }
+                }
+            }
+            Err(e) => {
+                errors.push(security_manager::redact_secrets(&e.to_string()));
+            }
+        }
+
+        serde_json::json!({
+            "valid": errors.is_empty() && admin_valid,
+            "admin_config_valid": admin_valid,
+            "schema_version": schema_version,
+            "sync_status": sync_status,
+            "encryption_decryptable": encryption_decryptable,
+            "local_config_path": self.admin_paths.config_path.display().to_string(),
+            "backup_exists": self.admin_paths.backup_path.exists(),
+            "key_backend": self.key_store.backend_kind(),
+            "active_key_reference": self.key_store.active_key_reference().ok().flatten(),
+            "errors": errors,
+        })
+    }
+
+    pub fn credentials_status(&self) -> serde_json::Value {
+        let active_key_ref = self.key_store.active_key_reference().ok().flatten();
+        let backend_kind = self.key_store.backend_kind();
+        let os_user = self.key_store.os_user_id().to_string();
+        match load_admin_config(&self.admin_paths) {
+            Ok(cfg) => {
+                let decrypt_ok = decrypt_admin_google_credentials(&self.key_store, &cfg).is_ok();
+                let third_party: Vec<String> =
+                    cfg.third_party_credentials.keys().cloned().collect();
+                serde_json::json!({
+                    "os_user_id": os_user,
+                    "key_backend": backend_kind,
+                    "active_key_reference": active_key_ref,
+                    "registered": true,
+                    "picker_api_key_configured": cfg.google.encrypted_picker_api_key.is_some(),
+                    "google_api_key_configured": cfg.google.encrypted_google_api_key.is_some(),
+                    "third_party_keys": third_party,
+                    "decryptable": decrypt_ok,
+                })
+            }
+            Err(_) => serde_json::json!({
+                "os_user_id": os_user,
+                "key_backend": backend_kind,
+                "active_key_reference": active_key_ref,
+                "registered": false,
+                "picker_api_key_configured": false,
+                "google_api_key_configured": false,
+                "third_party_keys": [],
+                "decryptable": false,
+            }),
+        }
+    }
+
+    pub fn export_admin_recovery_bundle(
+        &self,
+        passphrase: &str,
+    ) -> Result<security_manager::MasterKeyRecoveryBundle, CoreError> {
+        let key_ref = self
+            .key_store
+            .active_key_reference()
+            .map_err(AdminConfigError::from)?
+            .ok_or(AdminConfigError::NotRegistered)?;
+        Ok(self
+            .key_store
+            .export_recovery_bundle(&key_ref, passphrase)
+            .map_err(AdminConfigError::from)?)
+    }
+
+    pub fn import_admin_recovery_bundle(
+        &mut self,
+        bundle: &security_manager::MasterKeyRecoveryBundle,
+        passphrase: &str,
+    ) -> Result<String, CoreError> {
+        let key_ref = self
+            .key_store
+            .import_recovery_bundle(bundle, passphrase, true)
+            .map_err(AdminConfigError::from)?;
+        if let Ok(cfg) = load_admin_config(&self.admin_paths) {
+            let _ = decrypt_admin_google_credentials(&self.key_store, &cfg)?;
+        }
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "cuprum-core",
+            "admin_master_key_imported",
+            "Imported AES-256-GCM master key recovery bundle into local keystore",
+            &serde_json::json!({ "key_reference": key_ref }),
+        );
+        Ok(key_ref)
+    }
+
+    pub fn sync_admin_registration_to_drive(
+        &mut self,
+        bridge: &dyn ExternalAdapterBridge,
+        environment: &str,
+    ) -> Result<AdminConfig, CoreError> {
+        let cfg = load_admin_config(&self.admin_paths)?;
+        if !cfg.storage.drive_synchronization {
+            return Err(CoreError::AdminConfig(AdminConfigError::Validation {
+                field: "storage.drive_synchronization".to_string(),
+                message: "Google Drive synchronization is disabled in admin.json".to_string(),
+            }));
+        }
+        let payload_cfg = build_drive_sync_payload(&cfg)?;
+        let req_payload = serde_json::json!({
+            "environment": environment,
+            "account_sub": cfg.authentication.provider_subject,
+            "account_email": cfg.authentication.account_email,
+            "folder_id": cfg.google.drive_folder.folder_id,
+            "existing_file_id": cfg.storage.drive_file_id,
+            "admin_config": payload_cfg,
+        });
+        match self.invoke_external_service(
+            bridge,
+            "google_drive",
+            "upload_admin_config",
+            false,
+            req_payload,
+            Duration::from_secs(45),
+            1,
+        ) {
+            Ok(resp) => {
+                let fid = resp.data.get("file_id").and_then(|v| v.as_str());
+                let sha = resp.data.get("sha256").and_then(|v| v.as_str());
+                self.mark_admin_sync_result("synced", fid, sha, None)
+            }
+            Err(err) => {
+                let _ = self.mark_admin_sync_result("pending", None, None, Some(&err.to_string()));
+                Err(err)
+            }
+        }
     }
 
     pub fn update_colab_capabilities(&mut self, caps: ColabCapabilities) {
@@ -3023,6 +3499,158 @@ mod tests {
             ))
         ));
         assert!(engine.get_tool("devsim").is_ok());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn admin_config_validation_encryption_backup_recovery_and_lifecycle() {
+        use security_manager::KeystorePolicy;
+        let tmp = std::env::temp_dir().join(format!("cuprum-admin-cfg-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_file = tmp.join("registry").join("cuprum.sqlite");
+        let mut engine =
+            CuprumEngine::open(&manifest_path(), Some(&db_file), StorageUsage::default())
+                .expect("open engine");
+        let admin_paths = AdminStoragePaths::from_base_dir(tmp.join("admin_home"));
+        let key_store =
+            MasterKeyStore::open(tmp.join("keys"), "uid:2001", KeystorePolicy::InMemoryTest);
+        engine.set_admin_storage(admin_paths.clone(), key_store.clone());
+
+        assert_eq!(engine.registration_status()["registered"], false);
+
+        // Date-of-birth calendar & future validation
+        assert!(validate_date_of_birth("2025-02-29").is_err());
+        assert!(validate_date_of_birth("2099-01-01").is_err());
+        assert_eq!(validate_date_of_birth("2005-01-01").unwrap(), "2005-01-01");
+
+        // Logo magic-byte signature validation & SVG/oversized rejection
+        assert!(detect_verified_logo_format(b"<svg><script>alert(1)</script></svg>").is_err());
+        assert!(detect_verified_logo_format(&vec![0x89; MAX_LOGO_UPLOAD_BYTES + 1]).is_err());
+        let mut valid_png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        valid_png.extend_from_slice(&[0, 0, 0, 13]);
+        valid_png.extend_from_slice(b"IHDR");
+        valid_png.extend_from_slice(&[0; 16]);
+        let stored_logo = save_sanitized_profile_logo(&admin_paths, &valid_png).unwrap();
+        assert_eq!(stored_logo.relative_path, "assets/profile/logo.png");
+        assert!(stored_logo.absolute_path.exists());
+
+        let enc_picker = key_store
+            .encrypt_field("picker_api_key", b"AIzaSyEncryptedPickerTestKey001")
+            .unwrap();
+        let now = chrono::Utc::now().to_rfc3339();
+        let mut cfg = AdminConfig {
+            schema_version: ADMIN_SCHEMA_VERSION.to_string(),
+            application: AdminApplicationMeta::default(),
+            profile: AdminProfile {
+                user_id: Uuid::new_v4().to_string(),
+                full_name: "Ada Engineer".to_string(),
+                username: "ada_eng".to_string(),
+                email: "ada@example.com".to_string(),
+                date_of_birth: Some("1995-06-15".to_string()),
+                profile_logo: Some(stored_logo.relative_path.clone()),
+            },
+            appearance: Some(AdminAppearance::default()),
+            authentication: AdminAuthentication {
+                provider: "google".to_string(),
+                provider_subject: "sub-ada-123".to_string(),
+                account_email: "ada@example.com".to_string(),
+                authentication_status: "verified".to_string(),
+            },
+            google: AdminGoogleConfig {
+                oauth_client_id: "783686068776-test.apps.googleusercontent.com".to_string(),
+                drive_api_enabled: true,
+                picker_api_enabled: true,
+                picker_project_number: Some("783686068776".to_string()),
+                picker_api_key_reference: "credential-store://cuprum/google-picker".to_string(),
+                encrypted_picker_api_key: Some(enc_picker),
+                encrypted_google_api_key: None,
+                drive_folder: AdminDriveFolder {
+                    folder_id: "1AbCdEfGhIjKlMnOpQr".to_string(),
+                    folder_name: "Cuprum Sync".to_string(),
+                    folder_url: "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQr"
+                        .to_string(),
+                    permissions: Some(AdminDrivePermissions {
+                        can_read: true,
+                        can_create: true,
+                        can_update: true,
+                        can_delete: false,
+                    }),
+                },
+            },
+            third_party_credentials: std::collections::BTreeMap::new(),
+            storage: AdminStorageSection {
+                local_configuration: true,
+                local_config_path: Some(admin_paths.config_path.display().to_string()),
+                drive_synchronization: true,
+                synchronize_date_of_birth: false,
+                synchronize_profile_logo: false,
+                sync_status: "pending".to_string(),
+                last_sync_at: None,
+                drive_file_id: None,
+                drive_file_sha256: None,
+                last_sync_error: None,
+            },
+            registration: AdminRegistrationMeta {
+                completed: true,
+                created_at: now.clone(),
+                last_updated: now,
+            },
+        };
+
+        engine.save_admin_registration(cfg.clone()).unwrap();
+        let disk_text = std::fs::read_to_string(&admin_paths.config_path).unwrap();
+        assert!(!disk_text.contains("AIzaSyEncryptedPickerTestKey001"));
+        assert!(!disk_text.contains("master_key"));
+
+        // Privacy filter excludes DOB and profile_logo by default for Drive upload
+        let drive_payload = build_drive_sync_payload(&cfg).unwrap();
+        assert_eq!(drive_payload.profile.date_of_birth, None);
+        assert_eq!(drive_payload.profile.profile_logo, None);
+        assert!(drive_payload.google.encrypted_picker_api_key.is_some());
+
+        // Email change triggers reverification_required
+        cfg = engine
+            .edit_admin_profile(
+                Some("Ada Lovelace".to_string()),
+                None,
+                Some("ada.new@example.com".to_string()),
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(
+            cfg.authentication.authentication_status,
+            "reverification_required"
+        );
+
+        // Key rotation re-encrypts stored credentials & keeps plaintext recoverable
+        let new_ref = engine.rotate_admin_master_key().unwrap();
+        let rotated_cfg = load_admin_config(&admin_paths).unwrap();
+        assert_eq!(
+            rotated_cfg
+                .google
+                .encrypted_picker_api_key
+                .as_ref()
+                .unwrap()
+                .key_reference,
+            new_ref
+        );
+        let (dec_picker, _) = decrypt_admin_google_credentials(&key_store, &rotated_cfg).unwrap();
+        assert_eq!(
+            dec_picker.unwrap().as_bytes(),
+            b"AIzaSyEncryptedPickerTestKey001"
+        );
+
+        // Corrupt admin.json & recover cleanly from backup
+        std::fs::write(&admin_paths.config_path, b"{corrupted json!!!").unwrap();
+        assert_eq!(engine.registration_status()["needs_repair"], true);
+        let repaired = engine.repair_admin_registration().unwrap();
+        assert_eq!(repaired.profile.username, "ada_eng");
+        assert_eq!(engine.registration_status()["registered"], true);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

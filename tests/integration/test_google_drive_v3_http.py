@@ -87,7 +87,12 @@ def _start_fake_drive_server(state: _FakeDriveApiState):
                         },
                     )
                 else:
-                    self._send_json(200, {"files": [meta2]})
+                    rest = [
+                        {k: v for k, v in fobj.items() if k != "content"}
+                        for fid, fobj in state.files.items()
+                        if fid != "file_old_001"
+                    ]
+                    self._send_json(200, {"files": rest})
                 return
             if parsed.path.startswith("/drive/v3/files/"):
                 fid = urllib.parse.unquote(parsed.path.rsplit("/", 1)[-1])
@@ -331,3 +336,120 @@ def test_picker_single_use_nonce_blocks_replay_and_missing_token() -> None:
     selected = picker.run_picker(tok, open_browser=False, on_ready=fake_browser_ok, timeout_seconds=10.0)
     assert selected["folder_id"] == "1FolderValid12"
     assert len(seen_urls) == 1
+
+
+def test_upload_and_download_admin_config_root_folder_preserves_id_and_blocks_secrets(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if str(ROOT_DIR / "adapters") not in sys.path:
+        sys.path.insert(0, str(ROOT_DIR / "adapters"))
+    import external_adapter  # noqa: E402
+    from cuprum_api.authentication import FileCredentialStore  # noqa: E402
+    from cuprum_api.drive_adapter import DriveAdapter, DrivePolicyError  # noqa: E402
+
+    state = _FakeDriveApiState()
+    srv = _start_fake_drive_server(state)
+    base = f"http://127.0.0.1:{srv.server_port}"
+    monkeypatch.setattr(google_drive_v3, "DRIVE_API_V3", f"{base}/drive/v3")
+    monkeypatch.setattr(google_drive_v3, "DRIVE_UPLOAD_V3", f"{base}/upload/drive/v3")
+    try:
+        store = FileCredentialStore(tmp_path / "creds")
+        token = OAuthTokenBundle(
+            access_token="ya29.admin-sync-token",
+            refresh_token="1//admin-refresh",
+            expires_at_epoch=time.time() + 3600,
+            scopes=("https://www.googleapis.com/auth/drive.file",),
+            account_email="engineer@example.com",
+            provider_sub="sub-admin-001",
+        )
+        store.save_token("sub-admin-001", token)
+        adapter = DriveAdapter(
+            backend=GoogleDriveV3Backend(),
+            credential_store=store,
+            profile="sub-admin-001",
+        )
+
+        safe_payload = {
+            "schema_version": "1.0.0",
+            "account_id": "11111111-2222-4333-8444-555555555555",
+            "profile": {
+                "full_name": "Ada Lovelace",
+                "username": "ada_lovelace",
+                "email": "engineer@example.com",
+                "date_of_birth": None,
+                "profile_logo": None,
+            },
+            "storage": {
+                "sync_personal_details": False,
+                "sync_profile_image": False,
+            },
+            "google": {
+                "picker_api_key": {
+                    "schema_version": "1.0.0",
+                    "algorithm": "AES-256-GCM",
+                    "key_reference": "cuprum-mk-v1",
+                    "nonce": "AAAAAAAAAAAAAAAA",
+                    "ciphertext": "QkJCQkJC",
+                    "tag": "Q0NDQ0NDQ0NDQ0NDQ0NDQw==",
+                }
+            },
+        }
+
+        # Forbidden payloads must be rejected BEFORE any upload POST/PATCH is sent
+        bad_token_payload = json.loads(json.dumps(safe_payload))
+        bad_token_payload["refresh_token"] = "1//secret-refresh"
+        before_req_count = len(state.requests)
+        with pytest.raises(DrivePolicyError, match="Forbidden key"):
+            adapter.upload_admin_config(bad_token_payload, folder_id=state.folder_id)
+        assert len(state.requests) == before_req_count
+
+        bad_dob_payload = json.loads(json.dumps(safe_payload))
+        bad_dob_payload["profile"]["date_of_birth"] = "1995-04-12"
+        with pytest.raises(DrivePolicyError, match="date_of_birth"):
+            adapter.upload_admin_config(bad_dob_payload, folder_id=state.folder_id)
+
+        # First upload creates <folder_id>/admin.json
+        first = adapter.upload_admin_config(safe_payload, folder_id=state.folder_id)
+        assert first["name"] == "admin.json"
+        assert first["parent_id"] == state.folder_id
+        assert first["preserved_existing_id"] is False
+        first_id = first["file_id"]
+
+        # Second upload updates existing file_id in place without duplicates
+        v2_payload = json.loads(json.dumps(safe_payload))
+        v2_payload["profile"]["full_name"] = "Ada Byron"
+        second = adapter.upload_admin_config(v2_payload, folder_id=state.folder_id)
+        assert second["file_id"] == first_id
+        assert second["preserved_existing_id"] is True
+        admin_entries = [f for f in state.files.values() if f["name"] == "admin.json"]
+        assert len(admin_entries) == 1
+
+        # Download back and verify parsed content + SHA-256
+        dl = adapter.download_admin_config(folder_id=state.folder_id)
+        assert dl["found"] is True
+        assert dl["file_id"] == first_id
+        assert dl["sha256"] == second["sha256"]
+        assert dl["admin_config"]["profile"]["full_name"] == "Ada Byron"
+
+        # Exercise external_adapter dispatch
+        monkeypatch.setattr(external_adapter, "_default_credential_store", lambda environment="prod": store)
+        resp = external_adapter.handle_adapter_request(
+            {
+                "protocol_version": "1.0",
+                "request_id": "req-admin-dl-1",
+                "service": "google_drive",
+                "operation": "download_admin_config",
+                "payload": {
+                    "environment": "test",
+                    "account_sub": "sub-admin-001",
+                    "folder_id": state.folder_id,
+                },
+            }
+        )
+        assert resp["status"] == "success"
+        assert resp["data"]["found"] is True
+        assert resp["data"]["file_id"] == first_id
+    finally:
+        srv.shutdown()
+        srv.server_close()

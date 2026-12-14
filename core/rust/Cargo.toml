@@ -17,6 +17,7 @@ members = [
   "crates/telemetry-engine",
   "crates/ipc-server",
   "crates/cuprum-cli",
+  "crates/registration-server",
   "crates/version-discovery-engine",
   "crates/tool-library",
 ]

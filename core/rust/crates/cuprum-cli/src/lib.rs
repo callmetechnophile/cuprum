@@ -700,6 +700,8 @@ pub async fn run_cli(
         }
         "config" => match args.first().map(String::as_str) {
             Some("get") => endpoint.call("config_get", json!({})).await,
+            Some("show") => endpoint.call("config_show", json!({})).await,
+            Some("validate") => endpoint.call("config_validate", json!({})).await,
             Some("set") => endpoint
                 .call(
                     "config_set",
@@ -712,7 +714,7 @@ pub async fn run_cli(
                     }),
                 )
                 .await,
-            _ => Err(CliError::Usage("Usage: cuprum config <get|set ...>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum config <show|validate|get|set ...>".into())),
         },
         "tools" => match (args.first().map(String::as_str), args.get(1)) {
             (Some("inspect"), Some(tid)) => endpoint.call("tool_inspect_local", json!({ "tool_id": tid })).await,
@@ -1246,7 +1248,204 @@ pub async fn run_cli(
                 .await,
             _ => Err(CliError::Usage("Usage: cuprum colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>".into())),
         },
+        "register" => endpoint.call("registration_status", json!({})).await,
+        "registration" => match args.first().map(String::as_str) {
+            None | Some("status") => endpoint.call("registration_status", json!({})).await,
+            Some("repair") => endpoint.call("registration_repair", json!({})).await,
+            Some("sync") => endpoint
+                .call(
+                    "registration_sync_drive",
+                    json!({
+                        "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                    }),
+                )
+                .await,
+            _ => Err(CliError::Usage("Usage: cuprum registration <status|repair|sync [--env prod]>".into())),
+        },
+        "profile" => match args.first().map(String::as_str) {
+            None | Some("show") => endpoint.call("profile_show", json!({})).await,
+            Some("edit") => {
+                let mut payload = serde_json::Map::new();
+                if let Some(v) = flag_value(args, "--full-name") {
+                    payload.insert("full_name".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--username") {
+                    payload.insert("username".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--email") {
+                    payload.insert("email".to_string(), json!(v));
+                }
+                if has_flag(args, "--clear-dob") {
+                    payload.insert("date_of_birth".to_string(), serde_json::Value::Null);
+                } else if let Some(v) = flag_value(args, "--dob") {
+                    payload.insert("date_of_birth".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--logo") {
+                    payload.insert("logo_file_path".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--folder-url") {
+                    payload.insert("folder_url".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--folder-name") {
+                    payload.insert("folder_name".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--oauth-client-id") {
+                    payload.insert("oauth_client_id".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--picker-project-number") {
+                    payload.insert("picker_project_number".to_string(), json!(v));
+                }
+                if let Some(v) = flag_value(args, "--sync-dob") {
+                    payload.insert("synchronize_date_of_birth".to_string(), json!(v == "true" || v == "1"));
+                }
+                if let Some(v) = flag_value(args, "--sync-logo") {
+                    payload.insert("synchronize_profile_logo".to_string(), json!(v == "true" || v == "1"));
+                }
+                if let Some(v) = flag_value(args, "--drive-sync") {
+                    payload.insert("drive_synchronization".to_string(), json!(v == "true" || v == "1"));
+                }
+                if flag_value(args, "--theme").is_some() || flag_value(args, "--accent").is_some() {
+                    payload.insert(
+                        "appearance".to_string(),
+                        json!({
+                            "theme": flag_value(args, "--theme").unwrap_or_else(|| "dark-technical".to_string()),
+                            "accent": flag_value(args, "--accent").unwrap_or_else(|| "copper".to_string()),
+                        }),
+                    );
+                }
+                endpoint
+                    .call("profile_edit", serde_json::Value::Object(payload))
+                    .await
+            }
+            Some("delete") => endpoint
+                .call(
+                    "profile_delete",
+                    json!({ "confirm": has_flag(args, "--yes") || has_flag(args, "--confirm") }),
+                )
+                .await,
+            _ => Err(CliError::Usage(
+                "Usage: cuprum profile <show|edit [--full-name ... --username ... --email ... --dob YYYY-MM-DD|--clear-dob --logo <path> --folder-url <url> --sync-dob true|false --sync-logo true|false --drive-sync true|false]|delete --yes>".into(),
+            )),
+        },
+        "credentials" => match args.first().map(String::as_str) {
+            None | Some("status") => endpoint.call("credentials_status", json!({})).await,
+            Some("rotate-key") => endpoint.call("credentials_rotate_key", json!({})).await,
+            Some("export-recovery") => {
+                let passphrase = flag_value(args, "--passphrase")
+                    .ok_or_else(|| CliError::Usage("Missing --passphrase for export-recovery".into()))?;
+                endpoint
+                    .call(
+                        "credentials_export_recovery",
+                        json!({
+                            "passphrase": passphrase,
+                            "output_path": flag_value(args, "--out"),
+                        }),
+                    )
+                    .await
+            }
+            Some("import-recovery") => {
+                let passphrase = flag_value(args, "--passphrase")
+                    .ok_or_else(|| CliError::Usage("Missing --passphrase for import-recovery".into()))?;
+                let bundle_path = flag_value(args, "--bundle")
+                    .ok_or_else(|| CliError::Usage("Missing --bundle <path> for import-recovery".into()))?;
+                endpoint
+                    .call(
+                        "credentials_import_recovery",
+                        json!({
+                            "passphrase": passphrase,
+                            "bundle_path": bundle_path,
+                        }),
+                    )
+                    .await
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum credentials <status|rotate-key|export-recovery --passphrase ... [--out <path>]|import-recovery --bundle <path> --passphrase ...>".into(),
+            )),
+        },
         other => Err(CliError::Usage(format!("Unknown command `{other}`\n\n{}", usage_text()))),
+    }
+}
+
+pub fn is_local_profile_registered() -> bool {
+    let paths = cuprum_core::admin_config::AdminStoragePaths::discover_default();
+    cuprum_core::admin_config::load_admin_config(&paths)
+        .map(|c| c.registration.completed)
+        .unwrap_or(false)
+}
+
+pub async fn run_local_registration_flow(
+    open_browser: bool,
+    port: Option<u16>,
+    env_name: &str,
+) -> Result<serde_json::Value, CliError> {
+    let ws_root = std::env::var("CUPRUM_WORKSPACE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| cuprum_core::WorkspaceLayoutConfig::discover_default().workspace_root);
+    let manifest_path = std::env::var("CUPRUM_REGISTRY_PATH")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            let repo_rel = PathBuf::from("registry/data/electronics-tools.json");
+            if repo_rel.exists() {
+                repo_rel
+            } else {
+                ws_root.join("registry/data/electronics-tools.json")
+            }
+        });
+    let db_path = match std::env::var("CUPRUM_SQLITE_PATH") {
+        Ok(raw) if raw.trim() == ":memory:" => None,
+        Ok(raw) if !raw.trim().is_empty() => Some(PathBuf::from(raw)),
+        _ => {
+            let default_db = ws_root.join("registry/cuprum.sqlite");
+            if let Some(parent) = default_db.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            Some(default_db)
+        }
+    };
+    let engine = cuprum_core::CuprumEngine::open(
+        &manifest_path,
+        db_path.as_deref(),
+        storage_manager::StorageUsage::default(),
+    )
+    .map_err(|e| CliError::Rpc {
+        code: "ENGINE_OPEN_FAILED".to_string(),
+        message: e.to_string(),
+    })?;
+    let engine = std::sync::Arc::new(tokio::sync::Mutex::new(engine));
+    let mut cfg = registration_server::RegistrationServerConfig {
+        open_browser,
+        environment: env_name.to_string(),
+        ..Default::default()
+    };
+    if let Some(p) = port {
+        cfg.port = p;
+    }
+    let outcome = registration_server::run_registration_server(
+        std::sync::Arc::clone(&engine),
+        cfg,
+        std::sync::Arc::new(registration_server::SubprocessRegistrationExternalOps),
+    )
+    .await
+    .map_err(|e| CliError::Rpc {
+        code: "REGISTRATION_FAILED".to_string(),
+        message: e.to_string(),
+    })?;
+
+    match outcome {
+        registration_server::RegistrationOutcome::Completed(saved) => Ok(json!({
+            "registered": true,
+            "sync_status": saved.storage.sync_status,
+            "profile": cuprum_core::admin_config::redact_admin_config_for_display(&saved),
+        })),
+        registration_server::RegistrationOutcome::SavedPendingSync(saved) => Ok(json!({
+            "registered": true,
+            "sync_status": saved.storage.sync_status,
+            "profile": cuprum_core::admin_config::redact_admin_config_for_display(&saved),
+        })),
+        registration_server::RegistrationOutcome::Cancelled => Ok(json!({
+            "registered": false,
+            "cancelled": true,
+        })),
     }
 }
 
@@ -1444,6 +1643,181 @@ mod tests {
             .unwrap();
         assert_eq!(sd["clean_shutdown"], true);
         assert!(sd["backup"]["archive_path"].as_str().is_some());
+
+        let _ = tx.send(true);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn rust_cli_executes_profile_config_repair_and_credentials_commands() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-cli-admin-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("cuprum.sqlite");
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let admin_paths =
+            cuprum_core::admin_config::AdminStoragePaths::from_base_dir(tmp.join("admin"));
+        let key_store = security_manager::MasterKeyStore::open(
+            tmp.join("keys"),
+            security_manager::current_os_user_id(),
+            security_manager::KeystorePolicy::InMemoryTest,
+        );
+        let mut engine_val =
+            CuprumEngine::open(&reg_path, Some(&db_path), StorageUsage::default()).unwrap();
+        engine_val.set_admin_storage(admin_paths.clone(), key_store.clone());
+
+        let picker_enc = key_store
+            .encrypt_field("picker_api_key", b"AIzaSyCliTestPickerKey123456")
+            .unwrap();
+        let cfg = cuprum_core::admin_config::AdminConfig {
+            schema_version: cuprum_core::admin_config::ADMIN_SCHEMA_VERSION.to_string(),
+            application: cuprum_core::admin_config::AdminApplicationMeta::default(),
+            profile: cuprum_core::admin_config::AdminProfile {
+                user_id: Uuid::new_v4().to_string(),
+                full_name: "Grace Hopper".to_string(),
+                username: "ghopper".to_string(),
+                email: "grace@example.com".to_string(),
+                date_of_birth: Some("1985-12-09".to_string()),
+                profile_logo: None,
+            },
+            appearance: Some(cuprum_core::admin_config::AdminAppearance::default()),
+            authentication: cuprum_core::admin_config::AdminAuthentication {
+                provider: "google".to_string(),
+                provider_subject: "google-sub-cli-1".to_string(),
+                account_email: "grace@example.com".to_string(),
+                authentication_status: "verified".to_string(),
+            },
+            google: cuprum_core::admin_config::AdminGoogleConfig {
+                oauth_client_id:
+                    "783686068776-dm0a078ennducrkpop645hlbu30pijp9.apps.googleusercontent.com"
+                        .to_string(),
+                drive_api_enabled: true,
+                picker_api_enabled: true,
+                picker_project_number: Some("783686068776".to_string()),
+                picker_api_key_reference: picker_enc.key_reference.clone(),
+                encrypted_picker_api_key: Some(picker_enc),
+                encrypted_google_api_key: None,
+                drive_folder: cuprum_core::admin_config::AdminDriveFolder {
+                    folder_id: "1FolderCliAdmin01".to_string(),
+                    folder_name: "Cuprum".to_string(),
+                    folder_url: "https://drive.google.com/drive/folders/1FolderCliAdmin01"
+                        .to_string(),
+                    permissions: None,
+                },
+            },
+            third_party_credentials: std::collections::BTreeMap::new(),
+            storage: cuprum_core::admin_config::AdminStorageSection {
+                local_configuration: true,
+                local_config_path: Some(admin_paths.config_path.display().to_string()),
+                drive_synchronization: true,
+                synchronize_date_of_birth: false,
+                synchronize_profile_logo: false,
+                sync_status: "pending".to_string(),
+                last_sync_at: None,
+                drive_file_id: None,
+                drive_file_sha256: None,
+                last_sync_error: None,
+            },
+            registration: cuprum_core::admin_config::AdminRegistrationMeta {
+                completed: true,
+                created_at: "2026-12-14T12:00:00Z".to_string(),
+                last_updated: "2026-12-14T12:00:00Z".to_string(),
+            },
+        };
+        engine_val.save_admin_registration(cfg).unwrap();
+
+        let engine = Arc::new(Mutex::new(engine_val));
+        let (tx, rx) = tokio::sync::watch::channel(false);
+        #[cfg(windows)]
+        let endpoint = {
+            let pipe = format!(r"\\.\pipe\cuprum-cli-admin-{}", Uuid::new_v4());
+            let pipe_clone = pipe.clone();
+            let eng_clone = Arc::clone(&engine);
+            tokio::spawn(async move {
+                let _ = ipc_server::serve_windows_named_pipe(&pipe_clone, eng_clone, rx).await;
+            });
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            ClientEndpoint::WindowsNamedPipe(pipe)
+        };
+        #[cfg(unix)]
+        let endpoint = {
+            let sock = tmp.join("cuprum.sock");
+            let sock_clone = sock.clone();
+            let eng_clone = Arc::clone(&engine);
+            tokio::spawn(async move {
+                let _ = ipc_server::serve_unix_socket(&sock_clone, eng_clone, rx).await;
+            });
+            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+            ClientEndpoint::UnixSocket(sock)
+        };
+
+        let prof = run_cli(&["profile".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
+        assert_eq!(prof["profile"]["profile"]["username"], "ghopper");
+        assert!(!serde_json::to_string(&prof)
+            .unwrap()
+            .contains("AIzaSyCliTestPickerKey"));
+
+        let cshow = run_cli(&["config".into(), "show".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
+        assert_eq!(cshow["registration"]["registered"], true);
+
+        let cval = run_cli(
+            &["config".into(), "validate".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cval["valid"], true);
+
+        let cred = run_cli(
+            &["credentials".into(), "status".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cred["picker_api_key_configured"], true);
+
+        let rot = run_cli(
+            &["credentials".into(), "rotate-key".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(rot["rotated"], true);
+
+        std::fs::write(&admin_paths.config_path, b"corrupt-cli").unwrap();
+        let rep = run_cli(
+            &["registration".into(), "repair".into()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(rep["repaired"], true);
+
+        let edited = run_cli(
+            &[
+                "profile".into(),
+                "edit".into(),
+                "--full-name".into(),
+                "Rear Admiral Hopper".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            edited["profile"]["profile"]["full_name"],
+            "Rear Admiral Hopper"
+        );
 
         let _ = tx.send(true);
         let _ = std::fs::remove_dir_all(&tmp);

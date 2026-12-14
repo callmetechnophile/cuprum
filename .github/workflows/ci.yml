@@ -98,7 +98,9 @@ jobs:
           schema = json.loads(pathlib.Path("registry/schema/tool-registry.schema.json").read_text(encoding="utf-8"))
           data = json.loads(pathlib.Path("registry/data/electronics-tools.json").read_text(encoding="utf-8"))
           jsonschema.validate(data, schema)
-          print(f"Validated lockfile & registry categories={len(data['categories'])}")
+          admin_schema = json.loads(pathlib.Path("registry/schema/admin.schema.json").read_text(encoding="utf-8"))
+          jsonschema.Draft202012Validator.check_schema(admin_schema)
+          print(f"Validated lockfile & registry categories={len(data['categories'])} & admin.schema.json")
           PY
       - name: Audit Python dependencies (pip-audit)
         continue-on-error: true

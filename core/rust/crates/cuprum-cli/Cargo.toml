@@ -9,16 +9,18 @@ name = "cuprum"
 path = "src/main.rs"
 
 [dependencies]
+cuprum-core = { path = "../cuprum-core" }
 environment-engine = { path = "../environment-engine" }
 ipc-server = { path = "../ipc-server" }
+registration-server = { path = "../registration-server" }
 registry-engine = { path = "../registry-engine" }
 resolver-engine = { path = "../resolver-engine" }
 serde.workspace = true
 serde_json.workspace = true
+storage-manager = { path = "../storage-manager" }
 thiserror.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-cuprum-core = { path = "../cuprum-core" }
-storage-manager = { path = "../storage-manager" }
+security-manager = { path = "../security-manager" }

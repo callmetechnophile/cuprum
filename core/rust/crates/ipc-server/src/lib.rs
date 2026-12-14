@@ -6,6 +6,10 @@ use chrono::Utc;
 use colab_manager::ColabCapabilities;
 use container_manager::ContainerManager;
 use cuprum_core::{
+    admin_config::{
+        redact_admin_config_for_display, AdminAppearance, AdminConfigError, AdminDrivePermissions,
+        MAX_LOGO_UPLOAD_BYTES,
+    },
     ensure_no_secret_fields, CoreError, CuprumEngine, DriveSyncAuditRecord, DriveSyncEntryRecord,
     ExternalAdapterError, IncomingConflictInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
 };
@@ -145,6 +149,7 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         | "restore_archive"
         | "adapter_external_op"
         | "google_sync_now"
+        | "registration_sync_drive"
         | "auth_logout"
         | "auth_revoke" => base.max(Duration::from_secs(120)),
         "app_status"
@@ -2652,6 +2657,351 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "registration_status" => IpcResponse::success(req_id, guard.registration_status()),
+        "profile_show" => match guard.load_admin_registration() {
+            Ok(cfg) => IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "local_config_path": guard.admin_paths().config_path.display().to_string(),
+                    "key_backend": guard.admin_key_store().backend_kind(),
+                    "profile": redact_admin_config_for_display(&cfg),
+                }),
+            ),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "profile_edit" => {
+            if let Err(e) = ensure_no_secret_fields(&req.payload) {
+                return map_core_error(req_id, e.into());
+            }
+            let full_name = req
+                .payload
+                .get("full_name")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string);
+            let username = req
+                .payload
+                .get("username")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string);
+            let email = req
+                .payload
+                .get("email")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string);
+            let date_of_birth: Option<Option<String>> = match req.payload.get("date_of_birth") {
+                None => None,
+                Some(serde_json::Value::Null) => Some(None),
+                Some(serde_json::Value::String(s)) => Some(Some(s.clone())),
+                Some(_) => {
+                    return IpcResponse::failure(
+                        req_id,
+                        "INVALID_PAYLOAD",
+                        "`date_of_birth` must be string (YYYY-MM-DD) or null",
+                    );
+                }
+            };
+            let appearance: Option<AdminAppearance> = req
+                .payload
+                .get("appearance")
+                .and_then(|v| serde_json::from_value(v.clone()).ok());
+            let sync_dob = req
+                .payload
+                .get("synchronize_date_of_birth")
+                .and_then(|v| v.as_bool());
+            let sync_logo = req
+                .payload
+                .get("synchronize_profile_logo")
+                .and_then(|v| v.as_bool());
+            let drive_sync = req
+                .payload
+                .get("drive_synchronization")
+                .and_then(|v| v.as_bool());
+
+            let has_profile_updates = full_name.is_some()
+                || username.is_some()
+                || email.is_some()
+                || date_of_birth.is_some()
+                || appearance.is_some()
+                || sync_dob.is_some()
+                || sync_logo.is_some()
+                || drive_sync.is_some();
+
+            let mut updated_opt = None;
+            if has_profile_updates {
+                match guard.edit_admin_profile(
+                    full_name,
+                    username,
+                    email,
+                    date_of_birth,
+                    appearance,
+                    sync_dob,
+                    sync_logo,
+                    drive_sync,
+                ) {
+                    Ok(cfg) => updated_opt = Some(cfg),
+                    Err(e) => return map_core_error(req_id, e),
+                }
+            }
+
+            if let Some(logo_path_str) = req.payload.get("logo_file_path").and_then(|v| v.as_str())
+            {
+                let logo_path = std::path::PathBuf::from(logo_path_str);
+                match std::fs::metadata(&logo_path) {
+                    Ok(meta) if meta.len() > MAX_LOGO_UPLOAD_BYTES as u64 => {
+                        return map_core_error(
+                            req_id,
+                            CoreError::AdminConfig(AdminConfigError::Validation {
+                                field: "profile.profile_logo".to_string(),
+                                message: format!(
+                                    "Profile logo exceeds max size of {MAX_LOGO_UPLOAD_BYTES} bytes"
+                                ),
+                            }),
+                        );
+                    }
+                    Ok(_) => match std::fs::read(&logo_path) {
+                        Ok(bytes) => match guard.update_admin_profile_logo(&bytes) {
+                            Ok(cfg) => updated_opt = Some(cfg),
+                            Err(e) => return map_core_error(req_id, e),
+                        },
+                        Err(e) => return map_core_error(req_id, AdminConfigError::Io(e).into()),
+                    },
+                    Err(e) => return map_core_error(req_id, AdminConfigError::Io(e).into()),
+                }
+            }
+
+            if let Some(folder_url) = req.payload.get("folder_url").and_then(|v| v.as_str()) {
+                let folder_id = req
+                    .payload
+                    .get("folder_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let folder_name = req
+                    .payload
+                    .get("folder_name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("Cuprum");
+                let perms: Option<AdminDrivePermissions> = req
+                    .payload
+                    .get("permissions")
+                    .and_then(|v| serde_json::from_value(v.clone()).ok());
+                let resolved_fid = if folder_id.trim().is_empty() {
+                    match cuprum_core::admin_config::parse_drive_folder_url(folder_url) {
+                        Ok((id, _)) => id,
+                        Err(e) => return map_core_error(req_id, e.into()),
+                    }
+                } else {
+                    folder_id.to_string()
+                };
+                match guard.update_admin_drive_folder(&resolved_fid, folder_name, folder_url, perms)
+                {
+                    Ok(cfg) => updated_opt = Some(cfg),
+                    Err(e) => return map_core_error(req_id, e),
+                }
+            }
+
+            let oauth_client_id = req.payload.get("oauth_client_id").and_then(|v| v.as_str());
+            let picker_project_number: Option<Option<&str>> =
+                req.payload.get("picker_project_number").map(|v| v.as_str());
+            let drive_api_enabled = req
+                .payload
+                .get("drive_api_enabled")
+                .and_then(|v| v.as_bool());
+            let picker_api_enabled = req
+                .payload
+                .get("picker_api_enabled")
+                .and_then(|v| v.as_bool());
+            if oauth_client_id.is_some()
+                || picker_project_number.is_some()
+                || drive_api_enabled.is_some()
+                || picker_api_enabled.is_some()
+            {
+                match guard.update_admin_google_credentials(
+                    oauth_client_id,
+                    picker_project_number,
+                    drive_api_enabled,
+                    picker_api_enabled,
+                    None,
+                    None,
+                ) {
+                    Ok(cfg) => updated_opt = Some(cfg),
+                    Err(e) => return map_core_error(req_id, e),
+                }
+            }
+
+            match updated_opt {
+                Some(cfg) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({
+                        "updated": true,
+                        "profile": redact_admin_config_for_display(&cfg),
+                    }),
+                ),
+                None => match guard.load_admin_registration() {
+                    Ok(cfg) => IpcResponse::success(
+                        req_id,
+                        serde_json::json!({
+                            "updated": false,
+                            "profile": redact_admin_config_for_display(&cfg),
+                        }),
+                    ),
+                    Err(e) => map_core_error(req_id, e),
+                },
+            }
+        }
+        "profile_delete" => {
+            if !req
+                .payload
+                .get("confirm")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
+                return IpcResponse::failure(
+                    req_id,
+                    "CONFIRMATION_REQUIRED",
+                    "Set `confirm: true` to delete the local Cuprum registration profile.",
+                );
+            }
+            match guard.delete_admin_registration() {
+                Ok(()) => IpcResponse::success(req_id, serde_json::json!({ "deleted": true })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "config_show" => IpcResponse::success(
+            req_id,
+            serde_json::json!({
+                "workstation_config": guard.get_workspace_layout(),
+                "registration": guard.registration_status(),
+            }),
+        ),
+        "config_validate" => IpcResponse::success(req_id, guard.validate_admin_and_config()),
+        "registration_repair" => match guard.repair_admin_registration() {
+            Ok(cfg) => IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "repaired": true,
+                    "profile": redact_admin_config_for_display(&cfg),
+                }),
+            ),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "registration_sync_drive" => {
+            let env_name = req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("prod");
+            let bridge = SubprocessPythonAdapter::discover(&guard.repo_root);
+            match guard.sync_admin_registration_to_drive(&bridge, env_name) {
+                Ok(cfg) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({
+                        "synced": true,
+                        "profile": redact_admin_config_for_display(&cfg),
+                    }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "credentials_status" => IpcResponse::success(req_id, guard.credentials_status()),
+        "credentials_rotate_key" => match guard.rotate_admin_master_key() {
+            Ok(new_ref) => IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "rotated": true,
+                    "new_key_reference": new_ref,
+                }),
+            ),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "credentials_export_recovery" => {
+            let Some(passphrase) = req.payload.get("passphrase").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Missing `passphrase` for recovery export",
+                );
+            };
+            match guard.export_admin_recovery_bundle(passphrase) {
+                Ok(bundle) => {
+                    if let Some(out) = req.payload.get("output_path").and_then(|v| v.as_str()) {
+                        let out_path = std::path::PathBuf::from(out);
+                        if let Some(parent) = out_path.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        let serialized = match serde_json::to_string_pretty(&bundle) {
+                            Ok(s) => s,
+                            Err(e) => {
+                                return map_core_error(req_id, AdminConfigError::Json(e).into())
+                            }
+                        };
+                        if let Err(e) = std::fs::write(&out_path, serialized) {
+                            return map_core_error(req_id, AdminConfigError::Io(e).into());
+                        }
+                        #[cfg(unix)]
+                        {
+                            use std::os::unix::fs::PermissionsExt;
+                            let _ = std::fs::set_permissions(
+                                &out_path,
+                                std::fs::Permissions::from_mode(0o600),
+                            );
+                        }
+                        IpcResponse::success(
+                            req_id,
+                            serde_json::json!({
+                                "exported": true,
+                                "key_reference": bundle.key_reference,
+                                "output_path": out_path.display().to_string(),
+                            }),
+                        )
+                    } else {
+                        IpcResponse::success(
+                            req_id,
+                            serde_json::json!({
+                                "exported": true,
+                                "bundle": bundle,
+                            }),
+                        )
+                    }
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "credentials_import_recovery" => {
+            let Some(passphrase) = req.payload.get("passphrase").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Missing `passphrase` for recovery import",
+                );
+            };
+            let bundle_res: Result<security_manager::MasterKeyRecoveryBundle, String> =
+                if let Some(bp) = req.payload.get("bundle_path").and_then(|v| v.as_str()) {
+                    std::fs::read_to_string(bp)
+                        .map_err(|e| format!("Failed to read recovery bundle: {e}"))
+                        .and_then(|s| {
+                            serde_json::from_str(&s)
+                                .map_err(|e| format!("Malformed recovery bundle JSON: {e}"))
+                        })
+                } else if let Some(bval) = req.payload.get("bundle") {
+                    serde_json::from_value(bval.clone())
+                        .map_err(|e| format!("Malformed `bundle` payload: {e}"))
+                } else {
+                    Err("Provide `bundle_path` or `bundle`".to_string())
+                };
+            match bundle_res {
+                Ok(bundle) => match guard.import_admin_recovery_bundle(&bundle, passphrase) {
+                    Ok(key_ref) => IpcResponse::success(
+                        req_id,
+                        serde_json::json!({
+                            "imported": true,
+                            "key_reference": key_ref,
+                        }),
+                    ),
+                    Err(e) => map_core_error(req_id, e),
+                },
+                Err(msg) => IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
+            }
+        }
         other => IpcResponse::failure(
             req_id,
             "UNKNOWN_OPERATION",
@@ -2691,6 +3041,17 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::LibraryInstall(_) => "LIBRARY_INSTALL_ERROR",
         CoreError::LibraryUpdate(_) => "LIBRARY_UPDATE_ERROR",
         CoreError::LibraryRegistry(_) => "LIBRARY_REGISTRY_ERROR",
+        CoreError::AdminConfig(e) => match e {
+            cuprum_core::AdminConfigError::Validation { .. } => "ADMIN_VALIDATION_ERROR",
+            cuprum_core::AdminConfigError::UsernameCollision(_) => "USERNAME_COLLISION",
+            cuprum_core::AdminConfigError::NotRegistered => "NOT_REGISTERED",
+            cuprum_core::AdminConfigError::CorruptedConfig(_) => "CORRUPTED_ADMIN_CONFIG",
+            cuprum_core::AdminConfigError::BackupUnavailable(_) => "BACKUP_UNAVAILABLE",
+            cuprum_core::AdminConfigError::SecretPolicyViolation(_)
+            | cuprum_core::AdminConfigError::Security(_)
+            | cuprum_core::AdminConfigError::Crypto(_) => "SECURITY_ERROR",
+            _ => "ADMIN_CONFIG_ERROR",
+        },
         CoreError::PendingDecisionNotFound(_) => "PENDING_DECISION_NOT_FOUND",
     };
     IpcResponse::failure(
@@ -3623,6 +3984,219 @@ mod tests {
         assert!(!msg.contains("4/0Asecret_auth_code"));
         assert!(!msg.contains("ya29.supersecret"));
         assert!(!msg.contains("AIzaSySecretKey123"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn admin_registration_profile_config_repair_and_key_rotation_ipc_flow() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-ipc-admin-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let admin_paths =
+            cuprum_core::admin_config::AdminStoragePaths::from_base_dir(tmp.join("admin"));
+        let key_store = security_manager::MasterKeyStore::open(
+            tmp.join("keys"),
+            security_manager::current_os_user_id(),
+            security_manager::KeystorePolicy::InMemoryTest,
+        );
+        let db_path = tmp.join("cuprum.sqlite");
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let mut engine_val = CuprumEngine::open(
+            &reg_path,
+            Some(&db_path),
+            storage_manager::StorageUsage::default(),
+        )
+        .unwrap();
+        engine_val.set_admin_storage(admin_paths.clone(), key_store.clone());
+
+        let picker_enc = key_store
+            .encrypt_field("picker_api_key", b"AIzaSyTestPickerKey1234567890")
+            .unwrap();
+        let sample_cfg = cuprum_core::admin_config::AdminConfig {
+            schema_version: cuprum_core::admin_config::ADMIN_SCHEMA_VERSION.to_string(),
+            application: cuprum_core::admin_config::AdminApplicationMeta::default(),
+            profile: cuprum_core::admin_config::AdminProfile {
+                user_id: Uuid::new_v4().to_string(),
+                full_name: "Nikola Tesla".to_string(),
+                username: "ntesla".to_string(),
+                email: "nikola@example.com".to_string(),
+                date_of_birth: Some("1990-07-10".to_string()),
+                profile_logo: None,
+            },
+            appearance: Some(cuprum_core::admin_config::AdminAppearance::default()),
+            authentication: cuprum_core::admin_config::AdminAuthentication {
+                provider: "google".to_string(),
+                provider_subject: "google-sub-123".to_string(),
+                account_email: "nikola@example.com".to_string(),
+                authentication_status: "verified".to_string(),
+            },
+            google: cuprum_core::admin_config::AdminGoogleConfig {
+                oauth_client_id:
+                    "783686068776-dm0a078ennducrkpop645hlbu30pijp9.apps.googleusercontent.com"
+                        .to_string(),
+                drive_api_enabled: true,
+                picker_api_enabled: true,
+                picker_project_number: Some("783686068776".to_string()),
+                picker_api_key_reference: picker_enc.key_reference.clone(),
+                encrypted_picker_api_key: Some(picker_enc),
+                encrypted_google_api_key: None,
+                drive_folder: cuprum_core::admin_config::AdminDriveFolder {
+                    folder_id: "1FolderIpcAdmin01".to_string(),
+                    folder_name: "Cuprum".to_string(),
+                    folder_url: "https://drive.google.com/drive/folders/1FolderIpcAdmin01"
+                        .to_string(),
+                    permissions: Some(AdminDrivePermissions {
+                        can_read: true,
+                        can_create: true,
+                        can_update: true,
+                        can_delete: false,
+                    }),
+                },
+            },
+            third_party_credentials: std::collections::BTreeMap::new(),
+            storage: cuprum_core::admin_config::AdminStorageSection {
+                local_configuration: true,
+                local_config_path: Some(admin_paths.config_path.display().to_string()),
+                drive_synchronization: true,
+                synchronize_date_of_birth: false,
+                synchronize_profile_logo: false,
+                sync_status: "pending".to_string(),
+                last_sync_at: None,
+                drive_file_id: None,
+                drive_file_sha256: None,
+                last_sync_error: None,
+            },
+            registration: cuprum_core::admin_config::AdminRegistrationMeta {
+                completed: true,
+                created_at: Utc::now().to_rfc3339(),
+                last_updated: Utc::now().to_rfc3339(),
+            },
+        };
+        engine_val.save_admin_registration(sample_cfg).unwrap();
+        let engine = Arc::new(Mutex::new(engine_val));
+
+        // 1. config_show & credentials_status must redact raw secrets/ciphertext
+        let show = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adm-1",
+                "operation": "config_show",
+                "payload": {}
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(show.status, "success");
+        let show_str = serde_json::to_string(&show).unwrap();
+        assert!(!show_str.contains("AIzaSyTestPickerKey"));
+        assert!(show_str.contains("[ENCRYPTED_CIPHERTEXT]"));
+
+        // 2. Reject raw picker_api_key sent over IPC profile_edit
+        let bad_edit = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adm-2",
+                "operation": "profile_edit",
+                "payload": { "picker_api_key": "AIzaSyForbiddenOverIpc" }
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(bad_edit.status, "error");
+        assert_eq!(bad_edit.error.as_ref().unwrap().code, "DRIVE_CONTROL_ERROR");
+
+        // 3. Edit email over IPC sets reverification_required
+        let edit_ok = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adm-3",
+                "operation": "profile_edit",
+                "payload": { "email": "nikola.new@example.com" }
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(edit_ok.status, "success");
+        assert_eq!(
+            edit_ok.data.as_ref().unwrap()["profile"]["authentication"]["authentication_status"],
+            "reverification_required"
+        );
+
+        // 4. Key rotation keeps encrypted credential decryptable in config_validate
+        let rot = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adm-4",
+                "operation": "credentials_rotate_key",
+                "payload": {}
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(rot.status, "success");
+        let val = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adm-5",
+                "operation": "config_validate",
+                "payload": {}
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(val.status, "success");
+        assert_eq!(val.data.as_ref().unwrap()["valid"], true);
+        assert_eq!(val.data.as_ref().unwrap()["encryption_decryptable"], true);
+
+        // 5. Corrupt admin.json and repair via IPC registration_repair
+        std::fs::write(&admin_paths.config_path, b"{corrupt").unwrap();
+        let rep = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adm-6",
+                "operation": "registration_repair",
+                "payload": {}
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(rep.status, "success");
+        assert_eq!(rep.data.as_ref().unwrap()["repaired"], true);
+
+        // 6. Delete profile cleanly
+        let del = process_request_json(
+            Arc::clone(&engine),
+            &serde_json::json!({
+                "protocol_version": "1.0",
+                "request_id": "adm-7",
+                "operation": "profile_delete",
+                "payload": { "confirm": true }
+            })
+            .to_string(),
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(del.status, "success");
+        assert!(!admin_paths.config_path.exists());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
