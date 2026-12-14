@@ -26,8 +26,10 @@ def _classify_adapter(repo_url: str | None, package_source: str | None) -> tuple
         if package_source.startswith("pypi:"):
             primary_pkg = package_source.split(":", 1)[1].strip().split()[0]
             return "package", "package_metadata", f"https://pypi.org/project/{primary_pkg}/"
-        if package_source.startswith("apt:"):
+        if package_source.startswith("apt:") or package_source.startswith("conda"):
             return "package", "package_metadata", None
+        if package_source.startswith("https://") or package_source.startswith("http://"):
+            return "vendor", "vendor_metadata", package_source
         return "package", "vendor_metadata", None
     return "unknown", "manual_validation", None
 
@@ -113,6 +115,9 @@ def export_catalog() -> dict[str, Any]:
                     "container_image": f"localhost/{t['container']['category_image']}",
                     "container_tag": "latest",
                     "container_digest": None,
+                    "install_command": t["installation"].get("install_command"),
+                    "update_command": t["installation"].get("update_command"),
+                    "uninstall_command": t["installation"].get("uninstall_command"),
                 },
                 "compatibility": {
                     "debian_versions": deb_versions,
@@ -123,12 +128,16 @@ def export_catalog() -> dict[str, Any]:
                 },
                 "license": t.get("license"),
                 "dependencies": t.get("dependencies", []),
+                "system_libraries": t.get("system_libraries", []),
+                "official_website": t["sources"].get("official_website"),
+                "documentation": t["sources"].get("documentation"),
                 "verification_status": vstatus,
                 "proprietary_restrictions": t.get(
                     "proprietary_restrictions",
                     {"is_proprietary": False, "redistribution_allowed": True},
                 ),
                 "verification_command": t["execution"].get("verification_command"),
+                "editions": t.get("editions", []),
             }
             errors = list(validator.iter_errors(record))
             if errors:

@@ -11,8 +11,9 @@ pub use catalog::{CatalogError, ToolCatalog};
 pub use compatibility::{assess_tool_compatibility, CompatibilityAssessment, HostTargetSpec};
 pub use dependency_resolver::{resolve_tool_dependencies, DependencyError};
 pub use installation_resolver::{
-    inspect_tool_status, install_tool_on_demand, InstallAction, InstallationError,
-    LiveContainerProvisioner, ProvisionResult, ToolProvisioner, ToolStatusSummary,
+    inspect_tool_status, install_tool_on_demand, install_tool_with_options, InstallAction,
+    InstallationError, LiveContainerProvisioner, ProvisionResult, ToolProvisioner,
+    ToolStatusSummary,
 };
 pub use notifications::{build_startup_update_report, StartupUpdateItem, StartupUpdateReport};
 pub use registry::{
@@ -23,7 +24,7 @@ pub use registry::{
 pub use tool_metadata::{
     CanonicalCatalogFile, CatalogCompatibility, CatalogInstallation, CatalogSource,
     CatalogToolRecord, CatalogVersion, CategoryEntry, CategoryIndexFile, RepositoryConfigEntry,
-    RepositoryMapFile, ToolInspection,
+    RepositoryMapFile, ToolEditionOption, ToolInspection,
 };
 pub use update_discovery::{
     defer_tool_update, execute_tool_update, execute_update_all, ignore_tool_version,

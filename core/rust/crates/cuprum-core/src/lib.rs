@@ -271,11 +271,12 @@ use thiserror::Error;
 pub use tool_library::{
     build_startup_update_report, defer_tool_update, ensure_library_schema, execute_tool_update,
     execute_update_all, ignore_tool_version, inspect_single_tool_update, inspect_tool_status,
-    install_tool_on_demand, list_available_updates, list_installed_tools, list_update_history,
-    CatalogError, CatalogToolRecord, CategoryEntry, HostTargetSpec, InstallAction,
-    InstallationError, InstalledToolRow, LibraryRegistryError, LiveContainerProvisioner,
-    StartupUpdateReport, ToolCatalog, ToolInspection, ToolStatusSummary, ToolUpdateHistoryRow,
-    UpdateCandidate, UpdateError, UpdateExecutionReport, UpdatePlan,
+    install_tool_on_demand, install_tool_with_options, list_available_updates,
+    list_installed_tools, list_update_history, CatalogError, CatalogToolRecord, CategoryEntry,
+    HostTargetSpec, InstallAction, InstallationError, InstalledToolRow, LibraryRegistryError,
+    LiveContainerProvisioner, StartupUpdateReport, ToolCatalog, ToolEditionOption, ToolInspection,
+    ToolStatusSummary, ToolUpdateHistoryRow, UpdateCandidate, UpdateError, UpdateExecutionReport,
+    UpdatePlan,
 };
 pub use transfer_manager::{TransferError, TransferItem, TransferManifest};
 use uuid::Uuid;
@@ -1081,7 +1082,7 @@ impl CuprumEngine {
 
         checks.push(PreflightCheckItem {
             name: "sqlite_registry".to_string(),
-            status: if tool_count >= 138 { "PASS" } else { "WARNING" }.to_string(),
+            status: if tool_count >= 137 { "PASS" } else { "WARNING" }.to_string(),
             detail: format!("{tool_count} tool records loaded in SQLite"),
         });
 
@@ -2808,13 +2809,32 @@ impl CuprumEngine {
         confirmed: bool,
         project_assoc: Option<&str>,
     ) -> Result<ToolStatusSummary, CoreError> {
+        self.library_tool_install_with_options(
+            tool_id,
+            requested_version,
+            confirmed,
+            project_assoc,
+            None,
+            false,
+        )
+    }
+
+    pub fn library_tool_install_with_options(
+        &mut self,
+        tool_id: &str,
+        requested_version: Option<&str>,
+        confirmed: bool,
+        project_assoc: Option<&str>,
+        edition: Option<&str>,
+        has_license: bool,
+    ) -> Result<ToolStatusSummary, CoreError> {
         let cat = self.library_catalog()?;
         let host = self.host_target_spec();
         let mut provisioner = LiveContainerProvisioner {
             containers: &mut self.containers,
             repo_root: &self.repo_root,
         };
-        let summary = install_tool_on_demand(
+        let summary = install_tool_with_options(
             &self.state_conn,
             &cat,
             Some(&self.registry),
@@ -2824,6 +2844,8 @@ impl CuprumEngine {
             requested_version,
             confirmed,
             project_assoc,
+            edition,
+            has_license,
         )?;
         if summary.installed {
             if let Some(inst_ver) = summary.installed_version.as_deref() {
@@ -2981,12 +3003,55 @@ impl CuprumEngine {
     }
 
     fn sync_update_report_versions(&self, rep: &UpdateExecutionReport) {
+        let podman_ver = ContainerManager::probe_podman_version();
         for r in &rep.results {
             if r.succeeded {
                 let _ = self
                     .registry
                     .set_installed_version(&r.tool_id, &r.target_version);
+                if let Ok(Some(inst)) =
+                    tool_library::get_installed_tool(&self.state_conn, &r.tool_id)
+                {
+                    if let Some(dig) = inst.image_digest.as_deref() {
+                        let (base, tag) = match inst.container_image.rsplit_once(':') {
+                            Some((b, t)) => (b, t),
+                            None => (inst.container_image.as_str(), "latest"),
+                        };
+                        let _ = crate::installer::record_container_image(
+                            &self.state_conn,
+                            base,
+                            tag,
+                            dig,
+                            podman_ver.as_deref(),
+                            None,
+                        );
+                    }
+                }
             }
+        }
+        if rep.executed {
+            let _ = record_activity_event(
+                &self.state_conn,
+                &self.active_session.session_id,
+                if rep.failed_count > 0 {
+                    "warning"
+                } else {
+                    "info"
+                },
+                "tool-library",
+                "tool_update_batch_completed",
+                &format!(
+                    "Update `{}` completed: {} succeeded, {} failed, {} skipped/ineligible.",
+                    rep.plan.scope, rep.succeeded_count, rep.failed_count, rep.plan.total_excluded
+                ),
+                &serde_json::json!({
+                    "scope": rep.plan.scope,
+                    "succeeded_count": rep.succeeded_count,
+                    "failed_count": rep.failed_count,
+                    "excluded_count": rep.plan.total_excluded,
+                    "tool_ids": rep.results.iter().map(|r| r.tool_id.as_str()).collect::<Vec<_>>(),
+                }),
+            );
         }
     }
 

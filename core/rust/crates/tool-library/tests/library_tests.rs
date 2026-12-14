@@ -6,8 +6,9 @@ use std::path::PathBuf;
 use tool_library::{
     build_startup_update_report, defer_tool_update, ensure_library_schema, execute_update_all,
     get_installed_tool, ignore_tool_version, inspect_tool_status, install_tool_on_demand,
-    list_update_history, upsert_installed_tool, CatalogToolRecord, HostTargetSpec, InstallAction,
-    InstallationError, InstalledToolRow, ProvisionResult, ToolCatalog, ToolProvisioner,
+    install_tool_with_options, list_update_history, upsert_installed_tool, CatalogToolRecord,
+    HostTargetSpec, InstallAction, InstallationError, InstalledToolRow, ProvisionResult,
+    ToolCatalog, ToolProvisioner,
 };
 use version_discovery_engine::{
     record_discovery_run, save_check_outcome, DiscoveryRunRecord, ReleaseCheckOutcome,
@@ -98,6 +99,7 @@ fn seed_installed(conn: &Connection, id: &str, version: &str, image: &str, diges
             install_state: "installed".into(),
             update_state: "up_to_date".into(),
             project_associations: Vec::new(),
+            installed_edition: None,
             verified_at: Some("2026-12-01T00:00:00Z".into()),
         },
     )
@@ -105,9 +107,9 @@ fn seed_installed(conn: &Connection, id: &str, version: &str, image: &str, diges
 }
 
 #[test]
-fn catalog_has_138_unique_tools_multi_category_mapping_and_excludes_external() {
+fn catalog_has_137_unique_tools_multi_category_mapping_and_excludes_external() {
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
-    assert_eq!(catalog.list_tools().len(), 138);
+    assert_eq!(catalog.list_tools().len(), 137);
     assert_eq!(catalog.list_categories().len(), 11);
 
     let verilator = catalog.get_tool("verilator").unwrap();
@@ -116,6 +118,7 @@ fn catalog_has_138_unique_tools_multi_category_mapping_and_excludes_external() {
 
     assert!(catalog.get_tool("ansys").is_err());
     assert!(catalog.get_tool("comsol").is_err());
+    assert!(catalog.get_tool("vscode_server").is_err());
 }
 
 #[test]
@@ -423,4 +426,208 @@ fn update_all_requires_confirmation_and_preserves_prior_on_partial_failure() {
 
     let hist = list_update_history(&conn, 10).unwrap();
     assert_eq!(hist.len(), 2);
+}
+
+#[test]
+fn ovito_editions_require_selection_enforce_pro_license_and_preserve_on_upgrade() {
+    let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let conn = Connection::open_in_memory().unwrap();
+    ensure_library_schema(&conn).unwrap();
+    let host = HostTargetSpec::default();
+    let mut prov = MockProvisioner::new(vec![]);
+
+    let ovito = catalog.get_tool("ovito").unwrap();
+    assert!(ovito
+        .editions
+        .iter()
+        .any(|e| e.id == "basic" && e.is_default && !e.requires_license));
+    assert!(ovito
+        .editions
+        .iter()
+        .any(|e| e.id == "pro" && e.requires_license));
+    assert!(!ovito
+        .installation
+        .install_command
+        .as_deref()
+        .unwrap_or("")
+        .contains("pip install"));
+
+    // Confirmed install without selecting edition must prompt / require edition choice
+    let err_sel = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        "ovito",
+        Some("3.18.0"),
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_sel,
+        InstallationError::EditionSelectionRequired { .. }
+    ));
+
+    // Selecting Pro without license must block & surface official OVITO sales/FAQ links
+    let err_lic = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        "ovito",
+        Some("3.18.0"),
+        true,
+        None,
+        Some("pro"),
+        false,
+    )
+    .unwrap_err();
+    match err_lic {
+        InstallationError::LicenseRequired {
+            sales_url, faq_url, ..
+        } => {
+            assert_eq!(sales_url.as_deref(), Some("https://www.ovito.org/sales/"));
+            assert_eq!(faq_url.as_deref(), Some("https://www.ovito.org/faqs/"));
+        }
+        other => panic!("Expected LicenseRequired, got {other:?}"),
+    }
+
+    // Installing OVITO Pro with valid license records installed_edition = "pro"
+    let installed_pro = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        "ovito",
+        Some("3.17.2"),
+        true,
+        None,
+        Some("pro"),
+        true,
+    )
+    .unwrap();
+    assert_eq!(installed_pro.installed_edition.as_deref(), Some("pro"));
+
+    // Simulate upstream update discovery -> batch update preserves Pro edition & license activation!
+    let now = Utc::now().to_rfc3339();
+    save_check_outcome(
+        &conn,
+        &ReleaseCheckOutcome {
+            tool_id: "ovito".into(),
+            status: ReleaseCheckStatus::NewVersionFound,
+            installed_version: Some("3.17.2".into()),
+            latest_available_version: Some("3.18.0".into()),
+            last_verified_upstream_version: Some("3.18.0".into()),
+            release_url: Some("https://conda.ovito.org".into()),
+            release_date: None,
+            checksum_sha256: None,
+            etag: None,
+            last_modified: None,
+            update_available: true,
+            installation_changed: false,
+            checked_at: now.clone(),
+            last_successful_check_at: Some(now),
+            message: None,
+        },
+    )
+    .unwrap();
+
+    let upd = execute_update_all(&conn, &catalog, None, &mut prov, &host, &[], None, true).unwrap();
+    assert_eq!(upd.succeeded_count, 1);
+    let after = get_installed_tool(&conn, "ovito").unwrap().unwrap();
+    assert_eq!(after.installed_version.as_deref(), Some("3.18.0"));
+    assert_eq!(after.installed_edition.as_deref(), Some("pro"));
+}
+
+#[test]
+fn update_all_orders_dependencies_respects_defer_and_skips_proprietary_saleae() {
+    let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let conn = Connection::open_in_memory().unwrap();
+    ensure_library_schema(&conn).unwrap();
+    let host = HostTargetSpec::default();
+    let now = Utc::now();
+
+    // Seed openocd (depends on usbutils / libusb / gdb? Wait: cocotb depends on iverilog/python, verilator, yosys)
+    // Use python -> numpy -> scipy dependency chain or clang -> lld, and deferred git, plus proprietary saleae_logic
+    seed_installed(
+        &conn,
+        "numpy",
+        "2.2.0",
+        "localhost/cuprum-tcad:latest",
+        "sha256:n1",
+    );
+    seed_installed(
+        &conn,
+        "python",
+        "3.13.0",
+        "localhost/cuprum-toolchain:latest",
+        "sha256:p1",
+    );
+    seed_installed(
+        &conn,
+        "yosys",
+        "0.52",
+        "localhost/cuprum-fpga:latest",
+        "sha256:y1",
+    );
+    seed_installed(
+        &conn,
+        "saleae_logic",
+        "2.4.14",
+        "localhost/cuprum-instrumentation:latest",
+        "sha256:s1",
+    );
+
+    for (id, cur, newv) in [
+        ("numpy", "2.2.0", "2.2.4"),
+        ("python", "3.13.0", "3.13.5"),
+        ("yosys", "0.52", "0.53"),
+        ("saleae_logic", "2.4.14", "2.4.22"),
+    ] {
+        save_check_outcome(
+            &conn,
+            &ReleaseCheckOutcome {
+                tool_id: id.into(),
+                status: ReleaseCheckStatus::NewVersionFound,
+                installed_version: Some(cur.into()),
+                latest_available_version: Some(newv.into()),
+                last_verified_upstream_version: Some(newv.into()),
+                release_url: None,
+                release_date: None,
+                checksum_sha256: None,
+                etag: None,
+                last_modified: None,
+                update_available: true,
+                installation_changed: false,
+                checked_at: now.to_rfc3339(),
+                last_successful_check_at: Some(now.to_rfc3339()),
+                message: None,
+            },
+        )
+        .unwrap();
+    }
+
+    defer_tool_update(&conn, "yosys", &(now + Duration::days(7)).to_rfc3339()).unwrap();
+
+    let mut prov = MockProvisioner::new(vec![]);
+    let rep = execute_update_all(&conn, &catalog, None, &mut prov, &host, &[], None, true).unwrap();
+    assert_eq!(rep.succeeded_count, 2);
+    assert_eq!(
+        prov.builds_invoked,
+        vec!["python".to_string(), "numpy".to_string()]
+    );
+    assert!(rep
+        .plan
+        .excluded_or_ineligible
+        .iter()
+        .any(|c| c.tool_id == "yosys" && c.reasons.iter().any(|r| r.contains("deferred"))));
+    assert!(rep.plan.excluded_or_ineligible.iter().any(
+        |c| c.tool_id == "saleae_logic" && c.reasons.iter().any(|r| r.contains("Proprietary"))
+    ));
 }

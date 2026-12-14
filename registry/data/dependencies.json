@@ -11,7 +11,7 @@
         "libstdc++6",
         "libgomp1"
       ],
-      "installation_method": "pip"
+      "installation_method": "source"
     },
     "gmsh": {
       "tool_dependencies": [],
@@ -19,7 +19,7 @@
         "libglu1-mesa",
         "libxrender1"
       ],
-      "installation_method": "apt+pip"
+      "installation_method": "apt"
     },
     "meshio": {
       "tool_dependencies": [
@@ -27,10 +27,14 @@
         "numpy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "elmer_fem": {
-      "tool_dependencies": [],
+      "tool_dependencies": [
+        "cmake",
+        "gcc",
+        "gfortran"
+      ],
       "system_libraries": [],
       "installation_method": "source"
     },
@@ -41,7 +45,7 @@
         "cmake"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "conda"
     },
     "petsc": {
       "tool_dependencies": [
@@ -72,15 +76,20 @@
         "scipy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "ovito": {
       "tool_dependencies": [
         "python",
         "numpy"
       ],
-      "system_libraries": [],
-      "installation_method": "pip"
+      "system_libraries": [
+        "libgl1",
+        "libegl1",
+        "libxkbcommon0",
+        "libdbus-1-3"
+      ],
+      "installation_method": "conda"
     },
     "quantum_espresso": {
       "tool_dependencies": [],
@@ -97,7 +106,7 @@
       "system_libraries": [
         "libxc-dev"
       ],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "openmm": {
       "tool_dependencies": [
@@ -105,14 +114,14 @@
         "numpy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "numpy": {
       "tool_dependencies": [
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "scipy": {
       "tool_dependencies": [
@@ -120,21 +129,21 @@
         "numpy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "sympy": {
       "tool_dependencies": [
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "jupyterlab": {
       "tool_dependencies": [
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "xschem": {
       "tool_dependencies": [],
@@ -189,7 +198,7 @@
         "netgen"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "source"
     },
     "iverilog": {
       "tool_dependencies": [],
@@ -215,7 +224,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "binary"
     },
     "gf180mcu_pdk": {
       "tool_dependencies": [
@@ -223,7 +232,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "binary"
     },
     "asap7_pdk": {
       "tool_dependencies": [
@@ -241,7 +250,7 @@
         "make"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "oci"
     },
     "yosys": {
       "tool_dependencies": [],
@@ -264,7 +273,7 @@
         "gcc"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "conda"
     },
     "verible": {
       "tool_dependencies": [],
@@ -300,7 +309,7 @@
         "gcc"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "oci"
     },
     "cocotb": {
       "tool_dependencies": [
@@ -309,7 +318,7 @@
         "iverilog"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "nextpnr": {
       "tool_dependencies": [
@@ -336,7 +345,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "conda"
     },
     "kicad": {
       "tool_dependencies": [],
@@ -349,28 +358,28 @@
         "kicad"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "source"
     },
     "skidl": {
       "tool_dependencies": [
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "gerbonara": {
       "tool_dependencies": [
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "source"
     },
     "flatcam": {
       "tool_dependencies": [
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "conda"
     },
     "freecad": {
       "tool_dependencies": [],
@@ -391,7 +400,7 @@
         "ngspice"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "binary"
     },
     "librepcb": {
       "tool_dependencies": [],
@@ -403,7 +412,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "source"
     },
     "gcc": {
       "tool_dependencies": [],
@@ -440,7 +449,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "probe_rs": {
       "tool_dependencies": [
@@ -458,7 +467,7 @@
         "esptool"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "oci"
     },
     "zephyr_rtos": {
       "tool_dependencies": [
@@ -469,7 +478,7 @@
         "git"
       ],
       "system_libraries": [],
-      "installation_method": "west"
+      "installation_method": "oci"
     },
     "freertos": {
       "tool_dependencies": [
@@ -484,7 +493,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "west": {
       "tool_dependencies": [
@@ -492,7 +501,7 @@
         "git"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "esptool": {
       "tool_dependencies": [
@@ -500,7 +509,7 @@
         "pyserial"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "dfu_util": {
       "tool_dependencies": [],
@@ -622,7 +631,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "source"
     },
     "pyvisa": {
       "tool_dependencies": [
@@ -630,19 +639,19 @@
         "pyserial"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "pyserial": {
       "tool_dependencies": [
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "saleae_logic": {
       "tool_dependencies": [],
       "system_libraries": [],
-      "installation_method": "manual"
+      "installation_method": "vendor_installer"
     },
     "wireshark": {
       "tool_dependencies": [],
@@ -709,7 +718,7 @@
         "scipy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "python_sci_stack": {
       "tool_dependencies": [
@@ -719,7 +728,7 @@
         "sympy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "pytorch": {
       "tool_dependencies": [
@@ -727,7 +736,7 @@
         "numpy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "onnxruntime": {
       "tool_dependencies": [
@@ -735,7 +744,7 @@
         "numpy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "litert": {
       "tool_dependencies": [
@@ -743,7 +752,7 @@
         "numpy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "source"
     },
     "opencv": {
       "tool_dependencies": [
@@ -751,7 +760,7 @@
         "numpy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "scikit_learn": {
       "tool_dependencies": [
@@ -760,7 +769,7 @@
         "scipy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "hf_transformers": {
       "tool_dependencies": [
@@ -768,7 +777,7 @@
         "pytorch"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "apache_tvm": {
       "tool_dependencies": [
@@ -794,7 +803,7 @@
         "scipy"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "podman": {
       "tool_dependencies": [],
@@ -822,7 +831,7 @@
         "openssh"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "apt"
     },
     "opentofu": {
       "tool_dependencies": [],
@@ -854,11 +863,6 @@
       "system_libraries": [],
       "installation_method": "apt"
     },
-    "vscode_server": {
-      "tool_dependencies": [],
-      "system_libraries": [],
-      "installation_method": "manual"
-    },
     "pandoc": {
       "tool_dependencies": [],
       "system_libraries": [],
@@ -874,7 +878,7 @@
         "rust_cargo"
       ],
       "system_libraries": [],
-      "installation_method": "cargo"
+      "installation_method": "binary"
     },
     "graphviz": {
       "tool_dependencies": [],
@@ -882,11 +886,9 @@
       "installation_method": "apt"
     },
     "mermaid_cli": {
-      "tool_dependencies": [
-        "nodejs"
-      ],
+      "tool_dependencies": [],
       "system_libraries": [],
-      "installation_method": "npm"
+      "installation_method": "oci"
     },
     "libreoffice_headless": {
       "tool_dependencies": [],
@@ -908,7 +910,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     },
     "dvc": {
       "tool_dependencies": [
@@ -916,7 +918,7 @@
         "git"
       ],
       "system_libraries": [],
-      "installation_method": "pip"
+      "installation_method": "conda"
     }
   }
 }

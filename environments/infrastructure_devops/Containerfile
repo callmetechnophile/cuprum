@@ -1,17 +1,11 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.category="infrastructure_devops" org.cuprum.image="cuprum-infra"
 
-# Note: VS Code Server is proprietary (Microsoft VS Code License) and excluded from image bundling.
+# Note: VS Code Server is managed automatically on the host via VS Code Desktop Remote - WSL and is not packaged by Cuprum.
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    podman buildah skopeo git openssh-client tmux neovim prometheus \
-    python3 python3-pip python3-venv ca-certificates \
+    podman buildah skopeo git openssh-client tmux neovim prometheus ansible-core python3 curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-ENV VIRTUAL_ENV=/opt/cuprum/venv
-ENV PATH="/opt/cuprum/venv/bin:$PATH"
-RUN python3 -m venv /opt/cuprum/venv && /opt/cuprum/venv/bin/pip install --no-cache-dir \
-    ansible-core==2.22.1
-
-# OpenTofu, k3s, and Grafana are provided as optional binary layers from official upstream releases.
+# OpenTofu, k3s, and Grafana have dedicated per-tool Containerfiles using official upstream releases.
 WORKDIR /workspace

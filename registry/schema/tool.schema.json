@@ -57,7 +57,10 @@
         "package_name": { "type": ["string", "null"] },
         "container_image": { "type": ["string", "null"] },
         "container_tag": { "type": ["string", "null"] },
-        "container_digest": { "type": ["string", "null"] }
+        "container_digest": { "type": ["string", "null"] },
+        "install_command": { "type": ["string", "null"] },
+        "update_command": { "type": ["string", "null"] },
+        "uninstall_command": { "type": ["string", "null"] }
       }
     },
     "compatibility": {
@@ -73,6 +76,35 @@
     },
     "license": { "type": ["string", "null"] },
     "dependencies": { "type": "array", "items": { "type": "string" } },
+    "system_libraries": { "type": "array", "items": { "type": "string" } },
+    "official_website": { "type": ["string", "null"] },
+    "documentation": { "type": ["string", "null"] },
+    "verification_command": { "type": ["string", "null"] },
+    "editions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "is_default", "requires_license", "license", "redistribution_allowed", "install_command"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "description": { "type": ["string", "null"] },
+          "is_default": { "type": "boolean" },
+          "requires_license": { "type": "boolean" },
+          "license": { "type": "string" },
+          "redistribution_allowed": { "type": "boolean" },
+          "package_name": { "type": ["string", "null"] },
+          "install_command": { "type": "string" },
+          "update_command": { "type": ["string", "null"] },
+          "uninstall_command": { "type": ["string", "null"] },
+          "verification_command": { "type": ["string", "null"] },
+          "license_prompt": { "type": ["string", "null"] },
+          "denied_message": { "type": ["string", "null"] },
+          "sales_url": { "type": ["string", "null"] },
+          "faq_url": { "type": ["string", "null"] }
+        }
+      }
+    },
     "verification_status": {
       "type": "string",
       "enum": ["verified", "partially_verified", "requires_validation", "unsupported", "deprecated", "pending"]

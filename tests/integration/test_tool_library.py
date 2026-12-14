@@ -44,7 +44,7 @@ def test_catalog_schemas_deduplication_and_exclusions() -> None:
     cats_doc = json.loads((CATALOG_DIR / "categories.json").read_text(encoding="utf-8"))
 
     tools = tools_doc["tools"]
-    assert len(tools) == 138
+    assert len(tools) == 137
     assert len(cats_doc["categories"]) == 11
 
     seen_ids = set()
@@ -55,6 +55,7 @@ def test_catalog_schemas_deduplication_and_exclusions() -> None:
 
     assert "ansys" not in seen_ids
     assert "comsol" not in seen_ids
+    assert "vscode_server" not in seen_ids
 
     by_id = {t["id"]: t for t in tools}
     assert set(by_id["verilator"]["categories"]) >= {"ic_design", "fpga_rtl"}
@@ -175,7 +176,7 @@ def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> Non
         assert cats["total"] == 11
 
         lib = run_cuprum("library", "list")
-        assert lib["total"] == 138
+        assert lib["total"] == 137
 
         search = run_cuprum("library", "search", "verilator")
         assert any(t["id"] == "verilator" for t in search["tools"])
@@ -199,9 +200,79 @@ def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> Non
         notif = run_cuprum("notifications")
         assert notif["no_tools_modified"] is True
         assert notif["never_checked"] is True
+
+        # vscode_server must not resolve as a catalog tool
+        res_vs = subprocess.run(
+            [str(cuprum), *endpoint_args, "library", "inspect", "vscode_server"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        assert res_vs.returncode != 0
+
+        # OVITO Pro requires explicit license confirmation
+        res_ovito_denied = subprocess.run(
+            [str(cuprum), *endpoint_args, "tool", "install", "ovito", "--edition", "pro", "--execute"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+            check=False,
+        )
+        assert res_ovito_denied.returncode != 0
+        combined_ovito = res_ovito_denied.stdout + "\n" + res_ovito_denied.stderr
+        assert "https://www.ovito.org/sales/" in combined_ovito
+        assert "https://www.ovito.org/faqs/" in combined_ovito
+
+        # Authorized batch run completes cleanly without modifying proprietary vendor tools
+        upd_all_yes = run_cuprum("update", "all", "--yes")
+        assert upd_all_yes["executed"] is True
     finally:
         proc.terminate()
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+
+
+def test_registry_docs_and_containers_zero_pip_npm() -> None:
+    import sys
+
+    val_dir = str(ROOT_DIR / "registry" / "validation")
+    if val_dir not in sys.path:
+        sys.path.insert(0, val_dir)
+    import validate_registry  # type: ignore
+
+    errors = validate_registry.validate_registry()
+    assert errors == [], f"Registry/doc/Containerfile validation errors: {errors}"
+
+
+def test_special_entries_ovito_and_saleae_contract() -> None:
+    manifest = json.loads((ROOT_DIR / "registry" / "data" / "electronics-tools.json").read_text(encoding="utf-8"))
+    by_id = {
+        t["tool_id"]: t
+        for c in manifest["categories"]
+        for t in c["tools"]
+    }
+    assert len(by_id) == 137
+    assert "vscode_server" not in by_id
+
+    ovito = by_id["ovito"]
+    assert ovito["container"]["installation_method"] == "conda"
+    assert "conda.ovito.org" in ovito["sources"]["package_source"]
+    editions = {e["id"]: e for e in ovito["editions"]}
+    assert editions["basic"]["is_default"] is True
+    assert editions["basic"]["requires_license"] is False
+    assert editions["pro"]["requires_license"] is True
+    assert editions["pro"]["sales_url"] == "https://www.ovito.org/sales/"
+    assert editions["pro"]["faq_url"] == "https://www.ovito.org/faqs/"
+
+    saleae = by_id["saleae_logic"]
+    assert saleae["name"] == "Saleae Logic 2"
+    assert saleae["container"]["installation_method"] == "vendor_installer"
+    assert saleae["sources"]["package_source"] == "https://www.saleae.com/downloads"
+    assert saleae["proprietary_restrictions"]["is_proprietary"] is True
+    assert saleae["proprietary_restrictions"]["redistribution_allowed"] is False
+    assert saleae["verification"]["status"] == "requires_validation"

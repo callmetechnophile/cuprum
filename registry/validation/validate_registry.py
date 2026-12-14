@@ -6,15 +6,25 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+import re
 
 from jsonschema import Draft202012Validator
 
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
 REGISTRY_DIR = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REGISTRY_DIR / "schema" / "tool-registry.schema.json"
 DATA_DIR = REGISTRY_DIR / "data"
+PROCEDURES_DOC = ROOT_DIR / "docs" / "tool-library" / "installation-procedures.md"
+COMMANDS_DOC = ROOT_DIR / "docs" / "tool-library" / "installation-commands.md"
 
 FORBIDDEN_EXTERNAL_TOOLS = {"ansys", "comsol"}
+FORBIDDEN_INSTALL_PATTERNS = (
+    re.compile(r"\bpip3?\s+install\b", re.IGNORECASE),
+    re.compile(r"\bpython3?\s+-m\s+pip\b", re.IGNORECASE),
+    re.compile(r"\bnpm\s+(install|ci)\b", re.IGNORECASE),
+    re.compile(r"(?:^|\s)npx\s+", re.IGNORECASE),
+)
 
 
 def load_json(path: Path) -> Any:
@@ -79,6 +89,95 @@ def validate_registry() -> list[str]:
             errors.append(f"compatibility.json missing entry for '{tid}'")
         if tid not in verif_doc.get("records", {}):
             errors.append(f"source-verification.json missing entry for '{tid}'")
+
+    if "vscode_server" in seen_tool_ids:
+        errors.append("vscode_server must be excluded from installable/updatable tool catalog")
+
+    errors.extend(validate_installation_docs_and_containers(tools_doc))
+    return errors
+
+
+def _parse_markdown_table(path: Path, expected_cols: int, label: str) -> tuple[list[dict[str, str]], list[str]]:
+    errors: list[str] = []
+    if not path.is_file():
+        return [], [f"Missing synchronized installation doc: {path}"]
+    lines = path.read_text(encoding="utf-8").splitlines()
+    table_lines = [ln for ln in lines if ln.startswith("|") and ln.endswith("|")]
+    if len(table_lines) < 3:
+        return [], [f"{label}: missing Markdown table rows"]
+    headers = [c.strip() for c in re.split(r"(?<!\\)\|", table_lines[0].strip("|"))]
+    if len(headers) != expected_cols:
+        errors.append(f"{label}: expected {expected_cols} columns, found {len(headers)}")
+        return [], errors
+    rows: list[dict[str, str]] = []
+    for line in table_lines[2:]:
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip("|"))]
+        if len(cells) != expected_cols:
+            errors.append(f"{label}: row column count {len(cells)} != {expected_cols}: {line[:80]}")
+            continue
+        rows.append(dict(zip(headers, cells)))
+    return rows, errors
+
+
+def validate_installation_docs_and_containers(tools_doc: dict[str, Any] | None = None) -> list[str]:
+    errors: list[str] = []
+    if tools_doc is None:
+        tools_doc = load_json(DATA_DIR / "electronics-tools.json")
+    tools_by_id = {
+        t["tool_id"]: t
+        for cat in tools_doc.get("categories", [])
+        for t in cat.get("tools", [])
+    }
+
+    proc_rows, proc_errs = _parse_markdown_table(PROCEDURES_DOC, 18, "installation-procedures.md")
+    cmd_rows, cmd_errs = _parse_markdown_table(COMMANDS_DOC, 9, "installation-commands.md")
+    errors.extend(proc_errs)
+    errors.extend(cmd_errs)
+
+    if proc_rows:
+        proc_ids = [r["Tool ID"].strip("`") for r in proc_rows]
+        if set(proc_ids) != set(tools_by_id) or len(proc_ids) != len(tools_by_id):
+            errors.append(
+                f"installation-procedures.md tool count/IDs mismatch: {len(proc_ids)} vs {len(tools_by_id)}"
+            )
+        for row in proc_rows:
+            tid = row["Tool ID"].strip("`")
+            joined = " ".join(row.values())
+            for pat in FORBIDDEN_INSTALL_PATTERNS:
+                if pat.search(joined):
+                    errors.append(f"Forbidden pip/npm command in installation-procedures.md for '{tid}'")
+            if tid == "ovito" and "ovito-basic" not in joined:
+                errors.append("installation-procedures.md ovito row missing ovito-basic")
+            if tid == "saleae_logic" and "https://www.saleae.com/downloads" not in joined:
+                errors.append("installation-procedures.md saleae_logic row missing official downloads URL")
+
+    if cmd_rows:
+        cmd_ids = [r["Tool ID"].strip("`") for r in cmd_rows]
+        if set(cmd_ids) != set(tools_by_id) or len(cmd_ids) != len(tools_by_id):
+            errors.append(
+                f"installation-commands.md tool count/IDs mismatch: {len(cmd_ids)} vs {len(tools_by_id)}"
+            )
+        for row in cmd_rows:
+            tid = row["Tool ID"].strip("`")
+            tool = tools_by_id.get(tid)
+            if tool:
+                exp_v = (tool["execution"].get("verification_command") or "none").strip()
+                got_v = row["Version Check Command"].strip("`").replace("\\|", "|")
+                if got_v != exp_v:
+                    errors.append(
+                        f"installation-commands.md verification command mismatch for '{tid}': {got_v!r} vs {exp_v!r}"
+                    )
+            joined = " ".join(row.values())
+            for pat in FORBIDDEN_INSTALL_PATTERNS:
+                if pat.search(joined):
+                    errors.append(f"Forbidden pip/npm command in installation-commands.md for '{tid}'")
+
+    env_dir = ROOT_DIR / "environments"
+    for cf in env_dir.rglob("*Containerfile*"):
+        text = cf.read_text(encoding="utf-8")
+        for pat in FORBIDDEN_INSTALL_PATTERNS:
+            if pat.search(text):
+                errors.append(f"Forbidden pip/npm install in Containerfile {cf.relative_to(ROOT_DIR)}")
 
     return errors
 

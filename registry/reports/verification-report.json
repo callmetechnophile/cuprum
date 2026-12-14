@@ -1,105 +1,62 @@
 {
-  "generated_at": "2026-12-13T05:33:34.681658+00:00",
+  "generated_at": "2026-12-14T18:36:45.933525+00:00",
   "registry_version": "1.0.0",
   "excluded_externally_managed": [
     "ANSYS",
     "COMSOL"
   ],
-  "total_tools": 138,
-  "verified_tools": 0,
-  "partially_verified_tools": 130,
+  "total_tools": 137,
+  "verified_tools": 60,
+  "partially_verified_tools": 69,
   "requires_validation_tools": 8,
   "unverified_tools": 0,
   "unsupported_tools": 0,
   "deprecated_tools": 0,
-  "missing_repositories_count": 7,
+  "missing_repositories_count": 6,
   "missing_repositories": [
     "arm_gnu_toolchain",
     "make",
     "saleae_logic",
     "python_sci_stack",
-    "vscode_server",
     "texlive",
     "sqlite"
   ],
-  "missing_versions_count": 138,
+  "missing_versions_count": 76,
   "missing_versions": [
     "devsim",
-    "gmsh",
-    "meshio",
-    "elmer_fem",
-    "moose",
     "petsc",
     "sundials",
     "lammps",
-    "ase",
-    "ovito",
     "quantum_espresso",
-    "gpaw",
-    "openmm",
-    "numpy",
-    "scipy",
-    "sympy",
-    "jupyterlab",
     "xschem",
     "ngspice",
-    "magic_vlsi",
     "klayout",
-    "netgen",
     "openvaf",
     "cace",
     "iverilog",
     "verilator",
     "gtkwave",
-    "sky130_pdk",
-    "gf180mcu_pdk",
-    "asap7_pdk",
-    "openroad_flow_scripts",
     "yosys",
     "abc",
     "ghdl",
-    "surelog",
-    "verible",
-    "symbiyosys",
     "z3",
-    "opensta",
-    "openroad",
-    "cocotb",
     "nextpnr",
     "icestorm",
     "prjtrellis",
-    "prjxray",
     "kicad",
     "kikit",
-    "skidl",
     "gerbonara",
-    "flatcam",
     "freecad",
-    "openems",
-    "qucs_s",
-    "librepcb",
-    "pcb_tools",
     "gcc",
     "clang_llvm",
     "arm_gnu_toolchain",
     "riscv_gnu_toolchain",
     "gdb",
     "openocd",
-    "pyocd",
-    "probe_rs",
-    "esp_idf",
-    "zephyr_rtos",
-    "freertos",
-    "platformio_core",
-    "west",
-    "esptool",
     "dfu_util",
     "avrdude",
-    "renode",
     "qemu",
     "simavr",
-    "python",
-    "rust_cargo",
     "go",
     "java_jdk",
     "nodejs",
@@ -116,8 +73,6 @@
     "sigrok",
     "pulseview",
     "openhtf",
-    "pyvisa",
-    "pyserial",
     "saleae_logic",
     "wireshark",
     "usbutils",
@@ -129,41 +84,23 @@
     "gr_osmosdr",
     "liquid_dsp",
     "gnu_octave",
-    "scikit_rf",
-    "python_sci_stack",
-    "pytorch",
-    "onnxruntime",
     "litert",
-    "opencv",
-    "scikit_learn",
-    "hf_transformers",
     "apache_tvm",
-    "llama_cpp",
-    "jax",
     "podman",
     "buildah",
     "skopeo",
     "openssh",
-    "ansible",
-    "opentofu",
-    "k3s",
     "prometheus",
-    "grafana",
     "tmux",
     "neovim",
-    "vscode_server",
     "pandoc",
     "texlive",
-    "typst",
     "graphviz",
-    "mermaid_cli",
     "libreoffice_headless",
     "sqlite",
-    "postgresql_client",
-    "duckdb",
-    "dvc"
+    "postgresql_client"
   ],
-  "missing_size_estimates_count": 138,
+  "missing_size_estimates_count": 137,
   "missing_size_estimates": [
     "devsim",
     "gmsh",
@@ -292,7 +229,6 @@
     "grafana",
     "tmux",
     "neovim",
-    "vscode_server",
     "pandoc",
     "texlive",
     "typst",
@@ -321,9 +257,9 @@
       "cuprum-docs": true
     },
     "all_11_categories_have_containerfile": true,
-    "tools_in_base_containerfiles": 112,
-    "tools_in_optional_or_pdk_layers": 23,
-    "tools_externally_managed_proprietary": 3,
+    "tools_in_base_containerfiles": 106,
+    "tools_in_optional_or_pdk_layers": 30,
+    "tools_externally_managed_proprietary": 1,
     "live_build_verified": false,
     "investigated_20_tools": {
       "moose": {
@@ -410,7 +346,7 @@
     "per_tool_strategy": {
       "devsim": {
         "category_image": "cuprum-tcad",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "gmsh": {
@@ -430,7 +366,7 @@
       },
       "moose": {
         "category_image": "cuprum-tcad",
-        "container_strategy": "optional_source_recipe_pending_live_build",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "petsc": {
@@ -455,7 +391,7 @@
       },
       "ovito": {
         "category_image": "cuprum-tcad",
-        "container_strategy": "externally_managed_proprietary",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "quantum_espresso": {
@@ -465,7 +401,7 @@
       },
       "gpaw": {
         "category_image": "cuprum-tcad",
-        "container_strategy": "optional_layer_defined",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "openmm": {
@@ -515,17 +451,17 @@
       },
       "netgen": {
         "category_image": "cuprum-icdesign",
-        "container_strategy": "optional_layer_defined",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "openvaf": {
         "category_image": "cuprum-icdesign",
-        "container_strategy": "optional_layer_defined",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "cace": {
         "category_image": "cuprum-icdesign",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "iverilog": {
@@ -545,22 +481,22 @@
       },
       "sky130_pdk": {
         "category_image": "cuprum-icdesign",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "external_pdk_data_layer",
         "live_build_tested": false
       },
       "gf180mcu_pdk": {
         "category_image": "cuprum-icdesign",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "external_pdk_data_layer",
         "live_build_tested": false
       },
       "asap7_pdk": {
         "category_image": "cuprum-icdesign",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "external_pdk_data_layer",
         "live_build_tested": false
       },
       "openroad_flow_scripts": {
         "category_image": "cuprum-icdesign",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "yosys": {
@@ -640,7 +576,7 @@
       },
       "kikit": {
         "category_image": "cuprum-pcb",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "skidl": {
@@ -650,7 +586,7 @@
       },
       "gerbonara": {
         "category_image": "cuprum-pcb",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "flatcam": {
@@ -675,7 +611,7 @@
       },
       "librepcb": {
         "category_image": "cuprum-pcb",
-        "container_strategy": "optional_layer_defined",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "pcb_tools": {
@@ -730,17 +666,17 @@
       },
       "zephyr_rtos": {
         "category_image": "cuprum-embedded",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "freertos": {
         "category_image": "cuprum-embedded",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "platformio_core": {
         "category_image": "cuprum-embedded",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "west": {
@@ -785,7 +721,7 @@
       },
       "rust_cargo": {
         "category_image": "cuprum-toolchain",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "go": {
@@ -865,7 +801,7 @@
       },
       "openhtf": {
         "category_image": "cuprum-instrumentation",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "pyvisa": {
@@ -910,7 +846,7 @@
       },
       "gqrx": {
         "category_image": "cuprum-rf-dsp",
-        "container_strategy": "optional_feature_layer_needed",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "soapysdr": {
@@ -955,7 +891,7 @@
       },
       "litert": {
         "category_image": "cuprum-aiml",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "opencv": {
@@ -970,7 +906,7 @@
       },
       "hf_transformers": {
         "category_image": "cuprum-aiml",
-        "container_strategy": "category_containerfile_base",
+        "container_strategy": "optional_feature_layer_needed",
         "live_build_tested": false
       },
       "apache_tvm": {
@@ -1043,11 +979,6 @@
         "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
-      "vscode_server": {
-        "category_image": "cuprum-infra",
-        "container_strategy": "externally_managed_proprietary",
-        "live_build_tested": false
-      },
       "pandoc": {
         "category_image": "cuprum-docs",
         "container_strategy": "category_containerfile_base",
@@ -1060,7 +991,7 @@
       },
       "typst": {
         "category_image": "cuprum-docs",
-        "container_strategy": "optional_feature_layer_needed",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "graphviz": {
@@ -1070,7 +1001,7 @@
       },
       "mermaid_cli": {
         "category_image": "cuprum-docs",
-        "container_strategy": "optional_feature_layer_needed",
+        "container_strategy": "category_containerfile_base",
         "live_build_tested": false
       },
       "libreoffice_headless": {

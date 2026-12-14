@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-13T17:03:47.294628+00:00",
-  "total_tools": 138,
+  "generated_at": "2026-12-14T18:36:45.602635+00:00",
+  "total_tools": 137,
   "excluded_externally_managed": [
     "ANSYS",
     "COMSOL"
@@ -161,7 +161,7 @@
       "architectures": [
         "amd64"
       ],
-      "gui_required": false,
+      "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "colab_compatibility": "requires_validation"
@@ -2040,22 +2040,6 @@
       "gpu_required": false,
       "hardware_access_required": false,
       "colab_compatibility": "requires_validation"
-    },
-    "vscode_server": {
-      "id": "vscode_server",
-      "categories": [
-        "infrastructure_devops"
-      ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
-      "architectures": [
-        "amd64"
-      ],
-      "gui_required": false,
-      "gpu_required": false,
-      "hardware_access_required": false,
-      "colab_compatibility": "unsupported"
     },
     "pandoc": {
       "id": "pandoc",

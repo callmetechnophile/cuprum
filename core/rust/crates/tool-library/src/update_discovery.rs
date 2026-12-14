@@ -1,8 +1,9 @@
 use crate::catalog::{CatalogError, ToolCatalog};
 use crate::compatibility::{assess_tool_compatibility, HostTargetSpec};
 use crate::dependency_resolver::resolve_tool_dependencies;
-use crate::installation_resolver::{install_tool_on_demand, InstallationError, ToolProvisioner};
+use crate::installation_resolver::{install_tool_with_options, InstallationError, ToolProvisioner};
 use crate::registry::{list_installed_tools, LibraryRegistryError};
+use chrono::Utc;
 use registry_engine::RegistryStore;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -36,6 +37,8 @@ pub struct UpdateCandidate {
     pub eligible: bool,
     pub breaking_change_suspected: bool,
     pub dependencies: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_edition: Option<String>,
     pub reasons: Vec<String>,
     pub release_url: Option<String>,
 }
@@ -83,6 +86,7 @@ pub fn list_available_updates(
         .map(|s| (s.tool_id.clone(), s))
         .collect();
     let excluded: HashSet<&str> = exclude_tools.iter().map(String::as_str).collect();
+    let now_iso = Utc::now().to_rfc3339();
 
     let mut eligible_updates = Vec::new();
     let mut excluded_or_ineligible = Vec::new();
@@ -116,6 +120,28 @@ pub fn list_available_updates(
         .map(|r| r.ordered_tool_ids)
         .unwrap_or_else(|_| tool.dependencies.clone());
 
+        if let Some(prop) = &tool.proprietary_restrictions {
+            if prop.is_proprietary && !prop.redistribution_allowed {
+                compat.eligible_for_automated_update = false;
+                compat.reasons.push(
+                    "Proprietary software requires vendor installer or manual download update."
+                        .to_string(),
+                );
+            }
+        }
+        if tool
+            .verification_command
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .is_empty()
+        {
+            compat.eligible_for_automated_update = false;
+            compat.reasons.push(
+                "No verification_command registered; cannot safely verify automated upgrade."
+                    .to_string(),
+            );
+        }
         if excluded.contains(tool.id.as_str()) {
             compat.eligible_for_automated_update = false;
             compat
@@ -128,6 +154,15 @@ pub fn list_available_updates(
                 .reasons
                 .push(format!("Version `{avail_ver}` ignored by user preference."));
         }
+        if let Some(deferred) = state_opt
+            .and_then(|s| s.deferred_until.as_deref())
+            .filter(|d| *d > now_iso.as_str())
+        {
+            compat.eligible_for_automated_update = false;
+            compat.reasons.push(format!(
+                "Update deferred until `{deferred}` by user preference."
+            ));
+        }
 
         let candidate = UpdateCandidate {
             tool_id: tool.id.clone(),
@@ -139,6 +174,7 @@ pub fn list_available_updates(
             eligible: compat.eligible_for_automated_update,
             breaking_change_suspected: compat.breaking_change_suspected,
             dependencies: deps,
+            installed_edition: inst.installed_edition.clone(),
             reasons: compat.reasons,
             release_url: state_opt.and_then(|s| s.release_url.clone()),
         };
@@ -150,6 +186,7 @@ pub fn list_available_updates(
         }
     }
 
+    let eligible_updates = topological_sort_candidates(eligible_updates);
     let total_eligible = eligible_updates.len();
     let total_excluded = excluded_or_ineligible.len();
     Ok(UpdatePlan {
@@ -184,7 +221,36 @@ pub fn inspect_single_tool_update(
     else {
         return Ok(None);
     };
-    let compat = assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
+    let now_iso = Utc::now().to_rfc3339();
+    let mut compat = assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
+    if let Some(prop) = &tool.proprietary_restrictions {
+        if prop.is_proprietary && !prop.redistribution_allowed {
+            compat.eligible_for_automated_update = false;
+            compat.reasons.push(
+                "Proprietary software requires vendor installer or manual download update."
+                    .to_string(),
+            );
+        }
+    }
+    if state
+        .as_ref()
+        .is_some_and(|s| s.ignored_version.as_deref() == Some(avail_ver.as_str()))
+    {
+        compat.eligible_for_automated_update = false;
+        compat
+            .reasons
+            .push(format!("Version `{avail_ver}` ignored by user preference."));
+    }
+    if let Some(deferred) = state
+        .as_ref()
+        .and_then(|s| s.deferred_until.as_deref())
+        .filter(|d| *d > now_iso.as_str())
+    {
+        compat.eligible_for_automated_update = false;
+        compat.reasons.push(format!(
+            "Update deferred until `{deferred}` by user preference."
+        ));
+    }
     let deps = resolve_tool_dependencies(
         catalog,
         registry_opt,
@@ -204,6 +270,7 @@ pub fn inspect_single_tool_update(
         eligible: compat.eligible_for_automated_update,
         breaking_change_suspected: compat.breaking_change_suspected,
         dependencies: deps,
+        installed_edition: inst.installed_edition,
         reasons: compat.reasons,
         release_url: state.and_then(|s| s.release_url),
     }))
@@ -301,8 +368,11 @@ fn execute_plan<P: ToolProvisioner>(
     let mut succeeded_count = 0usize;
     let mut failed_count = 0usize;
 
-    for cand in &plan.eligible_updates {
-        match install_tool_on_demand(
+    let ordered = topological_sort_candidates(plan.eligible_updates.clone());
+    for cand in &ordered {
+        let edition_opt = cand.installed_edition.as_deref();
+        let preserve_license = edition_opt.is_some_and(|e| e.eq_ignore_ascii_case("pro"));
+        match install_tool_with_options(
             conn,
             catalog,
             registry_opt,
@@ -312,6 +382,8 @@ fn execute_plan<P: ToolProvisioner>(
             Some(&cand.available_version),
             true,
             None,
+            edition_opt,
+            preserve_license,
         ) {
             Ok(summary) => {
                 succeeded_count += 1;
@@ -364,4 +436,56 @@ pub fn ignore_tool_version(
 ) -> Result<(), LibraryRegistryError> {
     set_ignored_version(conn, tool_id, Some(version))?;
     Ok(())
+}
+
+fn topological_sort_candidates(mut items: Vec<UpdateCandidate>) -> Vec<UpdateCandidate> {
+    items.sort_by(|a, b| a.tool_id.cmp(&b.tool_id));
+    let by_id: HashMap<String, usize> = items
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (c.tool_id.clone(), i))
+        .collect();
+    let mut visited = HashSet::new();
+    let mut visiting = HashSet::new();
+    let mut ordered_idx = Vec::with_capacity(items.len());
+
+    fn visit(
+        idx: usize,
+        items: &[UpdateCandidate],
+        by_id: &HashMap<String, usize>,
+        visiting: &mut HashSet<usize>,
+        visited: &mut HashSet<usize>,
+        ordered_idx: &mut Vec<usize>,
+    ) {
+        if visited.contains(&idx) || !visiting.insert(idx) {
+            return;
+        }
+        for dep in &items[idx].dependencies {
+            if dep != &items[idx].tool_id {
+                if let Some(&dep_idx) = by_id.get(dep) {
+                    visit(dep_idx, items, by_id, visiting, visited, ordered_idx);
+                }
+            }
+        }
+        visiting.remove(&idx);
+        visited.insert(idx);
+        ordered_idx.push(idx);
+    }
+
+    for i in 0..items.len() {
+        visit(
+            i,
+            &items,
+            &by_id,
+            &mut visiting,
+            &mut visited,
+            &mut ordered_idx,
+        );
+    }
+
+    let mut slots: Vec<Option<UpdateCandidate>> = items.into_iter().map(Some).collect();
+    ordered_idx
+        .into_iter()
+        .filter_map(|i| slots[i].take())
+        .collect()
 }

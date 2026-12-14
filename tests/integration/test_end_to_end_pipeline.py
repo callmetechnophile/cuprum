@@ -57,7 +57,7 @@ def test_all_eleven_category_containerfiles_and_verification_report() -> None:
     report_path = ROOT_DIR / "registry" / "reports" / "verification-report.json"
     assert report_path.exists(), "Missing registry verification report"
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    assert report["total_tools"] == 138
+    assert report["total_tools"] == 137
     assert report["container_recipe_coverage"]["all_11_categories_have_containerfile"] is True
 
 

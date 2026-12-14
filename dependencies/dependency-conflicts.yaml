@@ -84,12 +84,8 @@ conflicts:
   severity: medium
   tools:
   - saleae_logic
-  - vscode_server
   - ovito
-  - ansys
-  - comsol
   packages:
   - proprietary
-  description: Commercial/proprietary EULAs prohibit automated bundling or redistribution inside Cuprum container
-    images.
-  resolution: Classify as LICENSE RESTRICTED / externally managed; never auto-install or bundle into Podman layers.
+  description: Proprietary/commercial EULAs prohibit automated bundling or redistribution inside Cuprum container images (Saleae Logic 2 freeware & OVITO Pro commercial license; VS Code Server removed because VS Code Desktop Remote-WSL manages it automatically, ANSYS/COMSOL externally managed).
+  resolution: Keep Saleae Logic 2 externally managed on host, gate OVITO Pro via active license confirmation, and never bundle restricted binaries into Podman layers.

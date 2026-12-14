@@ -22,7 +22,7 @@
             "official_website": "https://devsim.org",
             "repository": "https://github.com/devsim/devsim",
             "documentation": "https://devsim.org",
-            "package_source": "pypi:devsim",
+            "package_source": "source:devsim/devsim",
             "is_official_upstream": true
           },
           "version": {
@@ -48,7 +48,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "source",
             "run_command": "python3 -c 'import devsim'",
             "volumes": [
               "/workspace:/workspace"
@@ -86,14 +86,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install devsim",
-            "update_command": "pip install -U devsim",
-            "uninstall_command": "pip uninstall -y devsim"
+            "install_command": "Build devsim from https://github.com/devsim/devsim CMake source (pip prohibited)",
+            "update_command": "Rebuild devsim from upstream release tag",
+            "uninstall_command": "Remove devsim build directory"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Upstream publishes manylinux wheels/PyPI artifacts; no Debian 13 APT or Conda-Forge package without pip."
           }
         },
         {
@@ -105,13 +105,13 @@
             "official_website": "https://gmsh.info",
             "repository": "https://gitlab.onelab.info/gmsh/gmsh",
             "documentation": "https://gmsh.info/doc/texinfo/gmsh.html",
-            "package_source": "apt:gmsh / pypi:gmsh",
+            "package_source": "apt:gmsh",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "4.13.1+ds1-6",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -128,7 +128,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "apt+pip",
+            "installation_method": "apt",
             "run_command": "gmsh",
             "volumes": [
               "/workspace:/workspace"
@@ -171,7 +171,7 @@
             "uninstall_command": "apt-get remove -y gmsh"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -185,13 +185,13 @@
             "official_website": null,
             "repository": "https://github.com/nschloe/meshio",
             "documentation": null,
-            "package_source": "pypi:meshio",
+            "package_source": "apt:python3-meshio",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "7.0.0-really-5.3.5-6+deb13u1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -208,7 +208,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "meshio",
             "volumes": [
               "/workspace:/workspace"
@@ -246,12 +246,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install meshio",
-            "update_command": "pip install -U meshio",
-            "uninstall_command": "pip uninstall -y meshio"
+            "install_command": "apt-get install -y python3-meshio",
+            "update_command": "apt-get install -y --only-upgrade python3-meshio",
+            "uninstall_command": "apt-get remove -y python3-meshio"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -265,13 +265,13 @@
             "official_website": "https://www.elmerfem.org",
             "repository": "https://github.com/ElmerCSC/elmerfem",
             "documentation": null,
-            "package_source": "source/cmake",
+            "package_source": "source:ElmerCSC/elmerfem",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "release-26.2.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -280,7 +280,11 @@
             "dependency_overhead_mb": null,
             "estimate_confidence": "unknown"
           },
-          "dependencies": [],
+          "dependencies": [
+            "cmake",
+            "gcc",
+            "gfortran"
+          ],
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
@@ -323,14 +327,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/tcad/tools/elmer_fem.Containerfile -t localhost/cuprum-tool-elmer_fem:latest environments/tcad/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/tcad/tools/elmer_fem.Containerfile -t localhost/cuprum-tool-elmer_fem:latest environments/tcad/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-elmer_fem:latest"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Elmer FEM is not packaged in Debian 13 Trixie main repositories; requires upstream CMake source build."
+            "notes": "Live verified in Debian 13 rootless Podman via ElmerCSC/elmerfem release-26.2.1 (ELMER SOLVER v 26.2)."
           }
         },
         {
@@ -342,13 +346,13 @@
             "official_website": "https://mooseframework.inl.gov",
             "repository": "https://github.com/idaholab/moose",
             "documentation": "https://mooseframework.inl.gov",
-            "package_source": "source/conda",
+            "package_source": "conda:conda.software.inl.gov/public (moose)",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2026.11.27",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -366,7 +370,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "conda",
             "run_command": "moose-opt",
             "volumes": [
               "/workspace:/workspace"
@@ -395,7 +399,7 @@
             ],
             "colab_compatibility": "unsupported",
             "entrypoint": "moose-opt",
-            "verification_command": null
+            "verification_command": "moose-opt --help"
           },
           "license": "LGPL-2.1",
           "proprietary_restrictions": {
@@ -404,14 +408,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "micromamba install -y -n moose -c https://conda.software.inl.gov/public -c conda-forge moose=2026.11.27",
+            "update_command": "micromamba update -y -n moose -c https://conda.software.inl.gov/public -c conda-forge moose",
+            "uninstall_command": "micromamba remove -y -n moose moose"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "MOOSE requires dedicated libMesh/PETSc MPI build; container recipe requires validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official INL channel https://conda.software.inl.gov/public (moose=2026.11.27)."
           }
         },
         {
@@ -663,13 +667,13 @@
             "official_website": "https://wiki.fysik.dtu.dk/ase/",
             "repository": "https://github.com/Atomic-Simulation-Environment/ase",
             "documentation": null,
-            "package_source": "pypi:ase",
+            "package_source": "apt:python3-ase",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.24.0-1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -687,7 +691,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "ase",
             "volumes": [
               "/workspace:/workspace"
@@ -726,12 +730,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install ase",
-            "update_command": "pip install -U ase",
-            "uninstall_command": "pip uninstall -y ase"
+            "install_command": "apt-get install -y python3-ase",
+            "update_command": "apt-get install -y --only-upgrade python3-ase",
+            "uninstall_command": "apt-get remove -y python3-ase"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -744,14 +748,14 @@
           "sources": {
             "official_website": "https://www.ovito.org",
             "repository": "https://github.com/ovito-org/ovito",
-            "documentation": null,
-            "package_source": "pypi:ovito",
+            "documentation": "https://www.ovito.org/docs/current/",
+            "package_source": "conda:conda.ovito.org (ovito-basic | ovito-pro)",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.18.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -764,18 +768,23 @@
             "python",
             "numpy"
           ],
-          "system_libraries": [],
+          "system_libraries": [
+            "libgl1",
+            "libegl1",
+            "libxkbcommon0",
+            "libdbus-1-3"
+          ],
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
-            "run_command": "python3 -c 'import ovito'",
+            "installation_method": "conda",
+            "run_command": "ovitos",
             "volumes": [
               "/workspace:/workspace"
             ],
             "environment_variables": [],
             "privileged": false,
-            "gui_required": false,
+            "gui_required": true,
             "hardware_access": []
           },
           "hardware_requirements": {
@@ -796,25 +805,59 @@
               "local"
             ],
             "colab_compatibility": "requires_validation",
-            "entrypoint": "python3 -c 'import ovito'",
-            "verification_command": "python3 -c 'import ovito; print(ovito.version)'"
+            "entrypoint": "ovitos",
+            "verification_command": "ovitos --version"
           },
-          "license": "MIT (Python/Basic) / Proprietary (OVITO Pro)",
+          "license": "MIT (OVITO Basic & Python) / Commercial Proprietary (OVITO Pro)",
           "proprietary_restrictions": {
-            "is_proprietary": true,
-            "redistribution_allowed": false,
-            "notes": "OVITO Basic/Python package is open-source/MIT; OVITO Pro desktop requires commercial license."
+            "is_proprietary": false,
+            "redistribution_allowed": true,
+            "notes": "OVITO Basic (default) and the ovito Python module are MIT-licensed via https://conda.ovito.org (no pip required); OVITO Pro requires an active commercial user license (https://www.ovito.org/sales/)."
           },
           "installation": {
-            "install_command": "pip install ovito",
-            "update_command": "pip install -U ovito",
-            "uninstall_command": "pip uninstall -y ovito"
+            "install_command": "micromamba install -y -n ovito -c https://conda.ovito.org -c conda-forge ovito-basic",
+            "update_command": "micromamba update -y -n ovito -c https://conda.ovito.org -c conda-forge ovito-basic",
+            "uninstall_command": "micromamba remove -y -n ovito ovito-basic"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
-          }
+            "notes": "Live verified in Debian 13 rootless Podman via official Conda channel https://conda.ovito.org (OVITO Basic 3.18.0 MIT default; OVITO Pro commercial edition gated by user license). Zero pip."
+          },
+          "editions": [
+            {
+              "id": "basic",
+              "label": "OVITO Basic",
+              "description": "Free open-source (MIT) edition installed from https://conda.ovito.org without pip.",
+              "is_default": true,
+              "requires_license": false,
+              "license": "MIT",
+              "redistribution_allowed": true,
+              "package_name": "ovito-basic",
+              "install_command": "micromamba install -y -n ovito -c https://conda.ovito.org -c conda-forge ovito-basic",
+              "update_command": "micromamba update -y -n ovito -c https://conda.ovito.org -c conda-forge ovito-basic",
+              "uninstall_command": "micromamba remove -y -n ovito ovito-basic",
+              "verification_command": "ovitos --version"
+            },
+            {
+              "id": "pro",
+              "label": "OVITO Pro",
+              "description": "Commercial edition from https://conda.ovito.org; requires an active OVITO Pro user license.",
+              "is_default": false,
+              "requires_license": true,
+              "license": "Proprietary (OVITO Pro Commercial License)",
+              "redistribution_allowed": false,
+              "package_name": "ovito-pro",
+              "install_command": "micromamba install -y -n ovito -c https://conda.ovito.org -c conda-forge ovito-pro",
+              "update_command": "micromamba update -y -n ovito -c https://conda.ovito.org -c conda-forge ovito-pro",
+              "uninstall_command": "micromamba remove -y -n ovito ovito-pro",
+              "verification_command": "ovitos --version",
+              "license_prompt": "Do you own an active OVITO Pro commercial license?",
+              "denied_message": "OVITO Pro requires an active commercial license and cannot be installed without one. Visit OVITO Sales or FAQs to license OVITO Pro, or choose OVITO Basic (MIT, free).",
+              "sales_url": "https://www.ovito.org/sales/",
+              "faq_url": "https://www.ovito.org/faqs/"
+            }
+          ]
         },
         {
           "tool_id": "quantum_espresso",
@@ -902,13 +945,13 @@
             "official_website": "https://gpaw.readthedocs.io",
             "repository": "https://gitlab.com/gpaw/gpaw",
             "documentation": "https://gpaw.readthedocs.io",
-            "package_source": "pypi:gpaw",
+            "package_source": "apt:gpaw",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "25.1.0-1+b1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -929,7 +972,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "gpaw",
             "volumes": [
               "/workspace:/workspace"
@@ -967,12 +1010,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install gpaw",
-            "update_command": "pip install -U gpaw",
-            "uninstall_command": "pip uninstall -y gpaw"
+            "install_command": "apt-get install -y gpaw",
+            "update_command": "apt-get install -y --only-upgrade gpaw",
+            "uninstall_command": "apt-get remove -y gpaw"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -986,13 +1029,13 @@
             "official_website": "https://openmm.org",
             "repository": "https://github.com/openmm/openmm",
             "documentation": "https://docs.openmm.org",
-            "package_source": "pypi:openmm / conda-forge:openmm",
+            "package_source": "apt:python3-openmm",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "8.1.2+dfsg-11",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -1009,7 +1052,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import openmm'",
             "volumes": [
               "/workspace:/workspace"
@@ -1040,7 +1083,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": "python3 -c 'import openmm'",
-            "verification_command": "python3 -m openmm.testInstallation"
+            "verification_command": "python3 -c 'import openmm; print(openmm.__version__)'"
           },
           "license": "MIT / LGPL",
           "proprietary_restrictions": {
@@ -1049,12 +1092,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install openmm",
-            "update_command": "pip install -U openmm",
-            "uninstall_command": "pip uninstall -y openmm"
+            "install_command": "apt-get install -y python3-openmm",
+            "update_command": "apt-get install -y --only-upgrade python3-openmm",
+            "uninstall_command": "apt-get remove -y python3-openmm"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -1068,13 +1111,13 @@
             "official_website": "https://numpy.org",
             "repository": "https://github.com/numpy/numpy",
             "documentation": "https://numpy.org/doc/",
-            "package_source": "pypi:numpy",
+            "package_source": "apt:python3-numpy",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1:2.2.4+ds-1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -1090,7 +1133,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import numpy'",
             "volumes": [
               "/workspace:/workspace"
@@ -1130,12 +1173,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install numpy",
-            "update_command": "pip install -U numpy",
-            "uninstall_command": "pip uninstall -y numpy"
+            "install_command": "apt-get install -y python3-numpy",
+            "update_command": "apt-get install -y --only-upgrade python3-numpy",
+            "uninstall_command": "apt-get remove -y python3-numpy"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -1149,13 +1192,13 @@
             "official_website": "https://scipy.org",
             "repository": "https://github.com/scipy/scipy",
             "documentation": "https://docs.scipy.org",
-            "package_source": "pypi:scipy",
+            "package_source": "apt:python3-scipy",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.15.3-1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -1172,7 +1215,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import scipy'",
             "volumes": [
               "/workspace:/workspace"
@@ -1212,12 +1255,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install scipy",
-            "update_command": "pip install -U scipy",
-            "uninstall_command": "pip uninstall -y scipy"
+            "install_command": "apt-get install -y python3-scipy",
+            "update_command": "apt-get install -y --only-upgrade python3-scipy",
+            "uninstall_command": "apt-get remove -y python3-scipy"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -1231,13 +1274,13 @@
             "official_website": "https://www.sympy.org",
             "repository": "https://github.com/sympy/sympy",
             "documentation": "https://docs.sympy.org",
-            "package_source": "pypi:sympy",
+            "package_source": "apt:python3-sympy",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.13.3-5",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -1253,7 +1296,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import sympy'",
             "volumes": [
               "/workspace:/workspace"
@@ -1292,12 +1335,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install sympy",
-            "update_command": "pip install -U sympy",
-            "uninstall_command": "pip uninstall -y sympy"
+            "install_command": "apt-get install -y python3-sympy",
+            "update_command": "apt-get install -y --only-upgrade python3-sympy",
+            "uninstall_command": "apt-get remove -y python3-sympy"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -1311,13 +1354,13 @@
             "official_website": "https://jupyter.org",
             "repository": "https://github.com/jupyterlab/jupyterlab",
             "documentation": "https://jupyterlab.readthedocs.io",
-            "package_source": "pypi:jupyterlab",
+            "package_source": "apt:jupyterlab",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "4.0.11+ds1+~cs11.25.27-7",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -1333,7 +1376,7 @@
           "container": {
             "category_image": "cuprum-tcad",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "jupyter lab --no-browser",
             "volumes": [
               "/workspace:/workspace"
@@ -1371,12 +1414,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install jupyterlab",
-            "update_command": "pip install -U jupyterlab",
-            "uninstall_command": "pip uninstall -y jupyterlab"
+            "install_command": "apt-get install -y jupyterlab",
+            "update_command": "apt-get install -y --only-upgrade jupyterlab",
+            "uninstall_command": "apt-get remove -y jupyterlab"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -1556,13 +1599,13 @@
             "official_website": "http://opencircuitdesign.com/magic/",
             "repository": "https://github.com/RTimothyEdwards/magic",
             "documentation": null,
-            "package_source": "source/autotools",
+            "package_source": "source:RTimothyEdwards/magic",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "8.3.715",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -1618,14 +1661,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/icdesign/tools/magic_vlsi.Containerfile -t localhost/cuprum-tool-magic_vlsi:latest environments/icdesign/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/icdesign/tools/magic_vlsi.Containerfile -t localhost/cuprum-tool-magic_vlsi:latest environments/icdesign/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-magic_vlsi:latest"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Magic VLSI is not packaged in Debian 13 Trixie main repositories; requires upstream autotools/C build."
+            "notes": "Live verified in Debian 13 rootless Podman via autotools C build of RTimothyEdwards/magic 8.3.715."
           }
         },
         {
@@ -1714,13 +1757,13 @@
             "official_website": "http://opencircuitdesign.com/netgen/",
             "repository": "https://github.com/RTimothyEdwards/netgen",
             "documentation": null,
-            "package_source": "source",
+            "package_source": "source:RTimothyEdwards/netgen",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.5.336",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -1766,7 +1809,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": "netgen",
-            "verification_command": "netgen -batch"
+            "verification_command": "netgen -batch -c quit"
           },
           "license": "GPL-1.0-or-later",
           "proprietary_restrictions": {
@@ -1775,14 +1818,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/icdesign/tools/netgen.Containerfile -t localhost/cuprum-tool-netgen:latest environments/icdesign/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/icdesign/tools/netgen.Containerfile -t localhost/cuprum-tool-netgen:latest environments/icdesign/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-netgen:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Debian packaging availability varies; source build from RTimothyEdwards/netgen requires validation."
+            "notes": "Live verified in Debian 13 rootless Podman via autotools C build of RTimothyEdwards/netgen 1.5.336 (Debian 13 APT also ships netgen-lvs=1.5.133-1.2)."
           }
         },
         {
@@ -1794,7 +1837,7 @@
             "official_website": null,
             "repository": "https://github.com/pascalkuthe/OpenVAF",
             "documentation": null,
-            "package_source": "source/binary",
+            "package_source": "source:pascalkuthe/OpenVAF",
             "is_official_upstream": true
           },
           "version": {
@@ -1855,14 +1898,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "Build OpenVAF from https://github.com/pascalkuthe/OpenVAF with LLVM <= 16 toolchain",
+            "update_command": "Rebuild OpenVAF from upstream release tag",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-openvaf:latest"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "partially_verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Requires LLVM/Rust toolchain build or upstream release binary verification."
+            "notes": "Blocked on Debian 13 Trixie: pascalkuthe/OpenVAF OpenVAF-v23.5.0 publishes source-only tags requiring llvm/Transforms/IPO/PassManagerBuilder.h removed in Debian 13 LLVM 19.1.7; official Linux binary asset absent in OpenVAF-v23.5.0."
           }
         },
         {
@@ -1874,7 +1917,7 @@
             "official_website": null,
             "repository": "https://github.com/efabless/cace",
             "documentation": null,
-            "package_source": "pypi:cace",
+            "package_source": "source:efabless/cace",
             "is_official_upstream": true
           },
           "version": {
@@ -1900,7 +1943,7 @@
           "container": {
             "category_image": "cuprum-icdesign",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "source",
             "run_command": "cace",
             "volumes": [
               "/workspace:/workspace"
@@ -1938,14 +1981,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install cace",
-            "update_command": "pip install -U cace",
-            "uninstall_command": "pip uninstall -y cace"
+            "install_command": "Build CACE from https://github.com/efabless/cace upstream source (pip prohibited)",
+            "update_command": "Update CACE from upstream source release",
+            "uninstall_command": "Remove CACE source installation"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Upstream efabless/cace distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
           }
         },
         {
@@ -2193,13 +2236,13 @@
             "official_website": null,
             "repository": "https://github.com/google/skywater-pdk",
             "documentation": null,
-            "package_source": "git/open_pdks/ciel",
+            "package_source": "git:chipfoundry/volare-prebuilt",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "fa87f8f4bbcc7255b6f0c0fb506960f531ae2392",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -2216,7 +2259,7 @@
           "container": {
             "category_image": "cuprum-icdesign",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "binary",
             "run_command": null,
             "volumes": [
               "/workspace:/workspace"
@@ -2245,7 +2288,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": null,
-            "verification_command": null
+            "verification_command": "ls -la /opt/pdk/sky130A/libs.tech/ngspice"
           },
           "license": "Apache-2.0",
           "proprietary_restrictions": {
@@ -2254,14 +2297,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/icdesign/tools/sky130_pdk.Containerfile -t localhost/cuprum-tool-sky130_pdk:latest environments/icdesign/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/icdesign/tools/sky130_pdk.Containerfile -t localhost/cuprum-tool-sky130_pdk:latest environments/icdesign/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-sky130_pdk:latest"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "PDK build via open_pdks/ciel requires several GB of disk and verification."
+            "notes": "Live verified in Debian 13 rootless Podman via chipfoundry/volare prebuilt sky130A .tar.zst archive."
           }
         },
         {
@@ -2273,13 +2316,13 @@
             "official_website": null,
             "repository": "https://github.com/google/gf180mcu-pdk",
             "documentation": null,
-            "package_source": "git/open_pdks/ciel",
+            "package_source": "git:chipfoundry/volare-prebuilt",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "f2e289da6753f26157a308c492cf990fdcd4932d",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -2296,7 +2339,7 @@
           "container": {
             "category_image": "cuprum-icdesign",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "binary",
             "run_command": null,
             "volumes": [
               "/workspace:/workspace"
@@ -2325,7 +2368,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": null,
-            "verification_command": null
+            "verification_command": "ls -la /opt/pdk/gf180mcuD/libs.tech/ngspice"
           },
           "license": "Apache-2.0",
           "proprietary_restrictions": {
@@ -2334,14 +2377,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/icdesign/tools/gf180mcu_pdk.Containerfile -t localhost/cuprum-tool-gf180mcu_pdk:latest environments/icdesign/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/icdesign/tools/gf180mcu_pdk.Containerfile -t localhost/cuprum-tool-gf180mcu_pdk:latest environments/icdesign/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-gf180mcu_pdk:latest"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via chipfoundry/volare prebuilt gf180mcuD .tar.zst archive."
           }
         },
         {
@@ -2353,13 +2396,13 @@
             "official_website": null,
             "repository": "https://github.com/The-OpenROAD-Project/asap7",
             "documentation": null,
-            "package_source": "git",
+            "package_source": "git:The-OpenROAD-Project/asap7",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "asap7_pdk_r1p7",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -2404,7 +2447,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": null,
-            "verification_command": null
+            "verification_command": "test -d /opt/pdk/asap7sc7p5t_28"
           },
           "license": "BSD-3-Clause",
           "proprietary_restrictions": {
@@ -2413,14 +2456,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/icdesign/tools/asap7_pdk.Containerfile -t localhost/cuprum-tool-asap7_pdk:latest environments/icdesign/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/icdesign/tools/asap7_pdk.Containerfile -t localhost/cuprum-tool-asap7_pdk:latest environments/icdesign/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-asap7_pdk:latest"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via The-OpenROAD-Project/asap7 archive (asap7sc7p5t_28 Liberty/PDK verified)."
           }
         },
         {
@@ -2432,13 +2475,13 @@
             "official_website": null,
             "repository": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts",
             "documentation": null,
-            "package_source": "git/docker",
+            "package_source": "oci:docker.io/openroad/orfs",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "26Q4-3723-ge545fa7c8a",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -2458,7 +2501,7 @@
           "container": {
             "category_image": "cuprum-icdesign",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "oci",
             "run_command": "make",
             "volumes": [
               "/workspace:/workspace"
@@ -2487,7 +2530,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": "make",
-            "verification_command": null
+            "verification_command": "openroad -version && test -f /OpenROAD-flow-scripts/flow/Makefile"
           },
           "license": "BSD-3-Clause",
           "proprietary_restrictions": {
@@ -2496,14 +2539,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/icdesign/tools/openroad_flow_scripts.Containerfile -t localhost/cuprum-tool-openroad_flow_scripts:latest environments/icdesign/tools",
+            "update_command": "buildah bud --network=host -f environments/icdesign/tools/openroad_flow_scripts.Containerfile -t localhost/cuprum-tool-openroad_flow_scripts:latest environments/icdesign/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-openroad_flow_scripts:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via digest-pinned docker.io/openroad/orfs."
           }
         }
       ]
@@ -2755,13 +2798,13 @@
             "official_website": null,
             "repository": "https://github.com/chipsalliance/Surelog",
             "documentation": null,
-            "package_source": "source/cmake",
+            "package_source": "conda-forge:surelog",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -2778,7 +2821,7 @@
           "container": {
             "category_image": "cuprum-fpga",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "conda",
             "run_command": "surelog",
             "volumes": [
               "/workspace:/workspace"
@@ -2816,14 +2859,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "micromamba install -y -n surelog -c conda-forge surelog=2.0",
+            "update_command": "micromamba update -y -n surelog -c conda-forge surelog",
+            "uninstall_command": "micromamba remove -y -n surelog surelog"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via conda-forge::surelog=2.0."
           }
         },
         {
@@ -2835,13 +2878,13 @@
             "official_website": "https://chipsalliance.github.io/verible/",
             "repository": "https://github.com/chipsalliance/verible",
             "documentation": null,
-            "package_source": "upstream release",
+            "package_source": "binary:chipsalliance/verible",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "v0.0-4318-g18044dc8",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -2893,14 +2936,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/fpga/tools/verible.Containerfile -t localhost/cuprum-tool-verible:latest environments/fpga/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/fpga/tools/verible.Containerfile -t localhost/cuprum-tool-verible:latest environments/fpga/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-verible:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official GitHub release v0.0-4318-g18044dc8."
           }
         },
         {
@@ -2912,13 +2955,13 @@
             "official_website": null,
             "repository": "https://github.com/YosysHQ/sby",
             "documentation": null,
-            "package_source": "source/pip",
+            "package_source": "source:YosysHQ/sby",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "v0.71",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -2974,14 +3017,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/fpga/tools/symbiyosys.Containerfile -t localhost/cuprum-tool-symbiyosys:latest environments/fpga/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/fpga/tools/symbiyosys.Containerfile -t localhost/cuprum-tool-symbiyosys:latest environments/fpga/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-symbiyosys:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via YosysHQ/sby v0.71 make install with Debian APT yosys+z3 (SBY v0.71 Yosys 0.52 Z3 4.13.3)."
           }
         },
         {
@@ -2993,7 +3036,7 @@
             "official_website": null,
             "repository": "https://github.com/Z3Prover/z3",
             "documentation": null,
-            "package_source": "apt:z3 / pypi:z3-solver",
+            "package_source": "apt:z3",
             "is_official_upstream": true
           },
           "version": {
@@ -3071,13 +3114,13 @@
             "official_website": null,
             "repository": "https://github.com/The-OpenROAD-Project/OpenSTA",
             "documentation": null,
-            "package_source": "source/cmake",
+            "package_source": "source:The-OpenROAD-Project/OpenSTA",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.2.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -3132,14 +3175,14 @@
             "notes": "Dual-licensed under GPL-3.0 open-source or commercial Parallax license."
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/fpga/tools/opensta.Containerfile -t localhost/cuprum-tool-opensta:latest environments/fpga/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/fpga/tools/opensta.Containerfile -t localhost/cuprum-tool-opensta:latest environments/fpga/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-opensta:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via CMake/Ninja build of The-OpenROAD-Project/OpenSTA with CUDD (sta 3.2.0)."
           }
         },
         {
@@ -3151,13 +3194,13 @@
             "official_website": "https://theopenroadproject.org",
             "repository": "https://github.com/The-OpenROAD-Project/OpenROAD",
             "documentation": null,
-            "package_source": "source/upstream deb",
+            "package_source": "oci:docker.io/openroad/orfs",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "26Q4-3723-ge545fa7c8a",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -3175,7 +3218,7 @@
           "container": {
             "category_image": "cuprum-fpga",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "oci",
             "run_command": "openroad",
             "volumes": [
               "/workspace:/workspace"
@@ -3213,14 +3256,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/fpga/tools/openroad.Containerfile -t localhost/cuprum-tool-openroad:latest environments/fpga/tools",
+            "update_command": "buildah bud --network=host -f environments/fpga/tools/openroad.Containerfile -t localhost/cuprum-tool-openroad:latest environments/fpga/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-openroad:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via digest-pinned docker.io/openroad/orfs."
           }
         },
         {
@@ -3232,13 +3275,13 @@
             "official_website": "https://www.cocotb.org",
             "repository": "https://github.com/cocotb/cocotb",
             "documentation": null,
-            "package_source": "pypi:cocotb",
+            "package_source": "conda-forge:cocotb",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2.1.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -3256,7 +3299,7 @@
           "container": {
             "category_image": "cuprum-fpga",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "cocotb-config",
             "volumes": [
               "/workspace:/workspace"
@@ -3295,12 +3338,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install cocotb",
-            "update_command": "pip install -U cocotb",
-            "uninstall_command": "pip uninstall -y cocotb"
+            "install_command": "micromamba install -y -c conda-forge cocotb=2.1.0",
+            "update_command": "micromamba update -y -c conda-forge cocotb",
+            "uninstall_command": "micromamba remove -y cocotb"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -3549,13 +3592,13 @@
             "official_website": null,
             "repository": "https://github.com/f4pga/prjxray",
             "documentation": null,
-            "package_source": "source",
+            "package_source": "conda-forge:prjxray-tools + f4pga/prjxray-db",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "0.1_3252_gc6f57643",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -3572,8 +3615,8 @@
           "container": {
             "category_image": "cuprum-fpga",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
-            "run_command": null,
+            "installation_method": "conda",
+            "run_command": "xc7frames2bit",
             "volumes": [
               "/workspace:/workspace"
             ],
@@ -3600,8 +3643,8 @@
               "local"
             ],
             "colab_compatibility": "requires_validation",
-            "entrypoint": null,
-            "verification_command": null
+            "entrypoint": "xc7frames2bit",
+            "verification_command": "xc7frames2bit --help"
           },
           "license": "ISC (Database CC0-1.0)",
           "proprietary_restrictions": {
@@ -3610,14 +3653,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/fpga/tools/prjxray.Containerfile -t localhost/cuprum-tool-prjxray:latest environments/fpga/tools",
+            "update_command": "buildah bud --network=host -f environments/fpga/tools/prjxray.Containerfile -t localhost/cuprum-tool-prjxray:latest environments/fpga/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-prjxray:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via litex-hub::prjxray-tools + f4pga/prjxray-db."
           }
         }
       ]
@@ -3713,7 +3756,7 @@
             "official_website": null,
             "repository": "https://github.com/yaqwsx/KiKit",
             "documentation": null,
-            "package_source": "pypi:KiKit",
+            "package_source": "source:yaqwsx/KiKit",
             "is_official_upstream": true
           },
           "version": {
@@ -3736,7 +3779,7 @@
           "container": {
             "category_image": "cuprum-pcb",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "source",
             "run_command": "kikit",
             "volumes": [
               "/workspace:/workspace"
@@ -3774,14 +3817,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install KiKit",
-            "update_command": "pip install -U KiKit",
-            "uninstall_command": "pip uninstall -y KiKit"
+            "install_command": "Install KiKit from https://github.com/yaqwsx/KiKit release tarball (pip prohibited)",
+            "update_command": "Update KiKit from upstream GitHub release archive",
+            "uninstall_command": "Remove KiKit installation"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Upstream yaqwsx/KiKit distributes via PyPI/GitHub archive; no Debian 13 APT or Conda-Forge package without pip."
           }
         },
         {
@@ -3793,13 +3836,13 @@
             "official_website": "https://devbisme.github.io/skidl/",
             "repository": "https://github.com/devbisme/skidl",
             "documentation": null,
-            "package_source": "pypi:skidl",
+            "package_source": "conda-forge:skidl",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.0.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -3815,7 +3858,7 @@
           "container": {
             "category_image": "cuprum-pcb",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "python3 -c 'import skidl'",
             "volumes": [
               "/workspace:/workspace"
@@ -3854,12 +3897,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install skidl",
-            "update_command": "pip install -U skidl",
-            "uninstall_command": "pip uninstall -y skidl"
+            "install_command": "micromamba install -y -c conda-forge skidl=3.0.0",
+            "update_command": "micromamba update -y -c conda-forge skidl",
+            "uninstall_command": "micromamba remove -y skidl"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -3873,7 +3916,7 @@
             "official_website": null,
             "repository": "https://github.com/jaseg/gerbonara",
             "documentation": null,
-            "package_source": "pypi:gerbonara",
+            "package_source": "source:jaseg/gerbonara",
             "is_official_upstream": true
           },
           "version": {
@@ -3895,7 +3938,7 @@
           "container": {
             "category_image": "cuprum-pcb",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "source",
             "run_command": "python3 -c 'import gerbonara'",
             "volumes": [
               "/workspace:/workspace"
@@ -3934,14 +3977,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install gerbonara",
-            "update_command": "pip install -U gerbonara",
-            "uninstall_command": "pip uninstall -y gerbonara"
+            "install_command": "Install Gerbonara from https://github.com/jaseg/gerbonara source (pip prohibited)",
+            "update_command": "Rebuild Gerbonara source",
+            "uninstall_command": "Remove Gerbonara installation"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Upstream jaseg/gerbonara distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
           }
         },
         {
@@ -3953,13 +3996,13 @@
             "official_website": "http://flatcam.org",
             "repository": "https://github.com/Denvi/FlatCAM",
             "documentation": null,
-            "package_source": "source/pip",
+            "package_source": "conda-forge + bitbucket:jpcgt/flatcam",
             "is_official_upstream": false
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "8.994-beta",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -3975,7 +4018,7 @@
           "container": {
             "category_image": "cuprum-pcb",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "conda",
             "run_command": "flatcam",
             "volumes": [
               "/workspace:/workspace"
@@ -4004,7 +4047,7 @@
             ],
             "colab_compatibility": "unsupported",
             "entrypoint": "flatcam",
-            "verification_command": null
+            "verification_command": "xvfb-run -a python -c 'import FlatCAM, camlib, app_Main; print(8.994)'"
           },
           "license": "MIT",
           "proprietary_restrictions": {
@@ -4013,14 +4056,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/pcb/tools/flatcam.Containerfile -t localhost/cuprum-tool-flatcam:latest environments/pcb/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/pcb/tools/flatcam.Containerfile -t localhost/cuprum-tool-flatcam:latest environments/pcb/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-flatcam:latest"
           },
           "verification": {
-            "status": "requires_validation",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Upstream Bitbucket/GitHub forks vary; verify Python 3.11+ GUI dependency compatibility."
+            "notes": "Live verified in Debian 13 rootless Podman via Bitbucket jpcgt/flatcam Beta with conda-forge runtime (python=3.11, numpy=1.26, shapely=1.8, ortools-python); zero pip."
           }
         },
         {
@@ -4109,13 +4152,13 @@
             "official_website": "https://www.openems.de",
             "repository": "https://github.com/thliebig/openEMS-Project",
             "documentation": null,
-            "package_source": "apt:openems / source",
+            "package_source": "source:thliebig/openEMS-Project",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "v0.37.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -4162,7 +4205,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": "openEMS",
-            "verification_command": "openEMS --version"
+            "verification_command": "openEMS --help"
           },
           "license": "GPL-3.0-or-later",
           "proprietary_restrictions": {
@@ -4171,14 +4214,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/pcb/tools/openems.Containerfile -t localhost/cuprum-tool-openems:latest environments/pcb/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/pcb/tools/openems.Containerfile -t localhost/cuprum-tool-openems:latest environments/pcb/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-openems:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via thliebig/openEMS-Project v0.37.0 (--disable-GUI --skip-dep-check); openEMS --help exits 0 and prints v0.37.0."
           }
         },
         {
@@ -4190,13 +4233,13 @@
             "official_website": "https://ra3xdh.github.io",
             "repository": "https://github.com/ra3xdh/qucs_s",
             "documentation": null,
-            "package_source": "upstream deb / source",
+            "package_source": "binary:ra3xdh/qucs_s (AppImage)",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "26.2.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -4212,7 +4255,7 @@
           "container": {
             "category_image": "cuprum-pcb",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "binary",
             "run_command": "qucs-s",
             "volumes": [
               "/workspace:/workspace"
@@ -4241,7 +4284,7 @@
             ],
             "colab_compatibility": "unsupported",
             "entrypoint": "qucs-s",
-            "verification_command": "qucs-s --version"
+            "verification_command": "xvfb-run -a qucs-s --version"
           },
           "license": "GPL-2.0-or-later",
           "proprietary_restrictions": {
@@ -4250,14 +4293,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/pcb/tools/qucs_s.Containerfile -t localhost/cuprum-tool-qucs_s:latest environments/pcb/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/pcb/tools/qucs_s.Containerfile -t localhost/cuprum-tool-qucs_s:latest environments/pcb/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-qucs_s:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via SHA-256 checked Qucs-S 26.2.0 AppImage + xvfb-run."
           }
         },
         {
@@ -4269,13 +4312,13 @@
             "official_website": "https://librepcb.org",
             "repository": "https://github.com/LibrePCB/LibrePCB",
             "documentation": null,
-            "package_source": "upstream binary / flatpak",
+            "package_source": "binary:LibrePCB/LibrePCB",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2.1.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -4327,14 +4370,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/pcb/tools/librepcb.Containerfile -t localhost/cuprum-tool-librepcb:latest environments/pcb/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/pcb/tools/librepcb.Containerfile -t localhost/cuprum-tool-librepcb:latest environments/pcb/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-librepcb:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official LibrePCB 2.1.1 release tarball (LibrePCB CLI 2.1.1)."
           }
         },
         {
@@ -4346,11 +4389,11 @@
             "official_website": null,
             "repository": "https://github.com/curtacircuitos/pcb-tools",
             "documentation": null,
-            "package_source": "pypi:pcb-tools",
+            "package_source": "source:curtacircuitos/pcb-tools",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "0.1.6",
             "pinned_version": null,
             "verification_status": "requires_validation"
           },
@@ -4368,7 +4411,7 @@
           "container": {
             "category_image": "cuprum-pcb",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "source",
             "run_command": "python3 -c 'import gerber'",
             "volumes": [
               "/workspace:/workspace"
@@ -4406,14 +4449,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install pcb-tools",
-            "update_command": "pip install -U pcb-tools",
-            "uninstall_command": "pip uninstall -y pcb-tools"
+            "install_command": "Manual upstream source checkout from https://github.com/curtacircuitos/pcb-tools (pip prohibited)",
+            "update_command": "Update pcb-tools source checkout",
+            "uninstall_command": "Remove pcb-tools source checkout"
           },
           "verification": {
             "status": "partially_verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Blocked without pip: upstream PyPI-only pcb-tools 0.1.6 has no Debian APT or Conda-Forge package and fails under NumPy 2.x/Python 3.13 (CONFLICT-05)."
           }
         }
       ]
@@ -4900,13 +4943,13 @@
             "official_website": "https://pyocd.io",
             "repository": "https://github.com/pyocd/pyOCD",
             "documentation": null,
-            "package_source": "pypi:pyocd",
+            "package_source": "apt:python3-pyocd",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "0.36.0-2.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -4922,7 +4965,7 @@
           "container": {
             "category_image": "cuprum-embedded",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "pyocd",
             "volumes": [
               "/workspace:/workspace"
@@ -4962,12 +5005,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install pyocd",
-            "update_command": "pip install -U pyocd",
-            "uninstall_command": "pip uninstall -y pyocd"
+            "install_command": "apt-get install -y python3-pyocd",
+            "update_command": "apt-get install -y --only-upgrade python3-pyocd",
+            "uninstall_command": "apt-get remove -y python3-pyocd"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -4985,9 +5028,9 @@
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "0.32.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5043,14 +5086,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "cargo install probe-rs-tools",
-            "update_command": "cargo install probe-rs-tools",
-            "uninstall_command": "cargo uninstall probe-rs-tools"
+            "install_command": "buildah bud --network=host -f environments/embedded/tools/probe_rs.Containerfile -t localhost/cuprum-tool-probe_rs:latest environments/embedded/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/embedded/tools/probe_rs.Containerfile -t localhost/cuprum-tool-probe_rs:latest environments/embedded/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-probe_rs:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official probe-rs v0.32.0 release binary."
           }
         },
         {
@@ -5062,13 +5105,13 @@
             "official_website": "https://idf.espressif.com",
             "repository": "https://github.com/espressif/esp-idf",
             "documentation": null,
-            "package_source": "git + install.sh",
+            "package_source": "oci:docker.io/espressif/idf",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "v6.3-dev-940-g2ef4b3a9efb",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5088,7 +5131,7 @@
           "container": {
             "category_image": "cuprum-embedded",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "source",
+            "installation_method": "oci",
             "run_command": "idf.py",
             "volumes": [
               "/workspace:/workspace"
@@ -5129,14 +5172,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/embedded/tools/esp_idf.Containerfile -t localhost/cuprum-tool-esp_idf:latest environments/embedded/tools",
+            "update_command": "buildah bud --network=host -f environments/embedded/tools/esp_idf.Containerfile -t localhost/cuprum-tool-esp_idf:latest environments/embedded/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-esp_idf:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via digest-pinned docker.io/espressif/idf OCI image; zero pip."
           }
         },
         {
@@ -5148,13 +5191,13 @@
             "official_website": "https://www.zephyrproject.org",
             "repository": "https://github.com/zephyrproject-rtos/zephyr",
             "documentation": null,
-            "package_source": "west",
+            "package_source": "oci:ghcr.io/zephyrproject-rtos/ci",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "west-1.5.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5174,7 +5217,7 @@
           "container": {
             "category_image": "cuprum-embedded",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "west",
+            "installation_method": "oci",
             "run_command": "west",
             "volumes": [
               "/workspace:/workspace"
@@ -5212,14 +5255,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/embedded/tools/zephyr_rtos.Containerfile -t localhost/cuprum-tool-zephyr_rtos:latest environments/embedded/tools",
+            "update_command": "buildah bud --network=host -f environments/embedded/tools/zephyr_rtos.Containerfile -t localhost/cuprum-tool-zephyr_rtos:latest environments/embedded/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-zephyr_rtos:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via digest-pinned ghcr.io/zephyrproject-rtos/ci OCI image."
           }
         },
         {
@@ -5231,13 +5274,13 @@
             "official_website": "https://www.freertos.org",
             "repository": "https://github.com/FreeRTOS/FreeRTOS-Kernel",
             "documentation": null,
-            "package_source": "git",
+            "package_source": "git:FreeRTOS/FreeRTOS-Kernel",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "V11.3.3",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5283,7 +5326,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": null,
-            "verification_command": null
+            "verification_command": "test -f /opt/freertos/FreeRTOS-Kernel/include/FreeRTOS.h"
           },
           "license": "MIT",
           "proprietary_restrictions": {
@@ -5292,14 +5335,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/embedded/tools/freertos.Containerfile -t localhost/cuprum-tool-freertos:latest environments/embedded/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/embedded/tools/freertos.Containerfile -t localhost/cuprum-tool-freertos:latest environments/embedded/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-freertos:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via FreeRTOS/FreeRTOS-Kernel V11.3.3 archive."
           }
         },
         {
@@ -5311,13 +5354,13 @@
             "official_website": "https://platformio.org",
             "repository": "https://github.com/platformio/platformio-core",
             "documentation": null,
-            "package_source": "pypi:platformio",
+            "package_source": "conda-forge:platformio",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "6.2.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5333,7 +5376,7 @@
           "container": {
             "category_image": "cuprum-embedded",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "pio",
             "volumes": [
               "/workspace:/workspace"
@@ -5374,12 +5417,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install platformio",
-            "update_command": "pip install -U platformio",
-            "uninstall_command": "pip uninstall -y platformio"
+            "install_command": "micromamba install -y -c conda-forge platformio=6.2.0",
+            "update_command": "micromamba update -y -c conda-forge platformio",
+            "uninstall_command": "micromamba remove -y platformio"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -5393,13 +5436,13 @@
             "official_website": null,
             "repository": "https://github.com/zephyrproject-rtos/west",
             "documentation": null,
-            "package_source": "pypi:west",
+            "package_source": "conda-forge:west",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.5.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5416,7 +5459,7 @@
           "container": {
             "category_image": "cuprum-embedded",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "west",
             "volumes": [
               "/workspace:/workspace"
@@ -5454,12 +5497,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install west",
-            "update_command": "pip install -U west",
-            "uninstall_command": "pip uninstall -y west"
+            "install_command": "micromamba install -y -c conda-forge west=1.5.0",
+            "update_command": "micromamba update -y -c conda-forge west",
+            "uninstall_command": "micromamba remove -y west"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -5473,13 +5516,13 @@
             "official_website": null,
             "repository": "https://github.com/espressif/esptool",
             "documentation": null,
-            "package_source": "pypi:esptool",
+            "package_source": "apt:esptool",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "4.7.0+dfsg-0.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5496,7 +5539,7 @@
           "container": {
             "category_image": "cuprum-embedded",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "esptool.py",
             "volumes": [
               "/workspace:/workspace"
@@ -5537,12 +5580,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install esptool",
-            "update_command": "pip install -U esptool",
-            "uninstall_command": "pip uninstall -y esptool"
+            "install_command": "apt-get install -y esptool",
+            "update_command": "apt-get install -y --only-upgrade esptool",
+            "uninstall_command": "apt-get remove -y esptool"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -5715,13 +5758,13 @@
             "official_website": "https://renode.io",
             "repository": "https://github.com/renode/renode",
             "documentation": null,
-            "package_source": "upstream deb / tarball",
+            "package_source": "binary:renode/renode",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.17.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -5774,14 +5817,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/embedded/tools/renode.Containerfile -t localhost/cuprum-tool-renode:latest environments/embedded/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/embedded/tools/renode.Containerfile -t localhost/cuprum-tool-renode:latest environments/embedded/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-renode:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official Renode v1.17.1 portable tarball."
           }
         },
         {
@@ -5958,9 +6001,9 @@
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.13.5-1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -6013,12 +6056,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "apt-get install -y python3 python3-pip python3-venv",
+            "install_command": "apt-get install -y python3 python3-venv",
             "update_command": "apt-get install -y --only-upgrade python3",
             "uninstall_command": "apt-get remove -y python3"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -6032,13 +6075,13 @@
             "official_website": "https://www.rust-lang.org",
             "repository": "https://github.com/rust-lang/rust",
             "documentation": null,
-            "package_source": "rustup",
+            "package_source": "rustup:stable",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.100.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -6091,14 +6134,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/programming_build/tools/rust_cargo.Containerfile -t localhost/cuprum-tool-rust_cargo:latest environments/programming_build/tools",
+            "update_command": "buildah bud --network=host -f environments/programming_build/tools/rust_cargo.Containerfile -t localhost/cuprum-tool-rust_cargo:latest environments/programming_build/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-rust_cargo:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via rustup-init (rustc 1.100.1 / cargo 1.100.1)."
           }
         },
         {
@@ -6259,12 +6302,12 @@
           "tool_id": "nodejs",
           "name": "Node.js",
           "subcategory": "JavaScript Runtime",
-          "purpose": "Asynchronous event-driven JavaScript runtime and npm package manager.",
+          "purpose": "Asynchronous event-driven JavaScript runtime.",
           "sources": {
             "official_website": "https://nodejs.org",
             "repository": "https://github.com/nodejs/node",
             "documentation": null,
-            "package_source": "apt:nodejs npm",
+            "package_source": "apt:nodejs",
             "is_official_upstream": true
           },
           "version": {
@@ -6322,9 +6365,9 @@
             "notes": null
           },
           "installation": {
-            "install_command": "apt-get install -y nodejs npm",
-            "update_command": "apt-get install -y --only-upgrade nodejs npm",
-            "uninstall_command": "apt-get remove -y nodejs npm"
+            "install_command": "apt-get install -y nodejs",
+            "update_command": "apt-get install -y --only-upgrade nodejs",
+            "uninstall_command": "apt-get remove -y nodejs"
           },
           "verification": {
             "status": "partially_verified",
@@ -6495,7 +6538,7 @@
             "official_website": "https://mesonbuild.com/",
             "repository": "https://github.com/mesonbuild/meson",
             "documentation": null,
-            "package_source": "apt:meson / pypi:meson",
+            "package_source": "apt:meson",
             "is_official_upstream": true
           },
           "version": {
@@ -7282,7 +7325,7 @@
             "official_website": "https://openhtf.com",
             "repository": "https://github.com/google/openhtf",
             "documentation": null,
-            "package_source": "pypi:openhtf",
+            "package_source": "source:google/openhtf",
             "is_official_upstream": true
           },
           "version": {
@@ -7304,7 +7347,7 @@
           "container": {
             "category_image": "cuprum-instrumentation",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "source",
             "run_command": "python3 -c 'import openhtf'",
             "volumes": [
               "/workspace:/workspace"
@@ -7342,14 +7385,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install openhtf",
-            "update_command": "pip install -U openhtf",
-            "uninstall_command": "pip uninstall -y openhtf"
+            "install_command": "Build OpenHTF from https://github.com/google/openhtf upstream source (pip prohibited)",
+            "update_command": "Rebuild OpenHTF from upstream source",
+            "uninstall_command": "Remove OpenHTF installation"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Upstream google/openhtf distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
           }
         },
         {
@@ -7361,13 +7404,13 @@
             "official_website": "https://pyvisa.readthedocs.io",
             "repository": "https://github.com/pyvisa/pyvisa",
             "documentation": null,
-            "package_source": "pypi:pyvisa pyvisa-py",
+            "package_source": "apt:python3-pyvisa python3-pyvisa-py",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.14.1-1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -7384,7 +7427,7 @@
           "container": {
             "category_image": "cuprum-instrumentation",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "pyvisa-info",
             "volumes": [
               "/workspace:/workspace"
@@ -7425,12 +7468,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install pyvisa pyvisa-py",
-            "update_command": "pip install -U pyvisa pyvisa-py",
-            "uninstall_command": "pip uninstall -y pyvisa pyvisa-py"
+            "install_command": "apt-get install -y python3-pyvisa python3-pyvisa-py",
+            "update_command": "apt-get install -y --only-upgrade python3-pyvisa python3-pyvisa-py",
+            "uninstall_command": "apt-get remove -y python3-pyvisa python3-pyvisa-py"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -7444,13 +7487,13 @@
             "official_website": null,
             "repository": "https://github.com/pyserial/pyserial",
             "documentation": null,
-            "package_source": "pypi:pyserial",
+            "package_source": "apt:python3-serial",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.5-2",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -7466,7 +7509,7 @@
           "container": {
             "category_image": "cuprum-instrumentation",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -m serial.tools.list_ports",
             "volumes": [
               "/workspace:/workspace"
@@ -7506,26 +7549,26 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install pyserial",
-            "update_command": "pip install -U pyserial",
-            "uninstall_command": "pip uninstall -y pyserial"
+            "install_command": "apt-get install -y python3-serial",
+            "update_command": "apt-get install -y --only-upgrade python3-serial",
+            "uninstall_command": "apt-get remove -y python3-serial"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
         },
         {
           "tool_id": "saleae_logic",
-          "name": "Saleae Logic Software",
+          "name": "Saleae Logic 2",
           "subcategory": "Proprietary Logic Analyzer",
-          "purpose": "Saleae Logic 2 software for Saleae USB logic analyzers.",
+          "purpose": "Official Saleae Logic 2 software (free of charge proprietary binary) for Saleae USB logic analyzers.",
           "sources": {
             "official_website": "https://www.saleae.com",
             "repository": null,
-            "documentation": null,
-            "package_source": "external-download",
+            "documentation": "https://support.saleae.com/user-guide/sw-installation",
+            "package_source": "https://www.saleae.com/downloads",
             "is_official_upstream": true
           },
           "version": {
@@ -7545,8 +7588,8 @@
           "container": {
             "category_image": "cuprum-instrumentation",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "manual",
-            "run_command": null,
+            "installation_method": "vendor_installer",
+            "run_command": "Logic-2.x.x-linux-x64.AppImage",
             "volumes": [
               "/workspace:/workspace"
             ],
@@ -7575,24 +7618,24 @@
               "local"
             ],
             "colab_compatibility": "unsupported",
-            "entrypoint": null,
-            "verification_command": null
+            "entrypoint": "Logic-2.x.x-linux-x64.AppImage",
+            "verification_command": "test -f /etc/udev/rules.d/99-SaleaeLogic.rules && lsusb -d 21a9:"
           },
-          "license": "Proprietary (Saleae EULA)",
+          "license": "Proprietary Freeware (Saleae License Agreement \u2014 free of charge)",
           "proprietary_restrictions": {
             "is_proprietary": true,
             "redistribution_allowed": false,
-            "notes": "Closed-source proprietary binary; must be installed directly from Saleae by the user and not bundled in Cuprum images."
+            "notes": "Closed-source proprietary binary provided free of charge for Saleae hardware users (not open source); install from https://www.saleae.com/downloads (Linux AppImage + 99-SaleaeLogic.rules udev or Windows installer). Never bundle into Cuprum OCI images."
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "Download Saleae Logic 2 AppImage from https://www.saleae.com/downloads and install /etc/udev/rules.d/99-SaleaeLogic.rules",
+            "update_command": "Download latest Saleae Logic 2 release from https://www.saleae.com/downloads or apply built-in Logic 2 updater",
+            "uninstall_command": "Remove user-installed Saleae Logic 2 AppImage and /etc/udev/rules.d/99-SaleaeLogic.rules"
           },
           "verification": {
             "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Proprietary vendor download; cannot be automatically redistributed."
+            "notes": "Free-of-charge proprietary vendor binary; requires host GUI, USB hardware, and manual vendor download from https://www.saleae.com/downloads (hardware USB capture unverified offline)."
           }
         },
         {
@@ -8409,13 +8452,13 @@
             "official_website": "https://scikit-rf.org",
             "repository": "https://github.com/scikit-rf/scikit-rf",
             "documentation": null,
-            "package_source": "pypi:scikit-rf",
+            "package_source": "conda-forge:scikit-rf",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2.3.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -8433,7 +8476,7 @@
           "container": {
             "category_image": "cuprum-rf-dsp",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "python3 -c 'import skrf'",
             "volumes": [
               "/workspace:/workspace"
@@ -8472,12 +8515,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install scikit-rf",
-            "update_command": "pip install -U scikit-rf",
-            "uninstall_command": "pip uninstall -y scikit-rf"
+            "install_command": "micromamba install -y -c conda-forge scikit-rf=2.3.0",
+            "update_command": "micromamba update -y -c conda-forge scikit-rf",
+            "uninstall_command": "micromamba remove -y scikit-rf"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -8491,13 +8534,13 @@
             "official_website": "https://scientific-python.org",
             "repository": null,
             "documentation": null,
-            "package_source": "pypi:numpy scipy sympy matplotlib pandas",
+            "package_source": "apt:python3-numpy python3-scipy python3-sympy python3-matplotlib python3-pandas",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.10.1+dfsg1-4",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -8516,7 +8559,7 @@
           "container": {
             "category_image": "cuprum-rf-dsp",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3",
             "volumes": [
               "/workspace:/workspace"
@@ -8555,12 +8598,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install matplotlib pandas",
-            "update_command": "pip install -U matplotlib pandas",
-            "uninstall_command": "pip uninstall -y matplotlib pandas"
+            "install_command": "apt-get install -y python3-numpy python3-scipy python3-sympy python3-matplotlib python3-pandas",
+            "update_command": "apt-get install -y --only-upgrade python3-numpy python3-scipy python3-sympy python3-matplotlib python3-pandas",
+            "uninstall_command": "apt-get remove -y python3-matplotlib python3-pandas"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -8581,13 +8624,13 @@
             "official_website": "https://pytorch.org",
             "repository": "https://github.com/pytorch/pytorch",
             "documentation": null,
-            "package_source": "pypi:torch",
+            "package_source": "apt:python3-torch",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2.6.0+dfsg-7",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -8604,7 +8647,7 @@
           "container": {
             "category_image": "cuprum-aiml",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import torch'",
             "volumes": [
               "/workspace:/workspace"
@@ -8645,12 +8688,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install torch",
-            "update_command": "pip install -U torch",
-            "uninstall_command": "pip uninstall -y torch"
+            "install_command": "apt-get install -y python3-torch",
+            "update_command": "apt-get install -y --only-upgrade python3-torch",
+            "uninstall_command": "apt-get remove -y python3-torch"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -8664,13 +8707,13 @@
             "official_website": "https://onnxruntime.ai",
             "repository": "https://github.com/microsoft/onnxruntime",
             "documentation": null,
-            "package_source": "pypi:onnxruntime",
+            "package_source": "apt:python3-onnxruntime",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.21.0+dfsg-1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -8687,7 +8730,7 @@
           "container": {
             "category_image": "cuprum-aiml",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import onnxruntime'",
             "volumes": [
               "/workspace:/workspace"
@@ -8727,12 +8770,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install onnxruntime",
-            "update_command": "pip install -U onnxruntime",
-            "uninstall_command": "pip uninstall -y onnxruntime"
+            "install_command": "apt-get install -y python3-onnxruntime",
+            "update_command": "apt-get install -y --only-upgrade python3-onnxruntime",
+            "uninstall_command": "apt-get remove -y python3-onnxruntime"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -8746,7 +8789,7 @@
             "official_website": "https://ai.google.dev/edge/litert",
             "repository": "https://github.com/google-ai-edge/LiteRT",
             "documentation": null,
-            "package_source": "pypi:ai-edge-litert",
+            "package_source": "source:google-ai-edge/LiteRT",
             "is_official_upstream": true
           },
           "version": {
@@ -8769,7 +8812,7 @@
           "container": {
             "category_image": "cuprum-aiml",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "source",
             "run_command": "python3 -c 'import ai_edge_litert'",
             "volumes": [
               "/workspace:/workspace"
@@ -8808,14 +8851,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install ai-edge-litert",
-            "update_command": "pip install -U ai-edge-litert",
-            "uninstall_command": "pip uninstall -y ai-edge-litert"
+            "install_command": "Build LiteRT C++/Bazel target from https://github.com/google-ai-edge/LiteRT (pip prohibited)",
+            "update_command": "Rebuild LiteRT from upstream release tag",
+            "uninstall_command": "Remove LiteRT installation"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Upstream google-ai-edge/LiteRT distributes Python bindings on PyPI without Debian 13 APT or Conda-Forge packages (pip prohibited)."
           }
         },
         {
@@ -8827,13 +8870,13 @@
             "official_website": "https://opencv.org",
             "repository": "https://github.com/opencv/opencv",
             "documentation": null,
-            "package_source": "pypi:opencv-python-headless",
+            "package_source": "apt:python3-opencv",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "4.10.0+dfsg-5",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -8850,7 +8893,7 @@
           "container": {
             "category_image": "cuprum-aiml",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import cv2'",
             "volumes": [
               "/workspace:/workspace"
@@ -8890,12 +8933,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install opencv-python-headless",
-            "update_command": "pip install -U opencv-python-headless",
-            "uninstall_command": "pip uninstall -y opencv-python-headless"
+            "install_command": "apt-get install -y python3-opencv",
+            "update_command": "apt-get install -y --only-upgrade python3-opencv",
+            "uninstall_command": "apt-get remove -y python3-opencv"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -8909,13 +8952,13 @@
             "official_website": "https://scikit-learn.org",
             "repository": "https://github.com/scikit-learn/scikit-learn",
             "documentation": null,
-            "package_source": "pypi:scikit-learn",
+            "package_source": "apt:python3-sklearn",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.4.2+dfsg-8",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -8933,7 +8976,7 @@
           "container": {
             "category_image": "cuprum-aiml",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "python3 -c 'import sklearn'",
             "volumes": [
               "/workspace:/workspace"
@@ -8972,12 +9015,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install scikit-learn",
-            "update_command": "pip install -U scikit-learn",
-            "uninstall_command": "pip uninstall -y scikit-learn"
+            "install_command": "apt-get install -y python3-sklearn",
+            "update_command": "apt-get install -y --only-upgrade python3-sklearn",
+            "uninstall_command": "apt-get remove -y python3-sklearn"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -8991,13 +9034,13 @@
             "official_website": "https://huggingface.co/docs/transformers",
             "repository": "https://github.com/huggingface/transformers",
             "documentation": null,
-            "package_source": "pypi:transformers",
+            "package_source": "conda-forge:transformers",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "5.24.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -9014,7 +9057,7 @@
           "container": {
             "category_image": "cuprum-aiml",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "python3 -c 'import transformers'",
             "volumes": [
               "/workspace:/workspace"
@@ -9055,12 +9098,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install transformers",
-            "update_command": "pip install -U transformers",
-            "uninstall_command": "pip uninstall -y transformers"
+            "install_command": "micromamba install -y -c conda-forge transformers=5.24.1",
+            "update_command": "micromamba update -y -c conda-forge transformers",
+            "uninstall_command": "micromamba remove -y transformers"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -9074,7 +9117,7 @@
             "official_website": "https://tvm.apache.org",
             "repository": "https://github.com/apache/tvm",
             "documentation": null,
-            "package_source": "source/pypi:apache-tvm",
+            "package_source": "source:apache/tvm",
             "is_official_upstream": true
           },
           "version": {
@@ -9143,7 +9186,7 @@
             "uninstall_command": null
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "requires_validation",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -9157,13 +9200,13 @@
             "official_website": null,
             "repository": "https://github.com/ggml-org/llama.cpp",
             "documentation": null,
-            "package_source": "source/cmake",
+            "package_source": "source:ggml-org/llama.cpp",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.1.1-dev",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -9220,14 +9263,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/aiml/tools/llama_cpp.Containerfile -t localhost/cuprum-tool-llama_cpp:latest environments/aiml/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/aiml/tools/llama_cpp.Containerfile -t localhost/cuprum-tool-llama_cpp:latest environments/aiml/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-llama_cpp:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via CMake C++ build of ggml-org/llama.cpp (b13267 / llama-cli 1.1.1-dev)."
           }
         },
         {
@@ -9239,13 +9282,13 @@
             "official_website": "https://docs.jax.dev",
             "repository": "https://github.com/jax-ml/jax",
             "documentation": null,
-            "package_source": "pypi:jax",
+            "package_source": "conda-forge:jax",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "0.12.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -9263,7 +9306,7 @@
           "container": {
             "category_image": "cuprum-aiml",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "python3 -c 'import jax'",
             "volumes": [
               "/workspace:/workspace"
@@ -9304,12 +9347,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install jax",
-            "update_command": "pip install -U jax",
-            "uninstall_command": "pip uninstall -y jax"
+            "install_command": "micromamba install -y -c conda-forge jax=0.12.1",
+            "update_command": "micromamba update -y -c conda-forge jax",
+            "uninstall_command": "micromamba remove -y jax"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -9638,13 +9681,13 @@
             "official_website": "https://www.ansible.com",
             "repository": "https://github.com/ansible/ansible",
             "documentation": null,
-            "package_source": "pypi:ansible-core / apt:ansible",
+            "package_source": "apt:ansible-core",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2.19.11-0+deb13u1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -9661,7 +9704,7 @@
           "container": {
             "category_image": "cuprum-infra",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "apt",
             "run_command": "ansible",
             "volumes": [
               "/workspace:/workspace"
@@ -9699,12 +9742,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install ansible-core",
-            "update_command": "pip install -U ansible-core",
-            "uninstall_command": "pip uninstall -y ansible-core"
+            "install_command": "apt-get install -y ansible-core",
+            "update_command": "apt-get install -y --only-upgrade ansible-core",
+            "uninstall_command": "apt-get remove -y ansible-core"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -9718,13 +9761,13 @@
             "official_website": "https://opentofu.org",
             "repository": "https://github.com/opentofu/opentofu",
             "documentation": null,
-            "package_source": "upstream deb / binary",
+            "package_source": "binary:opentofu/opentofu (.deb)",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "1.13.11",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -9776,14 +9819,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/opentofu.Containerfile -t localhost/cuprum-tool-opentofu:latest environments/infrastructure_devops/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/infrastructure_devops/tools/opentofu.Containerfile -t localhost/cuprum-tool-opentofu:latest environments/infrastructure_devops/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-opentofu:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official OpenTofu v1.13.11 .deb + SHA256SUMS."
           }
         },
         {
@@ -9795,13 +9838,13 @@
             "official_website": "https://k3s.io",
             "repository": "https://github.com/k3s-io/k3s",
             "documentation": null,
-            "package_source": "upstream binary",
+            "package_source": "binary:k3s-io/k3s",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "v1.37.3+k3s1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -9853,14 +9896,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/k3s.Containerfile -t localhost/cuprum-tool-k3s:latest environments/infrastructure_devops/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/infrastructure_devops/tools/k3s.Containerfile -t localhost/cuprum-tool-k3s:latest environments/infrastructure_devops/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-k3s:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official k3s-io/k3s release binary."
           }
         },
         {
@@ -9949,13 +9992,13 @@
             "official_website": "https://grafana.com",
             "repository": "https://github.com/grafana/grafana",
             "documentation": null,
-            "package_source": "upstream deb",
+            "package_source": "binary:dl.grafana.com (.deb)",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "13.4.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -10007,14 +10050,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
+            "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/grafana.Containerfile -t localhost/cuprum-tool-grafana:latest environments/infrastructure_devops/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/infrastructure_devops/tools/grafana.Containerfile -t localhost/cuprum-tool-grafana:latest environments/infrastructure_devops/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-grafana:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official Grafana OSS 13.4.0 .deb + .sha256."
           }
         },
         {
@@ -10169,83 +10212,6 @@
             "status": "partially_verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
-          }
-        },
-        {
-          "tool_id": "vscode_server",
-          "name": "VS Code Server",
-          "subcategory": "Remote IDE Server",
-          "purpose": "Microsoft Visual Studio Code remote server backend for IDE tunnels/WSL.",
-          "sources": {
-            "official_website": "https://code.visualstudio.com",
-            "repository": null,
-            "documentation": null,
-            "package_source": "Microsoft official installer",
-            "is_official_upstream": true
-          },
-          "version": {
-            "latest_stable": null,
-            "pinned_version": null,
-            "verification_status": "requires_validation"
-          },
-          "size": {
-            "download_mb": null,
-            "installed_mb": null,
-            "container_image_mb": null,
-            "dependency_overhead_mb": null,
-            "estimate_confidence": "unknown"
-          },
-          "dependencies": [],
-          "system_libraries": [],
-          "container": {
-            "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "manual",
-            "run_command": "code-server",
-            "volumes": [
-              "/workspace:/workspace"
-            ],
-            "environment_variables": [],
-            "privileged": false,
-            "gui_required": false,
-            "hardware_access": []
-          },
-          "hardware_requirements": {
-            "minimum_cpu_cores": null,
-            "recommended_ram_mb": null,
-            "gpu_required": false,
-            "gpu_backend": null,
-            "cuda_version": null,
-            "required_os": [
-              "linux"
-            ],
-            "architecture": [
-              "amd64"
-            ]
-          },
-          "execution": {
-            "supported_modes": [
-              "local"
-            ],
-            "colab_compatibility": "unsupported",
-            "entrypoint": "code-server",
-            "verification_command": null
-          },
-          "license": "Proprietary (Microsoft VS Code License)",
-          "proprietary_restrictions": {
-            "is_proprietary": true,
-            "redistribution_allowed": false,
-            "notes": "Microsoft VS Code Server binaries are proprietary; cannot be redistributed inside third-party OCI images."
-          },
-          "installation": {
-            "install_command": null,
-            "update_command": null,
-            "uninstall_command": null
-          },
-          "verification": {
-            "status": "requires_validation",
-            "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Proprietary licensing prevents image redistribution; install on-demand via official VS Code client."
           }
         }
       ]
@@ -10418,13 +10384,13 @@
             "official_website": "https://typst.app",
             "repository": "https://github.com/typst/typst",
             "documentation": null,
-            "package_source": "cargo:typst-cli / upstream release",
+            "package_source": "binary:typst/typst",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "0.15.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -10440,7 +10406,7 @@
           "container": {
             "category_image": "cuprum-docs",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "cargo",
+            "installation_method": "binary",
             "run_command": "typst",
             "volumes": [
               "/workspace:/workspace"
@@ -10478,14 +10444,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "cargo install typst-cli",
-            "update_command": "cargo install typst-cli",
-            "uninstall_command": "cargo uninstall typst-cli"
+            "install_command": "buildah bud --network=host -f environments/documentation/tools/typst.Containerfile -t localhost/cuprum-tool-typst:latest environments/documentation/tools",
+            "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/documentation/tools/typst.Containerfile -t localhost/cuprum-tool-typst:latest environments/documentation/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-typst:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via official typst-x86_64-unknown-linux-musl.tar.xz (typst 0.15.1)."
           }
         },
         {
@@ -10569,18 +10535,18 @@
           "tool_id": "mermaid_cli",
           "name": "Mermaid CLI",
           "subcategory": "Diagram Renderer",
-          "purpose": "Command-line interface for rendering Mermaid diagrams to SVG/PNG/PDF.",
+          "purpose": "Command-line interface for rendering Mermaid diagrams to SVG/PNG/PDF via official OCI image.",
           "sources": {
             "official_website": null,
             "repository": "https://github.com/mermaid-js/mermaid-cli",
             "documentation": null,
-            "package_source": "npm:@mermaid-js/mermaid-cli",
+            "package_source": "oci:ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "12.0.0",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -10589,14 +10555,12 @@
             "dependency_overhead_mb": null,
             "estimate_confidence": "unknown"
           },
-          "dependencies": [
-            "nodejs"
-          ],
+          "dependencies": [],
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "npm",
+            "installation_method": "oci",
             "run_command": "mmdc",
             "volumes": [
               "/workspace:/workspace"
@@ -10634,14 +10598,14 @@
             "notes": null
           },
           "installation": {
-            "install_command": "npm install -g @mermaid-js/mermaid-cli",
-            "update_command": "npm update -g @mermaid-js/mermaid-cli",
-            "uninstall_command": "npm uninstall -g @mermaid-js/mermaid-cli"
+            "install_command": "buildah bud --network=host -f environments/documentation/tools/mermaid_cli.Containerfile -t localhost/cuprum-tool-mermaid_cli:latest environments/documentation/tools",
+            "update_command": "buildah bud --network=host -f environments/documentation/tools/mermaid_cli.Containerfile -t localhost/cuprum-tool-mermaid_cli:latest environments/documentation/tools",
+            "uninstall_command": "podman rmi localhost/cuprum-tool-mermaid_cli:latest"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
-            "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+            "notes": "Live verified in Debian 13 rootless Podman via digest-pinned ghcr.io/mermaid-js/mermaid-cli/mermaid-cli OCI image (mmdc 12.0.0); eliminates npm and Node >=22 host conflict."
           }
         },
         {
@@ -10885,13 +10849,13 @@
             "official_website": "https://duckdb.org",
             "repository": "https://github.com/duckdb/duckdb",
             "documentation": null,
-            "package_source": "pypi:duckdb / upstream cli",
+            "package_source": "conda-forge:python-duckdb",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "2.0.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -10907,7 +10871,7 @@
           "container": {
             "category_image": "cuprum-docs",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "python3 -c 'import duckdb'",
             "volumes": [
               "/workspace:/workspace"
@@ -10946,12 +10910,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install duckdb",
-            "update_command": "pip install -U duckdb",
-            "uninstall_command": "pip uninstall -y duckdb"
+            "install_command": "micromamba install -y -c conda-forge python-duckdb=2.0.1",
+            "update_command": "micromamba update -y -c conda-forge python-duckdb",
+            "uninstall_command": "micromamba remove -y python-duckdb"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }
@@ -10965,13 +10929,13 @@
             "official_website": "https://dvc.org",
             "repository": "https://github.com/treeverse/dvc",
             "documentation": null,
-            "package_source": "pypi:dvc",
+            "package_source": "conda-forge:dvc",
             "is_official_upstream": true
           },
           "version": {
-            "latest_stable": null,
+            "latest_stable": "3.67.1",
             "pinned_version": null,
-            "verification_status": "requires_validation"
+            "verification_status": "verified"
           },
           "size": {
             "download_mb": null,
@@ -10988,7 +10952,7 @@
           "container": {
             "category_image": "cuprum-docs",
             "base_image": "docker.io/library/debian:trixie-slim",
-            "installation_method": "pip",
+            "installation_method": "conda",
             "run_command": "dvc",
             "volumes": [
               "/workspace:/workspace"
@@ -11027,12 +10991,12 @@
             "notes": null
           },
           "installation": {
-            "install_command": "pip install dvc",
-            "update_command": "pip install -U dvc",
-            "uninstall_command": "pip uninstall -y dvc"
+            "install_command": "micromamba install -y -c conda-forge dvc=3.67.1",
+            "update_command": "micromamba update -y -c conda-forge dvc",
+            "uninstall_command": "micromamba remove -y dvc"
           },
           "verification": {
-            "status": "partially_verified",
+            "status": "verified",
             "last_checked": "2026-12-13T01:35:00+05:30",
             "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
           }

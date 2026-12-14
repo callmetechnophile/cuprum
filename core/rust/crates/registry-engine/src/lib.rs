@@ -62,6 +62,37 @@ pub struct ToolRecord {
     pub proprietary_restrictions: ProprietaryRestrictions,
     pub installation: InstallationSpec,
     pub verification: VerificationInfo,
+    #[serde(default)]
+    pub editions: Vec<ToolEditionOption>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolEditionOption {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub is_default: bool,
+    pub requires_license: bool,
+    pub license: String,
+    pub redistribution_allowed: bool,
+    #[serde(default)]
+    pub package_name: Option<String>,
+    pub install_command: String,
+    #[serde(default)]
+    pub update_command: Option<String>,
+    #[serde(default)]
+    pub uninstall_command: Option<String>,
+    #[serde(default)]
+    pub verification_command: Option<String>,
+    #[serde(default)]
+    pub license_prompt: Option<String>,
+    #[serde(default)]
+    pub denied_message: Option<String>,
+    #[serde(default)]
+    pub sales_url: Option<String>,
+    #[serde(default)]
+    pub faq_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -373,7 +404,7 @@ mod tests {
         let store = RegistryStore::from_json_file(&manifest_path(), None)
             .expect("electronics-tools.json must load cleanly");
         assert_eq!(store.registry().categories.len(), 11);
-        assert_eq!(store.sqlite_tool_count().expect("sqlite count"), 138);
+        assert_eq!(store.sqlite_tool_count().expect("sqlite count"), 137);
         let tcad = store
             .get_category("semiconductor_tcad")
             .expect("tcad category");

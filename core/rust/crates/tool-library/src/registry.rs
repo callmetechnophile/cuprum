@@ -26,6 +26,8 @@ pub struct InstalledToolRow {
     pub update_state: String,
     pub project_associations: Vec<String>,
     pub verified_at: Option<String>,
+    #[serde(default)]
+    pub installed_edition: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,7 +59,8 @@ pub fn ensure_library_schema(conn: &Connection) -> Result<(), LibraryRegistryErr
            install_state TEXT NOT NULL,
            update_state TEXT NOT NULL DEFAULT 'unknown',
            project_associations_json TEXT NOT NULL DEFAULT '[]',
-           verified_at TEXT
+           verified_at TEXT,
+           installed_edition TEXT
          );
          CREATE TABLE IF NOT EXISTS tool_update_history (
            id TEXT PRIMARY KEY,
@@ -73,6 +76,14 @@ pub fn ensure_library_schema(conn: &Connection) -> Result<(), LibraryRegistryErr
            notes TEXT
          );",
     )?;
+    let has_edition: bool = conn
+        .prepare("PRAGMA table_info(tool_installations)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .any(|col| col == "installed_edition");
+    if !has_edition {
+        conn.execute_batch("ALTER TABLE tool_installations ADD COLUMN installed_edition TEXT;")?;
+    }
     Ok(())
 }
 
@@ -83,7 +94,7 @@ pub fn get_installed_tool(
     conn.query_row(
         "SELECT tool_id, installed_version, approved_version, container_image, image_digest,
                 dependencies_json, installation_source, install_state, update_state,
-                project_associations_json, verified_at
+                project_associations_json, verified_at, installed_edition
          FROM tool_installations
          WHERE tool_id = ?1",
         params![tool_id],
@@ -102,6 +113,7 @@ pub fn get_installed_tool(
                 update_state: r.get(8)?,
                 project_associations: serde_json::from_str(&proj_raw).unwrap_or_default(),
                 verified_at: r.get(10)?,
+                installed_edition: r.get(11)?,
             })
         },
     )
@@ -115,7 +127,7 @@ pub fn list_installed_tools(
     let mut stmt = conn.prepare(
         "SELECT tool_id, installed_version, approved_version, container_image, image_digest,
                 dependencies_json, installation_source, install_state, update_state,
-                project_associations_json, verified_at
+                project_associations_json, verified_at, installed_edition
          FROM tool_installations
          WHERE install_state = 'installed'
          ORDER BY tool_id ASC",
@@ -135,6 +147,7 @@ pub fn list_installed_tools(
             update_state: r.get(8)?,
             project_associations: serde_json::from_str(&proj_raw).unwrap_or_default(),
             verified_at: r.get(10)?,
+            installed_edition: r.get(11)?,
         })
     })?;
     let mut out = Vec::new();
@@ -152,8 +165,8 @@ pub fn upsert_installed_tool(
         "INSERT OR REPLACE INTO tool_installations (
            tool_id, installed_version, approved_version, container_image, image_digest,
            dependencies_json, installation_source, install_state, update_state,
-           project_associations_json, verified_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+           project_associations_json, verified_at, installed_edition
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             row.tool_id,
             row.installed_version,
@@ -166,6 +179,7 @@ pub fn upsert_installed_tool(
             row.update_state,
             serde_json::to_string(&row.project_associations)?,
             row.verified_at,
+            row.installed_edition,
         ],
     )?;
     Ok(())

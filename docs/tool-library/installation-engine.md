@@ -13,6 +13,8 @@ cuprum library inspect yosys
 cuprum tool list
 cuprum tool status yosys
 cuprum tool install yosys [--execute] [--project <name>]
+cuprum tool install ovito --edition basic [--execute]
+cuprum tool install ovito --edition pro --has-license [--execute]
 ```
 
 ## Reuse-Before-Download Decision Flow
@@ -23,4 +25,5 @@ Before building any container image:
 3. Query `tool_installations` in SQLite and inspect local Podman images via `ContainerManager::inspect_local_images()`.
 4. Compare installed version and SHA-256 image digest.
 5. **If verified and matching**: Return `InstallAction::ReusedExisting` immediately with zero redundant downloads or builds (associating the optional `--project` metadata cleanly).
-6. **If missing or outdated**: Return `InstallAction::InstallRequired` / `UpdateAvailable` as a plan until `--execute` / `--confirm` authorizes `LiveContainerProvisioner` to build via Buildah, record the verified image digest in SQLite, and record an audit entry in `tool_update_history`.
+6. **If missing or outdated**: Return `InstallAction::InstallRequired` / `UpdateAvailable` as a plan until `--execute` / `--confirm` authorizes `LiveContainerProvisioner` to resolve per-tool Containerfiles (`environments/<category>/tools/<tool_id>.Containerfile` with fallback to category `Containerfile`), build via Buildah (`--network=host`), execute `verification_command`, record `installed_edition` + verified SHA-256 image digest in SQLite, and record an audit entry in `tool_update_history`.
+7. **Edition & proprietary gates**: Multi-edition tools such as `ovito` require explicit edition selection (`basic` default MIT vs `pro` commercial requiring `--has-license` confirmation, or surfacing `https://www.ovito.org/sales/` and `https://www.ovito.org/faqs/` when declined). Proprietary non-redistributable tools (`saleae_logic`) are never bundled or built automatically.

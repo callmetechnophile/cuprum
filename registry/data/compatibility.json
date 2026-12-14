@@ -132,7 +132,7 @@
         "local"
       ],
       "colab_compatibility": "requires_validation",
-      "gui_required": false,
+      "gui_required": true,
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
@@ -1749,19 +1749,6 @@
         "local"
       ],
       "colab_compatibility": "requires_validation",
-      "gui_required": false,
-      "hardware_access": [],
-      "gpu_required": false,
-      "architecture": [
-        "amd64"
-      ]
-    },
-    "vscode_server": {
-      "category_id": "infrastructure_devops",
-      "supported_modes": [
-        "local"
-      ],
-      "colab_compatibility": "unsupported",
       "gui_required": false,
       "hardware_access": [],
       "gpu_required": false,

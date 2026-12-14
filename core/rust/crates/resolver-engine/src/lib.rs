@@ -289,10 +289,10 @@ fn known_conflict_catalog() -> Vec<ConflictRule> {
         ConflictRule {
             id: "CONFLICT-07",
             severity: "medium",
-            tools: &["saleae_logic", "vscode_server", "ovito"],
+            tools: &["saleae_logic", "ovito"],
             packages: &["proprietary"],
-            description: "Commercial/proprietary EULAs prohibit automated bundling or redistribution.",
-            resolution: "Keep as LICENSE RESTRICTED / externally managed; never auto-install.",
+            description: "Proprietary/commercial EULAs prohibit automated bundling or redistribution of unredistributable vendor binaries (Saleae Logic 2 freeware and optional OVITO Pro commercial edition; OVITO Basic MIT edition is permitted via official Conda channel and VS Code Server was removed).",
+            resolution: "Keep as LICENSE RESTRICTED / externally managed or licensed edition; never bundle unredistributable binaries.",
         },
     ]
 }

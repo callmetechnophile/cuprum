@@ -2,7 +2,7 @@
 
 use ipc_server::{IpcRequest, IpcResponse, PROTOCOL_VERSION};
 use serde_json::{json, Value};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::path::PathBuf;
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader as TokioBufReader};
@@ -181,6 +181,130 @@ fn has_flag(args: &[String], flag: &str) -> bool {
     args.iter().any(|a| a == flag)
 }
 
+pub fn resolve_interactive_edition_choice<R: BufRead, W: Write>(
+    tool_name: &str,
+    editions: &[Value],
+    reader: &mut R,
+    writer: &mut W,
+) -> Result<(String, bool), CliError> {
+    if editions.is_empty() {
+        return Err(CliError::Usage(format!(
+            "No editions registered for `{tool_name}`"
+        )));
+    }
+    let default_idx = editions
+        .iter()
+        .position(|e| {
+            e.get("is_default")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+        })
+        .unwrap_or(0);
+
+    loop {
+        writeln!(writer, "\nSelect edition for {tool_name}:")?;
+        for (idx, ed) in editions.iter().enumerate() {
+            let id = ed.get("id").and_then(|v| v.as_str()).unwrap_or("unknown");
+            let label = ed.get("label").and_then(|v| v.as_str()).unwrap_or(id);
+            let license = ed
+                .get("license")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unspecified");
+            let req_lic = ed
+                .get("requires_license")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let def_tag = if idx == default_idx { " [default]" } else { "" };
+            let lic_tag = if req_lic {
+                format!("license required: {license}")
+            } else {
+                license.to_string()
+            };
+            writeln!(
+                writer,
+                "  [{}] {label} ({id}) - {lic_tag}{def_tag}",
+                idx + 1
+            )?;
+        }
+        write!(
+            writer,
+            "Enter choice [{}] (or 'q' to cancel): ",
+            default_idx + 1
+        )?;
+        writer.flush()?;
+
+        let mut line = String::new();
+        let read_n = reader.read_line(&mut line)?;
+        if read_n == 0 {
+            return Err(CliError::Usage("Edition selection cancelled (EOF)".into()));
+        }
+        let trimmed = line.trim();
+        if trimmed.eq_ignore_ascii_case("q") || trimmed.eq_ignore_ascii_case("cancel") {
+            return Err(CliError::Usage(
+                "Edition selection cancelled by user".into(),
+            ));
+        }
+        let chosen = if trimmed.is_empty() {
+            &editions[default_idx]
+        } else if let Ok(num) = trimmed.parse::<usize>() {
+            if num == 0 || num > editions.len() {
+                writeln!(writer, "Invalid selection `{trimmed}`.")?;
+                continue;
+            }
+            &editions[num - 1]
+        } else if let Some(ed) = editions.iter().find(|e| {
+            e.get("id")
+                .and_then(|v| v.as_str())
+                .is_some_and(|id| id.eq_ignore_ascii_case(trimmed))
+        }) {
+            ed
+        } else {
+            writeln!(writer, "Unknown edition `{trimmed}`.")?;
+            continue;
+        };
+
+        let chosen_id = chosen
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("basic")
+            .to_string();
+        let req_license = chosen
+            .get("requires_license")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if !req_license {
+            return Ok((chosen_id, false));
+        }
+
+        let prompt = chosen
+            .get("license_prompt")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Do you have an active commercial license for this edition?");
+        write!(writer, "{prompt} [y/N]: ")?;
+        writer.flush()?;
+        let mut ans = String::new();
+        let _ = reader.read_line(&mut ans)?;
+        let low = ans.trim().to_ascii_lowercase();
+        if matches!(low.as_str(), "y" | "yes") {
+            return Ok((chosen_id, true));
+        }
+        let denied = chosen
+            .get("denied_message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Commercial license required for this edition.");
+        let sales = chosen.get("sales_url").and_then(|v| v.as_str());
+        let faq = chosen.get("faq_url").and_then(|v| v.as_str());
+        writeln!(writer, "\n{denied}")?;
+        if let Some(s) = sales {
+            writeln!(writer, "  Sales / Licensing: {s}")?;
+        }
+        if let Some(f) = faq {
+            writeln!(writer, "  FAQs: {f}")?;
+        }
+        writeln!(writer, "Returning to edition selector...")?;
+    }
+}
+
 fn format_routing_prompt(decision: &Value) -> String {
     let rec = decision
         .get("recommended_environment")
@@ -218,6 +342,75 @@ fn format_routing_prompt(decision: &Value) -> String {
         }
     }
     lines.join("\n")
+}
+
+pub fn prompt_batch_update_confirmation<R: BufRead, W: Write>(
+    plan_envelope: &Value,
+    reader: &mut R,
+    writer: &mut W,
+) -> Result<bool, CliError> {
+    let plan = plan_envelope.get("plan").unwrap_or(plan_envelope);
+    let eligible = plan
+        .get("eligible_updates")
+        .and_then(|v| v.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let excluded = plan
+        .get("excluded_or_ineligible")
+        .and_then(|v| v.as_array())
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+
+    if eligible.is_empty() {
+        return Ok(false);
+    }
+
+    writeln!(
+        writer,
+        "\nCuprum Batch Upgrade Plan ({} eligible, {} skipped/ineligible):",
+        eligible.len(),
+        excluded.len()
+    )?;
+    for item in eligible {
+        let tid = item.get("tool_id").and_then(|v| v.as_str()).unwrap_or("?");
+        let cur = item
+            .get("installed_version")
+            .and_then(|v| v.as_str())
+            .unwrap_or("?");
+        let avail = item
+            .get("available_version")
+            .and_then(|v| v.as_str())
+            .unwrap_or("?");
+        let ed = item
+            .get("installed_edition")
+            .and_then(|v| v.as_str())
+            .map(|e| format!(" [edition: {e}]"))
+            .unwrap_or_default();
+        writeln!(writer, "  - {tid}: {cur} -> {avail}{ed}")?;
+    }
+    for item in excluded {
+        let tid = item.get("tool_id").and_then(|v| v.as_str()).unwrap_or("?");
+        let reason = item
+            .get("reasons")
+            .and_then(|v| v.as_array())
+            .and_then(|a| a.first())
+            .and_then(|v| v.as_str())
+            .unwrap_or("ineligible");
+        writeln!(writer, "  * SKIP {tid}: {reason}")?;
+    }
+    write!(
+        writer,
+        "Proceed with upgrading all {} eligible tool(s)? [y/N]: ",
+        eligible.len()
+    )?;
+    writer.flush()?;
+
+    let mut line = String::new();
+    let _ = reader.read_line(&mut line)?;
+    Ok(matches!(
+        line.trim().to_ascii_lowercase().as_str(),
+        "y" | "yes"
+    ))
 }
 
 pub fn usage_text() -> &'static str {
@@ -437,6 +630,36 @@ pub async fn run_cli(
             }
             Some("install") => {
                 let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                let mut edition = flag_value(args, "--edition");
+                let mut has_license = has_flag(args, "--has-license") || has_flag(args, "--confirm-license");
+                if confirmed && edition.is_none() && std::io::stdin().is_terminal() {
+                    if let Ok(insp) = endpoint.call("library_inspect", json!({ "tool_id": tid })).await {
+                        if let Some(eds) = insp
+                            .get("tool")
+                            .and_then(|t| t.get("editions"))
+                            .and_then(|v| v.as_array())
+                            .filter(|arr| !arr.is_empty())
+                        {
+                            let tname = insp
+                                .get("tool")
+                                .and_then(|t| t.get("name"))
+                                .and_then(|v| v.as_str())
+                                .unwrap_or(tid);
+                            let stdin = std::io::stdin();
+                            let mut reader = BufReader::new(stdin.lock());
+                            let mut stderr = std::io::stderr();
+                            let (picked, lic) = resolve_interactive_edition_choice(
+                                tname,
+                                eds,
+                                &mut reader,
+                                &mut stderr,
+                            )?;
+                            edition = Some(picked);
+                            has_license = has_license || lic;
+                        }
+                    }
+                }
                 endpoint
                     .call(
                         "library_tool_install",
@@ -444,7 +667,9 @@ pub async fn run_cli(
                             "tool_id": tid,
                             "requested_version": flag_value(args, "--version"),
                             "project": flag_value(args, "--project"),
-                            "confirmed": has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm"),
+                            "confirmed": confirmed,
+                            "edition": edition,
+                            "has_license": has_license,
                         }),
                     )
                     .await
@@ -503,17 +728,47 @@ pub async fn run_cli(
                     .unwrap_or_default();
                 let selected: Option<Vec<String>> = flag_value(args, "--selected")
                     .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect());
-                let confirmed = has_flag(args, "--yes") || has_flag(args, "--confirm");
-                endpoint
-                    .call(
-                        "update_all",
-                        json!({
-                            "exclude": exclude,
-                            "selected": selected,
-                            "confirmed": confirmed,
-                        }),
-                    )
-                    .await
+                let confirmed = has_flag(args, "--yes") || has_flag(args, "--confirm") || has_flag(args, "--execute");
+                if confirmed || !std::io::stdin().is_terminal() {
+                    endpoint
+                        .call(
+                            "update_all",
+                            json!({
+                                "exclude": exclude,
+                                "selected": selected,
+                                "confirmed": confirmed,
+                            }),
+                        )
+                        .await
+                } else {
+                    let preview = endpoint
+                        .call(
+                            "update_all",
+                            json!({
+                                "exclude": exclude,
+                                "selected": selected,
+                                "confirmed": false,
+                            }),
+                        )
+                        .await?;
+                    let stdin = std::io::stdin();
+                    let mut reader = BufReader::new(stdin.lock());
+                    let mut stderr = std::io::stderr();
+                    if prompt_batch_update_confirmation(&preview, &mut reader, &mut stderr)? {
+                        endpoint
+                            .call(
+                                "update_all",
+                                json!({
+                                    "exclude": exclude,
+                                    "selected": selected,
+                                    "confirmed": true,
+                                }),
+                            )
+                            .await
+                    } else {
+                        Ok(preview)
+                    }
+                }
             }
             Some(tid) => {
                 let confirmed = has_flag(args, "--yes") || has_flag(args, "--confirm");
@@ -1518,7 +1773,7 @@ mod tests {
         let st = run_cli(&["status".into()], Some(endpoint.clone()))
             .await
             .unwrap();
-        assert!(st["tools_loaded"].as_u64().unwrap_or(0) >= 138);
+        assert!(st["tools_loaded"].as_u64().unwrap_or(0) >= 137);
 
         let upd_overview = run_cli(&["update".into()], Some(endpoint.clone()))
             .await
@@ -1533,7 +1788,7 @@ mod tests {
         let lib_list = run_cli(&["library".into(), "list".into()], Some(endpoint.clone()))
             .await
             .unwrap();
-        assert_eq!(lib_list["total"].as_u64(), Some(138));
+        assert_eq!(lib_list["total"].as_u64(), Some(137));
 
         let lib_cats = run_cli(
             &["library".into(), "categories".into()],
@@ -1821,5 +2076,83 @@ mod tests {
 
         let _ = tx.send(true);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn interactive_ovito_edition_selector_handles_pro_decline_links_and_basic_fallback() {
+        let editions = vec![
+            json!({
+                "id": "basic",
+                "label": "OVITO Basic",
+                "license": "MIT",
+                "requires_license": false,
+                "is_default": true
+            }),
+            json!({
+                "id": "pro",
+                "label": "OVITO Pro",
+                "license": "Proprietary (OVITO Pro Commercial License)",
+                "requires_license": true,
+                "is_default": false,
+                "license_prompt": "Do you own an active OVITO Pro commercial license?",
+                "denied_message": "OVITO Pro requires a license.",
+                "sales_url": "https://www.ovito.org/sales/",
+                "faq_url": "https://www.ovito.org/faqs/"
+            }),
+        ];
+
+        // Select Pro (2), decline license (n), return to selector and press Enter for Basic default
+        let mut input = std::io::Cursor::new(b"2\nn\n\n".to_vec());
+        let mut out = Vec::new();
+        let (picked, lic) =
+            resolve_interactive_edition_choice("OVITO", &editions, &mut input, &mut out).unwrap();
+        let out_str = String::from_utf8_lossy(&out);
+        assert_eq!(picked, "basic");
+        assert!(!lic);
+        assert!(out_str.contains("https://www.ovito.org/sales/"));
+        assert!(out_str.contains("https://www.ovito.org/faqs/"));
+        assert!(out_str.contains("Returning to edition selector"));
+
+        // Select Pro (2), confirm license (y)
+        let mut input2 = std::io::Cursor::new(b"2\ny\n".to_vec());
+        let mut out2 = Vec::new();
+        let (picked2, lic2) =
+            resolve_interactive_edition_choice("OVITO", &editions, &mut input2, &mut out2).unwrap();
+        assert_eq!(picked2, "pro");
+        assert!(lic2);
+    }
+
+    #[test]
+    fn batch_update_confirmation_prompt_summarizes_eligible_and_skipped() {
+        let plan = json!({
+            "plan": {
+                "eligible_updates": [
+                    { "tool_id": "ovito", "installed_version": "3.17.2", "available_version": "3.18.0", "installed_edition": "pro" }
+                ],
+                "excluded_or_ineligible": [
+                    { "tool_id": "saleae_logic", "reasons": ["Proprietary vendor download required"] }
+                ]
+            }
+        });
+        let mut out_no = Vec::new();
+        let confirmed_no = prompt_batch_update_confirmation(
+            &plan,
+            &mut std::io::Cursor::new(b"n\n".to_vec()),
+            &mut out_no,
+        )
+        .unwrap();
+        assert!(!confirmed_no);
+        let msg = String::from_utf8_lossy(&out_no);
+        assert!(msg.contains("ovito: 3.17.2 -> 3.18.0 [edition: pro]"));
+        assert!(msg.contains("SKIP saleae_logic"));
+
+        let mut out_yes = Vec::new();
+        let confirmed_yes = prompt_batch_update_confirmation(
+            &plan,
+            &mut std::io::Cursor::new(b"y\n".to_vec()),
+            &mut out_yes,
+        )
+        .unwrap();
+        assert!(confirmed_yes);
     }
 }

@@ -1271,16 +1271,6 @@
       "gpu_supported": false,
       "category": "infrastructure_devops"
     },
-    "vscode_server": {
-      "adapter": "infra_cli",
-      "parallelization_support": true,
-      "baseline_ram_mb": 128,
-      "ram_mb_per_million_elements": null,
-      "temp_storage_multiplier": 0.4,
-      "output_multiplier": 0.2,
-      "gpu_supported": false,
-      "category": "infrastructure_devops"
-    },
     "pandoc": {
       "adapter": "docs_data_cli",
       "parallelization_support": true,

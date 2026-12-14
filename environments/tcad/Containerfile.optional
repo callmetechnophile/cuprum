@@ -1,11 +1,8 @@
 FROM localhost/cuprum-tcad:latest
 LABEL org.cuprum.layer="tcad-optional-source"
 
-# Optional layer for heavy/source-built TCAD tools (GPAW via pip+libxc; MOOSE requires dedicated conda/PETSc build)
+# Optional toolchain layer for heavy MPI/CMake/Fortran TCAD builds (zero pip/npm).
 ENV DEBIAN_FRONTEND=noninteractive
-ENV VIRTUAL_ENV=/opt/cuprum/venv
-ENV PATH="/opt/cuprum/venv/bin:$PATH"
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libxc-dev openmpi-bin libopenmpi-dev gcc g++ gfortran \
-    && rm -rf /var/lib/apt/lists/* \
-    && /opt/cuprum/venv/bin/pip install --no-cache-dir gpaw==26.11.0
+    libxc-dev openmpi-bin libopenmpi-dev gcc g++ gfortran cmake ninja-build git curl bzip2 \
+    && rm -rf /var/lib/apt/lists/*

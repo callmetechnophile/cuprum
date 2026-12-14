@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 6;
+pub const CURRENT_SCHEMA_VERSION: i64 = 7;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -98,6 +98,7 @@ pub fn apply_migrations(
                 install_state TEXT NOT NULL,
                 update_state TEXT NOT NULL,
                 project_associations_json TEXT NOT NULL DEFAULT '[]',
+                installed_edition TEXT,
                 verified_at TEXT
             );
             CREATE TABLE IF NOT EXISTS container_images (
@@ -341,6 +342,33 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(6);
+    }
+
+    if prev < 7 {
+        let tx = conn.unchecked_transaction()?;
+        let has_edition_col = {
+            let mut stmt = tx.prepare("PRAGMA table_info(tool_installations)")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            let mut found = false;
+            for r in rows {
+                if r?.eq_ignore_ascii_case("installed_edition") {
+                    found = true;
+                }
+            }
+            found
+        };
+        if !has_edition_col {
+            tx.execute(
+                "ALTER TABLE tool_installations ADD COLUMN installed_edition TEXT",
+                [],
+            )?;
+        }
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (7, 'tool_installations installed_edition column', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(7);
     }
 
     Ok(MigrationReport {

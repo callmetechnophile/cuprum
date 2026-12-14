@@ -139,8 +139,8 @@ def test_centralized_dependency_manifests_and_audit_reports() -> None:
     reg_ids = {t["tool_id"] for cat in reg["categories"] for t in cat["tools"]}
     matrix_by_id = {row["tool_id"]: row for row in matrix["tools"]}
     assert set(matrix_by_id.keys()) == reg_ids
+    assert "vscode_server" not in matrix_by_id
     assert matrix_by_id["saleae_logic"]["verification_status"] == "LICENSE RESTRICTED"
-    assert matrix_by_id["vscode_server"]["verification_status"] == "LICENSE RESTRICTED"
 
 
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell bootstrapper tests require Windows")

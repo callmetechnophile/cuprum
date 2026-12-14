@@ -15,7 +15,7 @@ cuprum CLI / ipc-server (cuprumd)
     |                                      |
     v                                      v
 tool-library                    version-discovery-engine
-  |-- catalog (138 canonical tools)   |-- repository_client (GitHub/GitLab/PyPI/Git tags)
+  |-- catalog (137 canonical tools)   |-- repository_client (GitHub/GitLab/Conda/Git tags)
   |-- compatibility                   |-- version_resolver (SemVer/CalVer/Vendor)
   |-- installation_resolver --------> |-- release_checker (ETag/Last-Modified/429)
   |-- update_discovery                |-- discovery_store (SQLite tool_version_state)

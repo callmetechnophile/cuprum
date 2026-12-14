@@ -1,0 +1,8 @@
+FROM docker.io/espressif/idf@sha256:7a09f31a33e197944e2d4ea842340aaffded26bd7e093b0c4f811c7fbfabdd16
+LABEL org.cuprum.tool="esp_idf" org.cuprum.category="embedded_firmware" org.cuprum.source="official_upstream_oci"
+
+# Official Espressif ESP-IDF upstream OCI image (uses upstream IDF SDK directly without PyPI pip).
+RUN printf '#!/usr/bin/env bash\nset -e\nsource /opt/esp/idf/export.sh >/dev/null 2>&1\nexec idf.py "$@"\n' > /usr/local/bin/idf.py \
+    && chmod +x /usr/local/bin/idf.py
+ENTRYPOINT []
+WORKDIR /workspace

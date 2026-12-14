@@ -2,16 +2,10 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.category="semiconductor_tcad" org.cuprum.image="cuprum-tcad"
 
 ENV DEBIAN_FRONTEND=noninteractive
-# Note: Elmer FEM (`elmerfem-csc`) is not packaged in Debian 13 Trixie main and is built from official upstream source when requested.
+# Official Debian 13 APT packages only (zero pip/npm). Elmer FEM, MOOSE, and OVITO have dedicated per-tool Containerfiles.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 python3-pip python3-venv gmsh lammps quantum-espresso \
-    petsc-dev libsundials-dev pkg-config ca-certificates \
+    python3 python3-numpy python3-scipy python3-sympy jupyterlab python3-meshio python3-ase python3-openmm gpaw \
+    gmsh lammps quantum-espresso petsc-dev libsundials-dev pkg-config ca-certificates \
     && rm -rf /var/lib/apt/lists/*
-
-ENV VIRTUAL_ENV=/opt/cuprum/venv
-ENV PATH="/opt/cuprum/venv/bin:$PATH"
-RUN python3 -m venv /opt/cuprum/venv && /opt/cuprum/venv/bin/pip install --no-cache-dir \
-    numpy==2.5.5 scipy==1.18.1 sympy==1.14.0 jupyterlab==4.6.7 \
-    devsim==2.13.0 meshio==5.3.5 ase==3.30.0 openmm==8.6.1
 
 WORKDIR /workspace

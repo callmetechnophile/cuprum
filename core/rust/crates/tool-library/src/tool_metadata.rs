@@ -32,6 +32,35 @@ impl Default for CatalogProprietary {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolEditionOption {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub is_default: bool,
+    pub requires_license: bool,
+    pub license: String,
+    pub redistribution_allowed: bool,
+    #[serde(default)]
+    pub package_name: Option<String>,
+    pub install_command: String,
+    #[serde(default)]
+    pub update_command: Option<String>,
+    #[serde(default)]
+    pub uninstall_command: Option<String>,
+    #[serde(default)]
+    pub verification_command: Option<String>,
+    #[serde(default)]
+    pub license_prompt: Option<String>,
+    #[serde(default)]
+    pub denied_message: Option<String>,
+    #[serde(default)]
+    pub sales_url: Option<String>,
+    #[serde(default)]
+    pub faq_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CatalogToolRecord {
     pub id: String,
     pub name: String,
@@ -43,11 +72,19 @@ pub struct CatalogToolRecord {
     pub compatibility: CatalogCompatibility,
     pub license: Option<String>,
     pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub system_libraries: Vec<String>,
     pub verification_status: String,
+    #[serde(default)]
+    pub official_website: Option<String>,
+    #[serde(default)]
+    pub documentation: Option<String>,
     #[serde(default)]
     pub proprietary_restrictions: Option<CatalogProprietary>,
     #[serde(default)]
     pub verification_command: Option<String>,
+    #[serde(default)]
+    pub editions: Vec<ToolEditionOption>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -78,6 +115,12 @@ pub struct CatalogInstallation {
     pub container_image: Option<String>,
     pub container_tag: Option<String>,
     pub container_digest: Option<String>,
+    #[serde(default)]
+    pub install_command: Option<String>,
+    #[serde(default)]
+    pub update_command: Option<String>,
+    #[serde(default)]
+    pub uninstall_command: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

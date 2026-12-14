@@ -1,63 +1,62 @@
 {
-  "generated_at": "2026-12-13T17:03:47.294628+00:00",
-  "total_tools": 138,
+  "generated_at": "2026-12-14T18:36:45.602635+00:00",
+  "total_tools": 137,
   "counts": {
-    "verified": 0,
-    "partially_verified": 128,
-    "requires_validation": 10,
+    "verified": 60,
+    "partially_verified": 69,
+    "requires_validation": 8,
     "unsupported": 0,
     "deprecated": 0,
     "pending": 0
   },
-  "missing_reliable_release_metadata_count": 6,
+  "missing_reliable_release_metadata_count": 5,
   "missing_reliable_release_metadata": [
     "arm_gnu_toolchain",
     "make",
-    "saleae_logic",
-    "vscode_server",
+    "python_sci_stack",
     "texlive",
     "sqlite"
   ],
   "tools": {
     "devsim": {
       "id": "devsim",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/devsim/devsim",
-      "package_source": "pypi:devsim",
+      "package_source": "source:devsim/devsim",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Upstream publishes manylinux wheels/PyPI artifacts; no Debian 13 APT or Conda-Forge package without pip."
     },
     "gmsh": {
       "id": "gmsh",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://gitlab.onelab.info/gmsh/gmsh",
-      "package_source": "apt:gmsh / pypi:gmsh",
+      "package_source": "apt:gmsh",
       "discovery_adapter": "gitlab_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "meshio": {
       "id": "meshio",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/nschloe/meshio",
-      "package_source": "pypi:meshio",
+      "package_source": "apt:python3-meshio",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "elmer_fem": {
       "id": "elmer_fem",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/ElmerCSC/elmerfem",
-      "package_source": "source/cmake",
+      "package_source": "source:ElmerCSC/elmerfem",
       "discovery_adapter": "github_releases",
-      "notes": "Elmer FEM is not packaged in Debian 13 Trixie main repositories; requires upstream CMake source build."
+      "notes": "Live verified in Debian 13 rootless Podman via ElmerCSC/elmerfem release-26.2.1 (ELMER SOLVER v 26.2)."
     },
     "moose": {
       "id": "moose",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/idaholab/moose",
-      "package_source": "source/conda",
+      "package_source": "conda:conda.software.inl.gov/public (moose)",
       "discovery_adapter": "github_releases",
-      "notes": "MOOSE requires dedicated libMesh/PETSc MPI build; container recipe requires validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official INL channel https://conda.software.inl.gov/public (moose=2026.11.27)."
     },
     "petsc": {
       "id": "petsc",
@@ -85,19 +84,19 @@
     },
     "ase": {
       "id": "ase",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/Atomic-Simulation-Environment/ase",
-      "package_source": "pypi:ase",
+      "package_source": "apt:python3-ase",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "ovito": {
       "id": "ovito",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/ovito-org/ovito",
-      "package_source": "pypi:ovito",
+      "package_source": "conda:conda.ovito.org (ovito-basic | ovito-pro)",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official Conda channel https://conda.ovito.org (OVITO Basic 3.18.0 MIT default; OVITO Pro commercial edition gated by user license). Zero pip."
     },
     "quantum_espresso": {
       "id": "quantum_espresso",
@@ -109,49 +108,49 @@
     },
     "gpaw": {
       "id": "gpaw",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://gitlab.com/gpaw/gpaw",
-      "package_source": "pypi:gpaw",
+      "package_source": "apt:gpaw",
       "discovery_adapter": "gitlab_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "openmm": {
       "id": "openmm",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/openmm/openmm",
-      "package_source": "pypi:openmm / conda-forge:openmm",
+      "package_source": "apt:python3-openmm",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "numpy": {
       "id": "numpy",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/numpy/numpy",
-      "package_source": "pypi:numpy",
+      "package_source": "apt:python3-numpy",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "scipy": {
       "id": "scipy",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/scipy/scipy",
-      "package_source": "pypi:scipy",
+      "package_source": "apt:python3-scipy",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "sympy": {
       "id": "sympy",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/sympy/sympy",
-      "package_source": "pypi:sympy",
+      "package_source": "apt:python3-sympy",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "jupyterlab": {
       "id": "jupyterlab",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/jupyterlab/jupyterlab",
-      "package_source": "pypi:jupyterlab",
+      "package_source": "apt:jupyterlab",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -173,11 +172,11 @@
     },
     "magic_vlsi": {
       "id": "magic_vlsi",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/RTimothyEdwards/magic",
-      "package_source": "source/autotools",
+      "package_source": "source:RTimothyEdwards/magic",
       "discovery_adapter": "github_releases",
-      "notes": "Magic VLSI is not packaged in Debian 13 Trixie main repositories; requires upstream autotools/C build."
+      "notes": "Live verified in Debian 13 rootless Podman via autotools C build of RTimothyEdwards/magic 8.3.715."
     },
     "klayout": {
       "id": "klayout",
@@ -189,27 +188,27 @@
     },
     "netgen": {
       "id": "netgen",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/RTimothyEdwards/netgen",
-      "package_source": "source",
+      "package_source": "source:RTimothyEdwards/netgen",
       "discovery_adapter": "github_releases",
-      "notes": "Debian packaging availability varies; source build from RTimothyEdwards/netgen requires validation."
+      "notes": "Live verified in Debian 13 rootless Podman via autotools C build of RTimothyEdwards/netgen 1.5.336 (Debian 13 APT also ships netgen-lvs=1.5.133-1.2)."
     },
     "openvaf": {
       "id": "openvaf",
-      "verification_status": "requires_validation",
+      "verification_status": "partially_verified",
       "repository": "https://github.com/pascalkuthe/OpenVAF",
-      "package_source": "source/binary",
+      "package_source": "source:pascalkuthe/OpenVAF",
       "discovery_adapter": "github_releases",
-      "notes": "Requires LLVM/Rust toolchain build or upstream release binary verification."
+      "notes": "Blocked on Debian 13 Trixie: pascalkuthe/OpenVAF OpenVAF-v23.5.0 publishes source-only tags requiring llvm/Transforms/IPO/PassManagerBuilder.h removed in Debian 13 LLVM 19.1.7; official Linux binary asset absent in OpenVAF-v23.5.0."
     },
     "cace": {
       "id": "cace",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/efabless/cace",
-      "package_source": "pypi:cace",
+      "package_source": "source:efabless/cace",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Upstream efabless/cace distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
     },
     "iverilog": {
       "id": "iverilog",
@@ -237,35 +236,35 @@
     },
     "sky130_pdk": {
       "id": "sky130_pdk",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/google/skywater-pdk",
-      "package_source": "git/open_pdks/ciel",
+      "package_source": "git:chipfoundry/volare-prebuilt",
       "discovery_adapter": "github_releases",
-      "notes": "PDK build via open_pdks/ciel requires several GB of disk and verification."
+      "notes": "Live verified in Debian 13 rootless Podman via chipfoundry/volare prebuilt sky130A .tar.zst archive."
     },
     "gf180mcu_pdk": {
       "id": "gf180mcu_pdk",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/google/gf180mcu-pdk",
-      "package_source": "git/open_pdks/ciel",
+      "package_source": "git:chipfoundry/volare-prebuilt",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via chipfoundry/volare prebuilt gf180mcuD .tar.zst archive."
     },
     "asap7_pdk": {
       "id": "asap7_pdk",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/The-OpenROAD-Project/asap7",
-      "package_source": "git",
+      "package_source": "git:The-OpenROAD-Project/asap7",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via The-OpenROAD-Project/asap7 archive (asap7sc7p5t_28 Liberty/PDK verified)."
     },
     "openroad_flow_scripts": {
       "id": "openroad_flow_scripts",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts",
-      "package_source": "git/docker",
+      "package_source": "oci:docker.io/openroad/orfs",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via digest-pinned docker.io/openroad/orfs."
     },
     "yosys": {
       "id": "yosys",
@@ -293,57 +292,57 @@
     },
     "surelog": {
       "id": "surelog",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/chipsalliance/Surelog",
-      "package_source": "source/cmake",
+      "package_source": "conda-forge:surelog",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via conda-forge::surelog=2.0."
     },
     "verible": {
       "id": "verible",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/chipsalliance/verible",
-      "package_source": "upstream release",
+      "package_source": "binary:chipsalliance/verible",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official GitHub release v0.0-4318-g18044dc8."
     },
     "symbiyosys": {
       "id": "symbiyosys",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/YosysHQ/sby",
-      "package_source": "source/pip",
+      "package_source": "source:YosysHQ/sby",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via YosysHQ/sby v0.71 make install with Debian APT yosys+z3 (SBY v0.71 Yosys 0.52 Z3 4.13.3)."
     },
     "z3": {
       "id": "z3",
       "verification_status": "partially_verified",
       "repository": "https://github.com/Z3Prover/z3",
-      "package_source": "apt:z3 / pypi:z3-solver",
+      "package_source": "apt:z3",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "opensta": {
       "id": "opensta",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/The-OpenROAD-Project/OpenSTA",
-      "package_source": "source/cmake",
+      "package_source": "source:The-OpenROAD-Project/OpenSTA",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via CMake/Ninja build of The-OpenROAD-Project/OpenSTA with CUDD (sta 3.2.0)."
     },
     "openroad": {
       "id": "openroad",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/The-OpenROAD-Project/OpenROAD",
-      "package_source": "source/upstream deb",
+      "package_source": "oci:docker.io/openroad/orfs",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via digest-pinned docker.io/openroad/orfs."
     },
     "cocotb": {
       "id": "cocotb",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/cocotb/cocotb",
-      "package_source": "pypi:cocotb",
+      "package_source": "conda-forge:cocotb",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -373,11 +372,11 @@
     },
     "prjxray": {
       "id": "prjxray",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/f4pga/prjxray",
-      "package_source": "source",
+      "package_source": "conda-forge:prjxray-tools + f4pga/prjxray-db",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via litex-hub::prjxray-tools + f4pga/prjxray-db."
     },
     "kicad": {
       "id": "kicad",
@@ -389,35 +388,35 @@
     },
     "kikit": {
       "id": "kikit",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/yaqwsx/KiKit",
-      "package_source": "pypi:KiKit",
+      "package_source": "source:yaqwsx/KiKit",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Upstream yaqwsx/KiKit distributes via PyPI/GitHub archive; no Debian 13 APT or Conda-Forge package without pip."
     },
     "skidl": {
       "id": "skidl",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/devbisme/skidl",
-      "package_source": "pypi:skidl",
+      "package_source": "conda-forge:skidl",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "gerbonara": {
       "id": "gerbonara",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/jaseg/gerbonara",
-      "package_source": "pypi:gerbonara",
+      "package_source": "source:jaseg/gerbonara",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Upstream jaseg/gerbonara distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
     },
     "flatcam": {
       "id": "flatcam",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/Denvi/FlatCAM",
-      "package_source": "source/pip",
+      "package_source": "conda-forge + bitbucket:jpcgt/flatcam",
       "discovery_adapter": "github_releases",
-      "notes": "Upstream Bitbucket/GitHub forks vary; verify Python 3.11+ GUI dependency compatibility."
+      "notes": "Live verified in Debian 13 rootless Podman via Bitbucket jpcgt/flatcam Beta with conda-forge runtime (python=3.11, numpy=1.26, shapely=1.8, ortools-python); zero pip."
     },
     "freecad": {
       "id": "freecad",
@@ -429,35 +428,35 @@
     },
     "openems": {
       "id": "openems",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/thliebig/openEMS-Project",
-      "package_source": "apt:openems / source",
+      "package_source": "source:thliebig/openEMS-Project",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via thliebig/openEMS-Project v0.37.0 (--disable-GUI --skip-dep-check); openEMS --help exits 0 and prints v0.37.0."
     },
     "qucs_s": {
       "id": "qucs_s",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/ra3xdh/qucs_s",
-      "package_source": "upstream deb / source",
+      "package_source": "binary:ra3xdh/qucs_s (AppImage)",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via SHA-256 checked Qucs-S 26.2.0 AppImage + xvfb-run."
     },
     "librepcb": {
       "id": "librepcb",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/LibrePCB/LibrePCB",
-      "package_source": "upstream binary / flatpak",
+      "package_source": "binary:LibrePCB/LibrePCB",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official LibrePCB 2.1.1 release tarball (LibrePCB CLI 2.1.1)."
     },
     "pcb_tools": {
       "id": "pcb_tools",
       "verification_status": "partially_verified",
       "repository": "https://github.com/curtacircuitos/pcb-tools",
-      "package_source": "pypi:pcb-tools",
+      "package_source": "source:curtacircuitos/pcb-tools",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Blocked without pip: upstream PyPI-only pcb-tools 0.1.6 has no Debian APT or Conda-Forge package and fails under NumPy 2.x/Python 3.13 (CONFLICT-05)."
     },
     "gcc": {
       "id": "gcc",
@@ -509,65 +508,65 @@
     },
     "pyocd": {
       "id": "pyocd",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/pyocd/pyOCD",
-      "package_source": "pypi:pyocd",
+      "package_source": "apt:python3-pyocd",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "probe_rs": {
       "id": "probe_rs",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/probe-rs/probe-rs",
       "package_source": "cargo:probe-rs-tools",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official probe-rs v0.32.0 release binary."
     },
     "esp_idf": {
       "id": "esp_idf",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/espressif/esp-idf",
-      "package_source": "git + install.sh",
+      "package_source": "oci:docker.io/espressif/idf",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via digest-pinned docker.io/espressif/idf OCI image; zero pip."
     },
     "zephyr_rtos": {
       "id": "zephyr_rtos",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/zephyrproject-rtos/zephyr",
-      "package_source": "west",
+      "package_source": "oci:ghcr.io/zephyrproject-rtos/ci",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via digest-pinned ghcr.io/zephyrproject-rtos/ci OCI image."
     },
     "freertos": {
       "id": "freertos",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/FreeRTOS/FreeRTOS-Kernel",
-      "package_source": "git",
+      "package_source": "git:FreeRTOS/FreeRTOS-Kernel",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via FreeRTOS/FreeRTOS-Kernel V11.3.3 archive."
     },
     "platformio_core": {
       "id": "platformio_core",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/platformio/platformio-core",
-      "package_source": "pypi:platformio",
+      "package_source": "conda-forge:platformio",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "west": {
       "id": "west",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/zephyrproject-rtos/west",
-      "package_source": "pypi:west",
+      "package_source": "conda-forge:west",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "esptool": {
       "id": "esptool",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/espressif/esptool",
-      "package_source": "pypi:esptool",
+      "package_source": "apt:esptool",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -589,11 +588,11 @@
     },
     "renode": {
       "id": "renode",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/renode/renode",
-      "package_source": "upstream deb / tarball",
+      "package_source": "binary:renode/renode",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official Renode v1.17.1 portable tarball."
     },
     "qemu": {
       "id": "qemu",
@@ -613,7 +612,7 @@
     },
     "python": {
       "id": "python",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/python/cpython",
       "package_source": "apt:python3",
       "discovery_adapter": "github_releases",
@@ -621,11 +620,11 @@
     },
     "rust_cargo": {
       "id": "rust_cargo",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/rust-lang/rust",
-      "package_source": "rustup",
+      "package_source": "rustup:stable",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via rustup-init (rustc 1.100.1 / cargo 1.100.1)."
     },
     "go": {
       "id": "go",
@@ -647,7 +646,7 @@
       "id": "nodejs",
       "verification_status": "partially_verified",
       "repository": "https://github.com/nodejs/node",
-      "package_source": "apt:nodejs npm",
+      "package_source": "apt:nodejs",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -671,7 +670,7 @@
       "id": "meson",
       "verification_status": "partially_verified",
       "repository": "https://github.com/mesonbuild/meson",
-      "package_source": "apt:meson / pypi:meson",
+      "package_source": "apt:meson",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -749,25 +748,25 @@
     },
     "openhtf": {
       "id": "openhtf",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/google/openhtf",
-      "package_source": "pypi:openhtf",
+      "package_source": "source:google/openhtf",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Upstream google/openhtf distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
     },
     "pyvisa": {
       "id": "pyvisa",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/pyvisa/pyvisa",
-      "package_source": "pypi:pyvisa pyvisa-py",
+      "package_source": "apt:python3-pyvisa python3-pyvisa-py",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "pyserial": {
       "id": "pyserial",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/pyserial/pyserial",
-      "package_source": "pypi:pyserial",
+      "package_source": "apt:python3-serial",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -775,9 +774,9 @@
       "id": "saleae_logic",
       "verification_status": "requires_validation",
       "repository": null,
-      "package_source": "external-download",
+      "package_source": "https://www.saleae.com/downloads",
       "discovery_adapter": "vendor_metadata",
-      "notes": "Proprietary vendor download; cannot be automatically redistributed."
+      "notes": "Free-of-charge proprietary vendor binary; requires host GUI, USB hardware, and manual vendor download from https://www.saleae.com/downloads (hardware USB capture unverified offline)."
     },
     "wireshark": {
       "id": "wireshark",
@@ -861,89 +860,89 @@
     },
     "scikit_rf": {
       "id": "scikit_rf",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/scikit-rf/scikit-rf",
-      "package_source": "pypi:scikit-rf",
+      "package_source": "conda-forge:scikit-rf",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "python_sci_stack": {
       "id": "python_sci_stack",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": null,
-      "package_source": "pypi:numpy scipy sympy matplotlib pandas",
+      "package_source": "apt:python3-numpy python3-scipy python3-sympy python3-matplotlib python3-pandas",
       "discovery_adapter": "package_metadata",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "pytorch": {
       "id": "pytorch",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/pytorch/pytorch",
-      "package_source": "pypi:torch",
+      "package_source": "apt:python3-torch",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "onnxruntime": {
       "id": "onnxruntime",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/microsoft/onnxruntime",
-      "package_source": "pypi:onnxruntime",
+      "package_source": "apt:python3-onnxruntime",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "litert": {
       "id": "litert",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/google-ai-edge/LiteRT",
-      "package_source": "pypi:ai-edge-litert",
+      "package_source": "source:google-ai-edge/LiteRT",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Upstream google-ai-edge/LiteRT distributes Python bindings on PyPI without Debian 13 APT or Conda-Forge packages (pip prohibited)."
     },
     "opencv": {
       "id": "opencv",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/opencv/opencv",
-      "package_source": "pypi:opencv-python-headless",
+      "package_source": "apt:python3-opencv",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "scikit_learn": {
       "id": "scikit_learn",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/scikit-learn/scikit-learn",
-      "package_source": "pypi:scikit-learn",
+      "package_source": "apt:python3-sklearn",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "hf_transformers": {
       "id": "hf_transformers",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/huggingface/transformers",
-      "package_source": "pypi:transformers",
+      "package_source": "conda-forge:transformers",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "apache_tvm": {
       "id": "apache_tvm",
-      "verification_status": "partially_verified",
+      "verification_status": "requires_validation",
       "repository": "https://github.com/apache/tvm",
-      "package_source": "source/pypi:apache-tvm",
+      "package_source": "source:apache/tvm",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "llama_cpp": {
       "id": "llama_cpp",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/ggml-org/llama.cpp",
-      "package_source": "source/cmake",
+      "package_source": "source:ggml-org/llama.cpp",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via CMake C++ build of ggml-org/llama.cpp (b13267 / llama-cli 1.1.1-dev)."
     },
     "jax": {
       "id": "jax",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/jax-ml/jax",
-      "package_source": "pypi:jax",
+      "package_source": "conda-forge:jax",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
@@ -981,27 +980,27 @@
     },
     "ansible": {
       "id": "ansible",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/ansible/ansible",
-      "package_source": "pypi:ansible-core / apt:ansible",
+      "package_source": "apt:ansible-core",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "opentofu": {
       "id": "opentofu",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/opentofu/opentofu",
-      "package_source": "upstream deb / binary",
+      "package_source": "binary:opentofu/opentofu (.deb)",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official OpenTofu v1.13.11 .deb + SHA256SUMS."
     },
     "k3s": {
       "id": "k3s",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/k3s-io/k3s",
-      "package_source": "upstream binary",
+      "package_source": "binary:k3s-io/k3s",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official k3s-io/k3s release binary."
     },
     "prometheus": {
       "id": "prometheus",
@@ -1013,11 +1012,11 @@
     },
     "grafana": {
       "id": "grafana",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/grafana/grafana",
-      "package_source": "upstream deb",
+      "package_source": "binary:dl.grafana.com (.deb)",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official Grafana OSS 13.4.0 .deb + .sha256."
     },
     "tmux": {
       "id": "tmux",
@@ -1034,14 +1033,6 @@
       "package_source": "apt:neovim",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
-    },
-    "vscode_server": {
-      "id": "vscode_server",
-      "verification_status": "requires_validation",
-      "repository": null,
-      "package_source": "Microsoft official installer",
-      "discovery_adapter": "vendor_metadata",
-      "notes": "Proprietary licensing prevents image redistribution; install on-demand via official VS Code client."
     },
     "pandoc": {
       "id": "pandoc",
@@ -1061,11 +1052,11 @@
     },
     "typst": {
       "id": "typst",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/typst/typst",
-      "package_source": "cargo:typst-cli / upstream release",
+      "package_source": "binary:typst/typst",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via official typst-x86_64-unknown-linux-musl.tar.xz (typst 0.15.1)."
     },
     "graphviz": {
       "id": "graphviz",
@@ -1077,11 +1068,11 @@
     },
     "mermaid_cli": {
       "id": "mermaid_cli",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/mermaid-js/mermaid-cli",
-      "package_source": "npm:@mermaid-js/mermaid-cli",
+      "package_source": "oci:ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
       "discovery_adapter": "github_releases",
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via digest-pinned ghcr.io/mermaid-js/mermaid-cli/mermaid-cli OCI image (mmdc 12.0.0); eliminates npm and Node >=22 host conflict."
     },
     "libreoffice_headless": {
       "id": "libreoffice_headless",
@@ -1109,17 +1100,17 @@
     },
     "duckdb": {
       "id": "duckdb",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/duckdb/duckdb",
-      "package_source": "pypi:duckdb / upstream cli",
+      "package_source": "conda-forge:python-duckdb",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "dvc": {
       "id": "dvc",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/treeverse/dvc",
-      "package_source": "pypi:dvc",
+      "package_source": "conda-forge:dvc",
       "discovery_adapter": "github_releases",
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     }

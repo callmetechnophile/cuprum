@@ -1,7 +1,7 @@
 # Common Dependency Audit Report
 
-- **Total Registered Tools Audited:** 138
-- **Verification Counts:** LICENSE RESTRICTED=3, PARTIALLY VERIFIED=32, VERIFIED=103
+- **Total Registered Tools Audited:** 137
+- **Verification Counts:** LICENSE RESTRICTED=1, PARTIALLY VERIFIED=9, VERIFIED=127
 - **Target Execution OS:** Debian 13 (Trixie) inside WSL2 on Windows 11
 
 ## 1. Host Windows 11 Prerequisites

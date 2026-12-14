@@ -55,7 +55,7 @@ Cuprum is **not a centrally operated SaaS platform**. Local workstation state an
 | Cloud storage | Optional, user-authorized Google Drive |
 | Remote compute | Google Colab adapter using the official Colab CLI |
 | Authentication ownership | Each user authorizes their own Google account |
-| Tool catalog | 138 canonical tool records |
+| Tool catalog | 137 canonical tool records |
 | Engineering categories | 11 |
 
 ### Design principles
@@ -97,7 +97,7 @@ Cuprum provides a common control plane for these concerns. It does not replace t
 
 ## Engineering tool domains
 
-The checked-in catalog currently defines **138 canonical tool records across 11 categories**. The category catalog is the source of the counts below; tools associated with multiple categories are represented by one canonical tool record.
+The checked-in catalog currently defines **137 canonical tool records across 11 categories**. The category catalog is the source of the counts below; tools associated with multiple categories are represented by one canonical tool record.
 
 | Category | Catalog entries |
 |---|---:|
@@ -110,9 +110,9 @@ The checked-in catalog currently defines **138 canonical tool records across 11 
 | Instrumentation, Testing and Measurement | 10 |
 | RF Engineering and DSP | 8 |
 | AI, ML and Scientific Computing | 9 |
-| Engineering Infrastructure and DevOps | 13 |
+| Engineering Infrastructure and DevOps | 12 |
 | Technical Documentation and Data Processing | 10 |
-| **Total category associations** | **141** |
+| **Total category associations** | **140** |
 
 The category association total can exceed the number of unique tools because a tool may belong to more than one engineering domain.
 

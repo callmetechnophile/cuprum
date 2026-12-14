@@ -1,0 +1,203 @@
+"""Deterministic generator for synchronized Cuprum tool installation tables."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+DATA_PATH = ROOT_DIR / "registry" / "data" / "electronics-tools.json"
+CATALOG_PATH = ROOT_DIR / "registry" / "catalog" / "tools.json"
+PROCEDURES_PATH = ROOT_DIR / "docs" / "tool-library" / "installation-procedures.md"
+COMMANDS_PATH = ROOT_DIR / "docs" / "tool-library" / "installation-commands.md"
+
+
+def _md_cell(value: Any) -> str:
+    if value is None or value == "" or value == []:
+        return "none"
+    if isinstance(value, list):
+        text = ", ".join(str(v) for v in value)
+    else:
+        text = str(value)
+    return text.replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip() or "none"
+
+
+def _code_cell(value: Any) -> str:
+    if value is None or str(value).strip() == "":
+        return "none"
+    text = str(value).replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
+    return f"`{text}`"
+
+
+def _dist_type(method: str | None, pkg_src: str | None) -> str:
+    m = (method or "").lower()
+    p = (pkg_src or "").lower()
+    if m == "apt":
+        return "Debian 13 APT package"
+    if m == "conda" or "conda" in p:
+        return "Official Conda channel (micromamba)"
+    if m == "oci" or "oci" in p:
+        return "Official upstream OCI image"
+    if m == "binary":
+        if ".deb" in p or "deb" in p:
+            return "Official upstream .deb / binary release"
+        return "Official upstream binary / AppImage"
+    if m == "rustup":
+        return "Official rustup toolchain installer"
+    if m == "cargo":
+        return "Official upstream binary / Cargo"
+    if m == "git":
+        return "Official upstream Git archive"
+    if m == "vendor_installer":
+        return "Vendor installer (free of charge proprietary)"
+    if m == "source":
+        return "Official upstream source build (CMake/Autotools/tarball)"
+    return m or "unspecified"
+
+
+def _host_reqs(tool: dict[str, Any]) -> str:
+    c = tool["container"]
+    hw = tool["hardware_requirements"]
+    parts: list[str] = []
+    if c.get("gui_required"):
+        parts.append("GUI (WSLg/X11)")
+    if c.get("hardware_access"):
+        parts.append(f"Hardware: {'/'.join(c['hardware_access'])}")
+    if hw.get("gpu_required") or hw.get("gpu_backend"):
+        parts.append(f"GPU: {hw.get('gpu_backend') or 'required'}")
+    if c.get("privileged"):
+        parts.append("Privileged: true")
+    return "; ".join(parts) if parts else "None (rootless headless)"
+
+
+def _find_containerfile(cat_image: str, tool_id: str) -> str:
+    folder_map = {
+        "cuprum-tcad": "tcad",
+        "cuprum-icdesign": "icdesign",
+        "cuprum-fpga": "fpga",
+        "cuprum-pcb": "pcb",
+        "cuprum-embedded": "embedded",
+        "cuprum-toolchain": "programming_build",
+        "cuprum-instrumentation": "instrumentation",
+        "cuprum-rf-dsp": "rf-dsp",
+        "cuprum-aiml": "aiml",
+        "cuprum-infra": "infrastructure_devops",
+        "cuprum-docs": "documentation",
+    }
+    folder = folder_map.get(cat_image, "documentation")
+    per_tool = ROOT_DIR / "environments" / folder / "tools" / f"{tool_id}.Containerfile"
+    if per_tool.is_file():
+        return f"`environments/{folder}/tools/{tool_id}.Containerfile`"
+    return f"`environments/{folder}/Containerfile`"
+
+
+def generate_docs() -> tuple[int, int]:
+    manifest = json.loads(DATA_PATH.read_text(encoding="utf-8"))
+    catalog = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    cat_by_id = {t["id"]: t for t in catalog.get("tools", [])}
+
+    proc_lines = [
+        "# Cuprum Tool Installation Procedures (Generated Matrix)",
+        "",
+        f"Synchronized deterministically from `registry/data/electronics-tools.json` and `registry/catalog/tools.json` ({len(cat_by_id)} canonical tools across 11 categories; `ANSYS`, `COMSOL`, and host-managed `vscode_server` excluded). All entries strictly avoid PyPI pip and npm installation routes.",
+        "",
+        "| Tool ID | Tool Name | Category | Official Website | Official Repository / Source URL | Distribution Type | Package / Archive / Image Identifier | Latest Verified Version | Prerequisites & Compilers | System Libraries | Container Image / Target Env | Host Requirements (GUI/USB/GPU) | Install Procedure | Update Procedure | Uninstall Procedure | Version & Functional Verification | License & Redistribution | Verification Status & Blocker / Evidence Notes |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+
+    cmd_lines = [
+        "# Cuprum Tool Installation Commands Reference",
+        "",
+        f"Exact non-pip, non-npm CLI and container installation/verification/upgrade commands for all {len(cat_by_id)} canonical Cuprum tools.",
+        "",
+        "- Standard CLI execution pattern: `cuprum tool install <tool_id> --execute`",
+        "- OVITO Basic (free MIT default): `cuprum tool install ovito --edition basic --execute`",
+        "- OVITO Pro (commercial license required): `cuprum tool install ovito --edition pro --has-license --execute` (unlicensed fallback links: `https://www.ovito.org/sales/` and `https://www.ovito.org/faqs/`)",
+        "- Saleae Logic 2 (free-of-charge proprietary vendor binary): download from `https://www.saleae.com/downloads` (Linux AppImage + `/etc/udev/rules.d/99-SaleaeLogic.rules`, host GUI + USB)",
+        "- Batch upgrade eligible tools: `cuprum update all` (interactive summary + single prompt) or `cuprum update all --yes`",
+        "",
+        "| Tool ID | Tool Name | Installation Route | Install Command | Version Check Command | Functional Verification Command | Upgrade Command | Uninstall Command | Execution Environment |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+
+    count = 0
+    for cat in manifest.get("categories", []):
+        cname = cat["category_name"]
+        for tool in cat.get("tools", []):
+            tid = tool["tool_id"]
+            ctool = cat_by_id.get(tid, {})
+            sources = tool["sources"]
+            ver = tool["version"]
+            inst = tool["installation"]
+            cont = tool["container"]
+            exe = tool["execution"]
+            prop = tool["proprietary_restrictions"]
+            vmeta = tool["verification"]
+
+            dist = _dist_type(cont.get("installation_method"), sources.get("package_source"))
+            cf_ref = _find_containerfile(cont["category_image"], tid)
+            target_env = f"`localhost/{cont['category_image']}:latest` ({cf_ref})"
+            if tid == "saleae_logic":
+                target_env = "Host GUI + USB (no OCI bundling)"
+            elif tid == "ovito":
+                target_env = f"{cf_ref} (`ovito-basic` MIT default | `ovito-pro` commercial)"
+
+            lic_str = _md_cell(tool.get("license"))
+            if prop.get("is_proprietary") and not prop.get("redistribution_allowed"):
+                lic_str = f"{lic_str} (Proprietary — no redistribution)"
+
+            proc_row = [
+                f"`{tid}`",
+                _md_cell(tool["name"]),
+                _md_cell(cname),
+                _md_cell(sources.get("official_website") or "N/A"),
+                _md_cell(sources.get("repository") or sources.get("package_source") or "N/A"),
+                _md_cell(dist),
+                _code_cell(sources.get("package_source")),
+                _code_cell(ver.get("latest_stable") or "unverified"),
+                _md_cell(tool.get("dependencies")),
+                _md_cell(tool.get("system_libraries")),
+                _md_cell(target_env),
+                _md_cell(_host_reqs(tool)),
+                _code_cell(inst.get("install_command") or f"Build {cf_ref}"),
+                _code_cell(inst.get("update_command") or "Rebuild container layer with new TOOL_VERSION"),
+                _code_cell(inst.get("uninstall_command") or "Remove container tool layer / SQLite record"),
+                _code_cell(exe.get("verification_command") or exe.get("entrypoint")),
+                _md_cell(lic_str),
+                f"`{vmeta.get('status')}` — {_md_cell(vmeta.get('notes'))}",
+            ]
+            proc_lines.append("| " + " | ".join(proc_row) + " |")
+
+            cuprum_exec = (
+                f"cuprum tool install {tid} --edition basic --execute"
+                if tid == "ovito"
+                else (
+                    "Manual vendor download (`https://www.saleae.com/downloads`)"
+                    if tid == "saleae_logic"
+                    else (inst.get("install_command") or f"cuprum tool install {tid} --execute")
+                )
+            )
+            exec_modes = ", ".join(exe.get("supported_modes", ["local"]))
+            cmd_row = [
+                f"`{tid}`",
+                _md_cell(tool["name"]),
+                _md_cell(cont.get("installation_method") or "unverified"),
+                _code_cell(cuprum_exec),
+                _code_cell(exe.get("verification_command")),
+                _code_cell(exe.get("entrypoint") or exe.get("verification_command")),
+                _code_cell(inst.get("update_command") or f"cuprum update {tid} --yes"),
+                _code_cell(inst.get("uninstall_command") or "Remove container layer / SQLite state"),
+                _md_cell(f"{exec_modes} ({cf_ref})"),
+            ]
+            cmd_lines.append("| " + " | ".join(cmd_row) + " |")
+            count += 1
+
+    PROCEDURES_PATH.write_text("\n".join(proc_lines) + "\n", encoding="utf-8")
+    COMMANDS_PATH.write_text("\n".join(cmd_lines) + "\n", encoding="utf-8")
+    return count, len(proc_lines)
+
+
+if __name__ == "__main__":
+    tools_written, lines_written = generate_docs()
+    print(f"Generated installation-procedures.md & installation-commands.md for {tools_written} tools ({lines_written} procedure lines).")

@@ -4,26 +4,21 @@
 
 | Component | Verification Method | Observed Status |
 |---|---|---|
-| JSON Schema Draft 2020-12 (`tool-registry.schema.json`) | `validate_registry.py` + `pytest` (`test_registry_schema.py`) | **Verified** — 11 categories, 138 unique tools, ANSYS/COMSOL excluded |
-| 15-Crate Rust Workspace (`core/rust/`) | `cargo test --workspace` (including `e2e_pipeline.rs`) | **Verified** — compiles with 0 warnings, all Rust unit & E2E tests pass |
+| JSON Schema Draft 2020-12 (`tool-registry.schema.json`, `tool.schema.json`) | `validate_registry.py` + `pytest` | **Verified** — 11 categories, 137 unique canonical tools (`ANSYS`, `COMSOL`, and host-managed `vscode_server` excluded), synchronized `installation-procedures.md` & `installation-commands.md`, zero `pip install` / `npm install` routes |
+| Rootless Podman & Buildah Tool Images (`environments/*/tools/*.Containerfile`) | Live `buildah bud --network=host` + offline `podman run --rm --cgroup-manager=cgroupfs --network=none --cap-drop=ALL --security-opt=no-new-privileges` in WSL2 Debian 13 | **Verified (30 of 32 previously partially-verified tools + `ovito-basic`)** — see `reports/dependency-audit/tool-installation-verification-report.md` |
+| Rust Core Workspace (`core/rust/`) | `cargo test --workspace` | **Verified** — compiles cleanly, OVITO edition/license workflow (`schema v7`), batch upgrade topological ordering & `:pre-update` rollback pass |
 | Python IPC Framing, Serialization & `CuprumClient` | `pytest` (`test_client_and_roundtrip.py`) | **Verified** with `MockRustTransport` |
 | OAuth2 Credential Store & Log Redaction | `pytest` (`test_auth_redaction.py`) | **Verified** |
 | Google Drive Sync Guards (Checksums, Retries, Conflicts, No Binaries) | `pytest` (`test_drive_sync.py`) | **Verified** with `MockDriveBackend` |
 | Simulation Footprint Analyzer & YAML Profiles | `pytest` (`test_footprint_analyzer.py`) | **Verified** |
 | Compute Router Confirmation Gate & Hybrid Workflow Validation | `pytest` (`test_colab_and_routing.py`) | **Verified** with `RoutingMockTransport` |
 | Google Colab CLI Adapter Lifecycle & Bootstrap Guards | `pytest` (`test_colab_and_routing.py`) | **Verified** with `MockColabCliRunner` |
-| Modular Category Containerfiles (`environments/*/Containerfile`) | `pytest` (`test_end_to_end_pipeline.py`) | **Verified** file presence, Debian base, and non-proprietary constraints |
 
-## Unverified / Pending Live Runtime Integrations
+## Honest Blockers & Externally Managed / Host-Only Software
 
-1. **Debian 13 Minimal WSL2 Distribution**: On the host inspected on 2026-12-13, `wsl -l -v` fails (`The system cannot find the path specified.`) and only `docker-desktop` is present in `HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss`. Live `configure-wsl.ps1` / `install.ps1` execution inside Debian 13 WSL2 has not been run yet.
-2. **Linux Unix Domain Socket (`cuprumd` at `/run/cuprum/cuprum.sock`)**: `serve_unix_socket` is gated with `#[cfg(unix)]` and `test_unix_socket_transport_if_supported` skipped on Windows; live Python-to-Rust UDS communication requires running `cuprumd` inside WSL2 Linux.
-3. **Live Podman & Buildah Container Builds**: `podman` and `buildah` are not installed on the Windows host; building and running the 9 `environments/*/Containerfile` images requires WSL2 Debian 13 with Podman/Buildah installed.
-4. **Live Google Drive OAuth2 HTTP Calls**: Tested against `MockDriveBackend`; live Google OAuth2 client ID/secret flow and Drive REST upload/download require user OAuth client credentials.
-5. **Live Google Colab CLI Execution**: Tested against `MockColabCliRunner`; live Colab runtime provisioning, GPU/TPU detection, and artifact transfer require an authenticated Google Colab CLI session.
-6. **Tool Upstream Version Tags & Binary Sizes**: `latest_stable` and `size.*_mb` fields in `electronics-tools.json` remain `null` (`requires_validation`) until measured inside live Debian/Podman containers.
-
-## Known Limitations
-
-- **PowerShell Scripts**: Syntax and structure were authored for Windows PowerShell 5.1+, but live execution (`install.ps1`, `configure-wsl.ps1`) is pending WSL2 Debian 13 availability on the host.
-- **Native Windows Python Shim**: The host's default `C:\Python314` shim is broken; local Windows tests run via Conda Python `3.11.18` (`D:\conda\envs\quantum-lab\python.exe`).
+1. **`openvaf` (`PARTIALLY VERIFIED`)**: Official `pascalkuthe/OpenVAF` tag `OpenVAF-v23.5.0` ships source-only archives requiring `llvm/Transforms/IPO/PassManagerBuilder.h` (removed after LLVM 16), whereas Debian 13 Trixie provides `llvm-17-dev` through `llvm-22-dev` (tested failing against `LLVM_VERSION_MAJOR=19`).
+2. **`pcb_tools` (`PARTIALLY VERIFIED`)**: Upstream `curtacircuitos/pcb-tools` `0.1.6` is PyPI-only without a Debian 13 APT or `conda-forge` package and is incompatible with Python 3.13 / NumPy 2.x (`CONFLICT-05`), while `pip install` is prohibited.
+3. **`devsim`, `cace`, `kikit`, `gerbonara`, `openhtf`, `litert`, `apache_tvm` (`requires_validation`)**: PyPI/source-only upstreams with no Debian 13 APT or `conda-forge` binary package available without prohibited `pip install`.
+4. **`saleae_logic` (`LICENSE RESTRICTED`)**: `Saleae Logic 2` is distributed as a free-of-charge proprietary binary (`https://www.saleae.com/downloads`) with `redistribution_allowed: false`; never bundled into OCI images, and live USB hardware probes cannot run in offline CI without physical Saleae hardware.
+5. **Host Remote-WSL (`vscode_server`)**: Removed from Cuprum's installable/updatable catalog (`138 -> 137`). VS Code manages its server automatically when connecting from Windows via the Remote-WSL extension.
+6. **Live Google Drive / Google Colab Network Integrations**: External API unit tests run offline via mocks; live OAuth2/Drive/Colab HTTP calls require user credentials.

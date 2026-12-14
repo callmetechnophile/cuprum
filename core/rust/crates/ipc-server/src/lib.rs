@@ -137,12 +137,12 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         return Duration::from_secs(secs.clamp(5, 3600)).max(base);
     }
     match req.operation.as_str() {
+        "update_all" => base.max(Duration::from_secs(1800)),
         "container_build"
         | "tool_install"
         | "tool_update"
         | "library_tool_install"
         | "update_tool"
-        | "update_all"
         | "update_check"
         | "start_job" => base.max(Duration::from_secs(600)),
         "backup_create"
@@ -2494,7 +2494,20 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
             let project = req.payload.get("project").and_then(|v| v.as_str());
-            match guard.library_tool_install(tool_id, req_ver, confirmed, project) {
+            let edition = req.payload.get("edition").and_then(|v| v.as_str());
+            let has_license = req
+                .payload
+                .get("has_license")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.library_tool_install_with_options(
+                tool_id,
+                req_ver,
+                confirmed,
+                project,
+                edition,
+                has_license,
+            ) {
                 Ok(summary) => {
                     IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default())
                 }
@@ -3038,8 +3051,18 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::Sqlite(_) => "SQLITE_ERROR",
         CoreError::Catalog(_) => "CATALOG_ERROR",
         CoreError::Discovery(_) => "DISCOVERY_ERROR",
-        CoreError::LibraryInstall(_) => "LIBRARY_INSTALL_ERROR",
-        CoreError::LibraryUpdate(_) => "LIBRARY_UPDATE_ERROR",
+        CoreError::LibraryInstall(e) => match e {
+            cuprum_core::InstallationError::EditionSelectionRequired { .. } => {
+                "EDITION_SELECTION_REQUIRED"
+            }
+            cuprum_core::InstallationError::LicenseRequired { .. } => "LICENSE_REQUIRED",
+            cuprum_core::InstallationError::Incompatible { .. } => "LIBRARY_INCOMPATIBLE",
+            _ => "LIBRARY_INSTALL_ERROR",
+        },
+        CoreError::LibraryUpdate(e) => match e {
+            cuprum_core::UpdateError::ConfirmationRequired => "CONFIRMATION_REQUIRED",
+            _ => "LIBRARY_UPDATE_ERROR",
+        },
         CoreError::LibraryRegistry(_) => "LIBRARY_REGISTRY_ERROR",
         CoreError::AdminConfig(e) => match e {
             cuprum_core::AdminConfigError::Validation { .. } => "ADMIN_VALIDATION_ERROR",

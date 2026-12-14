@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-13T17:03:47.294628+00:00",
+  "generated_at": "2026-12-14T18:36:45.602635+00:00",
   "repositories": {
     "devsim": {
       "id": "devsim",
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/devsim/devsim",
       "release_url": "https://github.com/devsim/devsim/releases",
-      "package_source": "pypi:devsim",
+      "package_source": "source:devsim/devsim",
       "official_website": "https://devsim.org",
       "prerelease_allowed": false
     },
@@ -15,7 +15,7 @@
       "discovery_adapter": "gitlab_releases",
       "repository": "https://gitlab.onelab.info/gmsh/gmsh",
       "release_url": "https://gitlab.onelab.info/gmsh/gmsh/-/releases",
-      "package_source": "apt:gmsh / pypi:gmsh",
+      "package_source": "apt:gmsh",
       "official_website": "https://gmsh.info",
       "prerelease_allowed": false
     },
@@ -24,7 +24,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/nschloe/meshio",
       "release_url": "https://github.com/nschloe/meshio/releases",
-      "package_source": "pypi:meshio",
+      "package_source": "apt:python3-meshio",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -33,7 +33,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/ElmerCSC/elmerfem",
       "release_url": "https://github.com/ElmerCSC/elmerfem/releases",
-      "package_source": "source/cmake",
+      "package_source": "source:ElmerCSC/elmerfem",
       "official_website": "https://www.elmerfem.org",
       "prerelease_allowed": false
     },
@@ -42,7 +42,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/idaholab/moose",
       "release_url": "https://github.com/idaholab/moose/releases",
-      "package_source": "source/conda",
+      "package_source": "conda:conda.software.inl.gov/public (moose)",
       "official_website": "https://mooseframework.inl.gov",
       "prerelease_allowed": false
     },
@@ -78,7 +78,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/Atomic-Simulation-Environment/ase",
       "release_url": "https://github.com/Atomic-Simulation-Environment/ase/releases",
-      "package_source": "pypi:ase",
+      "package_source": "apt:python3-ase",
       "official_website": "https://wiki.fysik.dtu.dk/ase/",
       "prerelease_allowed": false
     },
@@ -87,7 +87,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/ovito-org/ovito",
       "release_url": "https://github.com/ovito-org/ovito/releases",
-      "package_source": "pypi:ovito",
+      "package_source": "conda:conda.ovito.org (ovito-basic | ovito-pro)",
       "official_website": "https://www.ovito.org",
       "prerelease_allowed": false
     },
@@ -105,7 +105,7 @@
       "discovery_adapter": "gitlab_releases",
       "repository": "https://gitlab.com/gpaw/gpaw",
       "release_url": "https://gitlab.com/gpaw/gpaw/-/releases",
-      "package_source": "pypi:gpaw",
+      "package_source": "apt:gpaw",
       "official_website": "https://gpaw.readthedocs.io",
       "prerelease_allowed": false
     },
@@ -114,7 +114,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/openmm/openmm",
       "release_url": "https://github.com/openmm/openmm/releases",
-      "package_source": "pypi:openmm / conda-forge:openmm",
+      "package_source": "apt:python3-openmm",
       "official_website": "https://openmm.org",
       "prerelease_allowed": false
     },
@@ -123,7 +123,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/numpy/numpy",
       "release_url": "https://github.com/numpy/numpy/releases",
-      "package_source": "pypi:numpy",
+      "package_source": "apt:python3-numpy",
       "official_website": "https://numpy.org",
       "prerelease_allowed": false
     },
@@ -132,7 +132,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/scipy/scipy",
       "release_url": "https://github.com/scipy/scipy/releases",
-      "package_source": "pypi:scipy",
+      "package_source": "apt:python3-scipy",
       "official_website": "https://scipy.org",
       "prerelease_allowed": false
     },
@@ -141,7 +141,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/sympy/sympy",
       "release_url": "https://github.com/sympy/sympy/releases",
-      "package_source": "pypi:sympy",
+      "package_source": "apt:python3-sympy",
       "official_website": "https://www.sympy.org",
       "prerelease_allowed": false
     },
@@ -150,7 +150,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/jupyterlab/jupyterlab",
       "release_url": "https://github.com/jupyterlab/jupyterlab/releases",
-      "package_source": "pypi:jupyterlab",
+      "package_source": "apt:jupyterlab",
       "official_website": "https://jupyter.org",
       "prerelease_allowed": false
     },
@@ -177,7 +177,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/RTimothyEdwards/magic",
       "release_url": "https://github.com/RTimothyEdwards/magic/releases",
-      "package_source": "source/autotools",
+      "package_source": "source:RTimothyEdwards/magic",
       "official_website": "http://opencircuitdesign.com/magic/",
       "prerelease_allowed": false
     },
@@ -195,7 +195,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/RTimothyEdwards/netgen",
       "release_url": "https://github.com/RTimothyEdwards/netgen/releases",
-      "package_source": "source",
+      "package_source": "source:RTimothyEdwards/netgen",
       "official_website": "http://opencircuitdesign.com/netgen/",
       "prerelease_allowed": false
     },
@@ -204,7 +204,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/pascalkuthe/OpenVAF",
       "release_url": "https://github.com/pascalkuthe/OpenVAF/releases",
-      "package_source": "source/binary",
+      "package_source": "source:pascalkuthe/OpenVAF",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -213,7 +213,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/efabless/cace",
       "release_url": "https://github.com/efabless/cace/releases",
-      "package_source": "pypi:cace",
+      "package_source": "source:efabless/cace",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -249,7 +249,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/google/skywater-pdk",
       "release_url": "https://github.com/google/skywater-pdk/releases",
-      "package_source": "git/open_pdks/ciel",
+      "package_source": "git:chipfoundry/volare-prebuilt",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -258,7 +258,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/google/gf180mcu-pdk",
       "release_url": "https://github.com/google/gf180mcu-pdk/releases",
-      "package_source": "git/open_pdks/ciel",
+      "package_source": "git:chipfoundry/volare-prebuilt",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -267,7 +267,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/The-OpenROAD-Project/asap7",
       "release_url": "https://github.com/The-OpenROAD-Project/asap7/releases",
-      "package_source": "git",
+      "package_source": "git:The-OpenROAD-Project/asap7",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -276,7 +276,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts",
       "release_url": "https://github.com/The-OpenROAD-Project/OpenROAD-flow-scripts/releases",
-      "package_source": "git/docker",
+      "package_source": "oci:docker.io/openroad/orfs",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -312,7 +312,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/chipsalliance/Surelog",
       "release_url": "https://github.com/chipsalliance/Surelog/releases",
-      "package_source": "source/cmake",
+      "package_source": "conda-forge:surelog",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -321,7 +321,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/chipsalliance/verible",
       "release_url": "https://github.com/chipsalliance/verible/releases",
-      "package_source": "upstream release",
+      "package_source": "binary:chipsalliance/verible",
       "official_website": "https://chipsalliance.github.io/verible/",
       "prerelease_allowed": false
     },
@@ -330,7 +330,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/YosysHQ/sby",
       "release_url": "https://github.com/YosysHQ/sby/releases",
-      "package_source": "source/pip",
+      "package_source": "source:YosysHQ/sby",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -339,7 +339,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/Z3Prover/z3",
       "release_url": "https://github.com/Z3Prover/z3/releases",
-      "package_source": "apt:z3 / pypi:z3-solver",
+      "package_source": "apt:z3",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -348,7 +348,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/The-OpenROAD-Project/OpenSTA",
       "release_url": "https://github.com/The-OpenROAD-Project/OpenSTA/releases",
-      "package_source": "source/cmake",
+      "package_source": "source:The-OpenROAD-Project/OpenSTA",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -357,7 +357,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/The-OpenROAD-Project/OpenROAD",
       "release_url": "https://github.com/The-OpenROAD-Project/OpenROAD/releases",
-      "package_source": "source/upstream deb",
+      "package_source": "oci:docker.io/openroad/orfs",
       "official_website": "https://theopenroadproject.org",
       "prerelease_allowed": false
     },
@@ -366,7 +366,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/cocotb/cocotb",
       "release_url": "https://github.com/cocotb/cocotb/releases",
-      "package_source": "pypi:cocotb",
+      "package_source": "conda-forge:cocotb",
       "official_website": "https://www.cocotb.org",
       "prerelease_allowed": false
     },
@@ -402,7 +402,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/f4pga/prjxray",
       "release_url": "https://github.com/f4pga/prjxray/releases",
-      "package_source": "source",
+      "package_source": "conda-forge:prjxray-tools + f4pga/prjxray-db",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -420,7 +420,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/yaqwsx/KiKit",
       "release_url": "https://github.com/yaqwsx/KiKit/releases",
-      "package_source": "pypi:KiKit",
+      "package_source": "source:yaqwsx/KiKit",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -429,7 +429,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/devbisme/skidl",
       "release_url": "https://github.com/devbisme/skidl/releases",
-      "package_source": "pypi:skidl",
+      "package_source": "conda-forge:skidl",
       "official_website": "https://devbisme.github.io/skidl/",
       "prerelease_allowed": false
     },
@@ -438,7 +438,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/jaseg/gerbonara",
       "release_url": "https://github.com/jaseg/gerbonara/releases",
-      "package_source": "pypi:gerbonara",
+      "package_source": "source:jaseg/gerbonara",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -447,7 +447,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/Denvi/FlatCAM",
       "release_url": "https://github.com/Denvi/FlatCAM/releases",
-      "package_source": "source/pip",
+      "package_source": "conda-forge + bitbucket:jpcgt/flatcam",
       "official_website": "http://flatcam.org",
       "prerelease_allowed": false
     },
@@ -465,7 +465,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/thliebig/openEMS-Project",
       "release_url": "https://github.com/thliebig/openEMS-Project/releases",
-      "package_source": "apt:openems / source",
+      "package_source": "source:thliebig/openEMS-Project",
       "official_website": "https://www.openems.de",
       "prerelease_allowed": false
     },
@@ -474,7 +474,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/ra3xdh/qucs_s",
       "release_url": "https://github.com/ra3xdh/qucs_s/releases",
-      "package_source": "upstream deb / source",
+      "package_source": "binary:ra3xdh/qucs_s (AppImage)",
       "official_website": "https://ra3xdh.github.io",
       "prerelease_allowed": false
     },
@@ -483,7 +483,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/LibrePCB/LibrePCB",
       "release_url": "https://github.com/LibrePCB/LibrePCB/releases",
-      "package_source": "upstream binary / flatpak",
+      "package_source": "binary:LibrePCB/LibrePCB",
       "official_website": "https://librepcb.org",
       "prerelease_allowed": false
     },
@@ -492,7 +492,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/curtacircuitos/pcb-tools",
       "release_url": "https://github.com/curtacircuitos/pcb-tools/releases",
-      "package_source": "pypi:pcb-tools",
+      "package_source": "source:curtacircuitos/pcb-tools",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -555,7 +555,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/pyocd/pyOCD",
       "release_url": "https://github.com/pyocd/pyOCD/releases",
-      "package_source": "pypi:pyocd",
+      "package_source": "apt:python3-pyocd",
       "official_website": "https://pyocd.io",
       "prerelease_allowed": false
     },
@@ -573,7 +573,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/espressif/esp-idf",
       "release_url": "https://github.com/espressif/esp-idf/releases",
-      "package_source": "git + install.sh",
+      "package_source": "oci:docker.io/espressif/idf",
       "official_website": "https://idf.espressif.com",
       "prerelease_allowed": false
     },
@@ -582,7 +582,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/zephyrproject-rtos/zephyr",
       "release_url": "https://github.com/zephyrproject-rtos/zephyr/releases",
-      "package_source": "west",
+      "package_source": "oci:ghcr.io/zephyrproject-rtos/ci",
       "official_website": "https://www.zephyrproject.org",
       "prerelease_allowed": false
     },
@@ -591,7 +591,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/FreeRTOS/FreeRTOS-Kernel",
       "release_url": "https://github.com/FreeRTOS/FreeRTOS-Kernel/releases",
-      "package_source": "git",
+      "package_source": "git:FreeRTOS/FreeRTOS-Kernel",
       "official_website": "https://www.freertos.org",
       "prerelease_allowed": false
     },
@@ -600,7 +600,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/platformio/platformio-core",
       "release_url": "https://github.com/platformio/platformio-core/releases",
-      "package_source": "pypi:platformio",
+      "package_source": "conda-forge:platformio",
       "official_website": "https://platformio.org",
       "prerelease_allowed": false
     },
@@ -609,7 +609,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/zephyrproject-rtos/west",
       "release_url": "https://github.com/zephyrproject-rtos/west/releases",
-      "package_source": "pypi:west",
+      "package_source": "conda-forge:west",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -618,7 +618,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/espressif/esptool",
       "release_url": "https://github.com/espressif/esptool/releases",
-      "package_source": "pypi:esptool",
+      "package_source": "apt:esptool",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -645,7 +645,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/renode/renode",
       "release_url": "https://github.com/renode/renode/releases",
-      "package_source": "upstream deb / tarball",
+      "package_source": "binary:renode/renode",
       "official_website": "https://renode.io",
       "prerelease_allowed": false
     },
@@ -681,7 +681,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/rust-lang/rust",
       "release_url": "https://github.com/rust-lang/rust/releases",
-      "package_source": "rustup",
+      "package_source": "rustup:stable",
       "official_website": "https://www.rust-lang.org",
       "prerelease_allowed": false
     },
@@ -708,7 +708,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/nodejs/node",
       "release_url": "https://github.com/nodejs/node/releases",
-      "package_source": "apt:nodejs npm",
+      "package_source": "apt:nodejs",
       "official_website": "https://nodejs.org",
       "prerelease_allowed": false
     },
@@ -735,7 +735,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/mesonbuild/meson",
       "release_url": "https://github.com/mesonbuild/meson/releases",
-      "package_source": "apt:meson / pypi:meson",
+      "package_source": "apt:meson",
       "official_website": "https://mesonbuild.com/",
       "prerelease_allowed": false
     },
@@ -825,7 +825,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/google/openhtf",
       "release_url": "https://github.com/google/openhtf/releases",
-      "package_source": "pypi:openhtf",
+      "package_source": "source:google/openhtf",
       "official_website": "https://openhtf.com",
       "prerelease_allowed": false
     },
@@ -834,7 +834,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/pyvisa/pyvisa",
       "release_url": "https://github.com/pyvisa/pyvisa/releases",
-      "package_source": "pypi:pyvisa pyvisa-py",
+      "package_source": "apt:python3-pyvisa python3-pyvisa-py",
       "official_website": "https://pyvisa.readthedocs.io",
       "prerelease_allowed": false
     },
@@ -843,7 +843,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/pyserial/pyserial",
       "release_url": "https://github.com/pyserial/pyserial/releases",
-      "package_source": "pypi:pyserial",
+      "package_source": "apt:python3-serial",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -851,8 +851,8 @@
       "id": "saleae_logic",
       "discovery_adapter": "vendor_metadata",
       "repository": null,
-      "release_url": null,
-      "package_source": "external-download",
+      "release_url": "https://www.saleae.com/downloads",
+      "package_source": "https://www.saleae.com/downloads",
       "official_website": "https://www.saleae.com",
       "prerelease_allowed": false
     },
@@ -951,7 +951,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/scikit-rf/scikit-rf",
       "release_url": "https://github.com/scikit-rf/scikit-rf/releases",
-      "package_source": "pypi:scikit-rf",
+      "package_source": "conda-forge:scikit-rf",
       "official_website": "https://scikit-rf.org",
       "prerelease_allowed": false
     },
@@ -959,8 +959,8 @@
       "id": "python_sci_stack",
       "discovery_adapter": "package_metadata",
       "repository": null,
-      "release_url": "https://pypi.org/project/numpy/",
-      "package_source": "pypi:numpy scipy sympy matplotlib pandas",
+      "release_url": null,
+      "package_source": "apt:python3-numpy python3-scipy python3-sympy python3-matplotlib python3-pandas",
       "official_website": "https://scientific-python.org",
       "prerelease_allowed": false
     },
@@ -969,7 +969,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/pytorch/pytorch",
       "release_url": "https://github.com/pytorch/pytorch/releases",
-      "package_source": "pypi:torch",
+      "package_source": "apt:python3-torch",
       "official_website": "https://pytorch.org",
       "prerelease_allowed": false
     },
@@ -978,7 +978,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/microsoft/onnxruntime",
       "release_url": "https://github.com/microsoft/onnxruntime/releases",
-      "package_source": "pypi:onnxruntime",
+      "package_source": "apt:python3-onnxruntime",
       "official_website": "https://onnxruntime.ai",
       "prerelease_allowed": false
     },
@@ -987,7 +987,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/google-ai-edge/LiteRT",
       "release_url": "https://github.com/google-ai-edge/LiteRT/releases",
-      "package_source": "pypi:ai-edge-litert",
+      "package_source": "source:google-ai-edge/LiteRT",
       "official_website": "https://ai.google.dev/edge/litert",
       "prerelease_allowed": false
     },
@@ -996,7 +996,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/opencv/opencv",
       "release_url": "https://github.com/opencv/opencv/releases",
-      "package_source": "pypi:opencv-python-headless",
+      "package_source": "apt:python3-opencv",
       "official_website": "https://opencv.org",
       "prerelease_allowed": false
     },
@@ -1005,7 +1005,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/scikit-learn/scikit-learn",
       "release_url": "https://github.com/scikit-learn/scikit-learn/releases",
-      "package_source": "pypi:scikit-learn",
+      "package_source": "apt:python3-sklearn",
       "official_website": "https://scikit-learn.org",
       "prerelease_allowed": false
     },
@@ -1014,7 +1014,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/huggingface/transformers",
       "release_url": "https://github.com/huggingface/transformers/releases",
-      "package_source": "pypi:transformers",
+      "package_source": "conda-forge:transformers",
       "official_website": "https://huggingface.co/docs/transformers",
       "prerelease_allowed": false
     },
@@ -1023,7 +1023,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/apache/tvm",
       "release_url": "https://github.com/apache/tvm/releases",
-      "package_source": "source/pypi:apache-tvm",
+      "package_source": "source:apache/tvm",
       "official_website": "https://tvm.apache.org",
       "prerelease_allowed": false
     },
@@ -1032,7 +1032,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/ggml-org/llama.cpp",
       "release_url": "https://github.com/ggml-org/llama.cpp/releases",
-      "package_source": "source/cmake",
+      "package_source": "source:ggml-org/llama.cpp",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -1041,7 +1041,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/jax-ml/jax",
       "release_url": "https://github.com/jax-ml/jax/releases",
-      "package_source": "pypi:jax",
+      "package_source": "conda-forge:jax",
       "official_website": "https://docs.jax.dev",
       "prerelease_allowed": false
     },
@@ -1086,7 +1086,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/ansible/ansible",
       "release_url": "https://github.com/ansible/ansible/releases",
-      "package_source": "pypi:ansible-core / apt:ansible",
+      "package_source": "apt:ansible-core",
       "official_website": "https://www.ansible.com",
       "prerelease_allowed": false
     },
@@ -1095,7 +1095,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/opentofu/opentofu",
       "release_url": "https://github.com/opentofu/opentofu/releases",
-      "package_source": "upstream deb / binary",
+      "package_source": "binary:opentofu/opentofu (.deb)",
       "official_website": "https://opentofu.org",
       "prerelease_allowed": false
     },
@@ -1104,7 +1104,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/k3s-io/k3s",
       "release_url": "https://github.com/k3s-io/k3s/releases",
-      "package_source": "upstream binary",
+      "package_source": "binary:k3s-io/k3s",
       "official_website": "https://k3s.io",
       "prerelease_allowed": false
     },
@@ -1122,7 +1122,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/grafana/grafana",
       "release_url": "https://github.com/grafana/grafana/releases",
-      "package_source": "upstream deb",
+      "package_source": "binary:dl.grafana.com (.deb)",
       "official_website": "https://grafana.com",
       "prerelease_allowed": false
     },
@@ -1142,15 +1142,6 @@
       "release_url": "https://github.com/neovim/neovim/releases",
       "package_source": "apt:neovim",
       "official_website": "https://neovim.io",
-      "prerelease_allowed": false
-    },
-    "vscode_server": {
-      "id": "vscode_server",
-      "discovery_adapter": "vendor_metadata",
-      "repository": null,
-      "release_url": null,
-      "package_source": "Microsoft official installer",
-      "official_website": "https://code.visualstudio.com",
       "prerelease_allowed": false
     },
     "pandoc": {
@@ -1176,7 +1167,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/typst/typst",
       "release_url": "https://github.com/typst/typst/releases",
-      "package_source": "cargo:typst-cli / upstream release",
+      "package_source": "binary:typst/typst",
       "official_website": "https://typst.app",
       "prerelease_allowed": false
     },
@@ -1194,7 +1185,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/mermaid-js/mermaid-cli",
       "release_url": "https://github.com/mermaid-js/mermaid-cli/releases",
-      "package_source": "npm:@mermaid-js/mermaid-cli",
+      "package_source": "oci:ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -1230,7 +1221,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/duckdb/duckdb",
       "release_url": "https://github.com/duckdb/duckdb/releases",
-      "package_source": "pypi:duckdb / upstream cli",
+      "package_source": "conda-forge:python-duckdb",
       "official_website": "https://duckdb.org",
       "prerelease_allowed": false
     },
@@ -1239,7 +1230,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/treeverse/dvc",
       "release_url": "https://github.com/treeverse/dvc/releases",
-      "package_source": "pypi:dvc",
+      "package_source": "conda-forge:dvc",
       "official_website": "https://dvc.org",
       "prerelease_allowed": false
     }

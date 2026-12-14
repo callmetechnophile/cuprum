@@ -30,7 +30,7 @@
 - **Finding:** Transitive protobuf lower bounds differ across instrumentation (cuprum-instrumentation) and ML (cuprum-aiml).
 - **Resolution:** Per-pod Container/venv isolation prevents protobuf cross-contamination.
 
-## CONFLICT-07 (MEDIUM) — saleae_logic, vscode_server, ovito, ansys, comsol
+## CONFLICT-07 (MEDIUM) — saleae_logic, ovito_pro, ansys, comsol
 - **Packages:** proprietary
-- **Finding:** Commercial/proprietary EULAs prohibit automated bundling or redistribution inside Cuprum container images.
-- **Resolution:** Classify as LICENSE RESTRICTED / externally managed; never auto-install or bundle into Podman layers.
+- **Finding:** Commercial/proprietary EULAs prohibit automated bundling or redistribution inside Cuprum container images (`Saleae Logic 2` free-of-charge proprietary binary; optional `OVITO Pro` commercial licensed edition; externally managed `ANSYS` and `COMSOL`). Note: `OVITO Basic` (MIT) is distributable via `https://conda.ovito.org`, and `vscode_server` was removed because VS Code Desktop Remote - WSL manages it automatically.
+- **Resolution:** Classify `saleae_logic` as `LICENSE RESTRICTED` / vendor download only, enforce edition/license confirmation on `ovito`, and exclude `vscode_server`, `ansys`, and `comsol` from automated installs.

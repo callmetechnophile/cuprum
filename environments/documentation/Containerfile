@@ -2,14 +2,17 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.category="documentation_data" org.cuprum.image="cuprum-docs"
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV MAMBA_ROOT_PREFIX=/opt/cuprum/conda
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pandoc texlive-latex-recommended graphviz libreoffice-nogui \
-    sqlite3 libsqlite3-dev postgresql-client nodejs npm python3 python3-pip python3-venv ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    sqlite3 libsqlite3-dev postgresql-client python3 curl bzip2 ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 -o /usr/local/bin/micromamba \
+    && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /usr/local/bin/micromamba" | sha256sum -c - \
+    && chmod +x /usr/local/bin/micromamba \
+    && micromamba create -y -n cuprum -c conda-forge python-duckdb=2.0.1 dvc=3.67.1 \
+    && micromamba clean -a -y
 
-ENV VIRTUAL_ENV=/opt/cuprum/venv
-ENV PATH="/opt/cuprum/venv/bin:$PATH"
-RUN python3 -m venv /opt/cuprum/venv && /opt/cuprum/venv/bin/pip install --no-cache-dir \
-    duckdb==2.0.1 dvc==3.67.1
-
+# Typst uses an upstream release tarball Containerfile; Mermaid CLI uses the official upstream OCI image (no npm).
+ENV PATH="/opt/cuprum/conda/envs/cuprum/bin:$PATH"
 WORKDIR /workspace

@@ -453,7 +453,44 @@
               "type": ["string", "null"]
             }
           }
+        },
+        "editions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/toolEdition"
+          }
         }
+      }
+    },
+    "toolEdition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "label",
+        "is_default",
+        "requires_license",
+        "license",
+        "redistribution_allowed",
+        "install_command"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string", "minLength": 1 },
+        "description": { "type": ["string", "null"] },
+        "is_default": { "type": "boolean" },
+        "requires_license": { "type": "boolean" },
+        "license": { "type": "string", "minLength": 1 },
+        "redistribution_allowed": { "type": "boolean" },
+        "package_name": { "type": ["string", "null"] },
+        "install_command": { "type": "string", "minLength": 1 },
+        "update_command": { "type": ["string", "null"] },
+        "uninstall_command": { "type": ["string", "null"] },
+        "verification_command": { "type": ["string", "null"] },
+        "license_prompt": { "type": ["string", "null"] },
+        "denied_message": { "type": ["string", "null"] },
+        "sales_url": { "type": ["string", "null"], "format": "uri" },
+        "faq_url": { "type": ["string", "null"], "format": "uri" }
       }
     }
   }

@@ -1,6 +1,6 @@
 # Canonical Tool Registry & JSON Schemas
 
-Cuprum maintains structured, schema-validated registry manifests under `registry/` alongside authoritative SQLite tables (`schema_migrations` version `4`).
+Cuprum maintains structured, schema-validated registry manifests under `registry/` alongside authoritative SQLite tables (`schema_migrations` version `7`).
 
 ## Schemas (JSON Schema Draft 2020-12)
 
@@ -12,14 +12,14 @@ Cuprum maintains structured, schema-validated registry manifests under `registry
 
 Generated deterministically from `registry/data/` by `registry/validation/export_tool_catalog.py`:
 
-- `registry/catalog/tools.json`: 138 unique canonical tool records across 11 engineering categories (excluding externally managed `ANSYS` and `COMSOL`). Multi-category tools such as `verilator`, `iverilog`, and `git` have one canonical `id` and list all applicable category IDs.
+- `registry/catalog/tools.json`: 137 unique canonical tool records across 11 engineering categories (excluding externally managed `ANSYS`, `COMSOL`, and host-managed `vscode_server`). Multi-category tools such as `verilator`, `iverilog`, and `git` have one canonical `id` and list all applicable category IDs.
 - `registry/catalog/categories.json`: The 11 categories mapped to category container images (`cuprum-tcad`, `cuprum-icdesign`, `cuprum-fpga`, etc.).
 - `registry/catalog/repositories.json`: Per-tool upstream discovery adapter selection (`github_releases`, `gitlab_releases`, `package_metadata`, `vendor_metadata`, `git_tags`, `none`) and prerelease policy.
 - `registry/catalog/dependencies.json`: Directed tool dependency graph.
 
-## Authoritative SQLite Tables (Schema v4)
+## Authoritative SQLite Tables (Schema v7)
 
-- `tool_installations`: Authoritative local installed version, approved version, container image, and digest.
+- `tool_installations`: Authoritative local installed version, approved version, `installed_edition` (e.g., OVITO `basic` vs `pro`), container image, and digest.
 - `tool_version_state`: Latest discovered upstream version, HTTP conditional validators (`etag`, `last_modified`), `update_available`, `check_status`, `ignored_version`, and `deferred_until`.
 - `version_discovery_runs`: Run history log of discovery cycles (`timer`, `manual`, `systemd-timer`).
 - `tool_update_history`: Audit trail of confirmed tool installations and upgrades (including `failed_preserved_prior`).

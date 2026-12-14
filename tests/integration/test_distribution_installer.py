@@ -474,7 +474,7 @@ def test_cli_standalone_commands_bare_version_status_doctor_update_uninstall(tmp
             return json.loads(out)
 
         bare = run_cli()
-        assert bare["tools_loaded"] == 138
+        assert bare["tools_loaded"] == 137
         assert bare["application"]["application"] == "cuprum"
 
         ver = run_cli("version")
@@ -483,7 +483,7 @@ def test_cli_standalone_commands_bare_version_status_doctor_update_uninstall(tmp
         assert ver["tool_discovery_interval_days"] == 14
 
         status = run_cli("status")
-        assert status["tools_loaded"] == 138
+        assert status["tools_loaded"] == 137
 
         doc = run_cli("doctor")
         assert doc["daemon_connected"] is True

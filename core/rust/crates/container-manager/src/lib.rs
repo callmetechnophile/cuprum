@@ -597,19 +597,109 @@ impl ContainerManager {
         context_dir: &Path,
         timeout: Duration,
     ) -> Result<(Vec<String>, ProcessExecutionResult), ContainerError> {
+        self.build_image_with_buildah_args(category_image, containerfile, context_dir, &[], timeout)
+    }
+
+    pub fn build_image_with_buildah_args(
+        &self,
+        image_or_category: &str,
+        containerfile: &Path,
+        context_dir: &Path,
+        build_args: &[(&str, &str)],
+        timeout: Duration,
+    ) -> Result<(Vec<String>, ProcessExecutionResult), ContainerError> {
         let warnings = validate_containerfile(containerfile)?;
-        let args = vec![
+        let image_ref = if image_or_category.contains('/') || image_or_category.contains(':') {
+            image_or_category.to_string()
+        } else {
+            format!("localhost/{image_or_category}:latest")
+        };
+        let mut args = vec![
             "bud".to_string(),
             "--layers".to_string(),
             "--pull=ifnewer".to_string(),
+            "--network=host".to_string(),
+        ];
+        for (k, v) in build_args {
+            args.push("--build-arg".to_string());
+            args.push(format!("{k}={v}"));
+        }
+        args.extend([
             "-f".to_string(),
             containerfile.display().to_string(),
             "-t".to_string(),
-            format!("localhost/{category_image}:latest"),
+            image_ref,
             context_dir.display().to_string(),
-        ];
+        ]);
         let res = execute_command_with_timeout("buildah", &args, Some(context_dir), &[], timeout)?;
         Ok((warnings, res))
+    }
+
+    pub fn snapshot_image_tag(source_ref: &str, backup_ref: &str) -> Result<bool, ContainerError> {
+        let exists = execute_command_with_timeout(
+            "podman",
+            &[
+                "image".to_string(),
+                "exists".to_string(),
+                source_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )?;
+        if exists.exit_code != 0 {
+            return Ok(false);
+        }
+        let tagged = execute_command_with_timeout(
+            "podman",
+            &[
+                "tag".to_string(),
+                source_ref.to_string(),
+                backup_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )?;
+        if tagged.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(
+                format!("podman tag {source_ref} {backup_ref}"),
+                tagged.stderr,
+            ));
+        }
+        Ok(true)
+    }
+
+    pub fn restore_image_tag(backup_ref: &str, target_ref: &str) -> Result<(), ContainerError> {
+        let tagged = execute_command_with_timeout(
+            "podman",
+            &[
+                "tag".to_string(),
+                backup_ref.to_string(),
+                target_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )?;
+        Self::remove_image_tag(backup_ref);
+        if tagged.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(
+                format!("podman tag {backup_ref} {target_ref}"),
+                tagged.stderr,
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn remove_image_tag(tag_ref: &str) {
+        let _ = execute_command_with_timeout(
+            "podman",
+            &["rmi".to_string(), "-f".to_string(), tag_ref.to_string()],
+            None,
+            &[],
+            Duration::from_secs(15),
+        );
     }
 
     pub fn track_installed_tool(&mut self, category_image: &str, tool_id: &str) {
@@ -826,8 +916,14 @@ impl ContainerManager {
             .lines()
             .chain(res.stderr.lines())
             .map(str::trim)
-            .find(|l| !l.is_empty())
-            .map(|l| l.chars().take(96).collect::<String>());
+            .find(|l| {
+                !l.is_empty()
+                    && !l.contains("cgroupv2 manager")
+                    && !l.contains("using systemd, you may need")
+                    && !l.contains("enable lingering with")
+                    && !l.contains("Falling back to --cgroup-manager")
+            })
+            .map(|l| l.chars().take(120).collect::<String>());
         Ok(line)
     }
 
@@ -846,7 +942,44 @@ impl ContainerManager {
     }
 
     pub fn resolve_containerfile_for_category(repo_root: &Path, category_image: &str) -> PathBuf {
-        let folder = match category_image {
+        let folder = Self::folder_for_category(category_image);
+        repo_root
+            .join("environments")
+            .join(folder)
+            .join("Containerfile")
+    }
+
+    pub fn resolve_containerfile_for_tool(
+        repo_root: &Path,
+        category_image: &str,
+        tool_id: &str,
+    ) -> (PathBuf, bool) {
+        let folder = Self::folder_for_category(category_image);
+        let per_tool = repo_root
+            .join("environments")
+            .join(folder)
+            .join("tools")
+            .join(format!("{tool_id}.Containerfile"));
+        if per_tool.is_file() {
+            (per_tool, true)
+        } else {
+            (
+                repo_root
+                    .join("environments")
+                    .join(folder)
+                    .join("Containerfile"),
+                false,
+            )
+        }
+    }
+
+    fn folder_for_category(category_image: &str) -> &'static str {
+        match category_image
+            .trim_start_matches("localhost/")
+            .split(':')
+            .next()
+            .unwrap_or("")
+        {
             "cuprum-tcad" => "tcad",
             "cuprum-icdesign" => "icdesign",
             "cuprum-fpga" => "fpga",
@@ -858,11 +991,7 @@ impl ContainerManager {
             "cuprum-aiml" => "aiml",
             "cuprum-infra" => "infrastructure_devops",
             _ => "documentation",
-        };
-        repo_root
-            .join("environments")
-            .join(folder)
-            .join("Containerfile")
+        }
     }
 
     pub fn render_storage_conf(

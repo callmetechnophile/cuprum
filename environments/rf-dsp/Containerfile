@@ -2,14 +2,16 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.category="rf_dsp" org.cuprum.image="cuprum-rf-dsp"
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV MAMBA_ROOT_PREFIX=/opt/cuprum/conda
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gnuradio gqrx-sdr soapysdr-tools libsoapysdr-dev gr-osmosdr libliquid-dev octave \
-    python3 python3-pip python3-venv ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    python3 python3-numpy python3-scipy python3-sympy python3-matplotlib python3-pandas curl bzip2 ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 -o /usr/local/bin/micromamba \
+    && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /usr/local/bin/micromamba" | sha256sum -c - \
+    && chmod +x /usr/local/bin/micromamba \
+    && micromamba create -y -n cuprum -c conda-forge scikit-rf=2.3.0 \
+    && micromamba clean -a -y
 
-ENV VIRTUAL_ENV=/opt/cuprum/venv
-ENV PATH="/opt/cuprum/venv/bin:$PATH"
-RUN python3 -m venv /opt/cuprum/venv && /opt/cuprum/venv/bin/pip install --no-cache-dir \
-    numpy==2.5.5 scipy==1.18.1 sympy==1.14.0 matplotlib==3.11.2 pandas==3.1.2 scikit-rf==2.3.0
-
+ENV PATH="/opt/cuprum/conda/envs/cuprum/bin:$PATH"
 WORKDIR /workspace
