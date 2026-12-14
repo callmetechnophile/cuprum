@@ -111,6 +111,7 @@ dependencies = [
 name = "container-manager"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "registry-engine",
  "serde",
  "serde_json",
