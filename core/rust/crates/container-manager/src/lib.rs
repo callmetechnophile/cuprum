@@ -73,18 +73,31 @@ pub struct ProcessExecutionResult {
 pub const MAX_PIPE_CAPTURE_BYTES: usize = 16 * 1024 * 1024;
 
 #[cfg(unix)]
-fn terminate_process_tree(pid: u32) {
-    let pgid_arg = format!("-{pid}");
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &pgid_arg])
-        .status();
-    let _ = Command::new("kill")
-        .args(["-KILL", &pid.to_string()])
-        .status();
+fn send_unix_signal(pid: u32, signal: libc::c_int) -> bool {
+    if pid == 0 || pid > i32::MAX as u32 {
+        return false;
+    }
+    let raw_pid = pid as libc::pid_t;
+    let pgid = -raw_pid;
+    // SAFETY: `raw_pid` is strictly positive (1..=i32::MAX), so `pgid` targets only that process
+    // group and never special values `0` or `-1`.
+    let pg_ok = unsafe { libc::kill(pgid, signal) == 0 };
+    if pg_ok {
+        return true;
+    }
+    // SAFETY: `raw_pid` is a validated positive PID.
+    unsafe { libc::kill(raw_pid, signal) == 0 }
 }
 
+/// Immediately terminates `pid` (and its process group on Unix, or `/T /F` tree on Windows).
+#[cfg(unix)]
+pub fn terminate_process_tree(pid: u32) {
+    let _ = send_unix_signal(pid, libc::SIGKILL);
+}
+
+/// Immediately terminates `pid` and its child process tree on Windows.
 #[cfg(windows)]
-fn terminate_process_tree(pid: u32) {
+pub fn terminate_process_tree(pid: u32) {
     let _ = Command::new("taskkill")
         .args(["/PID", &pid.to_string(), "/T", "/F"])
         .stdout(Stdio::null())
@@ -718,12 +731,11 @@ impl ContainerManager {
                 Err(_) => return false,
             }
         }
-        Command::new("kill")
-            .args(["-0", &pid.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
+        if pid == 0 || pid > i32::MAX as u32 {
+            return false;
+        }
+        // SAFETY: `pid` is in `1..=i32::MAX` and signal `0` performs an existence check only.
+        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
     }
 
     pub fn terminate_pid(pid: u32) -> Result<(), ContainerError> {
@@ -735,24 +747,8 @@ impl ContainerManager {
     pub fn terminate_pid_with_grace(pid: u32, grace: Duration) -> Result<(), ContainerError> {
         #[cfg(unix)]
         {
-            let pgid_arg = format!("-{pid}");
-            let pg_ok = Command::new("kill")
-                .args(["-TERM", "--", &pgid_arg])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|s| s.success());
-            let pid_ok = if !pg_ok {
-                Command::new("kill")
-                    .args(["-TERM", &pid.to_string()])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .is_ok_and(|s| s.success())
-            } else {
-                true
-            };
-            if !pid_ok && !Self::is_pid_alive_non_zombie(pid) {
+            let signalled = send_unix_signal(pid, libc::SIGTERM);
+            if !signalled && !Self::is_pid_alive_non_zombie(pid) {
                 return Ok(());
             }
             let start = Instant::now();

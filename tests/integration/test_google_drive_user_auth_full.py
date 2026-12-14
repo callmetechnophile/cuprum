@@ -254,9 +254,21 @@ def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_
     if os.name == "nt" and not cuprumd_bin.exists():
         pytest.fail(f"Missing {cuprumd_bin}")
     if os.name != "nt":
-        cuprumd_bin = Path("/usr/local/bin/cuprumd")
-        if not cuprumd_bin.exists():
+        target_dir = os.environ.get("CARGO_TARGET_DIR")
+        cands = [
+            cuprumd_bin,
+            ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
+            Path("/usr/local/bin/cuprumd"),
+        ]
+        if target_dir:
+            cands.insert(0, Path(target_dir) / "debug" / "cuprumd")
+        which = shutil.which("cuprumd")
+        if which:
+            cands.append(Path(which))
+        found = next((p for p in cands if p.exists()), None)
+        if found is None:
             pytest.skip("Linux cuprumd binary not present")
+        cuprumd_bin = found
 
     db_path = tmp_path / "cuprum_drive_test.db"
     proc, endpoint = _spawn_cuprumd_for_drive_test(db_path) if os.name == "nt" else (None, "")
@@ -278,19 +290,19 @@ def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_
         transport: Any = (
             WindowsNamedPipeTransport(endpoint) if os.name == "nt" else UnixSocketTransport(endpoint)
         )
-        cuprum_bin = (
-            ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum.exe"
-            if os.name == "nt"
-            else next(
-                p
-                for p in (
-                    Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprum"),
-                    Path("/usr/local/bin/cuprum"),
-                    ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum",
-                )
-                if p.exists()
-            )
-        )
+        if os.name == "nt":
+            cuprum_bin = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum.exe"
+        else:
+            cuprum_cands = [
+                cuprumd_bin.parent / "cuprum",
+                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum",
+                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprum"),
+                Path("/usr/local/bin/cuprum"),
+            ]
+            which_cli = shutil.which("cuprum")
+            if which_cli:
+                cuprum_cands.append(Path(which_cli))
+            cuprum_bin = next(p for p in cuprum_cands if p.exists())
         adapter = DriveAdapter(
             backend=backend,
             credential_store=cred_store,

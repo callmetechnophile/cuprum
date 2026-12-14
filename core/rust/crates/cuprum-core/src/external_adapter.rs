@@ -7,6 +7,7 @@
 //! updates authoritative SQLite state and records redacted activity events.
 
 use crate::drive::ensure_no_secret_fields;
+use container_manager::terminate_process_tree;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -16,24 +17,6 @@ use thiserror::Error;
 use uuid::Uuid;
 
 const MAX_ADAPTER_CAPTURE_BYTES: usize = 8 * 1024 * 1024;
-
-#[cfg(unix)]
-fn kill_adapter_process_tree(pid: u32) {
-    let pgid = format!("-{pid}");
-    let _ = Command::new("kill").args(["-KILL", "--", &pgid]).status();
-    let _ = Command::new("kill")
-        .args(["-KILL", &pid.to_string()])
-        .status();
-}
-
-#[cfg(windows)]
-fn kill_adapter_process_tree(pid: u32) {
-    let _ = Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
 
 fn spawn_adapter_reader<R: Read + Send + 'static>(
     pipe: Option<R>,
@@ -232,7 +215,7 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
                 }
                 Ok(None) => {
                     if std::time::Instant::now() >= deadline {
-                        kill_adapter_process_tree(pid);
+                        terminate_process_tree(pid);
                         let _ = child.kill();
                         let _ = child.wait();
                         let _ = out_handle.join();
@@ -245,7 +228,7 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
                     std::thread::sleep(Duration::from_millis(15));
                 }
                 Err(e) => {
-                    kill_adapter_process_tree(pid);
+                    terminate_process_tree(pid);
                     let _ = child.kill();
                     let _ = child.wait();
                     let _ = out_handle.join();

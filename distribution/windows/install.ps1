@@ -153,7 +153,20 @@ function Verify-SignedManifestAndArchive {
         throw "SECURITY ERROR: Artifact filename '$actualFile' does not match authenticated manifest '$($artEntry.filename)'."
     }
 
-    $actualSha = (Get-FileHash -Path $ArtifactPath -Algorithm SHA256).Hash.ToLower()
+    $sha256Hasher = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $artifactStream = [System.IO.File]::OpenRead($ArtifactPath)
+        try {
+            $hashBytes = $sha256Hasher.ComputeHash($artifactStream)
+        }
+        finally {
+            $artifactStream.Dispose()
+        }
+    }
+    finally {
+        $sha256Hasher.Dispose()
+    }
+    $actualSha = ([System.BitConverter]::ToString($hashBytes) -replace "-", "").ToLower()
     $expectedSha = ([string]$artEntry.sha256).ToLower()
     if ($actualSha -ne $expectedSha) {
         throw "SECURITY ERROR: SHA-256 mismatch for '$actualFile' (expected $expectedSha, got $actualSha)."
