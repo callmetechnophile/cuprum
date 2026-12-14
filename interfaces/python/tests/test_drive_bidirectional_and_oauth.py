@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import shutil
 import sys
 import time
 import urllib.parse
@@ -68,7 +70,10 @@ def test_pkce_oauth_exchange_refresh_revoke_and_dpapi_store(tmp_path: Path) -> N
     assert refreshed.access_token == "refreshed-access-789"
     flow.revoke_token(refreshed.access_token)
 
-    dpapi_store = WindowsDpapiCredentialStore(tmp_path / "dpapi")
+    dpapi_store = WindowsDpapiCredentialStore(
+        tmp_path / "dpapi",
+        allow_linux_file_fallback=(os.name != "nt" and not shutil.which("powershell.exe")),
+    )
     dpapi_store.save_token("default", refreshed)
     loaded = dpapi_store.load_token("default")
     assert loaded is not None and loaded.access_token == "refreshed-access-789"

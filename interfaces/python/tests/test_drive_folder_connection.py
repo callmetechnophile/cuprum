@@ -301,22 +301,27 @@ def test_rust_cli_drive_status_via_ipc(tmp_path: Path) -> None:
         ep_flag = ["--pipe", endpoint]
         ep_env = "CUPRUM_WINDOWS_PIPE"
     else:
-        cuprumd_bin = next(
-            p
-            for p in (
-                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
-                Path("/usr/local/bin/cuprumd"),
-            )
-            if p.exists()
-        )
-        cuprum_bin = next(
-            p
-            for p in (
-                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprum"),
-                Path("/usr/local/bin/cuprum"),
-            )
-            if p.exists()
-        )
+        import shutil
+
+        def _find_linux_bin(name: str) -> Path:
+            target_dir = os.environ.get("CARGO_TARGET_DIR")
+            cands: list[Path] = [
+                repo_root / "core" / "rust" / "target" / "debug" / name,
+                repo_root / "core" / "rust" / "target" / "release" / name,
+                Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
+                Path("/mnt/d/Packages/cargo-target-linux/debug") / name,
+                Path("/usr/local/bin") / name,
+            ]
+            if target_dir:
+                cands.insert(0, Path(target_dir) / "debug" / name)
+                cands.insert(1, Path(target_dir) / "release" / name)
+            which = shutil.which(name)
+            if which:
+                cands.append(Path(which))
+            return next(p for p in cands if p.exists())
+
+        cuprumd_bin = _find_linux_bin("cuprumd")
+        cuprum_bin = _find_linux_bin("cuprum")
         endpoint = str(tmp_path / "cuprum_drv_cli.sock")
         ep_flag = ["--socket", endpoint]
         ep_env = "CUPRUM_SOCKET_PATH"
