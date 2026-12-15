@@ -466,6 +466,7 @@ dependencies = [
  "environment-engine",
  "execution-policy",
  "jiff",
+ "libc",
  "registry-engine",
  "result-manager",
  "scheduler-engine",
