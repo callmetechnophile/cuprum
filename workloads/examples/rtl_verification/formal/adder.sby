@@ -10,5 +10,5 @@ read -formal -sv adder.v formal_top.sv
 prep -top formal_top
 
 [files]
-../rtl/adder.v
+adder.v
 formal_top.sv
