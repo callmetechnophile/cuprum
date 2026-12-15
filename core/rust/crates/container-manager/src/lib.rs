@@ -286,6 +286,50 @@ pub fn terminate_process_tree(pid: u32) {
     let _ = send_unix_signal(pid, libc::SIGKILL);
 }
 
+#[cfg(unix)]
+fn wait_for_process_group_quiesce(pgid: u32, max_wait: Duration) {
+    if pgid == 0 || pgid > i32::MAX as u32 {
+        return;
+    }
+    let deadline = Instant::now() + max_wait;
+    let pgid_i32 = pgid as i32;
+    loop {
+        let mut any_live = false;
+        if let Ok(entries) = std::fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let Some(name_str) = name.to_str() else {
+                    continue;
+                };
+                if !name_str.bytes().all(|b| b.is_ascii_digit()) {
+                    continue;
+                }
+                if let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) {
+                    if let Some(rparen) = stat.rfind(')') {
+                        let fields: Vec<&str> = stat[rparen + 1..].split_whitespace().collect();
+                        // fields[0]=state, fields[2]=pgrp
+                        if fields.len() >= 3 {
+                            let state = fields[0].chars().next().unwrap_or('?');
+                            let pgrp = fields[2].parse::<i32>().unwrap_or(0);
+                            if pgrp == pgid_i32 && !matches!(state, 'Z' | 'X') {
+                                any_live = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            any_live = unsafe { libc::kill(-pgid_i32, 0) } == 0;
+        }
+        if !any_live || Instant::now() >= deadline {
+            break;
+        }
+        let _ = unsafe { libc::kill(-pgid_i32, libc::SIGKILL) };
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Immediately terminates `pid` and its child process tree on Windows.
 #[cfg(windows)]
 pub fn terminate_process_tree(pid: u32) {
@@ -477,6 +521,8 @@ where
             terminate_process_tree(pid);
             let _ = child.kill();
             let _ = child.wait();
+            #[cfg(unix)]
+            wait_for_process_group_quiesce(pid, Duration::from_millis(500));
             let _ = out_handle.join();
             let _ = err_handle.join();
             return Err(ContainerError::Cancelled);
@@ -490,6 +536,7 @@ where
                 #[cfg(unix)]
                 if ContainerManager::is_process_group_alive(pid) {
                     terminate_process_tree(pid);
+                    wait_for_process_group_quiesce(pid, Duration::from_millis(500));
                 }
                 let stdout_buf = out_handle.join().unwrap_or_default();
                 let stderr_buf = err_handle.join().unwrap_or_default();
@@ -507,6 +554,8 @@ where
                     terminate_process_tree(pid);
                     let _ = child.kill();
                     let _ = child.wait();
+                    #[cfg(unix)]
+                    wait_for_process_group_quiesce(pid, Duration::from_millis(500));
                     let _ = out_handle.join();
                     let _ = err_handle.join();
                     return Err(ContainerError::Timeout(timeout.as_secs()));

@@ -743,7 +743,7 @@ def test_windows_launcher_forwards_flags_quotes_unicode_and_metacharacters(tmp_p
         ],
         env=env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     assert res.returncode == 0, res.stderr
@@ -758,6 +758,7 @@ def test_windows_launcher_forwards_flags_quotes_unicode_and_metacharacters(tmp_p
     # Also validate WslProvisioner.ps1 Format-CuprumWslHostArg & ConvertTo-CuprumWslPath
     wsl_prov = ROOT_DIR / "installer" / "windows" / "WslProvisioner.ps1"
     ps_check = (
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
         f". '{wsl_prov}'; "
         "$q = Format-CuprumWslHostArg \"it's `\"quoted`\" `$HOME\"; "
         "$w = ConvertTo-CuprumWslPath 'D:\\Projects\\My Sim (v1)'; "
@@ -766,7 +767,7 @@ def test_windows_launcher_forwards_flags_quotes_unicode_and_metacharacters(tmp_p
     prov_res = subprocess.run(
         ["powershell", "-NoProfile", "-Command", ps_check],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
     )
     assert prov_res.returncode == 0, prov_res.stderr

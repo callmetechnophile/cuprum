@@ -102,6 +102,7 @@ $cmdLines.Add('fi')
 $cmdLf = ($cmdLines -join "`n")
 $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($cmdLf))
 if ($env:CUPRUM_LAUNCHER_DRY_RUN -eq "1") {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     $payload = @{
         distro = $DistroName
         args = $CuprumArgs

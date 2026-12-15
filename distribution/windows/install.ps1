@@ -419,6 +419,7 @@ $cmdLines.Add('exec cuprum "$@"')
 $script = ($cmdLines -join "`n")
 $scriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("$script`n"))
 if ($env:CUPRUM_LAUNCHER_DRY_RUN -eq "1") {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     @{ distro = $distro; args = $CuprumArgs; script_b64 = $scriptB64; script = $script } | ConvertTo-Json -Depth 4
     exit 0
 }
