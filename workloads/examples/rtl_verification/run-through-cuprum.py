@@ -131,6 +131,8 @@ def run_job(
     provenance = rpc(socket_path, "collect_results", {"job_id": job_id})
     if status.get("state") != "completed":
         raise RuntimeError(f"Cuprum job status did not complete for {tool_id}: {status}")
+    if not isinstance(provenance, dict) or provenance.get("job_id") != job_id:
+        raise RuntimeError(f"Cuprum did not persist execution provenance for {tool_id}: {provenance}")
     return {
         "tool_id": tool_id,
         "job_id": job_id,
@@ -224,6 +226,7 @@ def main() -> int:
 
         output_root = project_root / "outputs"
         required = [
+            output_root / "tool-versions.txt",
             output_root / "simulation.log",
             output_root / "negative-control.log",
             output_root / "verilator-lint.log",
