@@ -267,7 +267,13 @@ jobs:
             dpkg-query -W -f='${Status} ${Version}\n' bash | grep -q 'install ok installed'
           elif command -v dnf >/dev/null 2>&1 || command -v microdnf >/dev/null 2>&1; then
             rpm -q bash
-            if command -v dnf5 >/dev/null 2>&1; then dnf5 info bash; elif command -v dnf >/dev/null 2>&1; then dnf info bash; else microdnf info bash; fi
+            if command -v dnf5 >/dev/null 2>&1; then
+              dnf5 info bash
+            elif command -v dnf >/dev/null 2>&1; then
+              dnf info bash
+            else
+              microdnf repoquery --qf 'Version: %{version}-%{release}' bash
+            fi
           elif command -v pacman >/dev/null 2>&1; then
             pacman -Q bash
             pacman -Si bash
