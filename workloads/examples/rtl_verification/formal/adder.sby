@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 1
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal -sv adder.v formal_top.sv
+prep -top formal_top
+
+[files]
+../rtl/adder.v
+formal_top.sv
