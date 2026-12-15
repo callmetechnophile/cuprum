@@ -359,6 +359,42 @@ jobs:
           echo "Execution classification: ${{ matrix.execution_mode }} (never falsely labeled as emulated)"
           cargo test --locked --manifest-path core/rust/Cargo.toml -p environment-engine -p container-manager -p tool-library
 
+
+  extended-package-manager-probes:
+    name: Extended Package Manager Operational Probe (${{ matrix.manager }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - manager: xbps
+            image: voidlinux/voidlinux:latest
+          - manager: emerge
+            image: gentoo/stage3:latest
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Execute native package-manager database and environment queries
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ matrix.manager }}" in
+            xbps)
+              xbps-query --version
+              xbps-query -l | head -n 30
+              xbps-query -R -p pkgver bash
+              ;;
+            emerge)
+              emerge --version
+              emerge --info
+              portageq envvar ROOT
+              ;;
+            *)
+              echo "Unexpected package manager: ${{ matrix.manager }}" >&2
+              exit 2
+              ;;
+          esac
+
   rootless-podman-transaction-and-tool-smoke:
     name: Rootless Podman Transaction + Representative Tool Runtime Smoke
     runs-on: ubuntu-24.04
