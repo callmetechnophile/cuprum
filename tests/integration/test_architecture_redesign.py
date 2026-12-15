@@ -219,54 +219,62 @@ def test_real_rust_cli_config_projects_session_provenance_backup_and_restore(tmp
             },
         )
 
-        # Clean shutdown via Rust CLI creates verified archive
+        # Clean shutdown via Rust CLI creates verified archive and exits daemon cleanly
         sd = _run_rust_cli(cli_flags1, "shutdown")
         assert sd["clean_shutdown"] is True
+        assert proc1.wait(timeout=5) == 0
         bk = sd["backup"]
         archive_path = Path(bk["archive_path"])
         assert archive_path.exists()
 
-        # Corrupt SHA-256 rejected by Rust
-        with pytest.raises(IpcTransportError) as bad_sha:
-            transport1.call(
-                "restore_archive",
-                {
-                    "archive_path": str(archive_path),
-                    "expected_sha256": "deadbeef",
-                    "target_workspace_root": str(ws2),
-                },
-            )
-        assert bad_sha.value.code == "BACKUP_ERROR"
+        # Spin up target-device daemon instance to verify restore validation and recovery
+        proc2, transport2, cli_flags2 = _spawn_cuprumd_ipc(tmp_path / "device2", tmp_path / "db2" / "cuprum.sqlite")
+        try:
+            # Corrupt SHA-256 rejected by Rust
+            with pytest.raises(IpcTransportError) as bad_sha:
+                transport2.call(
+                    "restore_archive",
+                    {
+                        "archive_path": str(archive_path),
+                        "expected_sha256": "deadbeef",
+                        "target_workspace_root": str(ws2),
+                    },
+                )
+            assert bad_sha.value.code == "BACKUP_ERROR"
 
-        # Path traversal archive rejected by Rust
-        evil_archive = tmp_path / "evil.tar.gz"
-        with tarfile.open(evil_archive, "w:gz") as tf:
-            ti = tarfile.TarInfo(name="../escape.txt")
-            payload = b"evil"
-            ti.size = len(payload)
-            tf.addfile(ti, io.BytesIO(payload))
-        with pytest.raises(IpcTransportError) as evil_err:
-            transport1.call(
-                "restore_archive",
-                {"archive_path": str(evil_archive), "target_workspace_root": str(ws2)},
-            )
-        assert evil_err.value.code == "BACKUP_ERROR"
+            # Path traversal archive rejected by Rust
+            evil_archive = tmp_path / "evil.tar.gz"
+            with tarfile.open(evil_archive, "w:gz") as tf:
+                ti = tarfile.TarInfo(name="../escape.txt")
+                payload = b"evil"
+                ti.size = len(payload)
+                tf.addfile(ti, io.BytesIO(payload))
+            with pytest.raises(IpcTransportError) as evil_err:
+                transport2.call(
+                    "restore_archive",
+                    {"archive_path": str(evil_archive), "target_workspace_root": str(ws2)},
+                )
+            assert evil_err.value.code == "BACKUP_ERROR"
 
-        # Cross-device restore via Rust CLI succeeds
-        restored = _run_rust_cli(
-            cli_flags1,
-            "restore",
-            str(archive_path),
-            "--sha256",
-            bk["archive_sha256"],
-            "--target-workspace",
-            str(ws2),
-        )
-        assert restored["status"] == "restored"
-        assert (ws2 / "metadata" / "events" / "session_events.json").is_file()
+            # Cross-device restore via Rust CLI succeeds
+            restored = _run_rust_cli(
+                cli_flags2,
+                "restore",
+                str(archive_path),
+                "--sha256",
+                bk["archive_sha256"],
+                "--target-workspace",
+                str(ws2),
+            )
+            assert restored["status"] == "restored"
+            assert (ws2 / "metadata" / "events" / "session_events.json").is_file()
+        finally:
+            proc2.terminate()
+            proc2.wait(timeout=5)
     finally:
-        proc1.terminate()
-        proc1.wait(timeout=5)
+        if proc1.poll() is None:
+            proc1.terminate()
+            proc1.wait(timeout=5)
 
     # Restart cuprumd & verify SQLite provenance survives across restarts
     proc2, transport2, _ = _spawn_cuprumd_ipc(tmp_path, db_path)
