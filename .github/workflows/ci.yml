@@ -369,6 +369,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
+      - uses: dtolnay/rust-toolchain@stable
       - name: Verify rootless runtime prerequisites
         run: |
           set -euo pipefail
