@@ -5,7 +5,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # Debian 13 APT base for IC design; upstream Magic VLSI, Netgen LVS, OpenVAF, PDKs, and ORFS use dedicated per-tool Containerfiles.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     xschem ngspice klayout netgen-lvs iverilog verilator gtkwave \
-    python3 tcl tk make git ca-certificates \
+    python3 tcl tk make git ca-certificates bash \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
