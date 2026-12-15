@@ -205,14 +205,36 @@ def main() -> int:
             },
         )
         project_root = Path(project["root_path"]).resolve()
+        for tool_id in ("iverilog", "verilator", "symbiyosys"):
+            rpc(
+                socket_path,
+                "project_associate_tool",
+                {"project": "rtl-reference", "tool_id": tool_id},
+            )
         shutil.copytree(fixture, project_root, dirs_exist_ok=True, ignore=shutil.ignore_patterns("README.md", "__pycache__"))
 
         simulation = run_job(
             socket_path,
             project_root,
+            "iverilog",
+            ["bash", "-lc", "bash ./run-iverilog.sh ./outputs"],
+            memory_mb=2048,
+            cpu_cores=2.0,
+        )
+        lint = run_job(
+            socket_path,
+            project_root,
+            "verilator",
+            ["bash", "-lc", "bash ./run-verilator.sh ./outputs"],
+            memory_mb=2048,
+            cpu_cores=2.0,
+        )
+        synthesis = run_job(
+            socket_path,
+            project_root,
             "yosys",
-            ["bash", "-lc", "bash ./run-simulation.sh ./outputs"],
-            memory_mb=6144,
+            ["bash", "-lc", "bash ./run-yosys.sh ./outputs"],
+            memory_mb=4096,
             cpu_cores=2.0,
         )
         formal = run_job(
@@ -226,7 +248,9 @@ def main() -> int:
 
         output_root = project_root / "outputs"
         required = [
-            output_root / "tool-versions.txt",
+            output_root / "iverilog-version.txt",
+            output_root / "verilator-version.txt",
+            output_root / "yosys-version.txt",
             output_root / "simulation.log",
             output_root / "negative-control.log",
             output_root / "verilator-lint.log",
@@ -239,13 +263,21 @@ def main() -> int:
         if missing:
             raise RuntimeError(f"Cuprum job completed without required evidence files: {missing}")
 
+        (output_root / "tool-versions.txt").write_text(
+            "\\n".join(
+                (output_root / name).read_text(encoding="utf-8").strip()
+                for name in ("iverilog-version.txt", "verilator-version.txt", "yosys-version.txt")
+            ) + "\\n",
+            encoding="utf-8",
+        )
+        required.append(output_root / "tool-versions.txt")
         shutil.copytree(output_root, results / "outputs", dirs_exist_ok=True)
         project_after = rpc(socket_path, "project_get", {"project": "rtl-reference"})
         manifest = {
             "qualification": "P1.1",
             "execution_owner": "cuprumd / CuprumEngine / IPC start_job",
             "project": project_after,
-            "jobs": [simulation, formal],
+            "jobs": [simulation, lint, synthesis, formal],
             "artifacts": {
                 str(path.relative_to(output_root)): {
                     "size_bytes": path.stat().st_size,
@@ -264,7 +296,7 @@ def main() -> int:
         if not manifest["assertions"]["formal_proof_passed"]:
             raise RuntimeError("SymbiYosys did not report a passing formal proof")
         (results / "run-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-        print(json.dumps({"project_id": project_after["project_id"], "jobs": [simulation["job_id"], formal["job_id"]], "results": str(results)}, indent=2))
+        print(json.dumps({"project_id": project_after["project_id"], "jobs": [job["job_id"] for job in (simulation, lint, synthesis, formal)], "results": str(results)}, indent=2))
         return 0
     finally:
         if daemon.poll() is None:
