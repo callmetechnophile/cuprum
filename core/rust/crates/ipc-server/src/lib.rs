@@ -224,10 +224,14 @@ pub async fn process_request_json(
 
     let req_id = req.request_id.clone();
 
-    // Liveness probes must not queue behind a long-running engine mutation. This response
-    // deliberately reports IPC/runtime responsiveness only; callers needing authoritative
-    // engine, registry, or hardware state must use doctor/architecture operations.
+    // Liveness probes must not queue behind a long-running engine mutation. If the engine
+    // lock is immediately available we return full health metadata (schema_version,
+    // architecture, tools_loaded, session_id); if the engine is busy we return a fast
+    // non-blocking liveness response without waiting on the mutex.
     if matches!(req.operation.as_str(), "health" | "health_check") {
+        if let Ok(mut guard) = engine.try_lock() {
+            return dispatch_operation_sync(&mut guard, req);
+        }
         return IpcResponse::success(
             req_id,
             serde_json::json!({
@@ -893,6 +897,8 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 serde_json::json!({
                     "status": "ok",
                     "protocol_version": PROTOCOL_VERSION,
+                    "responsive": true,
+                    "engine_state": "sampled",
                     "tools_loaded": guard.registry.sqlite_tool_count().unwrap_or(0),
                     "session_id": guard.active_session.session_id,
                     "schema_version": guard.migration_report.current_version,
@@ -1563,14 +1569,19 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 90,
                 "Finalizing artifacts",
             );
-            match guard.get_provenance(job_id) {
-                Some(prov) => {
-                    IpcResponse::success(req_id, serde_json::to_value(prov).unwrap_or_default())
+            if let Some(prov) = guard.get_provenance(job_id) {
+                IpcResponse::success(req_id, serde_json::to_value(prov).unwrap_or_default())
+            } else {
+                match guard.get_persistent_provenance(&job_id.to_string()) {
+                    Ok(Some(prov)) => {
+                        IpcResponse::success(req_id, serde_json::to_value(prov).unwrap_or_default())
+                    }
+                    Ok(None) => IpcResponse::success(
+                        req_id,
+                        serde_json::json!({"job_id": job_id.to_string(), "artifacts": []}),
+                    ),
+                    Err(e) => map_core_error(req_id, e),
                 }
-                None => IpcResponse::success(
-                    req_id,
-                    serde_json::json!({"job_id": job_id.to_string(), "artifacts": []}),
-                ),
             }
         }
         "update_colab_capabilities" => {
@@ -4349,13 +4360,34 @@ mod p1_2_ipc_responsiveness_tests {
         let engine = Arc::new(Mutex::new(
             CuprumEngine::open(&manifest, None, StorageUsage::default()).unwrap(),
         ));
+        let unlocked_request = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "health-when-engine-unlocked",
+            "operation": "health",
+            "payload": {}
+        })
+        .to_string();
+        let unlocked_resp = process_request_json(
+            Arc::clone(&engine),
+            &unlocked_request,
+            Duration::from_secs(5),
+        )
+        .await;
+        assert_eq!(unlocked_resp.status, "success");
+        let unlocked_data = unlocked_resp.data.as_ref().unwrap();
+        assert_eq!(unlocked_data["responsive"], true);
+        assert_eq!(unlocked_data["engine_state"], "sampled");
+        assert!(unlocked_data["schema_version"].as_i64().unwrap_or(0) >= 8);
+        assert!(unlocked_data.get("architecture").is_some());
+
         let held_guard = engine.lock().await;
         let request = serde_json::json!({
             "protocol_version": PROTOCOL_VERSION,
             "request_id": "health-while-engine-locked",
             "operation": "health",
             "payload": {}
-        }).to_string();
+        })
+        .to_string();
 
         let response = tokio::time::timeout(
             Duration::from_millis(100),
@@ -4365,7 +4397,64 @@ mod p1_2_ipc_responsiveness_tests {
         .expect("health liveness must not wait for engine mutex");
         assert_eq!(response.status, "success");
         assert_eq!(response.data.as_ref().unwrap()["responsive"], true);
-        assert_eq!(response.data.as_ref().unwrap()["engine_state"], "not_sampled");
+        assert_eq!(
+            response.data.as_ref().unwrap()["engine_state"],
+            "not_sampled"
+        );
         drop(held_guard);
+    }
+
+    #[tokio::test]
+    async fn collect_results_returns_persisted_sqlite_provenance() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-collect-res-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("registry.sqlite");
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let mut engine_val =
+            CuprumEngine::open(&manifest, Some(&db_path), StorageUsage::default()).unwrap();
+        let job_id = Uuid::new_v4();
+        let prov = result_manager::ExecutionProvenance {
+            job_id: job_id.to_string(),
+            tool_id: "iverilog".to_string(),
+            execution_environment: "local".to_string(),
+            container_image: Some("localhost/cuprum-icdesign:latest".to_string()),
+            completed_at: jiff::Timestamp::now(),
+            exit_code: 0,
+            artifacts: Vec::new(),
+            measured_consumption: result_manager::MeasuredConsumption {
+                peak_ram_mb: None,
+                elapsed_seconds: None,
+                output_bytes: None,
+                measured: false,
+            },
+            log_path: None,
+        };
+        engine_val.record_provenance(job_id, prov).unwrap();
+        drop(engine_val);
+
+        let reopened = Arc::new(Mutex::new(
+            CuprumEngine::open(&manifest, Some(&db_path), StorageUsage::default()).unwrap(),
+        ));
+        let request = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "collect-persisted",
+            "operation": "collect_results",
+            "payload": { "job_id": job_id.to_string() }
+        })
+        .to_string();
+        let resp = process_request_json(reopened, &request, Duration::from_secs(5)).await;
+        assert_eq!(resp.status, "success");
+        let data = resp.data.as_ref().unwrap();
+        assert_eq!(data["job_id"], job_id.to_string());
+        assert_eq!(data["exit_code"], 0);
+        assert_eq!(data["tool_id"], "iverilog");
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

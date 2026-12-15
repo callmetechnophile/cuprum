@@ -2246,19 +2246,27 @@ mod tests {
             .join("..")
             .join("..")
             .join("..");
-        let expected = repo_root.join("environments").join("icdesign").join("Containerfile");
-        let (containerfile, is_per_tool) =
-            ContainerManager::resolve_containerfile_for_tool(&repo_root, "cuprum-icdesign", "iverilog");
+        let expected = repo_root
+            .join("environments")
+            .join("icdesign")
+            .join("Containerfile");
+        let (containerfile, is_per_tool) = ContainerManager::resolve_containerfile_for_tool(
+            &repo_root,
+            "cuprum-icdesign",
+            "iverilog",
+        );
         assert_eq!(containerfile, expected);
         assert!(!is_per_tool);
 
-        let (image_ref, resolved, is_per_tool) =
-            ContainerManager::resolve_image_ref_for_tool(&repo_root, "cuprum-icdesign", "verilator");
+        let (image_ref, resolved, is_per_tool) = ContainerManager::resolve_image_ref_for_tool(
+            &repo_root,
+            "cuprum-icdesign",
+            "verilator",
+        );
         assert_eq!(image_ref, "localhost/cuprum-icdesign:latest");
         assert_eq!(resolved, expected);
         assert!(!is_per_tool);
     }
-
 }
 
 #[cfg(test)]
@@ -2274,9 +2282,8 @@ mod p1_2_process_regression_tests {
             "head -c 262144 /dev/zero | tr '\\000' O; head -c 262144 /dev/zero | tr '\\000' E >&2"
                 .to_string(),
         ];
-        let result =
-            execute_command_with_timeout("sh", &args, None, &[], Duration::from_secs(10))
-                .expect("large-output process must complete");
+        let result = execute_command_with_timeout("sh", &args, None, &[], Duration::from_secs(10))
+            .expect("large-output process must complete");
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.stdout.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
         assert_eq!(result.stderr.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
