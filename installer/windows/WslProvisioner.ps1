@@ -102,13 +102,12 @@ function Test-CuprumLinuxDistro {
     if ($idVal -match 'android|chromeos') {
         return [PSCustomObject]@{ Compatible = $false; DistroId = $idVal; Family = "unsupported_embedded"; VersionId = $ver; Detail = "ID=$idVal (Tier 3 unsupported)" }
     }
-    $supportedIds = @("debian","raspbian","ubuntu","linuxmint","pop","fedora","rhel","rocky","almalinux","centos","arch","manjaro","endeavouros","alpine","gentoo")
-    $isCompat = ($supportedIds -contains $idVal) -or ($idVal -like "opensuse*") -or ($idLike -match 'debian|ubuntu|fedora|rhel|arch|suse')
+    $supportedIds = @("debian","raspbian","ubuntu","linuxmint","pop","fedora","rhel","rocky","almalinux","centos","arch","manjaro" ,"endeavouros","alpine","gentoo")
+    $isCompat = ($supportedIds -contains $idVal) -or ($idLike -match 'debian|ubuntu|fedora|rhel|arch')
     $fam = if ($idVal -in @("debian","raspbian","ubuntu","linuxmint","pop") -or $idLike -match 'debian|ubuntu') { "debian" }
            elseif ($idVal -eq "fedora") { "fedora" }
            elseif ($idVal -in @("rhel","rocky","almalinux","centos") -or $idLike -match 'fedora|rhel') { "rhel" }
            elseif ($idVal -in @("arch","manjaro","endeavouros") -or $idLike -match 'arch') { "arch" }
-           elseif ($idVal -like "opensuse*" -or $idLike -match 'suse') { "suse" }
            elseif ($idVal -eq "alpine") { "alpine" }
            elseif ($idVal -eq "gentoo") { "gentoo" }
            else { "other" }
@@ -138,7 +137,7 @@ function Ensure-CuprumDebian13Wsl2 {
     )
     $distros = Get-CuprumRegisteredWslDistros
     $candidates = @($distros | Where-Object { $_.Version -eq 2 -and $_.Name -eq $PreferredDistroName }) +
-                  @($distros | Where-Object { $_.Version -eq 2 -and $_.Name -ne $PreferredDistroName -and $_.Name -match "^(Debian|Ubuntu|Fedora|Rocky|AlmaLinux|Arch|openSUSE|Alpine)" })
+                  @($distros | Where-Object { $_.Version -eq 2 -and $_.Name -ne $PreferredDistroName -and $_.Name -match "^(Debian|Ubuntu|Fedora|Rocky|AlmaLinux|Arch|Alpine)" })
     foreach ($cand in $candidates) {
         $probe = Test-CuprumLinuxDistro -DistroName $cand.Name
         if ($probe.Compatible) {
