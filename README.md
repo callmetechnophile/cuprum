@@ -2,6 +2,8 @@
 
 <div align="center">
 
+<img src="icon.png" alt="Cuprum platform icon" width="96">
+
 ### One engineering workstation. A reproducible toolchain.
 
 **A local-first, Linux-native control plane for engineering software, isolated tool environments, and compute workflows.**

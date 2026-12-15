@@ -46,6 +46,7 @@ pub const DEFAULT_REGISTRATION_PORT: u16 = 5204;
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 const APP_CSS: &str = include_str!("../assets/app.css");
 const APP_JS: &str = include_str!("../assets/app.js");
+const ICON_PNG: &[u8] = include_bytes!("../../../../../icon.png");
 
 #[derive(Debug, Error)]
 pub enum RegistrationError {
@@ -546,6 +547,9 @@ async fn handle_connection(
                 &[],
             )
             .await
+        }
+        ("GET", "/icon.png") => {
+            write_http_response(&mut stream, 200, "OK", "image/png", ICON_PNG, &[]).await
         }
         ("GET", "/api/status") => {
             let eng = engine.lock().await;

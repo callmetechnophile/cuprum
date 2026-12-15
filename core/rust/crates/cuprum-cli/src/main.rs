@@ -69,15 +69,15 @@ fn render_kitty_logo() -> std::io::Result<()> {
     let (width, height) = png_dimensions(CUPRUM_ICON_PNG).ok_or_else(|| {
         std::io::Error::new(ErrorKind::InvalidData, "invalid embedded Cuprum PNG")
     })?;
+    let aspect = (width as f64) / (height as f64);
+    let max_cols = if aspect <= 2.0 { 24 } else { 120 };
     let terminal_cols = std::env::var("COLUMNS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
         .unwrap_or(80)
-        .clamp(24, 120);
-    let display_cols = terminal_cols.saturating_sub(2).max(20);
-    let display_rows = ((display_cols as f64) / ((width as f64 / height as f64) * 2.0))
-        .round()
-        .max(1.0) as usize;
+        .clamp(24, max_cols);
+    let display_cols = terminal_cols.saturating_sub(2).clamp(16, max_cols);
+    let display_rows = ((display_cols as f64) / (aspect * 2.0)).round().max(1.0) as usize;
     let encoded = base64_encode(CUPRUM_ICON_PNG);
     let chunks: Vec<&[u8]> = encoded.as_bytes().chunks(4096).collect();
     let mut out = std::io::stdout().lock();
@@ -253,6 +253,6 @@ mod activation_tests {
 
     #[test]
     fn png_dimensions_match_embedded_asset() {
-        assert_eq!(png_dimensions(CUPRUM_ICON_PNG), Some((240, 38)));
+        assert_eq!(png_dimensions(CUPRUM_ICON_PNG), Some((1024, 935)));
     }
 }
