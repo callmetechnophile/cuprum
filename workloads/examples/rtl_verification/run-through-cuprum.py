@@ -133,6 +133,8 @@ def run_job(
         raise RuntimeError(f"Cuprum job status did not complete for {tool_id}: {status}")
     if not isinstance(provenance, dict) or provenance.get("job_id") != job_id:
         raise RuntimeError(f"Cuprum did not persist execution provenance for {tool_id}: {provenance}")
+    if provenance.get("exit_code") != 0:
+        raise RuntimeError(f"Cuprum provenance records a non-zero exit for {tool_id}: {provenance}")
     return {
         "tool_id": tool_id,
         "job_id": job_id,
@@ -256,6 +258,7 @@ def main() -> int:
             output_root / "verilator-lint.log",
             output_root / "yosys-synthesis.log",
             output_root / "adder-netlist.json",
+            output_root / "formal" / "sby-version.txt",
             output_root / "formal" / "formal.log",
             output_root / "formal" / "sby" / "engine_0" / "logfile.txt",
         ]
@@ -273,6 +276,9 @@ def main() -> int:
         required.append(output_root / "tool-versions.txt")
         shutil.copytree(output_root, results / "outputs", dirs_exist_ok=True)
         project_after = rpc(socket_path, "project_get", {"project": "rtl-reference"})
+        expected_tools = {"iverilog", "verilator", "yosys", "symbiyosys"}
+        if not expected_tools.issubset(set(project_after.get("associated_tools", []))):
+            raise RuntimeError(f"Cuprum project does not record all workload tools: {project_after}")
         manifest = {
             "qualification": "P1.1",
             "execution_owner": "cuprumd / CuprumEngine / IPC start_job",
