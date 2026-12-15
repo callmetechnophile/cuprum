@@ -2195,4 +2195,25 @@ mod tests {
         drop(reclaimed);
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn resolves_icdesign_category_containerfile_and_image_reference() {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..");
+        let expected = repo_root.join("environments").join("icdesign").join("Containerfile");
+        let (containerfile, is_per_tool) =
+            ContainerManager::resolve_containerfile_for_tool(&repo_root, "cuprum-icdesign", "iverilog");
+        assert_eq!(containerfile, expected);
+        assert!(!is_per_tool);
+
+        let (image_ref, resolved, is_per_tool) =
+            ContainerManager::resolve_image_ref_for_tool(&repo_root, "cuprum-icdesign", "verilator");
+        assert_eq!(image_ref, "localhost/cuprum-icdesign:latest");
+        assert_eq!(resolved, expected);
+        assert!(!is_per_tool);
+    }
+
 }
