@@ -12,7 +12,10 @@ cp "${SOURCE_DIR}/rtl/adder.v" "${FORMAL_DIR}/adder.v"
 cp "${SOURCE_DIR}/formal/formal_top.sv" "${FORMAL_DIR}/formal_top.sv"
 cp "${SOURCE_DIR}/formal/adder.sby" "${FORMAL_DIR}/adder.sby"
 
-sby -f -d "${FORMAL_DIR}/sby" "${FORMAL_DIR}/adder.sby" 2>&1 | tee "${FORMAL_DIR}/formal.log"
+(
+  cd "${FORMAL_DIR}"
+  sby -f -d "${FORMAL_DIR}/sby" adder.sby
+) 2>&1 | tee "${FORMAL_DIR}/formal.log"
 grep -q 'DONE (PASS' "${FORMAL_DIR}/formal.log"
 test -s "${FORMAL_DIR}/sby/engine_0/logfile.txt"
 echo "RTL_FORMAL_PASS"
