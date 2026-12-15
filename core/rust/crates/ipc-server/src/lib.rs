@@ -3286,9 +3286,16 @@ pub async fn serve_unix_socket(
     if let Some(parent) = socket_path.parent() {
         std::fs::create_dir_all(parent)?;
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o750));
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o750))?;
     }
-    if socket_path.exists() {
+    if let Ok(metadata) = std::fs::symlink_metadata(socket_path) {
+        use std::os::unix::fs::FileTypeExt;
+        if !metadata.file_type().is_socket() {
+            return Err(IpcError::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("refusing to replace non-socket IPC path `{}`", socket_path.display()),
+            )));
+        }
         if std::os::unix::net::UnixStream::connect(socket_path).is_ok() {
             return Err(IpcError::Io(std::io::Error::new(
                 std::io::ErrorKind::AddrInUse,
@@ -3298,12 +3305,22 @@ pub async fn serve_unix_socket(
                 ),
             )));
         }
+        // Only a stale socket inode may be removed. Never unlink an arbitrary file or symlink.
         std::fs::remove_file(socket_path)?;
     }
-    let listener = UnixListener::bind(socket_path)?;
+
+    // Restrict the socket inode at creation time. The daemon has not started accepting clients
+    // yet, and restoring umask immediately avoids leaving a process-wide permission change.
+    #[cfg(unix)]
+    let listener = {
+        let previous_mask = unsafe { libc::umask(0o177) };
+        let bind_result = UnixListener::bind(socket_path);
+        unsafe { libc::umask(previous_mask) };
+        bind_result?
+    };
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600));
+        std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600))?;
     }
     let daemon_uid = current_daemon_euid();
     println!("cuprumd listening on {}", socket_path.display());
