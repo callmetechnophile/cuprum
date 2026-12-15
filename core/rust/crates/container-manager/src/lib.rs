@@ -296,43 +296,66 @@ pub fn terminate_process_tree(pid: u32) {
 
 type LineCallback = Arc<dyn Fn(&str, bool) + Send + Sync>;
 
+const MAX_STREAM_LINE_BYTES: usize = 8192;
+
+/// Drains a child pipe in fixed-size reads. Both total capture and individual streamed
+/// lines are bounded, even when a child emits an arbitrarily long line without a newline.
 fn spawn_pipe_reader_streaming<R: Read + Send + 'static>(
     pipe: Option<R>,
     is_stderr: bool,
     on_line: LineCallback,
 ) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
-        let Some(reader) = pipe else {
+        let Some(mut reader) = pipe else {
             return String::new();
         };
-        let mut buf_reader = BufReader::new(reader);
         let mut full_buf = Vec::new();
-        let mut line_bytes = Vec::new();
-        loop {
-            line_bytes.clear();
-            match buf_reader.read_until(b'\n', &mut line_bytes) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if full_buf.len() < MAX_PIPE_CAPTURE_BYTES {
-                        let remaining = MAX_PIPE_CAPTURE_BYTES - full_buf.len();
-                        let take_len = n.min(remaining);
-                        full_buf.extend_from_slice(&line_bytes[..take_len]);
-                    }
-                    let mut text = String::from_utf8_lossy(&line_bytes).into_owned();
-                    while text.ends_with('\n') || text.ends_with('\r') {
-                        text.pop();
-                    }
-                    if !text.is_empty() {
-                        let capped = if text.len() > 8192 {
-                            format!("{}...[truncated]", &text[..8192])
-                        } else {
-                            text
-                        };
-                        on_line(&capped, is_stderr);
-                    }
-                }
-                Err(_) => break,
+        let mut chunk = [0u8; 8192];
+        let mut line = Vec::with_capacity(MAX_STREAM_LINE_BYTES);
+        let mut line_truncated = false;
+
+        let emit_line = |bytes: &[u8], truncated: bool| {
+            if bytes.is_empty() && !truncated {
+                return;
             }
+            let mut text = String::from_utf8_lossy(bytes).into_owned();
+            while text.ends_with('\n') || text.ends_with('\r') {
+                text.pop();
+            }
+            if truncated {
+                text.push_str("...[truncated]");
+            }
+            on_line(&text, is_stderr);
+        };
+
+        loop {
+            let count = match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            };
+
+            if full_buf.len() < MAX_PIPE_CAPTURE_BYTES {
+                let take = count.min(MAX_PIPE_CAPTURE_BYTES - full_buf.len());
+                full_buf.extend_from_slice(&chunk[..take]);
+            }
+
+            for byte in &chunk[..count] {
+                if *byte == b'\n' {
+                    emit_line(&line, line_truncated);
+                    line.clear();
+                    line_truncated = false;
+                } else if line.len() < MAX_STREAM_LINE_BYTES {
+                    line.push(*byte);
+                } else {
+                    line_truncated = true;
+                }
+            }
+        }
+
+        if !line.is_empty() || line_truncated {
+            emit_line(&line, line_truncated);
         }
         String::from_utf8_lossy(&full_buf).into_owned()
     })
@@ -1599,6 +1622,16 @@ impl ContainerManager {
         }
     }
 
+    #[cfg(unix)]
+    fn is_process_group_alive(pid: u32) -> bool {
+        if pid == 0 || pid > i32::MAX as u32 {
+            return false;
+        }
+        // SAFETY: a validated positive PID is negated to query only its process group.
+        let rc = unsafe { libc::kill(-(pid as libc::pid_t), 0) };
+        rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+
     pub fn terminate_pid(pid: u32) -> Result<(), ContainerError> {
         Self::terminate_pid_with_grace(pid, Duration::from_millis(500))
     }
@@ -1614,12 +1647,14 @@ impl ContainerManager {
             }
             let start = Instant::now();
             while start.elapsed() < grace {
-                if !Self::is_pid_alive_non_zombie(pid) {
+                // The direct child may exit before grandchildren. Keep waiting while the
+                // process group exists; checking only the leader would orphan descendants.
+                if !Self::is_process_group_alive(pid) {
                     return Ok(());
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
-            if Self::is_pid_alive_non_zombie(pid) {
+            if Self::is_process_group_alive(pid) {
                 terminate_process_tree(pid);
             }
             Ok(())
@@ -2216,4 +2251,78 @@ mod tests {
         assert!(!is_per_tool);
     }
 
+}
+
+#[cfg(test)]
+mod p1_2_process_regression_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    #[cfg(unix)]
+    #[test]
+    fn drains_large_stdout_and_stderr_without_pipe_deadlock() {
+        let args = vec![
+            "-c".to_string(),
+            "head -c 262144 /dev/zero | tr '\\000' O; head -c 262144 /dev/zero | tr '\\000' E >&2".to_string(),
+        ];
+        let result = execute_command_with_timeout(
+            "sh", &args, None, &[], Duration::from_secs(10)
+        ).expect("large-output process must complete");
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.stdout.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
+        assert_eq!(result.stderr.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn caps_unterminated_stream_line_without_stopping_pipe_drain() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen_cb = Arc::clone(&seen);
+        let args = vec!["-c".to_string(), "head -c 1048576 /dev/zero | tr '\\000' X; printf '\\nfinished\\n'".to_string()];
+        let result = execute_command_with_timeout_streaming(
+            "sh", &args, None, &[], Duration::from_secs(10), |_| {},
+            move |line, _| { seen_cb.lock().unwrap().push(line.to_string()); }
+        ).expect("long line must be drained");
+        assert_eq!(result.exit_code, 0);
+        let lines = seen.lock().unwrap();
+        assert!(lines.iter().any(|line| line.ends_with("...[truncated]")));
+        assert!(lines.iter().any(|line| line == "finished"));
+        assert!(lines.iter().all(|line| line.len() <= MAX_STREAM_LINE_BYTES + 32));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminate_process_group_even_if_leader_exits_before_child() {
+        let args = vec![
+            "-c".to_string(),
+            "sleep 30 & child=$!; echo $child; wait".to_string(),
+        ];
+        let pid_slot = Arc::new(Mutex::new(0u32));
+        let pid_cb = Arc::clone(&pid_slot);
+        let child_slot = Arc::new(Mutex::new(0u32));
+        let child_cb = Arc::clone(&child_slot);
+        let args_clone = args.clone();
+        let worker = std::thread::spawn(move || {
+            execute_command_with_timeout_streaming(
+                "sh", &args_clone, None, &[], Duration::from_secs(20),
+                move |pid| { *pid_cb.lock().unwrap() = pid; },
+                move |line, _| {
+                    if let Ok(child) = line.trim().parse::<u32>() {
+                        *child_cb.lock().unwrap() = child;
+                    }
+                }
+            )
+        });
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while *child_slot.lock().unwrap() == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let leader = *pid_slot.lock().unwrap();
+        let child = *child_slot.lock().unwrap();
+        assert!(leader > 0 && child > 0, "leader and child PIDs must be captured");
+        ContainerManager::terminate_pid_with_grace(leader, Duration::from_millis(100))
+            .expect("terminate process group");
+        let _ = worker.join().expect("process runner thread");
+        assert!(!ContainerManager::is_pid_alive(child), "descendant must be terminated");
+    }
 }
