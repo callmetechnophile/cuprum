@@ -402,6 +402,194 @@ jobs:
               ;;
           esac
 
+
+  p1-rtl-reference-workload:
+    name: P1.1 RTL Reference Workload (Simulation, Lint, Synthesis, Formal)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach --force FETCH_HEAD
+      - name: Install rootless Podman and Buildah
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
+      - name: Verify rootless runtime
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
+          buildah info >/dev/null
+      - name: Build FPGA engineering image
+        run: |
+          set -euo pipefail
+          buildah bud --layers=false --platform linux/amd64 \
+            --iidfile "$RUNNER_TEMP/cuprum-fpga.iid" \
+            -f environments/fpga/Containerfile \
+            -t localhost/cuprum-ci-fpga:rtl .
+          grep -Eq '^sha256:[0-9a-f]{64}    name: Rootless Podman Transaction + Representative Tool Runtime Smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach --force FETCH_HEAD
+      - name: Install rootless container toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify rootless runtime prerequisites
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
+          buildah info >/dev/null
+          podman version
+          buildah version
+      - name: Execute live staged-build, failure-injection, lock and rollback test
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path core/rust/Cargo.toml -p container-manager --test p0_live_podman_rollback -- --ignored --nocapture
+      - name: Build and execute representative engineering tool images
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke() {
+            local tool="$1" file="$2" command="$3"
+            local image="localhost/cuprum-ci-${tool}:ci"
+            local iid="/tmp/${tool}.iid"
+            echo "::group::Build ${tool}"
+            buildah bud --layers=false --platform linux/amd64 --iidfile "${iid}" -f "${file}" -t "${image}" .
+            test -s "${iid}"
+            grep -Eq '^sha256:[0-9a-f]{64}$' "${iid}"
+            echo "::endgroup::"
+            echo "::group::Runtime smoke ${tool}"
+            podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges "${image}" sh -c "${command}"
+            echo "::endgroup::"
+          }
+          smoke typst environments/documentation/tools/typst.Containerfile 'typst --version'
+          smoke verible environments/fpga/tools/verible.Containerfile 'verible-verilog-lint --version'
+          smoke symbiyosys environments/fpga/tools/symbiyosys.Containerfile 'sby --help >/dev/null'
+          smoke opentofu environments/infrastructure_devops/tools/opentofu.Containerfile 'tofu version'
+ "$RUNNER_TEMP/cuprum-fpga.iid"
+      - name: Build SymbiYosys formal verification image
+        run: |
+          set -euo pipefail
+          buildah bud --layers=false --platform linux/amd64 \
+            --iidfile "$RUNNER_TEMP/cuprum-sby.iid" \
+            -f environments/fpga/tools/symbiyosys.Containerfile \
+            -t localhost/cuprum-ci-symbiyosys:rtl .
+          grep -Eq '^sha256:[0-9a-f]{64}    name: Rootless Podman Transaction + Representative Tool Runtime Smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach --force FETCH_HEAD
+      - name: Install rootless container toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify rootless runtime prerequisites
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
+          buildah info >/dev/null
+          podman version
+          buildah version
+      - name: Execute live staged-build, failure-injection, lock and rollback test
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path core/rust/Cargo.toml -p container-manager --test p0_live_podman_rollback -- --ignored --nocapture
+      - name: Build and execute representative engineering tool images
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke() {
+            local tool="$1" file="$2" command="$3"
+            local image="localhost/cuprum-ci-${tool}:ci"
+            local iid="/tmp/${tool}.iid"
+            echo "::group::Build ${tool}"
+            buildah bud --layers=false --platform linux/amd64 --iidfile "${iid}" -f "${file}" -t "${image}" .
+            test -s "${iid}"
+            grep -Eq '^sha256:[0-9a-f]{64}$' "${iid}"
+            echo "::endgroup::"
+            echo "::group::Runtime smoke ${tool}"
+            podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges "${image}" sh -c "${command}"
+            echo "::endgroup::"
+          }
+          smoke typst environments/documentation/tools/typst.Containerfile 'typst --version'
+          smoke verible environments/fpga/tools/verible.Containerfile 'verible-verilog-lint --version'
+          smoke symbiyosys environments/fpga/tools/symbiyosys.Containerfile 'sby --help >/dev/null'
+          smoke opentofu environments/infrastructure_devops/tools/opentofu.Containerfile 'tofu version'
+ "$RUNNER_TEMP/cuprum-sby.iid"
+      - name: Execute simulation, negative control, lint and synthesis
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cuprum-rtl-results"
+          podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges \
+            -v "$PWD/workloads/examples/rtl_verification:/src:ro" \
+            -v "$RUNNER_TEMP/cuprum-rtl-results:/results:rw" \
+            localhost/cuprum-ci-fpga:rtl \
+            bash /src/run-simulation.sh /results
+      - name: Execute SymbiYosys formal proof
+        run: |
+          set -euo pipefail
+          podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges \
+            -v "$PWD/workloads/examples/rtl_verification:/src:ro" \
+            -v "$RUNNER_TEMP/cuprum-rtl-results:/results:rw" \
+            localhost/cuprum-ci-symbiyosys:rtl \
+            bash /src/run-formal.sh /results
+          test -s "$RUNNER_TEMP/cuprum-rtl-results/adder-netlist.json"
+          grep -q 'SIMULATION_PASS: 5 vectors' "$RUNNER_TEMP/cuprum-rtl-results/simulation.log"
+          grep -q 'NEGATIVE_CONTROL_PASS' "$RUNNER_TEMP/cuprum-rtl-results/negative-control.log"
+          grep -q 'DONE (PASS' "$RUNNER_TEMP/cuprum-rtl-results/formal/formal.log"
+      - name: Upload reproducible RTL workload evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuprum-p1-rtl-reference-evidence
+          path: |
+            ${{ runner.temp }}/cuprum-rtl-results/
+            ${{ runner.temp }}/cuprum-fpga.iid
+            ${{ runner.temp }}/cuprum-sby.iid
+          if-no-files-found: error
+          retention-days: 14
+
+
   rootless-podman-transaction-and-tool-smoke:
     name: Rootless Podman Transaction + Representative Tool Runtime Smoke
     runs-on: ubuntu-24.04
