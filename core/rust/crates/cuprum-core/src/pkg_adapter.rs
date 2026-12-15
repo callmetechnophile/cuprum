@@ -1343,18 +1343,34 @@ mod tests {
                 "expected ContainerError::Timeout, got: {timeout_err:?}"
             );
 
-            // When running on an actual Debian host (e.g., WSL2 Debian), verify real apt-cache & dpkg-query
+            // When running on a Debian/Ubuntu host, verify real apt-cache & dpkg-query behavior
             if find_exec("apt-cache") && find_exec("dpkg-query") {
                 let apt = AptAdapter {
                     cache_root: std::env::temp_dir().join("cuprum-apt-probe"),
                 };
                 assert!(apt.is_installed("bash"));
                 assert!(!apt.is_installed("cuprum-nonexistent-package-xyz"));
-                let bash_ver = apt.available_version("bash");
+                let policy = execute_command_with_timeout(
+                    "apt-cache",
+                    &["policy".into(), "--".into(), "bash".into()],
+                    None,
+                    &[],
+                    Duration::from_secs(5),
+                )
+                .expect("apt-cache policy bash");
+                assert_eq!(policy.exit_code, 0);
                 assert!(
-                    bash_ver.is_some(),
-                    "expected real apt-cache policy Candidate for bash"
+                    policy.stdout.contains("bash:"),
+                    "unexpected apt-cache policy output: {}",
+                    policy.stdout
                 );
+                let bash_ver = apt.available_version("bash");
+                if !policy.stdout.contains("Candidate: (none)") {
+                    assert!(
+                        bash_ver.is_some(),
+                        "expected real apt-cache policy Candidate for bash"
+                    );
+                }
                 assert!(find_exec("apt-get"));
             }
         }

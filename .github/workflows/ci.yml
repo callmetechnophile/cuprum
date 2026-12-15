@@ -288,11 +288,11 @@ jobs:
             sleep 0.2
           done
           /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock platform >/tmp/cuprum-platform.json
-          /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock host-platform >/tmp/cuprum-host-platform.json
+          /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock doctor >/tmp/cuprum-doctor.json
           /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock architecture >/tmp/cuprum-arch.json
           grep -q '"family"' /tmp/cuprum-platform.json
           grep -q '"tier_label"' /tmp/cuprum-platform.json
-          grep -q '"distro_family"' /tmp/cuprum-host-platform.json
+          grep -q '"linux_execution_platform"' /tmp/cuprum-doctor.json
           grep -q '"canonical_target"' /tmp/cuprum-arch.json
           grep -q '"linux_execution_available"' /tmp/cuprum-arch.json
           /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock shutdown --no-backup || kill "$DAEMON_PID" || true

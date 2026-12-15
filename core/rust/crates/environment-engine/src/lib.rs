@@ -278,8 +278,7 @@ fn platform_disk_info(
     is_wsl_mount: bool,
 ) -> FilesystemDiskInfo {
     let existing_str = existing.display().to_string();
-    let output =
-        run_output_with_timeout("df", &["-B1", "--output=size,avail", &existing_str], 3000);
+    let output = run_output_with_timeout("df", &["-Pk", &existing_str], 3000);
     let Some(out) = output else {
         return FilesystemDiskInfo {
             path: display_path.to_string(),
@@ -310,7 +309,7 @@ fn platform_disk_info(
         .split_whitespace()
         .filter_map(|s| s.parse::<u64>().ok())
         .collect();
-    if nums.len() < 2 {
+    if nums.len() < 3 {
         return FilesystemDiskInfo {
             path: display_path.to_string(),
             total_bytes: None,
@@ -319,15 +318,17 @@ fn platform_disk_info(
             available_mb: None,
             is_wsl_windows_mount: is_wsl_mount,
             accessible: false,
-            error: Some("Could not parse `df` output.".to_string()),
+            error: Some("Could not parse `df -Pk` output.".to_string()),
         };
     }
+    let total_bytes = nums[0].saturating_mul(1024);
+    let avail_bytes = nums[2].saturating_mul(1024);
     FilesystemDiskInfo {
         path: display_path.to_string(),
-        total_bytes: Some(nums[0]),
-        available_bytes: Some(nums[1]),
-        total_mb: Some(nums[0] / (1024 * 1024)),
-        available_mb: Some(nums[1] / (1024 * 1024)),
+        total_bytes: Some(total_bytes),
+        available_bytes: Some(avail_bytes),
+        total_mb: Some(total_bytes / (1024 * 1024)),
+        available_mb: Some(avail_bytes / (1024 * 1024)),
         is_wsl_windows_mount: is_wsl_mount,
         accessible: true,
         error: None,
