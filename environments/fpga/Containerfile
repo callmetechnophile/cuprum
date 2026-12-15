@@ -6,7 +6,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 ENV MAMBA_ROOT_PREFIX=/opt/cuprum/conda
 RUN apt-get update && apt-get install -y --no-install-recommends \
     yosys yosys-abc ghdl z3 nextpnr-ice40 nextpnr-ecp5 fpga-icestorm fpga-trellis \
-    iverilog verilator python3 make cmake g++ curl bzip2 ca-certificates \
+    iverilog verilator python3 make cmake g++ curl bzip2 ca-certificates bash \
     && rm -rf /var/lib/apt/lists/* \
     && case "${TARGETARCH}" in \
       amd64) \
