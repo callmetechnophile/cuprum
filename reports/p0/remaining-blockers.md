@@ -8,7 +8,7 @@ This report supersedes the earlier follow-up-branch status. The README, live roo
 
 1. **Native Linux kernel coverage**
    - The seven-distribution matrix validates distro userspace, package-manager presence/metadata, installer behavior, daemon startup, and CLI diagnostics inside containers.
-   - Those containers share the GitHub-hosted runner kernel. They do not establish native boot/kernel behavior for Fedora, Rocky/RHEL, Arch, openSUSE, or Alpine.
+   - Those containers share the GitHub-hosted runner kernel. They do not establish native boot/kernel behavior for Fedora, Rocky/RHEL, Arch, or Alpine.
    - Dedicated native runners or physical systems are still required for those kernel-specific claims.
 
 2. **Hardware and architecture coverage**
@@ -36,7 +36,7 @@ The merged main-branch run [49548386131](https://github.com/callmetechnophile/cu
 - Live Buildah staged-image failure injection, rollback, lock, and backup-preservation test: **1 passed**.
 - Build and runtime smoke of four images: Typst, Verible, SymbiYosys, and OpenTofu. All ran with container networking disabled.
 - Native `amd64` and `arm64` platform-gate jobs.
-- Container-userspace/installer checks for Debian, Ubuntu, Fedora, Rocky Linux, Arch, openSUSE, and Alpine.
+- Container-userspace/installer checks for Debian, Ubuntu, Fedora, Rocky Linux, Arch, and Alpine.
 - Extended XBPS and Gentoo/Portage operational probes.
 - Windows bootstrapper tests, Rust formatting, Clippy, and security audit.
 
