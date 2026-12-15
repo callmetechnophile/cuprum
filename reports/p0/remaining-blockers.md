@@ -1,14 +1,37 @@
-# Cuprum P0 Remediation — Remaining External & Infrastructure Blockers
+# Cuprum P0 Remediation — Current External & Infrastructure Boundaries
 
-All code, security, registry, locking, rollback, adapter, and test-harness defects identified from CI Run `49484250401` and the P0 remediation specification have been resolved locally and verified across Windows 11 and WSL2 Debian 13. The following items remain classified as **BLOCKED** strictly due to unavailable external infrastructure, uncached container images, or user-interactive external authentication:
+**Status basis:** `main` at `2feb53f95c4b4ea86ed2f15354a4101f0eb57602efdbb9becb2c80455c4c94b2` and the follow-up validation branch `fix/p0-g-j-live-gates-and-pitch-readme`.
 
-1. **GitHub Actions Remote Workflow Execution (`ci.yml`):**
-   - Changes reside on branch `fix/p0-ci-remediation` locally and have not been pushed to GitHub (`main` is untouched per repository safety policy).
-   - Two of the seven CI matrix images (`archlinux:latest` and `opensuse/leap:15.6`) were fixed by root-cause inspection of Run `49484250401` (`$GITHUB_PATH` POSIX path seeding on openSUSE Leap; `"family"` vs `"distro_family"` JSON contract on all 7 distros; `python3`/`python` installation), whereas the other 5 (`debian:trixie-slim`, `ubuntu:24.04`, `fedora:41`, `rockylinux:9-minimal`, `alpine:3.21`) were directly built/executed in local WSL2 rootless Podman. Full confirmation on `archlinux:latest`, `opensuse/leap:15.6`, and GitHub-hosted Windows/Ubuntu runners awaits remote GitHub Actions execution after push.
-2. **Native Non-Debian Host Kernels & Physical ARM64 Hardware:**
-   - Local host hardware is `amd64` (Windows 11 + WSL2 Debian 13).
-   - Package-manager adapters (`dnf`, `dnf5`, `microdnf`, `yum`, `pacman`, `zypper`, `apk`, `emerge`, `xbps`) are validated via command/parser/error/timeout tests (`pkg_adapter.rs`), and Debian `apt-cache`/`dpkg-query` plus live `amd64` Buildah builds were executed directly. Native bare-metal Linux kernels (`Fedora`, `RHEL`/`Rocky`, `Arch`, `openSUSE`, `Alpine`) and native `arm64` Buildah/Podman runtime execution remain classified honestly as `Tier 2` / `upstream_asset_verified` until executed on dedicated native hardware runners.
-3. **Live External Google Cloud Services (Drive & Colab):**
-   - `tests/integration/test_live_external_checks.py` skips live Drive and Colab tests cleanly (`BLOCKED_EXTERNAL`) in automated local runs because user-interactive OAuth credentials (`CUPRUM_TEST_DRIVE_ACCESS_TOKEN`, `CUPRUM_TEST_DRIVE_FOLDER`, and interactive `colab new` OAuth session) are absent in automated test environments. Deterministic OAuth, token-redaction, conflict-handling, and HTTP tests pass.
-4. **Full 137-Tool Per-Tool Container Build Sweep:**
-   - Representative per-tool Containerfiles (`typst`, `verible`, `symbiyosys`, `opentofu`) were built live via `buildah bud` and smoke-probed via rootless Podman (`runtime_smoke_passed`), all 87 APT tools were verified against live Debian Trixie `amd64` + `arm64` `Packages.xz`, and 11 OCI/release-asset entries were verified via `skopeo` / HTTP HEAD (`upstream_asset_verified`: 98 total). Heavy source-build tools (e.g., `elmer_fem`, `openems`, `opensta`, `openvaf`, `llama_cpp`) remain `metadata_declared` until scheduled CI/nightly image builds execute them end-to-end.
+This report supersedes the historical statement that the remediation branch had not been pushed. The P0-A through P0-J remediation was merged to `main`; the main-branch GitHub Actions run [49537833176](https://github.com/callmetechnophile/cuprum/actions/runs/49537833176) completed successfully with **12/12 jobs green**.
+
+## Remaining validation boundaries
+
+1. **Native Linux kernel coverage**
+   - The seven-distribution matrix validates distro userspace, package-manager presence/metadata, installer behavior, daemon startup, and CLI diagnostics inside containers.
+   - Those containers share the GitHub-hosted runner kernel. They do not establish native boot/kernel behavior for Fedora, Rocky/RHEL, Arch, openSUSE, or Alpine.
+   - Dedicated native runners or physical systems are still required for those kernel-specific claims.
+
+2. **Hardware and architecture coverage**
+   - The current CI run includes native `amd64` and `arm64` platform-gate jobs.
+   - It does not establish that every catalog tool supports both architectures, nor does it validate all GPU, USB, FPGA, RF, or other device passthrough combinations.
+   - Per-tool architecture claims remain bounded by the registry's evidence tier.
+
+3. **Full tool catalog runtime coverage**
+   - The remediation evidence reports four representative tool images with runtime smoke tests: `typst`, `verible`, `symbiyosys`, and `opentofu`.
+   - It does not claim a successful build and runtime test for all 137 catalog entries. Heavy source-build tools remain unverified until their own build and functional probe evidence is recorded.
+
+4. **External Google services**
+   - Live Google Drive and Colab end-to-end tests require user-interactive credentials and a user-owned test account/folder/runtime.
+   - Tests that run without those credentials are deterministic adapter/mocked tests, not proof of live OAuth, Drive synchronization, or Colab execution.
+
+5. **Release qualification**
+   - A green CI run validates the jobs and commands present in that workflow at that commit. It is not a production certification, independent security audit, or guarantee for every workstation configuration.
+   - Signed release publication, clean installation/upgrade/uninstall on every supported host, and independent security review remain separate release gates.
+
+## Follow-up validation gate
+
+A follow-up branch adds an explicit CI job that executes the ignored live rootless Podman/Buildah transaction-and-rollback test and builds/runs four representative tool images with networking disabled and reduced container privileges. Its status must be taken from the branch's own GitHub Actions run, not inferred from the successful main-branch run above.
+
+- Follow-up branch: [`fix/p0-g-j-live-gates-and-pitch-readme`](https://github.com/callmetechnophile/cuprum/tree/fix/p0-g-j-live-gates-and-pitch-readme)
+- Follow-up CI: [latest branch runs](https://github.com/callmetechnophile/cuprum/actions?query=branch%3Afix%2Fp0-g-j-live-gates-and-pitch-readme)
+
