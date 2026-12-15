@@ -2,7 +2,7 @@
 //! AES-256-GCM API credential encryption bindings, atomic storage, backup recovery,
 //! and configuration lifecycle management.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::{civil::Date, tz::TimeZone, Timestamp};
 use rusqlite::{params, Connection, OptionalExtension};
 use security_manager::{
     current_os_user_id, redact_secrets, CryptoError, EncryptedCredential, MasterKeyStore,
@@ -368,26 +368,26 @@ pub fn validate_email(email: &str) -> Result<String, AdminConfigError> {
 
 pub fn validate_date_of_birth(raw: &str) -> Result<String, AdminConfigError> {
     let trimmed = raw.trim();
-    let parsed = NaiveDate::parse_from_str(trimmed, "%Y-%m-%d").map_err(|_| {
-        AdminConfigError::Validation {
+    let parsed = trimmed
+        .parse::<Date>()
+        .map_err(|_| AdminConfigError::Validation {
             field: "date_of_birth".to_string(),
             message: "Date of birth must be a valid calendar date in YYYY-MM-DD format."
                 .to_string(),
-        }
-    })?;
-    if parsed.format("%Y-%m-%d").to_string() != trimmed {
+        })?;
+    if parsed.to_string() != trimmed {
         return Err(AdminConfigError::Validation {
             field: "date_of_birth".to_string(),
             message: "Date of birth must strictly match YYYY-MM-DD.".to_string(),
         });
     }
-    if parsed < NaiveDate::from_ymd_opt(1900, 1, 1).expect("valid date") {
+    if parsed < jiff::civil::date(1900, 1, 1) {
         return Err(AdminConfigError::Validation {
             field: "date_of_birth".to_string(),
             message: "Date of birth cannot precede 1900-01-01.".to_string(),
         });
     }
-    let today = Utc::now().date_naive();
+    let today = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
     if parsed > today {
         return Err(AdminConfigError::Validation {
             field: "date_of_birth".to_string(),
@@ -736,8 +736,8 @@ pub fn validate_admin_config(cfg: &AdminConfig) -> Result<(), AdminConfigError> 
             message: "Invalid storage configuration".to_string(),
         });
     }
-    if DateTime::parse_from_rfc3339(&cfg.registration.created_at).is_err()
-        || DateTime::parse_from_rfc3339(&cfg.registration.last_updated).is_err()
+    if cfg.registration.created_at.parse::<Timestamp>().is_err()
+        || cfg.registration.last_updated.parse::<Timestamp>().is_err()
     {
         return Err(AdminConfigError::Validation {
             field: "registration".to_string(),
@@ -1004,7 +1004,7 @@ pub fn reencrypt_admin_credentials(
         updated_tp.insert(k.clone(), key_store.reencrypt_field(k, enc)?);
     }
     cfg.third_party_credentials = updated_tp;
-    cfg.registration.last_updated = Utc::now().to_rfc3339();
+    cfg.registration.last_updated = Timestamp::now().to_string();
     Ok(new_ref)
 }
 

@@ -11,7 +11,7 @@ use crate::crypto::{
 };
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
-use chrono::Utc;
+use jiff::Timestamp;
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use ring::pbkdf2;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -602,7 +602,7 @@ impl MasterKeyStore {
             version: crate::crypto::ENCRYPTION_SCHEMA_VERSION.to_string(),
             key_reference: key_reference.to_string(),
             os_user_id: self.os_user_id.clone(),
-            created_at: Utc::now().to_rfc3339(),
+            created_at: Timestamp::now().to_string(),
             key_b64: BASE64.encode(key.as_bytes()),
         };
         let payload_bytes =
@@ -925,7 +925,7 @@ impl MasterKeyStore {
         );
         let new_key = MasterKey::generate_random()?;
         let backend = self.persist_key_material(&new_ref, &new_key)?;
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         for existing in &mut idx.keys {
             if existing.retired_at.is_none() {
                 existing.retired_at = Some(now.clone());
@@ -993,7 +993,7 @@ impl MasterKeyStore {
         let key = open_recovery_bundle(bundle, passphrase)?;
         let backend = self.persist_key_material(&bundle.key_reference, &key)?;
         let mut idx = self.load_index()?;
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         if !idx
             .keys
             .iter()
@@ -1005,7 +1005,7 @@ impl MasterKeyStore {
                 retired_at: if set_active {
                     None
                 } else {
-                    Some(Utc::now().to_rfc3339())
+                    Some(Timestamp::now().to_string())
                 },
                 backend,
             });

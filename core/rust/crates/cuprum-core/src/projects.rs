@@ -1,7 +1,7 @@
 //! Authoritative Rust project lifecycle and SQLite project/tool association manager.
 
 use crate::config::WorkspaceLayoutConfig;
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{params, Connection, OptionalExtension};
 use security_manager::validate_relative_path;
 use serde::{Deserialize, Serialize};
@@ -64,7 +64,7 @@ pub fn create_project(
     std::fs::create_dir_all(proj_dir.join("outputs"))?;
 
     let project_id = Uuid::new_v4().to_string();
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     conn.execute(
         "
         INSERT INTO projects (project_id, name, root_path, description, primary_tool_id, created_at, updated_at)
@@ -97,7 +97,7 @@ pub fn associate_project_tool(
 ) -> Result<ProjectRecord, ProjectError> {
     let proj = get_project(conn, name_or_id)?
         .ok_or_else(|| ProjectError::NotFound(name_or_id.to_string()))?;
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     conn.execute(
         "INSERT OR IGNORE INTO project_tools (project_id, tool_id, associated_at) VALUES (?1, ?2, ?3)",
         params![proj.project_id, tool_id, now],

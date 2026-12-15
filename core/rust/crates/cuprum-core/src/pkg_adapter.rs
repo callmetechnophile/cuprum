@@ -120,7 +120,18 @@ pub fn parse_package_version_output(pm: PackageManagerKind, stdout: &str) -> Opt
         }),
         PackageManagerKind::Emerge => stdout.lines().find_map(|l| {
             let t = l.trim();
-            (!t.is_empty() && !t.starts_with('*')).then(|| t.to_string())
+            if t.is_empty() || t.starts_with('*') || t.starts_with('/') {
+                return None;
+            }
+            if let Some((k, v)) = t.split_once(':') {
+                if k.trim().eq_ignore_ascii_case("version") {
+                    let val = v.trim();
+                    return (!val.is_empty()).then(|| val.to_string());
+                }
+                return None;
+            }
+            // Accept atom lines like `app-containers/podman-5.4.1` or bare version `5.4.1`
+            t.chars().any(|c| c.is_ascii_digit()).then(|| t.to_string())
         }),
         PackageManagerKind::Nix => stdout
             .lines()
@@ -501,7 +512,13 @@ impl PackageManagerAdapter for AptAdapter {
                 "upgrade",
             ));
         }
+        let cache_arg = format!(
+            "Dir::Cache::Archives={}",
+            self.cache_root.join("apt-cache").join("archives").display()
+        );
         let mut args = vec![
+            "-o".into(),
+            cache_arg,
             "install".into(),
             "--only-upgrade".into(),
             "-y".into(),
@@ -1133,6 +1150,227 @@ mod tests {
                 adapter.plan_install(&["--bad-flag".into()]),
                 Err(PackageManagerError::InvalidPackageName(_))
             ));
+        }
+    }
+
+    #[test]
+    fn dnf_binary_preference_version_parsers_and_validation_boundaries() {
+        // 1. DNF binary selection priority: dnf5 > dnf > microdnf > yum
+        assert_eq!(
+            DnfAdapter::from_available_bins(&["yum".into(), "microdnf".into(), "dnf5".into()])
+                .bin_name,
+            "dnf5"
+        );
+        assert_eq!(
+            DnfAdapter::from_available_bins(&["yum".into(), "dnf".into()]).bin_name,
+            "dnf"
+        );
+        assert_eq!(
+            DnfAdapter::from_available_bins(&["yum".into(), "microdnf".into()]).bin_name,
+            "microdnf"
+        );
+        assert_eq!(
+            DnfAdapter::from_available_bins(&["yum".into()]).bin_name,
+            "yum"
+        );
+
+        // 2. Package validation accepts valid Debian/Gentoo/RPM names and blocks shell metachars
+        assert!(validate_pkg_names(&[
+            "g++".into(),
+            "libssl3t64:amd64".into(),
+            "app-containers/podman".into(),
+            "python3.13".into(),
+        ])
+        .is_ok());
+        for bad in [
+            "",
+            " ",
+            "-rf",
+            "podman;id",
+            "podman && ls",
+            "pkg$(whoami)",
+            "a`b`",
+        ] {
+            assert!(
+                matches!(
+                    validate_pkg_names(&[bad.into()]),
+                    Err(PackageManagerError::InvalidPackageName(_))
+                ),
+                "expected InvalidPackageName for `{bad}`"
+            );
+        }
+
+        // 3. Version parsing across all supported adapters + boundary cases
+        assert_eq!(
+            parse_package_version_output(
+                PackageManagerKind::Apt,
+                "podman:\n  Installed: (none)\n  Candidate: (none)\n"
+            ),
+            None
+        );
+        assert_eq!(
+            parse_package_version_output(
+                PackageManagerKind::Pacman,
+                "Repository      : extra\nName            : podman\nVersion         : 5.4.1-1\n"
+            )
+            .as_deref(),
+            Some("5.4.1-1")
+        );
+        assert_eq!(
+            parse_package_version_output(
+                PackageManagerKind::Zypper,
+                "Information for package podman:\nVersion        : 5.3.2-1.1\n"
+            )
+            .as_deref(),
+            Some("5.3.2-1.1")
+        );
+        assert_eq!(
+            parse_package_version_output(
+                PackageManagerKind::Xbps,
+                "architecture: x86_64\npkgver: podman-5.4.0_1\n"
+            )
+            .as_deref(),
+            Some("podman-5.4.0_1")
+        );
+        assert_eq!(
+            parse_package_version_output(
+                PackageManagerKind::Emerge,
+                " * app-containers/podman\nLocation: /var/db/repos/gentoo\nHomepage: https://podman.io\napp-containers/podman-5.4.1\n"
+            )
+            .as_deref(),
+            Some("app-containers/podman-5.4.1")
+        );
+
+        // 4. All privilege-gated operations fail closed when authorized=false & Nix/Unknown rejected
+        let cache = PathBuf::from("/tmp/cuprum-pm-test");
+        let adapters: Vec<Box<dyn PackageManagerAdapter>> = vec![
+            Box::new(AptAdapter {
+                cache_root: cache.clone(),
+            }),
+            Box::new(DnfAdapter { bin_name: "dnf5" }),
+            Box::new(PacmanAdapter),
+            Box::new(ZypperAdapter),
+            Box::new(ApkAdapter),
+            Box::new(EmergeAdapter),
+            Box::new(XbpsAdapter),
+        ];
+        for ad in &adapters {
+            assert!(matches!(
+                ad.refresh(false),
+                Err(PackageManagerError::PrivilegeApprovalRequired(_))
+            ));
+            assert!(matches!(
+                ad.install(&["curl".into()], false),
+                Err(PackageManagerError::PrivilegeApprovalRequired(_))
+            ));
+            assert!(matches!(
+                ad.upgrade(&["curl".into()], false),
+                Err(PackageManagerError::PrivilegeApprovalRequired(_))
+            ));
+            assert!(matches!(
+                ad.remove(&["curl".into()], false),
+                Err(PackageManagerError::PrivilegeApprovalRequired(_))
+            ));
+            let plan = ad.plan_install(&["curl".into()]).unwrap();
+            assert!(plan.command_preview.contains(&"--".to_string()));
+            assert!(plan.command_preview.contains(&"curl".to_string()));
+        }
+
+        let nix_plat = evaluate_linux_platform(&RawLinuxPlatformProbe {
+            host_kind: "native_linux".into(),
+            is_wsl2: false,
+            wsl_distro_name: None,
+            os_release_raw: "ID=nixos\n".into(),
+            android_or_chromeos_marker: None,
+            machine_arch: "x86_64".into(),
+            package_arch: None,
+            cpu_capabilities: Vec::new(),
+            available_package_bins: vec!["nix".into()],
+            libc: LibcInfo {
+                kind: "glibc".into(),
+                version: None,
+                detection_method: "test".into(),
+            },
+            init_system: InitSystemKind::Systemd,
+            kernel: fake_kernel(),
+            tier1_tested_matrix: default_tier1_tested_matrix(),
+        });
+        assert!(matches!(
+            select_adapter_for_platform(&nix_plat, &cache, false),
+            Err(PackageManagerError::UnsupportedForDistribution(_, _))
+        ));
+    }
+
+    #[test]
+    fn run_pkg_cmd_propagates_errors_and_timeouts_and_probes_host_apt_when_debian() {
+        #[cfg(unix)]
+        {
+            // Real non-zero subprocess failure propagation
+            let err = run_pkg_cmd(
+                "sh",
+                &[
+                    "-c".into(),
+                    "echo 'simulated pm failure' >&2; exit 42".into(),
+                ],
+                &[],
+                5,
+                PackageManagerKind::Apt,
+                "install",
+                &["curl".into()],
+            )
+            .unwrap_err();
+            assert!(
+                matches!(err, PackageManagerError::CommandFailed { code: 42, .. }),
+                "expected CommandFailed code 42, got: {err:?}"
+            );
+
+            // Timeout enforcement via real subprocess
+            let timeout_err = run_pkg_cmd(
+                "sh",
+                &["-c".into(), "sleep 3".into()],
+                &[],
+                0,
+                PackageManagerKind::Apt,
+                "refresh",
+                &[],
+            )
+            .unwrap_err();
+            assert!(
+                matches!(
+                    timeout_err,
+                    PackageManagerError::Container(ContainerError::Timeout(_))
+                ),
+                "expected ContainerError::Timeout, got: {timeout_err:?}"
+            );
+
+            // When running on an actual Debian host (e.g., WSL2 Debian), verify real apt-cache & dpkg-query
+            if find_exec("apt-cache") && find_exec("dpkg-query") {
+                let apt = AptAdapter {
+                    cache_root: std::env::temp_dir().join("cuprum-apt-probe"),
+                };
+                assert!(apt.is_installed("bash"));
+                assert!(!apt.is_installed("cuprum-nonexistent-package-xyz"));
+                let bash_ver = apt.available_version("bash");
+                assert!(
+                    bash_ver.is_some(),
+                    "expected real apt-cache policy Candidate for bash"
+                );
+                assert!(find_exec("apt-get"));
+            }
+        }
+        #[cfg(windows)]
+        {
+            let err = run_pkg_cmd(
+                "cmd",
+                &["/C".into(), "exit 1".into()],
+                &[],
+                5,
+                PackageManagerKind::Apt,
+                "install",
+                &["curl".into()],
+            )
+            .unwrap_err();
+            assert!(matches!(err, PackageManagerError::WindowsHostUnsupported));
         }
     }
 }

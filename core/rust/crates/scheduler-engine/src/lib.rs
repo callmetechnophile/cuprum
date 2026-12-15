@@ -1,7 +1,7 @@
 //! Persistent 12-state SQLite job scheduler and staged hybrid workflow validator.
 
-use chrono::{DateTime, Utc};
 use execution_policy::ExecutionEnvironment;
+use jiff::Timestamp;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -115,8 +115,8 @@ pub struct ScheduledJob {
     pub pid: Option<u32>,
     pub exit_code: Option<i32>,
     pub idempotent: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 pub struct SchedulerEngine {
@@ -215,12 +215,12 @@ impl SchedulerEngine {
                 "hybrid" => ExecutionEnvironment::Hybrid,
                 _ => ExecutionEnvironment::Local,
             };
-            let created_at = DateTime::parse_from_rfc3339(&created_str)
-                .map(|d| d.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
-            let updated_at = DateTime::parse_from_rfc3339(&updated_str)
-                .map(|d| d.with_timezone(&Utc))
-                .unwrap_or_else(|_| Utc::now());
+            let created_at = created_str
+                .parse::<Timestamp>()
+                .unwrap_or_else(|_| Timestamp::now());
+            let updated_at = updated_str
+                .parse::<Timestamp>()
+                .unwrap_or_else(|_| Timestamp::now());
 
             Ok(ScheduledJob {
                 job_id,
@@ -269,8 +269,8 @@ impl SchedulerEngine {
                 job.pid.map(|p| p as i64),
                 job.exit_code.map(|e| e as i64),
                 if job.idempotent { 1_i64 } else { 0_i64 },
-                job.created_at.to_rfc3339(),
-                job.updated_at.to_rfc3339(),
+                job.created_at.to_string(),
+                job.updated_at.to_string(),
             ],
         )?;
         Ok(())
@@ -279,7 +279,7 @@ impl SchedulerEngine {
     /// Marks interrupted active jobs as Failed (never auto-restarts non-idempotent simulations).
     pub fn recover_interrupted_jobs(&mut self) -> Result<Vec<Uuid>, SchedulerError> {
         let mut recovered = Vec::new();
-        let now = Utc::now();
+        let now = Timestamp::now();
         let ids: Vec<Uuid> = self
             .jobs
             .iter()
@@ -328,7 +328,7 @@ impl SchedulerEngine {
         os_user_id: impl Into<String>,
         idempotent: bool,
     ) -> ScheduledJob {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let job = ScheduledJob {
             job_id,
             tool_id: tool_id.into(),
@@ -360,7 +360,7 @@ impl SchedulerEngine {
                 .ok_or(SchedulerError::JobNotFound(job_id))?;
             job.state = JobState::Rejected;
             job.status_message = reason.into();
-            job.updated_at = Utc::now();
+            job.updated_at = Timestamp::now();
             job.clone()
         };
         self.persist_job(&snapshot)?;
@@ -373,7 +373,7 @@ impl SchedulerEngine {
         tool_id: impl Into<String>,
         environment: ExecutionEnvironment,
     ) -> ScheduledJob {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let existing = self.jobs.get(&job_id);
         let created_at = existing.map(|j| j.created_at).unwrap_or(now);
         let idempotent = existing.map(|j| j.idempotent).unwrap_or(false);
@@ -417,7 +417,7 @@ impl SchedulerEngine {
             job.state = next_state;
             job.progress_percent = percent.min(100);
             job.status_message = message.into();
-            job.updated_at = Utc::now();
+            job.updated_at = Timestamp::now();
             job.clone()
         };
         self.persist_job(&snapshot)?;
@@ -440,7 +440,7 @@ impl SchedulerEngine {
             job.state = JobState::Running;
             job.progress_percent = 25;
             job.status_message = "Running".to_string();
-            job.updated_at = Utc::now();
+            job.updated_at = Timestamp::now();
         }
         let snap = self.jobs.get(&job_id).cloned().unwrap();
         self.persist_job(&snap)?;
@@ -454,7 +454,7 @@ impl SchedulerEngine {
                 .get_mut(&job_id)
                 .ok_or(SchedulerError::JobNotFound(job_id))?;
             job.pid = Some(pid);
-            job.updated_at = Utc::now();
+            job.updated_at = Timestamp::now();
             job.clone()
         };
         self.persist_job(&snap)?;
@@ -482,7 +482,7 @@ impl SchedulerEngine {
             }
             job.progress_percent = percent.min(100);
             job.status_message = message.into();
-            job.updated_at = Utc::now();
+            job.updated_at = Timestamp::now();
         }
         let snap = self.jobs.get(&job_id).cloned().unwrap();
         self.persist_job(&snap)?;
@@ -522,7 +522,7 @@ impl SchedulerEngine {
             } else {
                 format!("Failed with exit code {exit_code}")
             };
-            job.updated_at = Utc::now();
+            job.updated_at = Timestamp::now();
         }
         let snap = self.jobs.get(&job_id).cloned().unwrap();
         self.persist_job(&snap)?;
@@ -544,7 +544,7 @@ impl SchedulerEngine {
             }
             job.state = JobState::Cancelled;
             job.status_message = "Cancelled by user".to_string();
-            job.updated_at = Utc::now();
+            job.updated_at = Timestamp::now();
         }
         let snap = self.jobs.get(&job_id).cloned().unwrap();
         self.persist_job(&snap)?;

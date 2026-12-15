@@ -16,9 +16,10 @@ pub use dependency_resolver::{
     resolve_tool_dependencies, resolve_tool_dependencies_for_arch, DependencyError,
 };
 pub use installation_resolver::{
-    acquire_image_op_lock, extract_version_from_probe_output, inspect_tool_status,
-    install_tool_on_demand, install_tool_with_options, ImageOpLockGuard, InstallAction,
-    InstallationError, LiveContainerProvisioner, ProvisionResult, ToolProvisioner,
+    acquire_image_op_lock, evaluate_probe_version_outcome, extract_version_from_probe_output,
+    extract_version_from_tool_probe, inspect_tool_status, install_tool_on_demand,
+    install_tool_with_options, ImageOpLockGuard, InstallAction, InstallationError,
+    LiveContainerProvisioner, MeasuredVersionEvaluation, ProvisionResult, ToolProvisioner,
     ToolStatusSummary, VerificationAxes,
 };
 pub use notifications::{build_startup_update_report, StartupUpdateItem, StartupUpdateReport};

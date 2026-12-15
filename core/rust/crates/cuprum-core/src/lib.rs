@@ -699,7 +699,7 @@ impl CuprumEngine {
         if let Some(v) = drive_sync {
             cfg.storage.drive_synchronization = v;
         }
-        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        cfg.registration.last_updated = jiff::Timestamp::now().to_string();
         self.save_admin_registration(cfg.clone())?;
         Ok(cfg)
     }
@@ -711,7 +711,7 @@ impl CuprumEngine {
         let mut cfg = load_admin_config(&self.admin_paths)?;
         let stored = save_sanitized_profile_logo(&self.admin_paths, raw_bytes)?;
         cfg.profile.profile_logo = Some(stored.relative_path);
-        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        cfg.registration.last_updated = jiff::Timestamp::now().to_string();
         self.save_admin_registration(cfg.clone())?;
         Ok(cfg)
     }
@@ -759,7 +759,7 @@ impl CuprumEngine {
                 .map_err(AdminConfigError::from)?;
             cfg.google.encrypted_google_api_key = Some(enc);
         }
-        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        cfg.registration.last_updated = jiff::Timestamp::now().to_string();
         self.save_admin_registration(cfg.clone())?;
         Ok(cfg)
     }
@@ -787,7 +787,7 @@ impl CuprumEngine {
         };
         cfg.storage.drive_file_id = None;
         cfg.storage.sync_status = "pending".to_string();
-        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        cfg.registration.last_updated = jiff::Timestamp::now().to_string();
         self.save_admin_registration(cfg.clone())?;
         Ok(cfg)
     }
@@ -808,12 +808,12 @@ impl CuprumEngine {
             cfg.storage.drive_file_sha256 = Some(sha.to_string());
         }
         if sync_status == "synced" {
-            cfg.storage.last_sync_at = Some(chrono::Utc::now().to_rfc3339());
+            cfg.storage.last_sync_at = Some(jiff::Timestamp::now().to_string());
             cfg.storage.last_sync_error = None;
         } else {
             cfg.storage.last_sync_error = error_msg.map(security_manager::redact_secrets);
         }
-        cfg.registration.last_updated = chrono::Utc::now().to_rfc3339();
+        cfg.registration.last_updated = jiff::Timestamp::now().to_string();
         self.save_admin_registration(cfg.clone())?;
         Ok(cfg)
     }
@@ -1446,7 +1446,7 @@ impl CuprumEngine {
     pub fn reserve_staging(&mut self, bytes: u64) -> Result<StorageBudgetReport, CoreError> {
         let rep = self.storage.reserve_staging(bytes)?;
         let res_id = Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = jiff::Timestamp::now().to_string();
         self.state_conn.execute(
             "INSERT INTO storage_reservations (reservation_id, bucket, bytes, reason, created_at) VALUES (?1, 'simulation_temp', ?2, 'staging_reservation', ?3)",
             rusqlite::params![res_id, bytes as i64, now],
@@ -1547,7 +1547,7 @@ impl CuprumEngine {
     }
 
     pub fn set_telemetry_opt_in(&mut self, enabled: bool) -> Result<(), CoreError> {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = jiff::Timestamp::now().to_string();
         self.state_conn.execute(
             "INSERT OR REPLACE INTO system_config (key, value_json, updated_at) VALUES ('telemetry_opt_in', ?1, ?2)",
             rusqlite::params![serde_json::to_string(&enabled).unwrap_or_else(|_| "false".into()), now],
@@ -1564,7 +1564,7 @@ impl CuprumEngine {
             list_session_events(&self.state_conn, Some(&self.active_session.session_id), 50)
                 .unwrap_or_default();
         let raw_bundle = serde_json::json!({
-            "generated_at": chrono::Utc::now().to_rfc3339(),
+            "generated_at": jiff::Timestamp::now().to_string(),
             "application": self.app_version_info(),
             "os_user_id": current_rust_os_user_id(),
             "telemetry_opt_in": self.telemetry_opt_in(),
@@ -1889,7 +1889,7 @@ impl CuprumEngine {
             inputs: serde_json::json!({ "project_host_dir": project_host_dir }),
             outputs: serde_json::json!({ "stdout_bytes": res.stdout.len(), "stderr_bytes": res.stderr.len() }),
             exit_code: res.exit_code,
-            completed_at: chrono::Utc::now().to_rfc3339(),
+            completed_at: jiff::Timestamp::now().to_string(),
         };
         save_sqlite_provenance(&self.state_conn, &persistent)?;
         let _ = record_activity_event(
@@ -2047,7 +2047,7 @@ impl CuprumEngine {
             inputs: serde_json::json!({}),
             outputs: serde_json::to_value(&provenance.artifacts).unwrap_or(serde_json::Value::Null),
             exit_code: provenance.exit_code,
-            completed_at: provenance.completed_at.to_rfc3339(),
+            completed_at: provenance.completed_at.to_string(),
         };
         save_sqlite_provenance(&self.state_conn, &persistent)?;
         self.provenance_records.insert(job_id, provenance);
@@ -3009,12 +3009,7 @@ impl CuprumEngine {
 
     fn resolved_target_arch(&self) -> environment_engine::CanonicalArch {
         let rep = self.architecture_report(false);
-        let parsed = environment_engine::CanonicalArch::parse(&rep.canonical_target);
-        if parsed.is_supported() {
-            parsed
-        } else {
-            environment_engine::CanonicalArch::parse(std::env::consts::ARCH)
-        }
+        environment_engine::CanonicalArch::parse(&rep.canonical_target)
     }
 
     fn record_installed_host_execution_arch(&self, tool_id: &str, rep: &ArchitectureReport) {
@@ -3060,16 +3055,7 @@ impl CuprumEngine {
     fn host_target_spec(&self) -> HostTargetSpec {
         let rep = self.architecture_report(false);
         let plat = self.linux_platform_report();
-        if environment_engine::CanonicalArch::parse(&rep.canonical_target).is_supported() {
-            HostTargetSpec::from_platform_reports(&rep, &plat)
-        } else {
-            let env_snap = discover_local_environment();
-            let deb = env_snap
-                .debian_release
-                .unwrap_or_else(|| plat.os_release.pretty_name.clone());
-            let arch = environment_engine::CanonicalArch::parse(&env_snap.architecture);
-            HostTargetSpec::new(deb, arch.canonical_id())
-        }
+        HostTargetSpec::from_platform_reports(&rep, &plat)
     }
 
     pub fn library_list(&self) -> Result<Vec<CatalogToolRecord>, CoreError> {
@@ -3422,7 +3408,7 @@ impl CuprumEngine {
     pub fn update_schedule_status(&self) -> Result<ScheduleStatus, CoreError> {
         Ok(evaluate_schedule(
             &self.state_conn,
-            chrono::Utc::now(),
+            jiff::Timestamp::now(),
             DEFAULT_DISCOVERY_INTERVAL_HOURS,
         )
         .map_err(DiscoverySchedulerError::from)?)
@@ -3435,7 +3421,7 @@ impl CuprumEngine {
             &self.state_conn,
             &cat,
             &host,
-            chrono::Utc::now(),
+            jiff::Timestamp::now(),
         )?)
     }
 
@@ -3574,7 +3560,7 @@ mod tests {
             tool_id: "ngspice".to_string(),
             execution_environment: "local".to_string(),
             container_image: Some("localhost/cuprum-icdesign:latest".to_string()),
-            completed_at: chrono::Utc::now(),
+            completed_at: jiff::Timestamp::now(),
             exit_code: 0,
             artifacts: vec![],
             measured_consumption: result_manager::MeasuredConsumption {
@@ -3638,7 +3624,7 @@ mod tests {
             install_state: "installed".to_string(),
             update_state: "up_to_date".to_string(),
             project_associations: vec![],
-            verified_at: Some(chrono::Utc::now().to_rfc3339()),
+            verified_at: Some(jiff::Timestamp::now().to_string()),
             target_architecture: None,
             image_architecture: None,
         };
@@ -3945,7 +3931,7 @@ mod tests {
         let enc_picker = key_store
             .encrypt_field("picker_api_key", b"AIzaSyEncryptedPickerTestKey001")
             .unwrap();
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = jiff::Timestamp::now().to_string();
         let mut cfg = AdminConfig {
             schema_version: ADMIN_SCHEMA_VERSION.to_string(),
             application: AdminApplicationMeta::default(),
@@ -4131,7 +4117,7 @@ mod tests {
                 install_state: "installed".to_string(),
                 update_state: "up_to_date".to_string(),
                 project_associations: Vec::new(),
-                verified_at: Some(chrono::Utc::now().to_rfc3339()),
+                verified_at: Some(jiff::Timestamp::now().to_string()),
                 installed_edition: None,
                 host_architecture: Some(foreign_arch.to_string()),
                 execution_architecture: Some(foreign_arch.to_string()),

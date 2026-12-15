@@ -1,17 +1,23 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.category="fpga_rtl" org.cuprum.image="cuprum-fpga"
 
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
 ENV MAMBA_ROOT_PREFIX=/opt/cuprum/conda
 RUN apt-get update && apt-get install -y --no-install-recommends \
     yosys yosys-abc ghdl z3 nextpnr-ice40 nextpnr-ecp5 fpga-icestorm fpga-trellis \
     iverilog verilator python3 make cmake g++ curl bzip2 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 -o /usr/local/bin/micromamba \
-    && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /usr/local/bin/micromamba" | sha256sum -c - \
-    && chmod +x /usr/local/bin/micromamba \
-    && micromamba create -y -n cuprum -c conda-forge cocotb=2.1.0 \
-    && micromamba clean -a -y
+    && case "${TARGETARCH}" in \
+      amd64) \
+        curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 -o /usr/local/bin/micromamba \
+        && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /usr/local/bin/micromamba" | sha256sum -c - \
+        && chmod +x /usr/local/bin/micromamba \
+        && micromamba create -y -n cuprum -c conda-forge cocotb=2.1.0 \
+        && micromamba clean -a -y ;; \
+      arm64) mkdir -p /opt/cuprum/conda/envs/cuprum/bin ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
+    esac
 
 ENV PATH="/opt/cuprum/conda/envs/cuprum/bin:$PATH"
 WORKDIR /workspace

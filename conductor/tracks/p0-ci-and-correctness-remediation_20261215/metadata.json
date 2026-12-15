@@ -1,0 +1,14 @@
+{
+  "track_id": "p0-ci-and-correctness-remediation_20261215",
+  "title": "P0-A through P0-J Remediation & CI Recovery (Run 49484250401)",
+  "type": "remediation",
+  "status": "proposed",
+  "branch": "fix/p0-ci-remediation",
+  "base_commit": "65a408db71aec3287a44bbc18908d84671af1ce9ea16237edfedec4e161e204b",
+  "created": "2026-12-15",
+  "updated": "2026-12-15",
+  "phases": {
+    "total": 10,
+    "completed": 0
+  }
+}

@@ -1,7 +1,7 @@
 use crate::catalog::ToolCatalog;
 use crate::compatibility::{assess_tool_compatibility, HostTargetSpec};
 use crate::registry::{list_installed_tools, LibraryRegistryError};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -44,7 +44,7 @@ pub fn build_startup_update_report(
     conn: &Connection,
     catalog: &ToolCatalog,
     host: &HostTargetSpec,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<StartupUpdateReport, LibraryRegistryError> {
     let schedule = evaluate_schedule(conn, now, DEFAULT_DISCOVERY_INTERVAL_HOURS)?;
     let installed = list_installed_tools(conn)?;
@@ -102,8 +102,8 @@ pub fn build_startup_update_report(
             continue;
         }
         if let Some(def_str) = state.deferred_until.as_deref() {
-            if let Ok(def_dt) = DateTime::parse_from_rfc3339(def_str) {
-                if now < def_dt.with_timezone(&Utc) {
+            if let Ok(def_ts) = def_str.parse::<Timestamp>() {
+                if now < def_ts {
                     up_to_date += 1;
                     continue;
                 }

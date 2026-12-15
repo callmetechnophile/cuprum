@@ -188,8 +188,8 @@ def validate_installation_docs_and_containers(tools_doc: dict[str, Any] | None =
         for fl in from_lines:
             if "@sha256:" not in fl:
                 errors.append(f"Unpinned base image without @sha256 digest in {rel_cf}: {fl}")
-        if re.search(r"https?://[^\s'\"]*(x86_64|amd64)", text) and "TARGETARCH" not in text:
-            errors.append(f"Containerfile hardcodes x86_64/amd64 download URL without TARGETARCH: {rel_cf}")
+        if re.search(r"https?://[^\s'\"]*(x86_64|amd64|linux-64|linux-portable)", text) and "TARGETARCH" not in text:
+            errors.append(f"Containerfile hardcodes x86_64/amd64/linux-64 download URL without TARGETARCH: {rel_cf}")
 
     return errors
 

@@ -346,7 +346,7 @@ impl RegistryStore {
 
     pub fn set_installed_version(&self, tool_id: &str, version: &str) -> Result<(), RegistryError> {
         let _ = self.get_tool(tool_id)?;
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = jiff::Timestamp::now().to_string();
         self.conn.execute(
             "INSERT OR REPLACE INTO installed_tools (tool_id, installed_version, updated_at) VALUES (?1, ?2, ?3)",
             params![tool_id, version, now],

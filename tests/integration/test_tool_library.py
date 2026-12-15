@@ -192,10 +192,23 @@ def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> Non
         assert health["status"] == "ok"
         assert health["schema_version"] >= 8
         assert "architecture" in health
-        assert health["architecture"]["canonical_target"] in {"amd64", "arm64", "386", "armhf", "armel", "unknown"}
+        health_arch = health["architecture"]
 
         arch_rep = run_cuprum("architecture")
         assert arch_rep["host"]["os"] in {"windows", "linux", "debian", "macos"}
+        assert arch_rep["host"]["architecture"] in {"amd64", "arm64", "386", "armhf", "armel"}
+        assert arch_rep["host"]["process_architecture"] in {"amd64", "arm64", "386", "armhf", "armel"}
+        assert arch_rep["linux_execution_available"] == health_arch["linux_execution_available"]
+        assert arch_rep["linux_execution_status"] == health_arch["linux_execution_status"]
+        assert arch_rep["canonical_target"] == health_arch["canonical_target"]
+        assert arch_rep["linux_execution_status"] in {"available", "unavailable", "unsupported"}
+        if arch_rep["linux_execution_available"]:
+            assert arch_rep["canonical_target"] in {"amd64", "arm64", "386", "armhf", "armel"}
+            assert arch_rep["execution"]["available"] is True
+        else:
+            assert arch_rep["canonical_target"] in {"undetected", "unknown"}
+            assert arch_rep["execution"]["available"] is False
+            assert arch_rep["architecture_consistent"] is False
         assert "execution" in arch_rep
         assert "container" in arch_rep
 
@@ -242,7 +255,13 @@ def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> Non
         )
         assert res_vs.returncode != 0
 
-        # OVITO Pro requires explicit license confirmation
+        # OVITO catalog metadata exposes Pro edition sales/FAQ URLs
+        ovito_insp = run_cuprum("library", "inspect", "ovito")
+        pro_ed = next(e for e in ovito_insp["tool"]["editions"] if e["id"] == "pro")
+        assert pro_ed["sales_url"] == "https://www.ovito.org/sales/"
+        assert pro_ed["faq_url"] == "https://www.ovito.org/faqs/"
+
+        # OVITO Pro fails closed: either LicenseRequired (on compatible amd64 host) or LIBRARY_INCOMPATIBLE (on incompatible/WSL2-less host)
         res_ovito_denied = subprocess.run(
             [str(cuprum), *endpoint_args, "tool", "install", "ovito", "--edition", "pro", "--execute"],
             env=env,
@@ -253,8 +272,11 @@ def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> Non
         )
         assert res_ovito_denied.returncode != 0
         combined_ovito = res_ovito_denied.stdout + "\n" + res_ovito_denied.stderr
-        assert "https://www.ovito.org/sales/" in combined_ovito
-        assert "https://www.ovito.org/faqs/" in combined_ovito
+        if ovito_insp["compatibility_ok"]:
+            assert "https://www.ovito.org/sales/" in combined_ovito
+            assert "https://www.ovito.org/faqs/" in combined_ovito
+        else:
+            assert "LIBRARY_INCOMPATIBLE" in combined_ovito
 
         # Authorized batch run completes cleanly without modifying proprietary vendor tools
         upd_all_yes = run_cuprum("update", "all", "--yes")

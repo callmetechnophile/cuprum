@@ -7,7 +7,7 @@
 
 #![cfg(unix)]
 
-use container_manager::{ContainerError, ContainerManager};
+use container_manager::{acquire_image_op_lock_in, ContainerError, ContainerManager};
 use environment_engine::CanonicalArch;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -37,20 +37,36 @@ fn p0_live_staged_buildah_verification_rollback_and_backup_preservation() {
     let tmp = std::env::temp_dir().join(format!("cuprum-p0-podman-{pid}-{suffix}"));
     std::fs::create_dir_all(&tmp).expect("create temp dir");
 
-    let target_ref = format!("localhost/cuprum-p0-test-{pid}:latest");
-    let staged_v1 = format!("localhost/cuprum-p0-test-{pid}:staging-v1");
-    let staged_v2 = format!("localhost/cuprum-p0-test-{pid}:staging-v2");
-    let backup_ref = format!("localhost/cuprum-p0-test-{pid}:pre-update");
+    let target_base = format!("localhost/cuprum-p0-test-{pid}");
+    let target_ref = format!("{target_base}:latest");
+    let staged_v1 = format!("{target_base}:staging-{pid}-1");
+    let staged_v2 = format!("{target_base}:staging-{pid}-2");
+    let dangling_dead_stage = format!("{target_base}:staging-999999-stale");
+    let backup_ref = format!("{target_base}:pre-update");
 
     let _cleanup = TempContainerCleanup {
         tags: vec![
             staged_v1.clone(),
             staged_v2.clone(),
+            dangling_dead_stage.clone(),
             backup_ref.clone(),
             target_ref.clone(),
         ],
         dir: tmp.clone(),
     };
+
+    // P0-G Lock check: dead-PID stale lock reclaimed immediately; live-PID contention rejects
+    let lock_dir = tmp.join("locks");
+    std::fs::create_dir_all(&lock_dir).unwrap();
+    std::fs::write(lock_dir.join("p0_live.lock"), "pid=999999\nnonce=1\n").unwrap();
+    let _live_lock = acquire_image_op_lock_in(&lock_dir, "p0-live", Duration::from_millis(300))
+        .expect("reclaim stale dead-PID lock");
+    let contended = acquire_image_op_lock_in(&lock_dir, "p0-live", Duration::from_millis(80));
+    assert!(
+        matches!(contended, Err(ContainerError::RuntimeFailure(_, _))),
+        "live held lock must fail contention check, got: {contended:?}"
+    );
+    drop(_live_lock);
 
     // Pinned locally cached base digest verified present on WSL2 Debian host
     let pinned_base =
@@ -110,6 +126,18 @@ fn p0_live_staged_buildah_verification_rollback_and_backup_preservation() {
         "Expected version 2.4.1 in probe output, got `{v1_out}`"
     );
 
+    ContainerManager::promote_staged_image(&staged_v1, &dangling_dead_stage)
+        .expect("seed simulated dead-PID dangling staging tag");
+    let cleaned = ContainerManager::cleanup_dangling_staging_tags(&target_base);
+    assert!(
+        cleaned.contains(&dangling_dead_stage),
+        "Dead-PID dangling staging tag must be cleaned, got {cleaned:?}"
+    );
+    assert!(
+        !cleaned.contains(&staged_v1),
+        "Live current-PID staging tag must remain untouched, got {cleaned:?}"
+    );
+
     ContainerManager::promote_staged_image(&staged_v1, &target_ref).expect("promote v1 -> latest");
     let promoted = mgr
         .inspect_image_identity(&target_ref)
@@ -148,7 +176,31 @@ fn p0_live_staged_buildah_verification_rollback_and_backup_preservation() {
         "Broken probe in staged v2 must fail verification"
     );
 
-    // Cross-architecture rollback guard must reject wrong arch
+    // Failed podman tag during promotion MUST leave prior v1 :latest and backup_ref intact
+    let failed_promote = ContainerManager::promote_staged_image(
+        &staged_v2,
+        "INVALID_UPPERCASE_REPO::BROKEN_PROMOTE",
+    );
+    assert!(
+        failed_promote.is_err(),
+        "Invalid destination ref must fail podman promotion"
+    );
+    assert_eq!(
+        mgr.inspect_image_identity(&target_ref)
+            .expect("v1 latest remains intact after failed promote")
+            .image_id
+            .as_deref(),
+        Some(built_iid.as_str())
+    );
+    assert_eq!(
+        mgr.inspect_image_identity(&backup_ref)
+            .expect("backup_ref remains intact after failed promote")
+            .image_id
+            .as_deref(),
+        Some(built_iid.as_str())
+    );
+
+    // Cross-architecture rollback guard must reject wrong arch AND preserve backup_ref
     let wrong_arch = if host_arch == CanonicalArch::Amd64 {
         CanonicalArch::Arm64
     } else {
@@ -162,6 +214,13 @@ fn p0_live_staged_buildah_verification_rollback_and_backup_preservation() {
             Err(ContainerError::ArchitectureMismatch { .. })
         ),
         "Cross-arch restore should be blocked, got: {wrong_restore:?}"
+    );
+    assert_eq!(
+        mgr.inspect_image_identity(&backup_ref)
+            .expect("backup_ref must stay intact after blocked wrong-arch restore")
+            .image_id
+            .as_deref(),
+        Some(built_iid.as_str())
     );
 
     // Restore matching arch preserves v1 intact and removes backup tag once tag succeeds

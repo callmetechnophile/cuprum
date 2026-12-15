@@ -1,4 +1,4 @@
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::Connection;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -348,7 +348,7 @@ fn scheduler_handles_partial_failure_lock_14d_cadence_and_metadata_only_invarian
 
     // Before first run: never checked + catch-up required
     let sched_before =
-        evaluate_schedule(&conn, Utc::now(), DEFAULT_DISCOVERY_INTERVAL_HOURS).unwrap();
+        evaluate_schedule(&conn, Timestamp::now(), DEFAULT_DISCOVERY_INTERVAL_HOURS).unwrap();
     assert!(sched_before.never_checked);
     assert!(sched_before.is_overdue);
     assert!(sched_before.catch_up_required);
@@ -412,14 +412,19 @@ fn scheduler_handles_partial_failure_lock_14d_cadence_and_metadata_only_invarian
     assert!(state.update_available);
 
     // Within 14 days: NOT overdue
-    let sched_now = evaluate_schedule(&conn, Utc::now(), DEFAULT_DISCOVERY_INTERVAL_HOURS).unwrap();
+    let sched_now =
+        evaluate_schedule(&conn, Timestamp::now(), DEFAULT_DISCOVERY_INTERVAL_HOURS).unwrap();
     assert!(!sched_now.never_checked);
     assert!(!sched_now.is_overdue);
 
     // 14 days + 1 hour later: overdue + catch-up required
     let sched_later = evaluate_schedule(
         &conn,
-        Utc::now() + Duration::hours(DEFAULT_DISCOVERY_INTERVAL_HOURS + 1),
+        Timestamp::now()
+            .checked_add(SignedDuration::from_hours(
+                DEFAULT_DISCOVERY_INTERVAL_HOURS + 1,
+            ))
+            .unwrap(),
         DEFAULT_DISCOVERY_INTERVAL_HOURS,
     )
     .unwrap();

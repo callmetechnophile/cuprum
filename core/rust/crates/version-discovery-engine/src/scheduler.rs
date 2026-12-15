@@ -6,7 +6,7 @@ use crate::release_checker::{
     check_tool_release, CheckOptions, ReleaseCheckOutcome, ReleaseCheckStatus,
 };
 use crate::repository_client::{ToolSourceSpec, UpstreamTransport};
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::fs::OpenOptions;
@@ -111,7 +111,7 @@ pub fn acquire_discovery_lock(state_dir: &Path) -> Result<DiscoveryLockGuard, Sc
         {
             Ok(mut f) => {
                 let _ = writeln!(f, "pid={}", std::process::id());
-                let _ = writeln!(f, "started_at={}", Utc::now().to_rfc3339());
+                let _ = writeln!(f, "started_at={}", Timestamp::now());
                 return Ok(DiscoveryLockGuard { lock_path });
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
@@ -139,7 +139,7 @@ pub fn acquire_discovery_lock(state_dir: &Path) -> Result<DiscoveryLockGuard, Sc
 
 pub fn evaluate_schedule(
     conn: &Connection,
-    now: DateTime<Utc>,
+    now: Timestamp,
     interval_hours: i64,
 ) -> Result<ScheduleStatus, DiscoveryStoreError> {
     let latest = latest_discovery_run(conn)?;
@@ -157,18 +157,17 @@ pub fn evaluate_schedule(
         None
     };
 
-    let (never_checked, is_overdue, catch_up_required, next_scheduled_check_at) = match last_ok
-        .as_deref()
-        .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-    {
-        None => (true, true, true, None),
-        Some(dt) => {
-            let dt_utc = dt.with_timezone(&Utc);
-            let next = dt_utc + Duration::hours(interval_hours);
-            let overdue = now >= next;
-            (false, overdue, overdue, Some(next.to_rfc3339()))
-        }
-    };
+    let (never_checked, is_overdue, catch_up_required, next_scheduled_check_at) =
+        match last_ok.as_deref().and_then(|s| s.parse::<Timestamp>().ok()) {
+            None => (true, true, true, None),
+            Some(dt_utc) => {
+                let next = dt_utc
+                    .checked_add(SignedDuration::from_hours(interval_hours))
+                    .unwrap_or(Timestamp::MAX);
+                let overdue = now >= next;
+                (false, overdue, overdue, Some(next.to_string()))
+            }
+        };
 
     Ok(ScheduleStatus {
         interval_hours,
@@ -194,7 +193,7 @@ pub fn run_discovery_cycle<T: UpstreamTransport>(
 ) -> Result<DiscoveryCycleReport, SchedulerError> {
     let _lock = acquire_discovery_lock(state_dir)?;
     let run_id = Uuid::new_v4().to_string();
-    let started_at = Utc::now().to_rfc3339();
+    let started_at = Timestamp::now().to_string();
 
     record_discovery_run(
         conn,
@@ -245,7 +244,7 @@ pub fn run_discovery_cycle<T: UpstreamTransport>(
         outcomes.push(outcome);
     }
 
-    let completed_at = Utc::now().to_rfc3339();
+    let completed_at = Timestamp::now().to_string();
     let tools_checked = outcomes.len() as u32;
     let partial_failure = failures > 0;
     let status = if tools_checked > 0 && failures == tools_checked {

@@ -147,6 +147,8 @@ pub struct CatalogVersion {
     pub last_checked_at: Option<String>,
     pub last_successful_check_at: Option<String>,
     pub update_available: bool,
+    #[serde(default)]
+    pub version_extraction_rule: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

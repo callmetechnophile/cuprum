@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
@@ -78,6 +78,166 @@ pub fn normalize_sha256_id(raw: &str) -> Option<String> {
     } else {
         Some(trimmed.to_string())
     }
+}
+
+#[derive(Debug)]
+pub struct ImageOpLockGuard {
+    _in_proc: MutexGuard<'static, ()>,
+    lock_file: PathBuf,
+    nonce: u64,
+}
+
+impl Drop for ImageOpLockGuard {
+    fn drop(&mut self) {
+        let should_remove = match std::fs::read_to_string(&self.lock_file) {
+            Ok(content) => content
+                .lines()
+                .find_map(|l| l.strip_prefix("nonce="))
+                .and_then(|v| v.trim().parse::<u64>().ok())
+                .is_none_or(|n| n == self.nonce),
+            Err(_) => true,
+        };
+        if should_remove {
+            let _ = std::fs::remove_file(&self.lock_file);
+        }
+    }
+}
+
+fn parse_lock_pid(lock_file: &Path) -> Option<u32> {
+    let raw = std::fs::read_to_string(lock_file).ok()?;
+    for line in raw.lines() {
+        if let Some(rest) = line.strip_prefix("pid=") {
+            if let Ok(pid) = rest.trim().parse::<u32>() {
+                return Some(pid);
+            }
+        }
+    }
+    None
+}
+
+/// Acquires an exclusive cross-process and in-process lock for container/image mutations under `lock_dir`.
+/// Dead-PID stale locks are reclaimed immediately without waiting for file mtime expiration.
+pub fn acquire_image_op_lock_in(
+    lock_dir: &Path,
+    key: &str,
+    timeout: Duration,
+) -> Result<ImageOpLockGuard, ContainerError> {
+    static LOCK_MAP: OnceLock<Mutex<HashMap<String, &'static Mutex<()>>>> = OnceLock::new();
+    static NONCE_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+    let sanitized: String = key
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    std::fs::create_dir_all(lock_dir)?;
+    let lock_file = lock_dir.join(format!("{sanitized}.lock"));
+    let mutex_key = lock_file.to_string_lossy().into_owned();
+    let mutex_ref: &'static Mutex<()> = {
+        let map_mutex = LOCK_MAP.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut map = map_mutex.lock().unwrap_or_else(|e| e.into_inner());
+        map.entry(mutex_key)
+            .or_insert_with(|| Box::leak(Box::new(Mutex::new(()))))
+    };
+
+    let deadline = Instant::now() + timeout;
+    let in_proc_guard = loop {
+        match mutex_ref.try_lock() {
+            Ok(g) => break g,
+            Err(std::sync::TryLockError::Poisoned(e)) => break e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if Instant::now() >= deadline {
+                    return Err(ContainerError::RuntimeFailure(
+                        format!("lock {sanitized}"),
+                        format!(
+                            "Timed out waiting for in-process concurrent lock `{}`",
+                            lock_file.display()
+                        ),
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    };
+
+    loop {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_file)
+        {
+            Ok(mut f) => {
+                use std::io::Write;
+                let nonce = NONCE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                writeln!(f, "pid={}\nnonce={nonce}", std::process::id())?;
+                return Ok(ImageOpLockGuard {
+                    _in_proc: in_proc_guard,
+                    lock_file,
+                    nonce,
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                let mut reclaimed = false;
+                let holder_pid = parse_lock_pid(&lock_file);
+                if let Some(pid) = holder_pid {
+                    if !ContainerManager::is_pid_alive(pid) {
+                        let _ = std::fs::remove_file(&lock_file);
+                        reclaimed = true;
+                    }
+                } else if let Ok(meta) = std::fs::metadata(&lock_file) {
+                    if meta
+                        .modified()
+                        .ok()
+                        .and_then(|m| m.elapsed().ok())
+                        .is_some_and(|el| el > Duration::from_secs(5))
+                    {
+                        let _ = std::fs::remove_file(&lock_file);
+                        reclaimed = true;
+                    }
+                }
+                if !reclaimed {
+                    if let Ok(meta) = std::fs::metadata(&lock_file) {
+                        if meta
+                            .modified()
+                            .ok()
+                            .and_then(|m| m.elapsed().ok())
+                            .is_some_and(|el| el > Duration::from_secs(1800))
+                        {
+                            let _ = std::fs::remove_file(&lock_file);
+                            reclaimed = true;
+                        }
+                    }
+                }
+                if reclaimed {
+                    continue;
+                }
+                if Instant::now() >= deadline {
+                    let holder_desc = holder_pid
+                        .map(|p| format!(" (held by live PID {p})"))
+                        .unwrap_or_default();
+                    return Err(ContainerError::RuntimeFailure(
+                        format!("lock {sanitized}"),
+                        format!(
+                            "Timed out waiting for concurrent lock `{}`{holder_desc}",
+                            lock_file.display()
+                        ),
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => return Err(ContainerError::Io(e)),
+        }
+    }
+}
+
+pub fn acquire_image_op_lock(key: &str) -> Result<ImageOpLockGuard, ContainerError> {
+    let lock_dir = std::env::temp_dir().join("cuprum-locks");
+    acquire_image_op_lock_in(&lock_dir, key, Duration::from_secs(2))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -956,6 +1116,43 @@ impl ContainerManager {
         );
     }
 
+    /// Removes leftover `:staging-<pid>-*` image tags on `image_base` whose owner PID is dead.
+    /// Live concurrent staging tags owned by active processes are preserved untouched.
+    pub fn cleanup_dangling_staging_tags(image_base: &str) -> Vec<String> {
+        let res = match execute_command_with_timeout(
+            "podman",
+            &[
+                "images".to_string(),
+                "--format".to_string(),
+                "{{.Repository}}:{{.Tag}}".to_string(),
+                image_base.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        ) {
+            Ok(r) if r.exit_code == 0 => r,
+            _ => return Vec::new(),
+        };
+
+        let staging_prefix = format!("{image_base}:staging-");
+        let mut removed = Vec::new();
+        for line in res.stdout.lines() {
+            let tag_ref = line.trim();
+            if let Some(rest) = tag_ref.strip_prefix(&staging_prefix) {
+                if let Some(pid_str) = rest.split('-').next() {
+                    if let Ok(pid) = pid_str.parse::<u32>() {
+                        if !Self::is_pid_alive(pid) {
+                            Self::remove_image_tag(tag_ref);
+                            removed.push(tag_ref.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        removed
+    }
+
     pub fn track_installed_tool(&mut self, category_image: &str, tool_id: &str) {
         self.active_category_images
             .insert(category_image.to_string());
@@ -1354,6 +1551,9 @@ impl ContainerManager {
 
     #[cfg(unix)]
     fn is_pid_alive_non_zombie(pid: u32) -> bool {
+        if pid == 0 || pid > i32::MAX as u32 {
+            return false;
+        }
         let stat_path = format!("/proc/{pid}/stat");
         if Path::new("/proc").is_dir() {
             match std::fs::read_to_string(&stat_path) {
@@ -1369,11 +1569,34 @@ impl ContainerManager {
                 Err(_) => return false,
             }
         }
-        if pid == 0 || pid > i32::MAX as u32 {
+        // SAFETY: `pid` is in `1..=i32::MAX` and signal `0` performs an existence check only.
+        let rc = unsafe { libc::kill(pid as libc::pid_t, 0) };
+        rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+
+    /// Returns true if `pid` corresponds to a live non-zombie process on this host.
+    pub fn is_pid_alive(pid: u32) -> bool {
+        if pid == 0 {
             return false;
         }
-        // SAFETY: `pid` is in `1..=i32::MAX` and signal `0` performs an existence check only.
-        unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+        #[cfg(unix)]
+        {
+            Self::is_pid_alive_non_zombie(pid)
+        }
+        #[cfg(windows)]
+        {
+            let filter = format!("PID eq {pid}");
+            let out = Command::new("tasklist")
+                .args(["/FI", &filter, "/NH", "/FO", "CSV"])
+                .output();
+            match out {
+                Ok(o) => {
+                    let needle = format!(",\"{pid}\",");
+                    String::from_utf8_lossy(&o.stdout).contains(&needle)
+                }
+                Err(_) => false,
+            }
+        }
     }
 
     pub fn terminate_pid(pid: u32) -> Result<(), ContainerError> {
@@ -1919,5 +2142,57 @@ mod tests {
             Err(ContainerError::InvalidContainerfile(_, _))
         ));
         let _ = std::fs::remove_file(&tmp);
+    }
+
+    #[test]
+    fn acquires_lock_reclaims_dead_pid_and_rejects_live_contention() {
+        let dir = std::env::temp_dir().join(format!("cuprum-lock-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // 1. Dead PID stale lock is reclaimed immediately without waiting 30m
+        let stale_path = dir.join("tool-dead-pid.lock");
+        std::fs::write(&stale_path, "pid=999999\nnonce=1\n").unwrap();
+        let started = Instant::now();
+        let guard = acquire_image_op_lock_in(&dir, "tool-dead-pid", Duration::from_millis(500))
+            .expect("dead PID lock should be reclaimed immediately");
+        assert!(
+            started.elapsed() < Duration::from_millis(400),
+            "dead PID lock reclaim took unexpectedly long: {:?}",
+            started.elapsed()
+        );
+        drop(guard);
+        assert!(
+            !stale_path.exists(),
+            "lock file should be removed when guard drops"
+        );
+
+        // 2. Live child PID holding lock causes deterministic timeout rejection
+        #[cfg(unix)]
+        let mut child = Command::new("sleep")
+            .arg("5")
+            .spawn()
+            .expect("spawn live sleep helper");
+        #[cfg(windows)]
+        let mut child = Command::new("powershell")
+            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 5"])
+            .spawn()
+            .expect("spawn live sleep helper");
+
+        let live_path = dir.join("tool-live-pid.lock");
+        std::fs::write(&live_path, format!("pid={}\nnonce=99\n", child.id())).unwrap();
+        let contended = acquire_image_op_lock_in(&dir, "tool-live-pid", Duration::from_millis(120));
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(
+            matches!(contended, Err(ContainerError::RuntimeFailure(_, _))),
+            "live PID lock must fail with timeout contention, got: {contended:?}"
+        );
+
+        // Once child exited cleanly, its PID is dead and stale lock is reclaimed immediately
+        let reclaimed = acquire_image_op_lock_in(&dir, "tool-live-pid", Duration::from_millis(300))
+            .expect("exited child lock should now reclaim immediately");
+        drop(reclaimed);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

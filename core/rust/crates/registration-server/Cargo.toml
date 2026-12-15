@@ -6,7 +6,7 @@ license.workspace = true
 
 [dependencies]
 base64 = "0.22"
-chrono.workspace = true
+jiff.workspace = true
 cuprum-core = { path = "../cuprum-core" }
 ring = "0.17"
 security-manager = { path = "../security-manager" }

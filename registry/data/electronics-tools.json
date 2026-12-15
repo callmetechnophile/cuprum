@@ -47,7 +47,7 @@
           ],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "python3 -c 'import devsim'",
             "volumes": [
@@ -115,7 +115,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -156,7 +156,7 @@
           ],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gmsh",
             "volumes": [
@@ -235,7 +235,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -276,7 +276,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "meshio",
             "volumes": [
@@ -361,7 +361,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -403,7 +403,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "ElmerSolver",
             "volumes": [
@@ -490,7 +490,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -532,7 +532,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "moose-opt",
             "volumes": [
@@ -601,7 +601,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -643,7 +643,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": null,
             "volumes": [
@@ -730,7 +730,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -771,7 +771,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": null,
             "volumes": [
@@ -856,7 +856,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -894,7 +894,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "lmp",
             "volumes": [
@@ -975,7 +975,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1017,7 +1017,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ase",
             "volumes": [
@@ -1105,7 +1105,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1151,7 +1151,7 @@
           ],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "ovitos",
             "volumes": [
@@ -1219,7 +1219,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1292,7 +1292,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "pw.x",
             "volumes": [
@@ -1371,7 +1371,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1416,7 +1416,7 @@
           ],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gpaw",
             "volumes": [
@@ -1505,7 +1505,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1546,7 +1546,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import openmm'",
             "volumes": [
@@ -1633,7 +1633,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1674,7 +1674,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import numpy'",
             "volumes": [
@@ -1759,7 +1759,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1800,7 +1800,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import scipy'",
             "volumes": [
@@ -1887,7 +1887,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -1927,7 +1927,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import sympy'",
             "volumes": [
@@ -2011,7 +2011,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2051,7 +2051,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-tcad",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "jupyter lab --no-browser",
             "volumes": [
@@ -2134,7 +2134,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2183,7 +2183,7 @@
           ],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "xschem",
             "volumes": [
@@ -2262,7 +2262,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2301,7 +2301,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ngspice",
             "volumes": [
@@ -2381,7 +2381,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2423,7 +2423,7 @@
           ],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "magic",
             "volumes": [
@@ -2502,7 +2502,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2541,7 +2541,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "klayout",
             "volumes": [
@@ -2620,7 +2620,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2662,7 +2662,7 @@
           ],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "netgen",
             "volumes": [
@@ -2741,7 +2741,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2782,7 +2782,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "openvaf",
             "volumes": [
@@ -2850,7 +2850,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -2894,7 +2894,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "cace",
             "volumes": [
@@ -2965,7 +2965,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -3003,7 +3003,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "iverilog",
             "volumes": [
@@ -3083,7 +3083,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -3124,7 +3124,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "verilator",
             "volumes": [
@@ -3210,7 +3210,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -3248,7 +3248,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gtkwave",
             "volumes": [
@@ -3327,7 +3327,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -3369,7 +3369,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": null,
             "volumes": [
@@ -3438,7 +3438,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "any",
             "supported_host_distros": [
               "*"
@@ -3479,7 +3479,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": null,
             "volumes": [
@@ -3548,7 +3548,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "any",
             "supported_host_distros": [
               "*"
@@ -3588,7 +3588,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "git",
             "run_command": null,
             "volumes": [
@@ -3656,7 +3656,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "any",
             "supported_host_distros": [
               "*"
@@ -3700,7 +3700,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-icdesign",
-            "base_image": "docker.io/openroad/orfs",
+            "base_image": "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
             "installation_method": "oci",
             "run_command": "make",
             "volumes": [
@@ -3771,7 +3771,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "ubuntu",
-            "container_base_image": "docker.io/openroad/orfs",
+            "container_base_image": "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -3816,7 +3816,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "yosys",
             "volumes": [
@@ -3896,7 +3896,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -3934,7 +3934,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "yosys-abc",
             "volumes": [
@@ -4013,7 +4013,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4051,7 +4051,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ghdl",
             "volumes": [
@@ -4131,7 +4131,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4172,7 +4172,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "surelog",
             "volumes": [
@@ -4240,7 +4240,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4278,7 +4278,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": "verible-verilog-lint",
             "volumes": [
@@ -4299,7 +4299,8 @@
               "linux"
             ],
             "architecture": [
-              "amd64"
+              "amd64",
+              "arm64"
             ],
             "architecture_artifacts": {
               "amd64": {
@@ -4309,6 +4310,19 @@
                 "asset_architecture": "amd64",
                 "oci_platforms": [
                   "linux/amd64"
+                ],
+                "dependencies": [],
+                "install_command": "buildah bud --network=host -f environments/fpga/tools/verible.Containerfile -t localhost/cuprum-tool-verible:latest environments/fpga/tools",
+                "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/fpga/tools/verible.Containerfile -t localhost/cuprum-tool-verible:latest environments/fpga/tools",
+                "verification_command": "verible-verilog-lint --version"
+              },
+              "arm64": {
+                "package_name": "chipsalliance/verible",
+                "artifact_url": "https://github.com/chipsalliance/verible",
+                "sha256": null,
+                "asset_architecture": "arm64",
+                "oci_platforms": [
+                  "linux/arm64"
                 ],
                 "dependencies": [],
                 "install_command": "buildah bud --network=host -f environments/fpga/tools/verible.Containerfile -t localhost/cuprum-tool-verible:latest environments/fpga/tools",
@@ -4343,7 +4357,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4385,7 +4399,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "sby",
             "volumes": [
@@ -4472,7 +4486,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4510,7 +4524,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "z3",
             "volumes": [
@@ -4590,7 +4604,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4631,7 +4645,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "sta",
             "volumes": [
@@ -4716,7 +4730,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4758,7 +4772,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/openroad/orfs",
+            "base_image": "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
             "installation_method": "oci",
             "run_command": "openroad",
             "volumes": [
@@ -4827,7 +4841,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "ubuntu",
-            "container_base_image": "docker.io/openroad/orfs",
+            "container_base_image": "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4869,7 +4883,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "cocotb-config",
             "volumes": [
@@ -4939,7 +4953,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -4981,7 +4995,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "nextpnr-ice40",
             "volumes": [
@@ -5068,7 +5082,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5106,7 +5120,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "icepack",
             "volumes": [
@@ -5185,7 +5199,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5223,7 +5237,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ecppack",
             "volumes": [
@@ -5302,7 +5316,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5343,7 +5357,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-fpga",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "xc7frames2bit",
             "volumes": [
@@ -5411,7 +5425,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5456,7 +5470,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "kicad-cli",
             "volumes": [
@@ -5535,7 +5549,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5577,7 +5591,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "kikit",
             "volumes": [
@@ -5645,7 +5659,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5685,7 +5699,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "python3 -c 'import skidl'",
             "volumes": [
@@ -5753,7 +5767,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5793,7 +5807,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "python3 -c 'import gerbonara'",
             "volumes": [
@@ -5861,7 +5875,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -5901,7 +5915,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "flatcam",
             "volumes": [
@@ -5968,7 +5982,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6007,7 +6021,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "freecadcmd",
             "volumes": [
@@ -6086,7 +6100,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6129,7 +6143,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "openEMS",
             "volumes": [
@@ -6216,7 +6230,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6256,7 +6270,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": "qucs-s",
             "volumes": [
@@ -6323,7 +6337,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6362,7 +6376,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": "librepcb-cli",
             "volumes": [
@@ -6427,7 +6441,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6468,7 +6482,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-pcb",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "python3 -c 'import gerber'",
             "volumes": [
@@ -6535,7 +6549,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6580,7 +6594,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gcc",
             "volumes": [
@@ -6660,7 +6674,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6698,7 +6712,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "clang",
             "volumes": [
@@ -6778,7 +6792,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6816,7 +6830,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "arm-none-eabi-gcc",
             "volumes": [
@@ -6895,7 +6909,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -6933,7 +6947,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "riscv64-unknown-elf-gcc",
             "volumes": [
@@ -7012,7 +7026,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -7050,7 +7064,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gdb-multiarch",
             "volumes": [
@@ -7129,7 +7143,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -7167,7 +7181,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "openocd",
             "volumes": [
@@ -7250,7 +7264,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -7291,7 +7305,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "pyocd",
             "volumes": [
@@ -7376,7 +7390,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -7417,7 +7431,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "cargo",
             "run_command": "probe-rs",
             "volumes": [
@@ -7440,7 +7454,8 @@
               "linux"
             ],
             "architecture": [
-              "amd64"
+              "amd64",
+              "arm64"
             ],
             "architecture_artifacts": {
               "amd64": {
@@ -7450,6 +7465,21 @@
                 "asset_architecture": "amd64",
                 "oci_platforms": [
                   "linux/amd64"
+                ],
+                "dependencies": [
+                  "rust_cargo"
+                ],
+                "install_command": "buildah bud --network=host -f environments/embedded/tools/probe_rs.Containerfile -t localhost/cuprum-tool-probe_rs:latest environments/embedded/tools",
+                "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/embedded/tools/probe_rs.Containerfile -t localhost/cuprum-tool-probe_rs:latest environments/embedded/tools",
+                "verification_command": "probe-rs --version"
+              },
+              "arm64": {
+                "package_name": "probe-rs-tools",
+                "artifact_url": "https://github.com/probe-rs/probe-rs",
+                "sha256": null,
+                "asset_architecture": "arm64",
+                "oci_platforms": [
+                  "linux/arm64"
                 ],
                 "dependencies": [
                   "rust_cargo"
@@ -7486,7 +7516,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -7531,7 +7561,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/espressif/idf",
+            "base_image": "docker.io/espressif/idf@sha256:7a09f31a33e197944e2d4ea842340aaffded26bd7e093b0c4f811c7fbfabdd16",
             "installation_method": "oci",
             "run_command": "idf.py",
             "volumes": [
@@ -7625,7 +7655,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "ubuntu",
-            "container_base_image": "docker.io/espressif/idf",
+            "container_base_image": "docker.io/espressif/idf@sha256:7a09f31a33e197944e2d4ea842340aaffded26bd7e093b0c4f811c7fbfabdd16",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -7670,7 +7700,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "ghcr.io/zephyrproject-rtos/ci",
+            "base_image": "ghcr.io/zephyrproject-rtos/ci@sha256:8d1eb4e9d20d68f7c542260ab0ba198f17508a3667f46f63b2cca20d0785c189",
             "installation_method": "oci",
             "run_command": "west",
             "volumes": [
@@ -7761,7 +7791,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "ubuntu",
-            "container_base_image": "ghcr.io/zephyrproject-rtos/ci",
+            "container_base_image": "ghcr.io/zephyrproject-rtos/ci@sha256:8d1eb4e9d20d68f7c542260ab0ba198f17508a3667f46f63b2cca20d0785c189",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -7802,7 +7832,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "git",
             "run_command": null,
             "volumes": [
@@ -7871,7 +7901,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "any",
             "supported_host_distros": [
               "*"
@@ -7911,7 +7941,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "pio",
             "volumes": [
@@ -7981,7 +8011,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8023,7 +8053,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "west",
             "volumes": [
@@ -8091,7 +8121,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8132,7 +8162,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "esptool.py",
             "volumes": [
@@ -8220,7 +8250,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8259,7 +8289,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "dfu-util",
             "volumes": [
@@ -8340,7 +8370,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8379,7 +8409,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "avrdude",
             "volumes": [
@@ -8461,7 +8491,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8500,7 +8530,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": "renode",
             "volumes": [
@@ -8566,7 +8596,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8604,7 +8634,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "qemu-system-arm",
             "volumes": [
@@ -8683,7 +8713,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8721,7 +8751,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-embedded",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "simavr",
             "volumes": [
@@ -8800,7 +8830,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8845,7 +8875,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3",
             "volumes": [
@@ -8925,7 +8955,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -8963,7 +8993,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "rustup",
             "run_command": "cargo",
             "volumes": [
@@ -8984,7 +9014,8 @@
               "linux"
             ],
             "architecture": [
-              "amd64"
+              "amd64",
+              "arm64"
             ],
             "architecture_artifacts": {
               "amd64": {
@@ -8994,6 +9025,19 @@
                 "asset_architecture": "amd64",
                 "oci_platforms": [
                   "linux/amd64"
+                ],
+                "dependencies": [],
+                "install_command": "buildah bud --network=host -f environments/programming_build/tools/rust_cargo.Containerfile -t localhost/cuprum-tool-rust_cargo:latest environments/programming_build/tools",
+                "update_command": "buildah bud --network=host -f environments/programming_build/tools/rust_cargo.Containerfile -t localhost/cuprum-tool-rust_cargo:latest environments/programming_build/tools",
+                "verification_command": "cargo --version"
+              },
+              "arm64": {
+                "package_name": "stable",
+                "artifact_url": "https://github.com/rust-lang/rust",
+                "sha256": null,
+                "asset_architecture": "arm64",
+                "oci_platforms": [
+                  "linux/arm64"
                 ],
                 "dependencies": [],
                 "install_command": "buildah bud --network=host -f environments/programming_build/tools/rust_cargo.Containerfile -t localhost/cuprum-tool-rust_cargo:latest environments/programming_build/tools",
@@ -9029,7 +9073,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9067,7 +9111,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "go",
             "volumes": [
@@ -9146,7 +9190,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9184,7 +9228,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "javac",
             "volumes": [
@@ -9263,7 +9307,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9301,7 +9345,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "node",
             "volumes": [
@@ -9380,7 +9424,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9418,7 +9462,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "cmake",
             "volumes": [
@@ -9497,7 +9541,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9535,7 +9579,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ninja",
             "volumes": [
@@ -9614,7 +9658,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9655,7 +9699,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "meson",
             "volumes": [
@@ -9740,7 +9784,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9778,7 +9822,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "make",
             "volumes": [
@@ -9857,7 +9901,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -9897,7 +9941,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "mlir-opt",
             "volumes": [
@@ -9980,7 +10024,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10018,7 +10062,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ld",
             "volumes": [
@@ -10097,7 +10141,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10135,7 +10179,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gfortran",
             "volumes": [
@@ -10214,7 +10258,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10252,7 +10296,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "nasm",
             "volumes": [
@@ -10331,7 +10375,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10369,7 +10413,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "riscv64-unknown-elf-as",
             "volumes": [
@@ -10448,7 +10492,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10486,7 +10530,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-toolchain",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "git",
             "volumes": [
@@ -10566,7 +10610,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10611,7 +10655,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "sigrok-cli",
             "volumes": [
@@ -10692,7 +10736,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10731,7 +10775,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "pulseview",
             "volumes": [
@@ -10812,7 +10856,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10854,7 +10898,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "python3 -c 'import openhtf'",
             "volumes": [
@@ -10921,7 +10965,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -10962,7 +11006,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "pyvisa-info",
             "volumes": [
@@ -11050,7 +11094,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11091,7 +11135,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -m serial.tools.list_ports",
             "volumes": [
@@ -11176,7 +11220,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11215,7 +11259,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "vendor_installer",
             "run_command": "Logic-2.x.x-linux-x64.AppImage",
             "volumes": [
@@ -11282,7 +11326,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11322,7 +11366,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "tshark",
             "volumes": [
@@ -11404,7 +11448,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11443,7 +11487,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "lsusb",
             "volumes": [
@@ -11524,7 +11568,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11563,7 +11607,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "udevadm",
             "volumes": [
@@ -11645,7 +11689,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11684,7 +11728,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-instrumentation",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "iperf3",
             "volumes": [
@@ -11765,7 +11809,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11811,7 +11855,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gnuradio-companion",
             "volumes": [
@@ -11892,7 +11936,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -11935,7 +11979,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "gqrx",
             "volumes": [
@@ -12023,7 +12067,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12063,7 +12107,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "SoapySDRUtil",
             "volumes": [
@@ -12144,7 +12188,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12186,7 +12230,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": null,
             "volumes": [
@@ -12273,7 +12317,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12314,7 +12358,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": null,
             "volumes": [
@@ -12397,7 +12441,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12435,7 +12479,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "octave-cli",
             "volumes": [
@@ -12515,7 +12559,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12557,7 +12601,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "python3 -c 'import skrf'",
             "volumes": [
@@ -12627,7 +12671,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12670,7 +12714,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-rf-dsp",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3",
             "volumes": [
@@ -12760,7 +12804,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12808,7 +12852,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import torch'",
             "volumes": [
@@ -12896,7 +12940,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -12938,7 +12982,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import onnxruntime'",
             "volumes": [
@@ -13025,7 +13069,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13067,7 +13111,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "python3 -c 'import ai_edge_litert'",
             "volumes": [
@@ -13136,7 +13180,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13177,7 +13221,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import cv2'",
             "volumes": [
@@ -13264,7 +13308,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13306,7 +13350,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "python3 -c 'import sklearn'",
             "volumes": [
@@ -13394,7 +13438,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13435,7 +13479,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "python3 -c 'import transformers'",
             "volumes": [
@@ -13506,7 +13550,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13548,7 +13592,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "python3 -c 'import tvm'",
             "volumes": [
@@ -13619,7 +13663,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13660,7 +13704,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "source",
             "run_command": "llama-cli",
             "volumes": [
@@ -13747,7 +13791,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13790,7 +13834,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-aiml",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "python3 -c 'import jax'",
             "volumes": [
@@ -13862,7 +13906,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -13908,7 +13952,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "podman",
             "volumes": [
@@ -13987,7 +14031,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14025,7 +14069,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "buildah",
             "volumes": [
@@ -14104,7 +14148,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14142,7 +14186,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "skopeo",
             "volumes": [
@@ -14221,7 +14265,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14259,7 +14303,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ssh",
             "volumes": [
@@ -14338,7 +14382,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14379,7 +14423,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "ansible",
             "volumes": [
@@ -14464,7 +14508,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14502,7 +14546,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": "tofu",
             "volumes": [
@@ -14523,7 +14567,8 @@
               "linux"
             ],
             "architecture": [
-              "amd64"
+              "amd64",
+              "arm64"
             ],
             "architecture_artifacts": {
               "amd64": {
@@ -14533,6 +14578,19 @@
                 "asset_architecture": "amd64",
                 "oci_platforms": [
                   "linux/amd64"
+                ],
+                "dependencies": [],
+                "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/opentofu.Containerfile -t localhost/cuprum-tool-opentofu:latest environments/infrastructure_devops/tools",
+                "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/infrastructure_devops/tools/opentofu.Containerfile -t localhost/cuprum-tool-opentofu:latest environments/infrastructure_devops/tools",
+                "verification_command": "tofu --version"
+              },
+              "arm64": {
+                "package_name": "opentofu/opentofu (.deb)",
+                "artifact_url": "https://github.com/opentofu/opentofu",
+                "sha256": null,
+                "asset_architecture": "arm64",
+                "oci_platforms": [
+                  "linux/arm64"
                 ],
                 "dependencies": [],
                 "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/opentofu.Containerfile -t localhost/cuprum-tool-opentofu:latest environments/infrastructure_devops/tools",
@@ -14567,7 +14625,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14605,7 +14663,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/alpine:3.21",
+            "base_image": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
             "installation_method": "binary",
             "run_command": "k3s",
             "volumes": [
@@ -14626,7 +14684,8 @@
               "linux"
             ],
             "architecture": [
-              "amd64"
+              "amd64",
+              "arm64"
             ],
             "architecture_artifacts": {
               "amd64": {
@@ -14636,6 +14695,19 @@
                 "asset_architecture": "amd64",
                 "oci_platforms": [
                   "linux/amd64"
+                ],
+                "dependencies": [],
+                "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/k3s.Containerfile -t localhost/cuprum-tool-k3s:latest environments/infrastructure_devops/tools",
+                "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/infrastructure_devops/tools/k3s.Containerfile -t localhost/cuprum-tool-k3s:latest environments/infrastructure_devops/tools",
+                "verification_command": "k3s --version"
+              },
+              "arm64": {
+                "package_name": "k3s-io/k3s",
+                "artifact_url": "https://github.com/k3s-io/k3s",
+                "sha256": null,
+                "asset_architecture": "arm64",
+                "oci_platforms": [
+                  "linux/arm64"
                 ],
                 "dependencies": [],
                 "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/k3s.Containerfile -t localhost/cuprum-tool-k3s:latest environments/infrastructure_devops/tools",
@@ -14670,7 +14742,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "alpine",
-            "container_base_image": "docker.io/library/alpine:3.21",
+            "container_base_image": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
             "required_libc": "musl",
             "supported_host_distros": [
               "*"
@@ -14708,7 +14780,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "prometheus",
             "volumes": [
@@ -14787,7 +14859,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14825,7 +14897,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "binary",
             "run_command": "grafana-server",
             "volumes": [
@@ -14846,7 +14918,8 @@
               "linux"
             ],
             "architecture": [
-              "amd64"
+              "amd64",
+              "arm64"
             ],
             "architecture_artifacts": {
               "amd64": {
@@ -14856,6 +14929,19 @@
                 "asset_architecture": "amd64",
                 "oci_platforms": [
                   "linux/amd64"
+                ],
+                "dependencies": [],
+                "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/grafana.Containerfile -t localhost/cuprum-tool-grafana:latest environments/infrastructure_devops/tools",
+                "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/infrastructure_devops/tools/grafana.Containerfile -t localhost/cuprum-tool-grafana:latest environments/infrastructure_devops/tools",
+                "verification_command": "grafana-server -v"
+              },
+              "arm64": {
+                "package_name": "dl.grafana.com (.deb)",
+                "artifact_url": "https://github.com/grafana/grafana",
+                "sha256": null,
+                "asset_architecture": "arm64",
+                "oci_platforms": [
+                  "linux/arm64"
                 ],
                 "dependencies": [],
                 "install_command": "buildah bud --network=host -f environments/infrastructure_devops/tools/grafana.Containerfile -t localhost/cuprum-tool-grafana:latest environments/infrastructure_devops/tools",
@@ -14890,7 +14976,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -14928,7 +15014,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "tmux",
             "volumes": [
@@ -15007,7 +15093,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -15045,7 +15131,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-infra",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "nvim",
             "volumes": [
@@ -15124,7 +15210,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -15169,7 +15255,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "pandoc",
             "volumes": [
@@ -15248,7 +15334,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -15286,7 +15372,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "pdflatex",
             "volumes": [
@@ -15365,7 +15451,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -15405,7 +15491,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/alpine:3.21",
+            "base_image": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
             "installation_method": "binary",
             "run_command": "typst",
             "volumes": [
@@ -15426,7 +15512,8 @@
               "linux"
             ],
             "architecture": [
-              "amd64"
+              "amd64",
+              "arm64"
             ],
             "architecture_artifacts": {
               "amd64": {
@@ -15436,6 +15523,21 @@
                 "asset_architecture": "amd64",
                 "oci_platforms": [
                   "linux/amd64"
+                ],
+                "dependencies": [
+                  "rust_cargo"
+                ],
+                "install_command": "buildah bud --network=host -f environments/documentation/tools/typst.Containerfile -t localhost/cuprum-tool-typst:latest environments/documentation/tools",
+                "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/documentation/tools/typst.Containerfile -t localhost/cuprum-tool-typst:latest environments/documentation/tools",
+                "verification_command": "typst --version"
+              },
+              "arm64": {
+                "package_name": "typst/typst",
+                "artifact_url": "https://github.com/typst/typst",
+                "sha256": null,
+                "asset_architecture": "arm64",
+                "oci_platforms": [
+                  "linux/arm64"
                 ],
                 "dependencies": [
                   "rust_cargo"
@@ -15472,7 +15574,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "alpine",
-            "container_base_image": "docker.io/library/alpine:3.21",
+            "container_base_image": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
             "required_libc": "musl",
             "supported_host_distros": [
               "*"
@@ -15510,7 +15612,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "dot",
             "volumes": [
@@ -15589,7 +15691,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -15627,7 +15729,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
+            "base_image": "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli@sha256:18938e53497376d524e04b1fc0bf7b6d61a491ce9ff7032bb2855d57155acb10",
             "installation_method": "oci",
             "run_command": "mmdc",
             "volumes": [
@@ -15706,7 +15808,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "alpine",
-            "container_base_image": "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
+            "container_base_image": "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli@sha256:18938e53497376d524e04b1fc0bf7b6d61a491ce9ff7032bb2855d57155acb10",
             "required_libc": "musl",
             "supported_host_distros": [
               "*"
@@ -15744,7 +15846,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "soffice --headless",
             "volumes": [
@@ -15823,7 +15925,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -15861,7 +15963,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "sqlite3",
             "volumes": [
@@ -15941,7 +16043,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -15979,7 +16081,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "apt",
             "run_command": "psql",
             "volumes": [
@@ -16058,7 +16160,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -16098,7 +16200,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "python3 -c 'import duckdb'",
             "volumes": [
@@ -16166,7 +16268,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"
@@ -16207,7 +16309,7 @@
           "system_libraries": [],
           "container": {
             "category_image": "cuprum-docs",
-            "base_image": "docker.io/library/debian:trixie-slim",
+            "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "installation_method": "conda",
             "run_command": "dvc",
             "volumes": [
@@ -16276,7 +16378,7 @@
           },
           "platform_requirements": {
             "container_base_distro": "debian",
-            "container_base_image": "docker.io/library/debian:trixie-slim",
+            "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
             "required_libc": "glibc",
             "supported_host_distros": [
               "*"

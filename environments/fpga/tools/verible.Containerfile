@@ -6,6 +6,7 @@ ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
 RUN case "${TARGETARCH}" in \
       amd64) VERIBLE_ARCH="x86_64" ;; \
+      arm64) VERIBLE_ARCH="arm64" ;; \
       *) echo "Unsupported TARGETARCH=${TARGETARCH} for verible static release" >&2; exit 1 ;; \
     esac \
     && apt-get update && apt-get install -y --no-install-recommends \

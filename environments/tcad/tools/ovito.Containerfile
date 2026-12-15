@@ -3,9 +3,14 @@ LABEL org.cuprum.tool="ovito" org.cuprum.category="semiconductor_tcad"
 
 ARG OVITO_PACKAGE=ovito-basic
 ARG TOOL_VERSION=3.18.0
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
 ENV MAMBA_ROOT_PREFIX=/opt/cuprum/conda
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN case "${TARGETARCH}" in \
+      amd64) ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH} for ovito conda package" >&2; exit 1 ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl bzip2 xvfb xauth libgl1 libopengl0 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxtst6 libxrender1 libxi6 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 -o /usr/local/bin/micromamba \

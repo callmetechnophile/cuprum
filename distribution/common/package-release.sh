@@ -3,6 +3,11 @@ set -euo pipefail
 
 # Builds reproducible Cuprum Linux release archives, checksums.txt, manifest.json, and cryptographic signatures.
 
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "ERROR: python3 is required by package-release.sh for CycloneDX SBOM generation and certificate hashing." >&2
+  exit 1
+fi
+
 VERSION=""
 CHANNEL="stable"
 OUT_DIR=""

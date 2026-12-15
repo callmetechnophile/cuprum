@@ -1,10 +1,13 @@
 //! Demand-driven tool installer and version/digest reuse verification.
 
-use chrono::Utc;
 use container_manager::{ContainerError, ContainerManager, LocalImageInfo};
-use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
+use environment_engine::{
+    discover_architecture_report, discover_host_diagnostics, ArchitecturePreflightGate,
+    CanonicalArch,
+};
+use jiff::Timestamp;
 use registry_engine::RegistryStore;
-use resolver_engine::{resolve_dependencies_for_arch, ResolutionPlan};
+use resolver_engine::{resolve_dependencies, resolve_dependencies_for_arch, ResolutionPlan};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -146,7 +149,7 @@ pub fn record_container_image(
     podman_version: Option<&str>,
     size_bytes: Option<u64>,
 ) -> Result<(), InstallError> {
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     conn.execute(
         "
         INSERT OR REPLACE INTO container_images (image_name, tag, digest, podman_version, size_bytes, built_at)
@@ -192,18 +195,47 @@ pub fn inspect_tool_readiness_for_arch(
     requested_version: Option<&str>,
     target_arch: &CanonicalArch,
 ) -> Result<ToolEnsureOutcome, InstallError> {
-    if !target_arch.is_supported() {
-        return Err(InstallError::Failed(
-            tool_id.to_string(),
-            format!(
-                "Stage 0 architecture preflight failed: target architecture `{}` is unsupported.",
-                target_arch.canonical_id()
-            ),
-        ));
-    }
     let tool = registry
         .get_tool(tool_id)
         .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
+    let approved = requested_version
+        .map(ToString::to_string)
+        .or_else(|| tool.version.pinned_version.clone())
+        .or_else(|| tool.version.latest_stable.clone());
+    if !target_arch.is_supported() {
+        let resolution = resolve_dependencies(
+            registry,
+            std::slice::from_ref(&tool.tool_id),
+            &HashMap::new(),
+        )
+        .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
+        let existing = tool_library::get_installed_tool(conn, tool_id)
+            .ok()
+            .flatten();
+        let image_ref = existing
+            .as_ref()
+            .map(|e| e.container_image.clone())
+            .unwrap_or_else(|| {
+                format!(
+                    "localhost/cuprum-tool-{}:latest",
+                    tool.tool_id.replace('_', "-")
+                )
+            });
+        return Ok(ToolEnsureOutcome {
+            tool_id: tool.tool_id.clone(),
+            action: "unavailable".to_string(),
+            container_image: image_ref,
+            image_digest: None,
+            installed_version: existing.and_then(|e| e.installed_version),
+            approved_version: approved,
+            resolution,
+            verification_passed: false,
+            notes: format!(
+                "Stage 0 architecture preflight unavailable: Linux target architecture `{}` is undetected or unsupported.",
+                target_arch.canonical_id()
+            ),
+        });
+    }
     ArchitecturePreflightGate::check_tool_support(
         &tool.tool_id,
         target_arch,
@@ -217,11 +249,6 @@ pub fn inspect_tool_readiness_for_arch(
         &HashMap::new(),
     )
     .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
-
-    let approved = requested_version
-        .map(ToString::to_string)
-        .or_else(|| tool.version.pinned_version.clone())
-        .or_else(|| tool.version.latest_stable.clone());
 
     let existing = tool_library::get_installed_tool(conn, tool_id)
         .ok()
@@ -330,7 +357,8 @@ pub fn ensure_tool_installed(
     project_assoc: Option<&str>,
     execute_build: bool,
 ) -> Result<ToolEnsureOutcome, InstallError> {
-    let default_arch = CanonicalArch::parse(std::env::consts::ARCH);
+    let arch_rep = discover_architecture_report(false);
+    let default_arch = CanonicalArch::parse(&arch_rep.canonical_target);
     ensure_tool_installed_for_arch(
         conn,
         registry,
@@ -360,10 +388,25 @@ pub fn ensure_tool_installed_for_arch(
     if !execute_build {
         return Ok(probe);
     }
+    if !target_arch.is_supported() {
+        return Err(InstallError::Failed(
+            tool_id.to_string(),
+            format!(
+                "Stage 0 architecture preflight failed: cannot install `{tool_id}` without a supported Linux target architecture (`{}`).",
+                target_arch.canonical_id()
+            ),
+        ));
+    }
 
     let catalog = ToolCatalog::load_from_repo_root(repo_root)
         .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
-    let host = HostTargetSpec::new("debian-13-trixie", target_arch.canonical_id());
+    let diag = discover_host_diagnostics(Some(repo_root));
+    let mut host =
+        HostTargetSpec::from_platform_reports(&diag.architecture_report, &diag.linux_platform);
+    if target_arch.is_supported() && host.canonical_arch() != *target_arch {
+        host.architecture = target_arch.canonical_id().to_string();
+        host.execution_architecture = target_arch.canonical_id().to_string();
+    }
     let mut provisioner = LiveContainerProvisioner {
         containers,
         repo_root,
@@ -455,7 +498,7 @@ mod tests {
             install_state: "installed".to_string(),
             update_state: "up_to_date".to_string(),
             project_associations: vec![],
-            verified_at: Some(Utc::now().to_rfc3339()),
+            verified_at: Some(Timestamp::now().to_string()),
             target_architecture: None,
             image_architecture: None,
         };

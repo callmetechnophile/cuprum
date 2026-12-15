@@ -3,7 +3,7 @@
 //! Strictly stores non-secret account/folder metadata and checksums only; OAuth access/refresh tokens
 //! and client secrets are never stored in Rust SQLite or returned through IPC responses.
 
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -558,7 +558,7 @@ impl DriveControlStore {
             ));
         }
         let session_id = Uuid::new_v4().to_string();
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         let scopes_json = serde_json::to_string(scopes)?;
         self.conn.execute(
             "INSERT INTO drive_pending_sessions (session_id, environment, os_user_id, state, scopes_json, created_at) VALUES (?1, ?2, ?3, 'pending', ?4, ?5)",
@@ -642,7 +642,7 @@ impl DriveControlStore {
             }
         }
 
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         let scopes_json = serde_json::to_string(scopes)?;
         let os_user = self.os_user_id.clone();
         let tx = self.conn.transaction()?;
@@ -799,7 +799,7 @@ impl DriveControlStore {
                 "{environment} (account `{email}` is `{auth_status}`; re-authenticate with `cuprum auth login`)"
             )));
         }
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         let tx = self.conn.transaction()?;
         tx.execute(
             "UPDATE drive_accounts SET is_active = 0 WHERE environment = ?1 AND os_user_id = ?2",
@@ -941,7 +941,7 @@ impl DriveControlStore {
         environment: &str,
         account_email: Option<&str>,
     ) -> Result<DriveAccountStatus, DriveControlError> {
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         if let Some(raw) = account_email.map(str::trim).filter(|s| !s.is_empty()) {
             self.conn.execute(
                 "UPDATE drive_accounts SET auth_status = 'disconnected', is_active = 0, updated_at = ?4 WHERE environment = ?1 AND os_user_id = ?2 AND (LOWER(account_email) = LOWER(?3) OR provider_sub = ?3)",
@@ -961,7 +961,7 @@ impl DriveControlStore {
         environment: &str,
         account_email: Option<&str>,
     ) -> Result<DriveAccountStatus, DriveControlError> {
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         let target = if let Some(raw) = account_email.map(str::trim).filter(|s| !s.is_empty()) {
             Some(raw.to_string())
         } else {
@@ -1006,7 +1006,7 @@ impl DriveControlStore {
             )));
         }
 
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         self.conn.execute(
             "
             INSERT INTO drive_folders (
@@ -1067,7 +1067,7 @@ impl DriveControlStore {
                 "Account `{active}` lacks read access on folder `{folder_id}`."
             )));
         }
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         let updated = self.conn.execute(
             "
             UPDATE drive_folders
@@ -1117,7 +1117,7 @@ impl DriveControlStore {
                 "Folder `{folder_id}` must be validated before initializing Cuprum structure."
             )));
         }
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         let sub_json = serde_json::to_string(subfolders)?;
         self.conn.execute(
             "
@@ -1225,7 +1225,7 @@ impl DriveControlStore {
         }
 
         let sync_id = Uuid::new_v4();
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_string();
         let os_user = self.os_user_id.clone();
         let tx = self.conn.transaction()?;
         tx.execute(
