@@ -193,6 +193,7 @@ fn host_supports_debian_and_podman() -> bool {
             .eq_ignore_ascii_case("debian")
         && host.podman_available
         && host.buildah_available
+        && rootless_podman_healthy_on_host()
 }
 
 #[test]
