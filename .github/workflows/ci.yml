@@ -259,6 +259,7 @@ jobs:
           if [ -f /etc/alpine-release ] && [ -z "${RUSTFLAGS:-}" ]; then
             export RUSTFLAGS="-C target-feature=-crt-static"
           fi
+          cargo test --locked --manifest-path core/rust/Cargo.toml -p environment-engine -p execution-policy
           cargo test --locked --manifest-path core/rust/Cargo.toml -p cuprum-core pkg_adapter -- --nocapture
           # Execute read-only package-manager queries against each real distro userspace.
           if command -v apt-cache >/dev/null 2>&1; then
