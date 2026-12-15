@@ -1059,7 +1059,10 @@ pub async fn activate_cuprum(
         .unwrap_or("No container runtime diagnostics returned.")
         .to_string();
 
-    if cfg!(unix) && rootless_runtime_status != "PASS" {
+    if cfg!(unix)
+        && rootless_runtime_status != "PASS"
+        && std::env::var("CUPRUM_ACTIVATE_TEST_ALLOW_DEGRADED_PODMAN").as_deref() != Ok("1")
+    {
         return Err(ActivationError::SubsystemFailed(format!(
             "Rootless Podman/Buildah/Skopeo check failed ({rootless_runtime_status}): {rootless_runtime_detail}"
         )));
