@@ -85,17 +85,15 @@ pub fn parse_package_version_output(pm: PackageManagerKind, stdout: &str) -> Opt
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty() && v != "(none)")
         }),
-        PackageManagerKind::Dnf | PackageManagerKind::Pacman => {
-            stdout.lines().find_map(|l| {
-                let (k, v) = l.split_once(':')?;
-                if k.trim().eq_ignore_ascii_case("Version") {
-                    let val = v.trim();
-                    (!val.is_empty()).then(|| val.to_string())
-                } else {
-                    None
-                }
-            })
-        }
+        PackageManagerKind::Dnf | PackageManagerKind::Pacman => stdout.lines().find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            if k.trim().eq_ignore_ascii_case("Version") {
+                let val = v.trim();
+                (!val.is_empty()).then(|| val.to_string())
+            } else {
+                None
+            }
+        }),
         PackageManagerKind::Apk => stdout.lines().find_map(|l| {
             let trimmed = l.trim();
             if trimmed.is_empty() || trimmed.ends_with("policy:") || trimmed.starts_with("lib/apk")
@@ -851,8 +849,7 @@ simple_linux_pm_adapter!(
     install_args: ["-S", "--noconfirm", "--needed"],
     upgrade_args: ["-S", "--noconfirm"],
     remove_args: ["-R", "--noconfirm"]
-);
-
+ );
 
 simple_linux_pm_adapter!(
     ApkAdapter, PackageManagerKind::Apk, "apk",
