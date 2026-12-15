@@ -4,7 +4,7 @@ use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
 use registry_engine::ToolRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::io::{BufRead, BufReader, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -2300,7 +2300,7 @@ mod p1_2_process_regression_tests {
 
     #[cfg(unix)]
     #[test]
-    fn terminate_process_group_even_if_leader_exits_before_child() {
+    fn terminate_pid_kills_the_entire_process_group() {
         let args = vec![
             "-c".to_string(),
             "sleep 30 & child=$!; echo $child; wait".to_string(),
@@ -2332,5 +2332,30 @@ mod p1_2_process_regression_tests {
             .expect("terminate process group");
         let _ = worker.join().expect("process runner thread");
         assert!(!ContainerManager::is_pid_alive(child), "descendant must be terminated");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runner_does_not_hang_when_leader_exits_with_pipe_inheriting_child() {
+        let child_slot = Arc::new(Mutex::new(0u32));
+        let child_cb = Arc::clone(&child_slot);
+        let args = vec![
+            "-c".to_string(),
+            "sleep 30 & child=$!; echo $child; exit 0".to_string(),
+        ];
+        let started = Instant::now();
+        let result = execute_command_with_timeout_streaming(
+            "sh", &args, None, &[], Duration::from_secs(3), |_| {},
+            move |line, _| {
+                if let Ok(child) = line.trim().parse::<u32>() {
+                    *child_cb.lock().unwrap() = child;
+                }
+            }
+        ).expect("leader exit must not block joining inherited pipes");
+        assert_eq!(result.exit_code, 0);
+        assert!(started.elapsed() < Duration::from_secs(3));
+        let child = *child_slot.lock().unwrap();
+        assert!(child > 0, "descendant PID must be captured");
+        assert!(!ContainerManager::is_pid_alive(child), "orphan descendant must be killed");
     }
 }
