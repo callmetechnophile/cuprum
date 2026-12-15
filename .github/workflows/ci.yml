@@ -280,13 +280,18 @@ jobs:
           CUPRUM_REGISTRY_PATH="$PWD/registry/data/electronics-tools.json" \
           CUPRUM_SQLITE_PATH=/tmp/cuprum-matrix-ws/registry/cuprum.sqlite \
           CUPRUM_SOCKET_PATH=/tmp/cuprum-matrix.sock \
-            /tmp/cuprum-matrix-out-bin/cuprumd &
+            /tmp/cuprum-matrix-out-bin/cuprumd >/tmp/cuprumd-matrix.log 2>&1 </dev/null &
           DAEMON_PID=$!
           trap 'kill "$DAEMON_PID" >/dev/null 2>&1 || true' EXIT
-          for _ in $(seq 1 30); do
+          for _ in $(seq 1 100); do
             [ -S /tmp/cuprum-matrix.sock ] && break
             sleep 0.2
           done
+          if [ ! -S /tmp/cuprum-matrix.sock ]; then
+            echo "cuprumd failed to create /tmp/cuprum-matrix.sock within 20s:"
+            cat /tmp/cuprumd-matrix.log || true
+            exit 1
+          fi
           /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock platform >/tmp/cuprum-platform.json
           /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock doctor >/tmp/cuprum-doctor.json
           /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock architecture >/tmp/cuprum-arch.json
@@ -295,7 +300,9 @@ jobs:
           grep -q '"linux_execution_platform"' /tmp/cuprum-doctor.json
           grep -q '"canonical_target"' /tmp/cuprum-arch.json
           grep -q '"linux_execution_available"' /tmp/cuprum-arch.json
-          /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock shutdown --no-backup || kill "$DAEMON_PID" || true
+          /tmp/cuprum-matrix-out-bin/cuprum --socket /tmp/cuprum-matrix.sock shutdown --no-backup >/tmp/cuprum-shutdown.json
+          grep -q '"clean_shutdown": true' /tmp/cuprum-shutdown.json
+          kill "$DAEMON_PID" 2>/dev/null || true
           wait "$DAEMON_PID" 2>/dev/null || true
           test -f /tmp/cuprum-matrix-ws/config/installation.yaml
           cat /tmp/cuprum-matrix-ws/config/installation.yaml
