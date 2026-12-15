@@ -223,6 +223,22 @@ pub async fn process_request_json(
     }
 
     let req_id = req.request_id.clone();
+
+    // Liveness probes must not queue behind a long-running engine mutation. This response
+    // deliberately reports IPC/runtime responsiveness only; callers needing authoritative
+    // engine, registry, or hardware state must use doctor/architecture operations.
+    if matches!(req.operation.as_str(), "health" | "health_check") {
+        return IpcResponse::success(
+            req_id,
+            serde_json::json!({
+                "status": "ok",
+                "protocol_version": PROTOCOL_VERSION,
+                "responsive": true,
+                "engine_state": "not_sampled",
+            }),
+        );
+    }
+
     let op_timeout = effective_operation_timeout(&req, timeout);
     let fut = dispatch_operation(engine, req);
     match tokio::time::timeout(op_timeout, fut).await {
@@ -4311,5 +4327,45 @@ mod tests {
         assert!(!admin_paths.config_path.exists());
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+}
+
+#[cfg(test)]
+mod p1_2_ipc_responsiveness_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use storage_manager::StorageUsage;
+
+    #[tokio::test]
+    async fn health_liveness_does_not_wait_for_engine_mutex() {
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let engine = Arc::new(Mutex::new(
+            CuprumEngine::open(&manifest, None, StorageUsage::default()).unwrap(),
+        ));
+        let held_guard = engine.lock().await;
+        let request = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "health-while-engine-locked",
+            "operation": "health",
+            "payload": {}
+        }).to_string();
+
+        let response = tokio::time::timeout(
+            Duration::from_millis(100),
+            process_request_json(Arc::clone(&engine), &request, Duration::from_secs(5)),
+        )
+        .await
+        .expect("health liveness must not wait for engine mutex");
+        assert_eq!(response.status, "success");
+        assert_eq!(response.data.as_ref().unwrap()["responsive"], true);
+        assert_eq!(response.data.as_ref().unwrap()["engine_state"], "not_sampled");
+        drop(held_guard);
     }
 }
