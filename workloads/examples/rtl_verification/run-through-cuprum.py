@@ -124,7 +124,8 @@ def run_job(
     if started.get("exit_code") != 0 or started.get("state") != "completed":
         raise RuntimeError(
             f"Cuprum job {tool_id} failed: state={started.get('state')} "
-            f"exit_code={started.get('exit_code')} stderr={started.get('stderr', '')[-4000:]}"
+            f"exit_code={started.get('exit_code')} stdout={started.get('stdout', '')[-2000:]} "
+            f"stderr={started.get('stderr', '')[-2000:]}"
         )
 
     status = rpc(socket_path, "get_job_status", {"job_id": job_id})
@@ -260,7 +261,9 @@ def main() -> int:
             output_root / "adder-netlist.json",
             output_root / "formal" / "sby-version.txt",
             output_root / "formal" / "formal.log",
-            output_root / "formal" / "sby" / "engine_0" / "logfile.txt",
+            output_root / "formal" / "sby" / "PASS",
+            output_root / "formal" / "sby" / "engine_0" / "logfile_basecase.txt",
+            output_root / "formal" / "sby" / "engine_0" / "logfile_induction.txt",
         ]
         missing = [str(path) for path in required if not path.is_file() or path.stat().st_size == 0]
         if missing:
