@@ -228,3 +228,8 @@ Cuprum is licensed under the [MIT License](LICENSE). Third-party tools, SDKs, ba
 **Cuprum — engineering environments you can inspect, reproduce, and control.**
 
 </div>
+
+
+## CLI branding
+
+Run `cuprum --activate` to display the embedded Cuprum logo and wordmark in terminals that support the Kitty Graphics Protocol. The CLI embeds `icon.png`, so no external image file or network access is required at runtime. Other terminals receive a text fallback. This command displays the CLI identity and readiness; it does not start the daemon, install tools, or provision containers.
