@@ -13,7 +13,7 @@ for tool in iverilog vvp verilator yosys; do
 done
 
 {
-  iverilog -V 2>&1 | head -n 1
+  iverilog -V 2>&1 | sed -n '1p'
   verilator --version
   yosys -V
 } > "${RESULT_DIR}/tool-versions.txt"
