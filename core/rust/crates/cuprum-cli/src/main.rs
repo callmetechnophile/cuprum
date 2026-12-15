@@ -12,6 +12,79 @@ fn write_stdout_line(line: &str) {
     }
 }
 
+
+const ADMIN_HELP_ROWS: &[(&str, &str)] = &[
+    ("cuprum", "Show workstation status and pending notifications."),
+    ("cuprum --activate", "Display the Cuprum logo and CLI readiness."),
+    ("cuprum --help", "Show concise CLI usage and command groups."),
+    ("cuprum status", "Show workspace, daemon, container, and update status."),
+    ("cuprum version", "Show application version and update policy."),
+    ("cuprum doctor", "Diagnose the host, Linux/WSL2, container runtime, and daemon."),
+    ("cuprum architecture", "Report host, execution, and container architecture compatibility."),
+    ("cuprum platform", "Inspect Linux distribution, libc, init, package manager, and support tier."),
+    ("cuprum health", "Check daemon health and schema/protocol readiness."),
+    ("cuprum preflight [pod|tool]", "Check runtime readiness, conflicts, and prerequisites."),
+    ("cuprum env", "Discover operating system, memory, storage, Podman, and CUDA capabilities."),
+    ("cuprum diagnostics", "Export a secret-redacted workstation diagnostics bundle."),
+    ("cuprum storage [cleanup]", "Inspect storage usage or preview and perform cache cleanup."),
+    ("cuprum uninstall", "Show the safe, data-preserving uninstall procedure."),
+    ("cuprum library list", "List tools in the engineering tool catalog."),
+    ("cuprum library categories", "List available tool categories."),
+    ("cuprum library search <query>", "Search the engineering tool catalog."),
+    ("cuprum library inspect <tool>", "Inspect catalog metadata and requirements for a tool."),
+    ("cuprum category <category>", "List tools belonging to a registry category."),
+    ("cuprum query <query>", "Search registered engineering tools."),
+    ("cuprum tool list", "List catalog tools."),
+    ("cuprum tool status <tool>", "Inspect local installation status for a tool."),
+    ("cuprum tool install <tool>", "Resolve and install a tool into its managed environment."),
+    ("cuprum tools inspect|install|update", "Inspect, install, or update a tool and its container digest."),
+    ("cuprum update check|list|inspect|history|schedule", "Discover available tool updates and inspect update history or schedule."),
+    ("cuprum update <tool> --yes", "Apply an eligible tool update after explicit authorization."),
+    ("cuprum update all --yes", "Apply all eligible tool updates after explicit authorization."),
+    ("cuprum containers list", "List locally available managed container images."),
+    ("cuprum containers build <category>", "Build the managed container image for a tool category."),
+    ("cuprum projects create|list|get|add-tool", "Create and manage local engineering projects and their tool associations."),
+    ("cuprum analyze <tool>", "Analyze workload requirements and eligible execution targets."),
+    ("cuprum route <tool>", "Evaluate workload routing and request explicit execution confirmation."),
+    ("cuprum cancel <job>", "Cancel a running workload job."),
+    ("cuprum config get|set", "Read or change workspace, project, results, and WSL configuration."),
+    ("cuprum session status|start|events", "Inspect, start, or review persistent workstation sessions."),
+    ("cuprum backup create|list", "Create or list verified local backups."),
+    ("cuprum restore <archive>", "Restore a backup archive with optional checksum and target workspace."),
+    ("cuprum shutdown", "Shut down Cuprum cleanly, optionally skipping backup creation."),
+    ("cuprum provision install-prereqs", "Inspect or install required host prerequisites with approval."),
+    ("cuprum auth login|status|accounts|switch|logout|revoke|configure", "Manage user-owned OAuth/OIDC accounts and authentication."),
+    ("cuprum drive status|account|history|connect|sync|list", "Manage Google Drive connection, folder setup, and synchronization."),
+    ("cuprum drive conflicts|resolve-conflict", "Inspect and resolve Google Drive synchronization conflicts."),
+    ("cuprum drive disconnect|revoke", "Disconnect an account or revoke Google Drive access."),
+    ("cuprum colab detect|capabilities|auth", "Inspect and authenticate the optional Google Colab adapter."),
+    ("cuprum colab sessions|new|exec|notebook", "Manage Colab sessions and execute notebook workloads."),
+    ("cuprum colab upload|download|ls|logs|stop", "Transfer files and inspect or stop Colab workloads."),
+    ("cuprum register [--status]", "Open local registration or inspect registration status."),
+    ("cuprum register repair|sync", "Repair local registration metadata or synchronize the profile."),
+    ("cuprum profile show|edit|delete", "View, edit, or delete the local user profile."),
+    ("cuprum credentials status|rotate-key", "Inspect or rotate local credential encryption keys."),
+    ("cuprum credentials export-recovery|import-recovery", "Export or import credential recovery material."),
+    ("cuprum notifications", "Inspect startup notifications and available update notices."),
+];
+
+fn admin_help() {
+    println!("Cuprum — Command Reference");
+    println!("Usage: cuprum --admin --help\n");
+    println!("{:<49} | {}", "COMMAND", "PURPOSE");
+    println!("{}-+-{}", "-".repeat(49), "-".repeat(78));
+    for (command, purpose) in ADMIN_HELP_ROWS {
+        println!("{command:<49} | {purpose}");
+    }
+    println!("\nFor issues, contact admin: ");
+    if std::io::stdout().is_terminal() {
+        // OSC 8 creates a clickable terminal hyperlink in supporting terminal emulators.
+        println!("\x1b]8;;https://www.instagram.com/callmetechnophile\x1b\\@callmetechnophile\x1b]8;;\x1b\\");
+    } else {
+        println!("@callmetechnophile (https://www.instagram.com/callmetechnophile)");
+    }
+}
+
 const CUPRUM_ICON_PNG: &[u8] = include_bytes!("../../../../../icon.png");
 
 fn kitty_graphics_supported() -> bool {
@@ -117,7 +190,7 @@ fn activate_cuprum() {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.len() == 1 && args[0] == "--activate" {
+    if args.as_slice() == ["--admin", "--help"] {\n        admin_help();\n        return;\n    }\n    if args.len() == 1 && args[0] == "--activate" {
         activate_cuprum();
         return;
     }
