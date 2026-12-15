@@ -1,0 +1,64 @@
+# P1.0 / P1.1 — Installation Lifecycle and RTL Workload Qualification
+
+## Purpose
+
+This milestone adds executable acceptance evidence for two product-critical workflows:
+
+- **P1.0 — Installation lifecycle:** install a signed local release, upgrade it, reject a corrupted update without replacing the trusted installation, recover from the retained checkpoint, and uninstall without deleting user project data.
+- **P1.1 — Engineering workload execution:** run a real RTL design through simulation, lint, synthesis elaboration, a deliberately failing negative control, and formal proof inside rootless OCI environments.
+
+## P1.0 acceptance coverage
+
+The Linux installer integration test runs against actual compiled `cuprum` and `cuprumd` binaries and a locally signed release bundle.
+
+| Scenario | Expected result |
+|---|---|
+| Fresh signed install | Both binaries and installation metadata are installed. |
+| Interrupted checkpoint present | A subsequent trusted install completes and clears the checkpoint. |
+| Upgrade to a newer signed release | Version metadata advances; user files remain. |
+| Corrupted release archive | SHA-256 validation rejects the update before replacing either executable. |
+| Failed-update recovery | Reinstalling the last trusted bundle clears the checkpoint and retains the installed version. |
+| Safe uninstall | Binaries/cache are removed; projects and backups remain. |
+
+The lifecycle test uses `--skip-packages`, `--skip-systemd`, and `--skip-doctor` with isolated temporary paths. It validates release integrity, installation file operations, recovery metadata, upgrade behavior, and preservation semantics. It does **not** prove package-manager provisioning, systemd activation, or a full clean-machine host installation. Those remain separate native-runner acceptance gates.
+
+## P1.1 reference workload
+
+Location: `workloads/examples/rtl_verification/`
+
+The example is a 4-bit combinational adder. Its workload stages are:
+
+1. Icarus Verilog: five positive simulation vectors.
+2. Negative control: a deliberately incorrect subtractor must fail against the same testbench.
+3. Verilator: RTL lint.
+4. Yosys: elaboration, optimization, consistency checks, statistics, and JSON netlist export.
+5. SymbiYosys + Z3: prove the arithmetic assertion.
+
+The workflow builds two OCI images from the repository's FPGA category and SymbiYosys tool Containerfiles. It runs both containers rootlessly, with network access disabled and all Linux capabilities dropped. The source fixture is mounted read-only. Outputs are written to a separate result directory and uploaded as a GitHub Actions artifact.
+
+## CI acceptance criteria
+
+The `P1.1 RTL Reference Workload` job must fail if:
+
+- a required tool is absent;
+- positive simulation does not print `SIMULATION_PASS`;
+- the defective design unexpectedly passes;
+- Verilator or Yosys exits unsuccessfully;
+- the synthesis netlist is absent;
+- SymbiYosys does not report `DONE (PASS`;
+- evidence files are not uploaded.
+
+The complete CI run must pass before this milestone is considered qualified.
+
+## Evidence boundaries
+
+This is a reference workload, not a complete FPGA toolchain qualification. It does not establish:
+
+- synthesis equivalence against a production design;
+- place-and-route, timing closure, or bitstream generation;
+- vendor FPGA tool support;
+- board programming, JTAG, USB, or physical hardware behavior;
+- analog, mixed-signal, or silicon correctness;
+- cross-architecture support for every engineering tool.
+
+The reference example proves that Cuprum can host and execute a small deterministic engineering workload and preserve its evidence. The next step is to integrate this workload with Cuprum's Rust-owned project, tool provisioning, job execution, and result-management APIs, then validate those APIs end-to-end.
