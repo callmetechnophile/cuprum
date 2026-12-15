@@ -34,7 +34,7 @@ The example is a 4-bit combinational adder. Its workload stages are:
 4. Yosys: elaboration, optimization, consistency checks, statistics, and JSON netlist export.
 5. SymbiYosys + Z3: prove the arithmetic assertion.
 
-The workflow builds two OCI images from the repository's FPGA category and SymbiYosys tool Containerfiles. It runs both containers rootlessly, with network access disabled and all Linux capabilities dropped. The source fixture is mounted read-only. Outputs are written to a separate result directory and uploaded as a GitHub Actions artifact.
+The workflow builds two OCI images from the repository's FPGA category and SymbiYosys tool Containerfiles. It starts the real Rust `cuprumd` daemon, creates a project through `project_create`, submits `analyze_workload`, checks the local routing option, requires explicit `confirm_execution`, and executes both stages through the `start_job` IPC operation. The daemon's `CuprumEngine` resolves the registry image references, creates rootless Podman plans, enforces `--network=none`, `--cap-drop=ALL`, and `--security-opt=no-new-privileges`, and mounts the project at `/workspace`. The orchestrator then queries job status and collected execution provenance, validates output artifacts, hashes the evidence, and uploads the project results and manifest as a GitHub Actions artifact.
 
 ## CI acceptance criteria
 
