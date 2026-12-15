@@ -22,6 +22,17 @@ fn resolve_default_workspace_root() -> PathBuf {
             }
         }
     }
+    if let Some(exe_root) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().and_then(|b| b.parent()).map(PathBuf::from))
+    {
+        if exe_root
+            .join("registry/data/electronics-tools.json")
+            .exists()
+        {
+            return exe_root;
+        }
+    }
     WorkspaceLayoutConfig::discover_default().workspace_root
 }
 
@@ -29,13 +40,25 @@ fn resolve_default_workspace_root() -> PathBuf {
 async fn main() {
     let ws_root = resolve_default_workspace_root();
     let manifest_path = std::env::var("CUPRUM_REGISTRY_PATH")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|_| {
+        .unwrap_or_else(|| {
             let repo_rel = PathBuf::from("registry/data/electronics-tools.json");
+            let ws_rel = ws_root.join("registry/data/electronics-tools.json");
+            let exe_rel = std::env::current_exe().ok().and_then(|p| {
+                p.parent()
+                    .and_then(|b| b.parent())
+                    .map(|r| r.join("registry/data/electronics-tools.json"))
+            });
             if repo_rel.exists() {
                 repo_rel
+            } else if ws_rel.exists() {
+                ws_rel
+            } else if let Some(cand) = exe_rel.filter(|p| p.exists()) {
+                cand
             } else {
-                ws_root.join("registry/data/electronics-tools.json")
+                ws_rel
             }
         });
     let db_path = match std::env::var("CUPRUM_SQLITE_PATH") {

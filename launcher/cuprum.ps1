@@ -1,15 +1,17 @@
 <#
 .SYNOPSIS
-    Dynamic Cuprum workstation launcher locating CUPRUM_HOME / Git root and Debian WSL2 daemon.
+    Dynamic Cuprum workstation launcher locating CUPRUM_HOME / workspace root and Debian WSL2 daemon.
+    Avoids [CmdletBinding()]/named parameters so all CLI flags (-d, -v, etc.) forward verbatim via $args.
 #>
-[CmdletBinding(PositionalBinding = $false)]
-param(
-    [string]$DistroName = $(if ($env:CUPRUM_WSL_DISTRO) { $env:CUPRUM_WSL_DISTRO } else { "Debian" }),
-    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
-    [string[]]$CuprumArgs
-)
-
 $ErrorActionPreference = "Stop"
+
+$DistroName = if ($env:CUPRUM_WSL_DISTRO) { $env:CUPRUM_WSL_DISTRO } else { "Debian" }
+$CuprumArgs = @($args)
+$launcherCfg = Join-Path $env:LOCALAPPDATA "Cuprum\launcher.json"
+if (-not $env:CUPRUM_WSL_DISTRO -and (Test-Path $launcherCfg)) {
+    $cfgTmp = Get-Content -Raw $launcherCfg | ConvertFrom-Json
+    if ($cfgTmp.distro) { $DistroName = [string]$cfgTmp.distro }
+}
 
 function Resolve-CuprumHome {
     if ($env:CUPRUM_HOME -and (Test-Path $env:CUPRUM_HOME)) {
@@ -26,20 +28,50 @@ function Resolve-CuprumHome {
     return ""
 }
 
-function Escape-BashSingle { param([string]$Value) return "'" + ($Value -replace "'", "'\''") + "'" }
+function Convert-ToBashArgInit {
+    param([string[]]$InputArgs)
+    $lines = New-Object System.Collections.Generic.List[string]
+    $refs = New-Object System.Collections.Generic.List[string]
+    $unsets = New-Object System.Collections.Generic.List[string]
+    for ($i = 0; $i -lt $InputArgs.Count; $i++) {
+        $val = $InputArgs[$i]
+        $varName = "__ca$i"
+        if ($null -eq $val -or $val -eq "") {
+            $lines.Add("${varName}=''")
+        }
+        else {
+            $b64Val = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($val))
+            $lines.Add(('{0}="$(printf ''%s'' ''{1}'' | base64 -d)"' -f $varName, $b64Val))
+        }
+        $refs.Add('"$' + $varName + '"')
+        $unsets.Add($varName)
+    }
+    if ($refs.Count -gt 0) {
+        $lines.Add("set -- " + ($refs -join " "))
+        $lines.Add("unset " + ($unsets -join " "))
+    }
+    else {
+        $lines.Add("set --")
+    }
+    return $lines
+}
+
 $repoWin = Resolve-CuprumHome
 $exportHome = ""
 if ($repoWin -and ($repoWin -match "^([A-Za-z]):\\(.*)$")) {
     $repoWsl = "/mnt/$($Matches[1].ToLower())/$($Matches[2] -replace '\\', '/')"
-    $exportHome = "export CUPRUM_HOME=$(Escape-BashSingle $repoWsl)"
+    $b64Home = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($repoWsl))
+    $exportHome = "export CUPRUM_HOME=`"`$(printf '%s' '$b64Home' | base64 -d)`""
 }
-else {
-    $launcherCfg = Join-Path $env:LOCALAPPDATA "Cuprum\launcher.json"
-    if (Test-Path $launcherCfg) {
-        $cfg = Get-Content -Raw $launcherCfg | ConvertFrom-Json
-        if ($cfg.debian_workspace) {
-            $exportHome = "export CUPRUM_WORKSPACE_ROOT=$(Escape-BashSingle ([string]$cfg.debian_workspace))"
-        }
+elseif ($env:CUPRUM_WORKSPACE_ROOT) {
+    $b64Ws = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($env:CUPRUM_WORKSPACE_ROOT))
+    $exportHome = "export CUPRUM_WORKSPACE_ROOT=`"`$(printf '%s' '$b64Ws' | base64 -d)`""
+}
+elseif (Test-Path $launcherCfg) {
+    $cfg = Get-Content -Raw $launcherCfg | ConvertFrom-Json
+    if ($cfg.debian_workspace) {
+        $b64Ws = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([string]$cfg.debian_workspace))
+        $exportHome = "export CUPRUM_WORKSPACE_ROOT=`"`$(printf '%s' '$b64Ws' | base64 -d)`""
     }
 }
 
@@ -47,7 +79,39 @@ if (-not $CuprumArgs -or $CuprumArgs.Count -eq 0) {
     $CuprumArgs = @("status")
 }
 
-# Check if Debian WSL2 distro exists before invoking
+$argInitLines = Convert-ToBashArgInit -InputArgs $CuprumArgs
+$cmdLines = New-Object System.Collections.Generic.List[string]
+$cmdLines.Add("set -euo pipefail")
+if ($exportHome) { $cmdLines.Add($exportHome) }
+foreach ($l in $argInitLines) { $cmdLines.Add($l) }
+$cmdLines.Add('STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cuprum"')
+$cmdLines.Add('mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"')
+$cmdLines.Add('if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then')
+$cmdLines.Add('  nohup cuprumd >"$STATE_DIR/cuprumd.log" 2>&1 &')
+$cmdLines.Add('  for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/cuprum/cuprum.sock ] && break; sleep 0.25; done')
+$cmdLines.Add('fi')
+$cmdLines.Add('if command -v cuprum >/dev/null 2>&1; then')
+$cmdLines.Add('  exec cuprum "$@"')
+$cmdLines.Add('elif [ -n "${CUPRUM_WORKSPACE_ROOT:-}" ] && [ -x "${CUPRUM_WORKSPACE_ROOT}/bin/cuprum" ]; then')
+$cmdLines.Add('  exec "${CUPRUM_WORKSPACE_ROOT}/bin/cuprum" "$@"')
+$cmdLines.Add('else')
+$cmdLines.Add("  echo 'ERROR: Rust cuprum CLI binary not found. Install Cuprum inside WSL2 Debian first.' >&2")
+$cmdLines.Add('  exit 1')
+$cmdLines.Add('fi')
+
+$cmdLf = ($cmdLines -join "`n")
+$b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($cmdLf))
+if ($env:CUPRUM_LAUNCHER_DRY_RUN -eq "1") {
+    $payload = @{
+        distro = $DistroName
+        args = $CuprumArgs
+        script_b64 = $b64
+        script = $cmdLf
+    }
+    $payload | ConvertTo-Json -Depth 4
+    exit 0
+}
+
 $lxssKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss"
 $hasDistro = $false
 if (Test-Path $lxssKey) {
@@ -57,30 +121,9 @@ if (Test-Path $lxssKey) {
     }
 }
 if (-not $hasDistro) {
-    Write-Error "WSL2 distribution '$DistroName' is not installed. Run .\installer\install.ps1 or pass -DistroName <name>."
+    Write-Error "WSL2 distribution '$DistroName' is not installed. Run .\installer\install.ps1 or set CUPRUM_WSL_DISTRO."
     exit 1
 }
 
-$joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -join " "
-$cmdLines = @(
-    "set -euo pipefail"
-    "$exportHome"
-    "STATE_DIR=`"\${XDG_STATE_HOME:-\$HOME/.local/state}/cuprum`""
-    "mkdir -p `"`$STATE_DIR`" && chmod 700 `"`$STATE_DIR`""
-    "if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then"
-    "  nohup cuprumd >`"`$STATE_DIR/cuprumd.log`" 2>&1 &"
-    "  for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/cuprum/cuprum.sock ] && break; sleep 0.25; done"
-    "fi"
-    "if command -v cuprum >/dev/null 2>&1; then"
-    "  exec cuprum $joined"
-    "elif [ -x /mnt/d/Electronics/bin/cuprum ]; then"
-    "  exec /mnt/d/Electronics/bin/cuprum $joined"
-    "else"
-    "  echo 'ERROR: Rust cuprum CLI binary not found. Run ./installer/install.ps1 to build and install cuprum.' >&2"
-    "  exit 1"
-    "fi"
-)
-$cmdLf = ($cmdLines -join "`n")
-$b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($cmdLf))
 & wsl.exe -d $DistroName -- bash -lc "echo '$b64' | base64 -d | bash -s"
 exit $LASTEXITCODE

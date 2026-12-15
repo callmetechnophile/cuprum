@@ -250,8 +250,23 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
         capture_output=True,
     )
 
-    rel_v1 = tmp_path / "rel_0_1_0"
+    # Missing --cert must fail closed at package time
     arch_flag = "--amd64-bin-dir" if arch == "amd64" else "--arm64-bin-dir"
+    no_cert_pkg = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "common" / "package-release.sh"),
+            "--version", "0.1.0",
+            arch_flag, str(bin_stage),
+            "--out-dir", str(tmp_path / "rel_nocert"),
+            "--signing-key", str(priv_key),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert no_cert_pkg.returncode != 0, "package-release.sh must fail closed without --cert"
+
+    rel_v1 = tmp_path / "rel_0_1_0"
     subprocess.run(
         [
             "bash", str(DIST_DIR / "common" / "package-release.sh"),
@@ -259,9 +274,14 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
             arch_flag, str(bin_stage),
             "--out-dir", str(rel_v1),
             "--signing-key", str(priv_key),
+            "--cert", str(pub_cert),
         ],
         check=True,
     )
+    assert "BEGIN CERTIFICATE" in (rel_v1 / "install.sh").read_text(encoding="utf-8")
+    assert "BEGIN CERTIFICATE" in (rel_v1 / "install.ps1").read_text(encoding="utf-8")
+    for sig_name in ("manifest.json.sig", "install.sh.sig", "install.ps1.sig", "sbom.cdx.json.sig"):
+        assert (rel_v1 / sig_name).exists(), f"Missing release signature {sig_name}"
 
     # Validate packaged manifest against schema
     schema = json.loads((DIST_DIR / "common" / "release-manifest.schema.json").read_text(encoding="utf-8"))
@@ -422,6 +442,7 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
             arch_flag, str(bin_stage),
             "--out-dir", str(rel_v2),
             "--signing-key", str(priv_key),
+            "--cert", str(pub_cert),
         ],
         check=True,
     )
@@ -459,6 +480,7 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
             arch_flag, str(bin_stage),
             "--out-dir", str(rel_bad),
             "--signing-key", str(priv_key),
+            "--cert", str(pub_cert),
         ],
         check=True,
     )
@@ -537,6 +559,96 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
     assert (ws / "projects" / "amplifier.spice").exists()
     assert (ws / "backups" / "session.tar.gz").exists()
 
+    # P1.4: verify packaged install.sh embeds pinned trust root and installs cleanly WITHOUT --cert,
+    # and verify extracted release tarball runs standalone from /tmp without Git checkout or CUPRUM_HOME.
+    ws_pinned = tmp_path / "ws_pinned"
+    bin_pinned = tmp_path / "bin_pinned"
+    sysd_pinned = tmp_path / "sysd_pinned"
+    res_pinned = subprocess.run(
+        [
+            "bash", str(rel_v1 / "install.sh"),
+            "--workspace", str(ws_pinned),
+            "--release-dir", str(rel_v1),
+            "--bin-dir", str(bin_pinned),
+            "--systemd-dir", str(sysd_pinned),
+            "--skip-packages",
+            "--skip-systemd",
+            "--skip-doctor",
+            "--non-interactive",
+        ],
+        env={**env_deb, "CUPRUM_BIN_DIR": str(bin_pinned), "CUPRUM_SYSTEMD_DIR": str(sysd_pinned)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res_pinned.returncode == 0, f"Pinned install failed:\n{res_pinned.stdout}\n{res_pinned.stderr}"
+    assert (ws_pinned / "interfaces" / "python" / "pyproject.toml").exists()
+    assert (ws_pinned / "adapters" / "external_adapter.py").exists()
+    assert (ws_pinned / "environments" / "icdesign" / "Containerfile").exists()
+
+    # Extracted tarball standalone execution from cwd=/tmp with no CUPRUM_HOME or repo checkout
+    extract_root = tmp_path / "extracted_standalone"
+    extract_root.mkdir()
+    subprocess.run(["tar", "-xzf", str(tarball), "-C", str(extract_root)], check=True)
+    bundle_root = extract_root / "cuprum"
+    assert (bundle_root / "interfaces" / "python" / "pyproject.toml").exists()
+    assert (bundle_root / "systemd" / "cuprumd.service.template").exists()
+    assert (bundle_root / "registry" / "data" / "electronics-tools.json").exists()
+    assert (bundle_root / "registry" / "schema" / "tool-registry.schema.json").exists()
+
+    st_env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {
+            "CUPRUM_HOME",
+            "CUPRUM_WORKSPACE_ROOT",
+            "CUPRUM_REGISTRY_PATH",
+            "CUPRUM_SQLITE_PATH",
+            "CUPRUM_SOCKET_PATH",
+            "CUPRUM_DISABLE_AUTO_SYNC",
+        }
+    }
+    st_sock = tmp_path / "standalone.sock"
+    st_env["HOME"] = str(tmp_path / "st_home")
+    Path(st_env["HOME"]).mkdir(parents=True, exist_ok=True)
+    st_env["CUPRUM_SOCKET_PATH"] = str(st_sock)
+    st_env["CUPRUM_DISABLE_AUTO_SYNC"] = "1"
+    st_proc = subprocess.Popen(
+        [str(bundle_root / "bin" / "cuprumd")],
+        cwd="/tmp",
+        env=st_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert st_proc.stdout is not None
+        st_ready = st_proc.stdout.readline()
+        assert "listening on" in st_ready, f"Standalone daemon failed to listen: {st_ready}"
+        deadline = time.time() + 3.0
+        while time.time() < deadline and not st_sock.exists():
+            time.sleep(0.05)
+
+        def run_standalone(*args: str) -> dict:
+            out = subprocess.check_output(
+                [str(bundle_root / "bin" / "cuprum"), "--socket", str(st_sock), *args],
+                cwd="/tmp",
+                env=st_env,
+                text=True,
+            )
+            return json.loads(out)
+
+        assert run_standalone("status")["tools_loaded"] == 137
+        assert run_standalone("doctor")["daemon_connected"] is True
+        lib_list = run_standalone("library", "list")
+        assert len(lib_list.get("tools", [])) == 137
+    finally:
+        st_proc.terminate()
+        try:
+            st_proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            st_proc.kill()
+
 
 def test_cli_standalone_commands_bare_version_status_doctor_update_uninstall(tmp_path: Path) -> None:
     cuprumd = _find_rust_bin("cuprumd")
@@ -609,3 +721,56 @@ def test_cli_standalone_commands_bare_version_status_doctor_update_uninstall(tmp
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows PowerShell launcher quoting test runs on Windows")
+def test_windows_launcher_forwards_flags_quotes_unicode_and_metacharacters(tmp_path: Path) -> None:
+    import base64
+
+    launcher_ps1 = ROOT_DIR / "launcher" / "cuprum.ps1"
+    test_args = ["-d", "-v", "hello world", "it's", "Ωµα", "$HOME", "a&b|c;d(e)"]
+    env = os.environ.copy()
+    env["CUPRUM_LAUNCHER_DRY_RUN"] = "1"
+    res = subprocess.run(
+        [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(launcher_ps1),
+            *test_args,
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    payload = json.loads(res.stdout)
+    assert payload["args"] == test_args
+    decoded_script = base64.b64decode(payload["script_b64"]).decode("utf-8")
+    assert 'set -- "$__ca0" "$__ca1" "$__ca2" "$__ca3" "$__ca4" "$__ca5" "$__ca6"' in decoded_script
+    for idx, val in enumerate(test_args):
+        b64 = base64.b64encode(val.encode("utf-8")).decode("ascii")
+        assert f'__ca{idx}="$(printf \'%s\' \'{b64}\' | base64 -d)"' in decoded_script
+
+    # Also validate WslProvisioner.ps1 Format-CuprumWslHostArg & ConvertTo-CuprumWslPath
+    wsl_prov = ROOT_DIR / "installer" / "windows" / "WslProvisioner.ps1"
+    ps_check = (
+        f". '{wsl_prov}'; "
+        "$q = Format-CuprumWslHostArg \"it's `\"quoted`\" `$HOME\"; "
+        "$w = ConvertTo-CuprumWslPath 'D:\\Projects\\My Sim (v1)'; "
+        "Write-Output \"$q`n$w\""
+    )
+    prov_res = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", ps_check],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert prov_res.returncode == 0, prov_res.stderr
+    lines = prov_res.stdout.strip().splitlines()
+    assert len(lines) == 2
+    assert lines[0] == '"it\'s \\"quoted\\" $HOME"'
+    assert lines[1] == "/mnt/d/Projects/My Sim (v1)"

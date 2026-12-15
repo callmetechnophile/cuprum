@@ -108,10 +108,13 @@ impl SubprocessPythonAdapter {
             candidates.push(PathBuf::from(explicit));
         }
         if !cfg!(windows) {
+            candidates.push(repo_root.join(".venv").join("bin").join("python3"));
+            candidates.push(repo_root.join("venv").join("bin").join("python3"));
             candidates.push(PathBuf::from("/opt/cuprum/venv/bin/python"));
             candidates.push(PathBuf::from("python3"));
         } else {
-            candidates.push(PathBuf::from(r"D:\conda\envs\quantum-lab\python.exe"));
+            candidates.push(repo_root.join(".venv").join("Scripts").join("python.exe"));
+            candidates.push(repo_root.join("venv").join("Scripts").join("python.exe"));
             candidates.push(PathBuf::from("python"));
         }
         let chosen = candidates

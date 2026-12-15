@@ -220,20 +220,16 @@ jobs:
             rm -f "${KEY_TMP}" "${CERT_TMP}"
           }
           trap cleanup_sign_files EXIT
-          if [[ -n "${CUPRUM_SIGNING_PRIVATE_KEY:-}" ]]; then
-            umask 077
-            KEY_TMP="$(mktemp "${RUNNER_TEMP}/cuprum-signing.XXXXXX")"
-            printf '%s\n' "${CUPRUM_SIGNING_PRIVATE_KEY}" > "${KEY_TMP}"
-            SIGN_ARGS+=(--signing-key "${KEY_TMP}")
-            if [[ -n "${CUPRUM_SIGNING_CERT_PEM:-}" ]]; then
-              CERT_TMP="$(mktemp "${RUNNER_TEMP}/cuprum-cert.XXXXXX.pem")"
-              printf '%s\n' "${CUPRUM_SIGNING_CERT_PEM}" > "${CERT_TMP}"
-              SIGN_ARGS+=(--cert "${CERT_TMP}")
-            fi
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "SECURITY ERROR: CUPRUM_SIGNING_PRIVATE_KEY secret is required for tagged releases." >&2
+          if [[ -z "${CUPRUM_SIGNING_PRIVATE_KEY:-}" || -z "${CUPRUM_SIGNING_CERT_PEM:-}" ]]; then
+            echo "SECURITY ERROR: Both CUPRUM_SIGNING_PRIVATE_KEY and CUPRUM_SIGNING_CERT_PEM secrets are required for release generation." >&2
             exit 1
           fi
+          umask 077
+          KEY_TMP="$(mktemp "${RUNNER_TEMP}/cuprum-signing.XXXXXX")"
+          CERT_TMP="$(mktemp "${RUNNER_TEMP}/cuprum-cert.XXXXXX.pem")"
+          printf '%s\n' "${CUPRUM_SIGNING_PRIVATE_KEY}" > "${KEY_TMP}"
+          printf '%s\n' "${CUPRUM_SIGNING_CERT_PEM}" > "${CERT_TMP}"
+          SIGN_ARGS+=(--signing-key "${KEY_TMP}" --cert "${CERT_TMP}")
           bash distribution/common/package-release.sh \
             --version "${VERSION}" \
             --channel "${CHANNEL}" \

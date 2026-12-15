@@ -125,10 +125,13 @@ jobs:
         run: |
           find environments -name '*Containerfile*' -print0 | xargs -0 -n1 sh -c 'grep -q "@sha256:" "$1" || { echo "Unpinned FROM in $1"; exit 1; }' _
           /opt/cuprum/venv/bin/python registry/validation/validate_registry.py
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/ci-key.pem -out /tmp/ci-cert.pem -days 1 -subj "/CN=Cuprum-CI-Release"
           bash distribution/common/package-release.sh \
             --version 0.1.0 \
             --amd64-bin-dir core/rust/target/debug \
-            --out-dir /tmp/cuprum-ci-dist
+            --out-dir /tmp/cuprum-ci-dist \
+            --signing-key /tmp/ci-key.pem \
+            --cert /tmp/ci-cert.pem
           test -f /tmp/cuprum-ci-dist/sbom.cdx.json
           /opt/cuprum/venv/bin/python - <<'PY'
           import json, jsonschema, pathlib
@@ -297,7 +300,7 @@ jobs:
           cargo build --locked --manifest-path core/rust/Cargo.toml -p cuprum-cli --bin cuprum -p ipc-server --bin cuprumd
           mkdir -p /tmp/cuprum-matrix-rel /tmp/cuprum-matrix-ws
           openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /tmp/cert.pem -days 1 -subj "/CN=Cuprum-Matrix"
-          bash distribution/common/package-release.sh --version 0.1.0 --amd64-bin-dir core/rust/target/debug --out-dir /tmp/cuprum-matrix-rel --signing-key /tmp/key.pem
+          bash distribution/common/package-release.sh --version 0.1.0 --amd64-bin-dir core/rust/target/debug --out-dir /tmp/cuprum-matrix-rel --signing-key /tmp/key.pem --cert /tmp/cert.pem
           CUPRUM_IGNORE_DISK_MIN=1 bash distribution/linux/install.sh \
             --workspace /tmp/cuprum-matrix-ws \
             --release-dir /tmp/cuprum-matrix-rel \

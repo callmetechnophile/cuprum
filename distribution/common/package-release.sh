@@ -36,8 +36,21 @@ done
 
 VERSION="${VERSION#v}"
 if [[ -z "${VERSION}" ]]; then
-  echo "Usage: package-release.sh --version <x.y.z> [--channel stable] --out-dir <dir> [--amd64-bin-dir <dir>] [--arm64-bin-dir <dir>] [--signing-key <priv.pem>]" >&2
+  echo "Usage: package-release.sh --version <x.y.z> [--channel stable] --out-dir <dir> [--amd64-bin-dir <dir>] [--arm64-bin-dir <dir>] --signing-key <priv.pem> --cert <pub-cert.pem>" >&2
   exit 2
+fi
+
+if [[ -z "${SIGNING_KEY}" || ! -s "${SIGNING_KEY}" ]]; then
+  echo "SECURITY ERROR: Signing private key (--signing-key or CUPRUM_SIGNING_KEY_PATH) is required for release packaging." >&2
+  exit 20
+fi
+if [[ -z "${PUBLIC_CERT_PATH}" || ! -s "${PUBLIC_CERT_PATH}" ]]; then
+  echo "SECURITY ERROR: Release X.509 certificate (--cert or CUPRUM_RELEASE_CERT) is required so installers embed pinned trust material." >&2
+  exit 20
+fi
+if ! openssl x509 -in "${PUBLIC_CERT_PATH}" -noout >/dev/null 2>&1; then
+  echo "SECURITY ERROR: Release certificate '${PUBLIC_CERT_PATH}' is not a valid X.509 PEM certificate." >&2
+  exit 20
 fi
 
 OUT_DIR="${OUT_DIR:-${REPO_ROOT}/distribution/release}"
@@ -75,11 +88,41 @@ build_arch_archive() {
   if [[ -d "${REPO_ROOT}/interfaces/python/cuprum_api" ]]; then
     mkdir -p "${stage}/cuprum/interfaces/python/cuprum_api"
     (cd "${REPO_ROOT}/interfaces/python/cuprum_api" && tar --exclude='__pycache__' --exclude='*.pyc' -cf - . | tar -xf - -C "${stage}/cuprum/interfaces/python/cuprum_api")
+    if [[ -f "${REPO_ROOT}/interfaces/python/pyproject.toml" ]]; then
+      cp "${REPO_ROOT}/interfaces/python/pyproject.toml" "${stage}/cuprum/interfaces/python/pyproject.toml"
+    fi
+    if [[ -f "${REPO_ROOT}/interfaces/python/README.md" ]]; then
+      cp "${REPO_ROOT}/interfaces/python/README.md" "${stage}/cuprum/interfaces/python/README.md"
+    fi
   fi
   if [[ -d "${REPO_ROOT}/environments" ]]; then
     cp -r "${REPO_ROOT}/environments/"* "${stage}/cuprum/environments/"
   fi
   # Emit parameterized systemd unit templates rather than developer-specific host units
+  cat > "${stage}/cuprum/systemd/cuprumd.service.template" <<'DAEMON_UNIT'
+[Unit]
+Description=Cuprum Authoritative Rust Core Daemon
+After=network.target
+
+[Service]
+Type=simple
+User=__TARGET_USER__
+RuntimeDirectory=cuprum
+RuntimeDirectoryMode=0750
+Environment=CUPRUM_HOME=__WORKSPACE_ROOT__
+Environment=CUPRUM_WORKSPACE_ROOT=__WORKSPACE_ROOT__
+Environment=CUPRUM_PROJECTS_ROOT=__WORKSPACE_ROOT__/projects
+Environment=CUPRUM_RESULTS_ROOT=__WORKSPACE_ROOT__/results
+Environment=CUPRUM_REGISTRY_PATH=__WORKSPACE_ROOT__/registry/data/electronics-tools.json
+Environment=CUPRUM_SQLITE_PATH=__WORKSPACE_ROOT__/registry/cuprum.sqlite
+Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
+ExecStart=__BIN_DIR__/cuprumd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+DAEMON_UNIT
   cat > "${stage}/cuprum/systemd/cuprum-version-check.service.template" <<'UNIT'
 [Unit]
 Description=Cuprum metadata-only upstream version discovery
@@ -210,26 +253,41 @@ PYEOF
 SBOM_SHA="$(sha256sum "${SBOM_FILE}" | awk '{print $1}')"
 echo "${SBOM_SHA}  sbom.cdx.json" >> "${OUT_DIR}/checksums.txt"
 
-if [[ -n "${PUBLIC_CERT_PATH}" && -f "${PUBLIC_CERT_PATH}" ]] && command -v python3 >/dev/null 2>&1; then
-  python3 -c '
+python3 - "${PUBLIC_CERT_PATH}" "${OUT_DIR}/install.ps1" "${OUT_DIR}/install.sh" <<'PYEOF'
 import pathlib, sys
+
 cert_pem = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8").strip()
+if "BEGIN CERTIFICATE" not in cert_pem or "END CERTIFICATE" not in cert_pem:
+    raise SystemExit("Pinned release certificate must contain valid PEM markers.")
+
 ps1 = pathlib.Path(sys.argv[2])
 sh = pathlib.Path(sys.argv[3])
 ps1_txt = ps1.read_text(encoding="utf-8")
+ps1_anchor = '$PinnedCertPem = if ($env:CUPRUM_PINNED_RELEASE_CERT_PEM) { $env:CUPRUM_PINNED_RELEASE_CERT_PEM } else { "" }'
+if ps1_anchor not in ps1_txt:
+    raise SystemExit("install.ps1 missing PinnedCertPem placeholder")
 ps1_txt = ps1_txt.replace(
-    "\$PinnedCertPem = if (\$env:CUPRUM_PINNED_RELEASE_CERT_PEM) { \$env:CUPRUM_PINNED_RELEASE_CERT_PEM } else { \"\" }",
-    "\$PinnedCertPem = if (\$env:CUPRUM_PINNED_RELEASE_CERT_PEM) { \$env:CUPRUM_PINNED_RELEASE_CERT_PEM } else { @\x27\n" + cert_pem + "\n\x27@ }"
+    ps1_anchor,
+    '$PinnedCertPem = if ($env:CUPRUM_PINNED_RELEASE_CERT_PEM) { $env:CUPRUM_PINNED_RELEASE_CERT_PEM } else { @\'\n' + cert_pem + '\n\'@ }'
 )
 ps1.write_text(ps1_txt, encoding="utf-8")
+
 sh_txt = sh.read_text(encoding="utf-8")
-sh_txt = sh_txt.replace(
-    "PINNED_RELEASE_CERT_PEM=\"${CUPRUM_PINNED_RELEASE_CERT_PEM:-}\"",
-    "PINNED_RELEASE_CERT_PEM=\"${CUPRUM_PINNED_RELEASE_CERT_PEM:-" + cert_pem + "}\""
+sh_anchor = 'PINNED_RELEASE_CERT_PEM="${CUPRUM_PINNED_RELEASE_CERT_PEM:-}"'
+if sh_anchor not in sh_txt:
+    raise SystemExit("install.sh missing PINNED_RELEASE_CERT_PEM placeholder")
+sh_replacement = (
+    'PINNED_RELEASE_CERT_PEM="${CUPRUM_PINNED_RELEASE_CERT_PEM:-$(cat <<\'__CUPRUM_PINNED_CERT__\'\n'
+    + cert_pem
+    + '\n__CUPRUM_PINNED_CERT__\n)}"'
 )
+sh_txt = sh_txt.replace(sh_anchor, sh_replacement)
 sh.write_text(sh_txt, encoding="utf-8")
-' "${PUBLIC_CERT_PATH}" "${OUT_DIR}/install.ps1" "${OUT_DIR}/install.sh"
-fi
+PYEOF
+
+grep -q 'BEGIN CERTIFICATE' "${OUT_DIR}/install.ps1"
+grep -q 'BEGIN CERTIFICATE' "${OUT_DIR}/install.sh"
+bash -n "${OUT_DIR}/install.sh"
 
 cat > "${OUT_DIR}/manifest.json" <<EOF
 {
@@ -254,12 +312,16 @@ ${ARTIFACTS_JSON}
 }
 EOF
 
-if [[ -n "${SIGNING_KEY}" ]]; then
-  openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/manifest.json.sig" "${OUT_DIR}/manifest.json"
-  openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/install.sh.sig" "${OUT_DIR}/install.sh"
-  openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/install.ps1.sig" "${OUT_DIR}/install.ps1"
-  openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/sbom.cdx.json.sig" "${OUT_DIR}/sbom.cdx.json"
-  echo "Signed release manifest, SBOM, and installers written to ${OUT_DIR}"
-else
-  echo "Release artifacts, SBOM, and manifest written to ${OUT_DIR} (unsigned; pass --signing-key in CI to sign)."
-fi
+openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/manifest.json.sig" "${OUT_DIR}/manifest.json"
+openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/install.sh.sig" "${OUT_DIR}/install.sh"
+openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/install.ps1.sig" "${OUT_DIR}/install.ps1"
+openssl dgst -sha256 -sign "${SIGNING_KEY}" -out "${OUT_DIR}/sbom.cdx.json.sig" "${OUT_DIR}/sbom.cdx.json"
+
+PUB_VERIFY_TMP="$(mktemp)"
+trap 'rm -f "${PUB_VERIFY_TMP}"' EXIT
+openssl x509 -in "${PUBLIC_CERT_PATH}" -pubkey -noout > "${PUB_VERIFY_TMP}"
+for f in manifest.json install.sh install.ps1 sbom.cdx.json; do
+  openssl dgst -sha256 -verify "${PUB_VERIFY_TMP}" -signature "${OUT_DIR}/${f}.sig" "${OUT_DIR}/${f}" >/dev/null
+done
+cp "${PUBLIC_CERT_PATH}" "${OUT_DIR}/release-cert.pem"
+echo "Signed and verified release manifest, SBOM, installers, and pinned trust cert in ${OUT_DIR}"
