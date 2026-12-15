@@ -111,6 +111,10 @@ jobs:
         run: |
           export PATH="$PWD/core/rust/target/debug:$PATH"
           /opt/cuprum/venv/bin/pytest -ra tests interfaces/python/tests
+      - name: P1.0 clean-install, upgrade integrity, recovery and safe-uninstall acceptance
+        run: |
+          set -euo pipefail
+          /opt/cuprum/venv/bin/pytest -vv -s tests/integration/test_distribution_installer.py -k linux_packaging_signature_verification_reject_non_debian_and_lifecycle
       - name: Validate ALL Containerfiles, Registry & SBOM packaging
         run: |
           find environments -name '*Containerfile*' -print0 | xargs -0 -n1 sh -c 'grep -q "@sha256:" "$1" || { echo "Unpinned FROM in $1"; exit 1; }' _
