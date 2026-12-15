@@ -447,6 +447,67 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
     assert 'version: "0.2.0"' in (ws / "config" / "installation.yaml").read_text(encoding="utf-8")
     assert (ws / "projects" / "amplifier.spice").exists()
 
+    # P1.0 failure injection: a signed manifest with a corrupted release archive must
+    # fail checksum verification before replacing either installed executable/config.
+    before_cli = hashlib.sha256((bin_dir / "cuprum").read_bytes()).hexdigest()
+    before_daemon = hashlib.sha256((bin_dir / "cuprumd").read_bytes()).hexdigest()
+    rel_bad = tmp_path / "rel_bad_0_3_0"
+    shutil.copytree(rel_v2, rel_bad)
+    bad_archive = rel_bad / f"cuprum-linux-{arch}.tar.gz"
+    bad_archive.write_bytes(bad_archive.read_bytes() + b"intentional-corruption")
+    rejected = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "update.sh"),
+            "--workspace", str(ws),
+            "--release-dir", str(rel_bad),
+            "--cert", str(pub_cert),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-packages",
+            "--skip-systemd",
+            "--skip-doctor",
+            "--yes",
+        ],
+        env={**env_deb, "CUPRUM_BIN_DIR": str(bin_dir), "CUPRUM_SYSTEMD_DIR": str(sysd_dir)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert rejected.returncode != 0, "Corrupted release archive must be rejected"
+    assert "Checksum mismatch" in (rejected.stdout + rejected.stderr)
+    assert hashlib.sha256((bin_dir / "cuprum").read_bytes()).hexdigest() == before_cli
+    assert hashlib.sha256((bin_dir / "cuprumd").read_bytes()).hexdigest() == before_daemon
+    assert 'version: "0.2.0"' in (ws / "config" / "installation.yaml").read_text(encoding="utf-8")
+    assert (ws / "projects" / "amplifier.spice").read_text(encoding="utf-8") == "* user schematic"
+    assert (ws / "backups" / "session.tar.gz").read_bytes() == b"backup-bytes"
+    assert (ws / "metadata" / "install-checkpoint.json").exists()
+
+    # P1.0 recovery: rerun the last trusted bundle to clear the interrupted checkpoint.
+    recovered = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "install.sh"),
+            "--workspace", str(ws),
+            "--release-dir", str(rel_v2),
+            "--cert", str(pub_cert),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-packages",
+            "--skip-systemd",
+            "--skip-doctor",
+            "--non-interactive",
+            "--repair",
+        ],
+        env=env_deb,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert recovered.returncode == 0, f"Recovery failed:\n{recovered.stdout}\n{recovered.stderr}"
+    assert not (ws / "metadata" / "install-checkpoint.json").exists()
+    assert 'version: "0.2.0"' in (ws / "config" / "installation.yaml").read_text(encoding="utf-8")
+    assert hashlib.sha256((bin_dir / "cuprum").read_bytes()).hexdigest() == before_cli
+    assert hashlib.sha256((bin_dir / "cuprumd").read_bytes()).hexdigest() == before_daemon
+
     # Uninstall safely preserves projects & backups by default
     uninst = subprocess.run(
         [
