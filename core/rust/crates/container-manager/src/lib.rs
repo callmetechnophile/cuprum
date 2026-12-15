@@ -440,6 +440,14 @@ where
     loop {
         match child.try_wait()? {
             Some(status) => {
+                // A command is the whole process group, not only its leader. If descendants
+                // outlive the leader and inherited either pipe, joining readers would hang
+                // forever and bypass the configured timeout. Reap the remaining group before
+                // waiting for EOF on the captured pipes.
+                #[cfg(unix)]
+                if ContainerManager::is_process_group_alive(pid) {
+                    terminate_process_tree(pid);
+                }
                 let stdout_buf = out_handle.join().unwrap_or_default();
                 let stderr_buf = err_handle.join().unwrap_or_default();
                 return Ok(ProcessExecutionResult {
