@@ -485,6 +485,7 @@ jobs:
           name: cuprum-p1-rtl-reference-evidence
           path: |
             ${{ runner.temp }}/cuprum-rtl-results/
+            ${{ runner.temp }}/cuprum-icdesign.iid
             ${{ runner.temp }}/cuprum-fpga.iid
             ${{ runner.temp }}/cuprum-sby.iid
           if-no-files-found: error
