@@ -23,7 +23,6 @@
   - `AptAdapter` (Debian, Ubuntu, Linux Mint, Raspberry Pi OS)
   - `DnfAdapter` (Fedora, RHEL, Rocky Linux, AlmaLinux, CentOS Stream)
   - `PacmanAdapter` (Arch Linux, Manjaro)
-  - `ZypperAdapter` (openSUSE Leap/Tumbleweed)
   - `ApkAdapter` (Alpine Linux)
   - `EmergeAdapter` (Gentoo)
   Each adapter validates both distribution family metadata AND executable presence before executing or planning host prerequisite installation.
