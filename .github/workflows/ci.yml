@@ -340,3 +340,47 @@ jobs:
         run: |
           echo "Execution classification: ${{ matrix.execution_mode }} (never falsely labeled as emulated)"
           cargo test --locked --manifest-path core/rust/Cargo.toml -p environment-engine -p container-manager -p tool-library
+
+  rootless-podman-transaction-and-tool-smoke:
+    name: Rootless Podman Transaction + Representative Tool Runtime Smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install rootless container toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
+      - name: Verify rootless runtime prerequisites
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
+          buildah info >/dev/null
+          podman version
+          buildah version
+      - name: Execute live staged-build, failure-injection, lock and rollback test
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path core/rust/Cargo.toml -p container-manager --test p0_live_podman_rollback -- --ignored --nocapture
+      - name: Build and execute representative engineering tool images
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke() {
+            local tool="$1" file="$2" command="$3"
+            local image="localhost/cuprum-ci-${tool}:ci"
+            local iid="/tmp/${tool}.iid"
+            echo "::group::Build ${tool}"
+            buildah bud --layers=false --platform linux/amd64 --iidfile "${iid}" -f "${file}" -t "${image}" .
+            test -s "${iid}"
+            grep -Eq '^sha256:[0-9a-f]{64}$' "${iid}"
+            echo "::endgroup::"
+            echo "::group::Runtime smoke ${tool}"
+            podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges "${image}" sh -lc "${command}"
+            echo "::endgroup::"
+          }
+          smoke typst environments/documentation/tools/typst.Containerfile 'typst --version'
+          smoke verible environments/fpga/tools/verible.Containerfile 'verible-verilog-lint --version'
+          smoke symbiyosys environments/fpga/tools/symbiyosys.Containerfile 'sby --help >/dev/null'
+          smoke opentofu environments/infrastructure_devops/tools/opentofu.Containerfile 'tofu version'
