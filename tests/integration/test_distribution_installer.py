@@ -474,7 +474,7 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
         check=False,
     )
     assert rejected.returncode != 0, "Corrupted release archive must be rejected"
-    assert "Checksum mismatch" in (rejected.stdout + rejected.stderr)
+    assert "SHA-256 checksum mismatch" in (rejected.stdout + rejected.stderr)
     assert hashlib.sha256((bin_dir / "cuprum").read_bytes()).hexdigest() == before_cli
     assert hashlib.sha256((bin_dir / "cuprumd").read_bytes()).hexdigest() == before_daemon
     assert 'version: "0.2.0"' in (ws / "config" / "installation.yaml").read_text(encoding="utf-8")
