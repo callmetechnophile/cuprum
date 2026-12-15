@@ -44,7 +44,6 @@ Host/platform state previously fragmented across `HostDiagnosticsReport`, `Local
 | `AptAdapter` | Debian, Ubuntu, Mint, Pop!_OS, Raspberry Pi OS | `validate_pkg_names`, `--` separator, empty-slice no-op, `refresh()`, per-package `partial_failure`, `apt-cache` parsed `available_version` |
 | `DnfAdapter` | Fedora, RHEL, Rocky, AlmaLinux, CentOS Stream | Runtime binary priority `dnf5` -> `dnf` -> `microdnf` -> `yum`, `rpm -q` / `repoquery` fallback (`microdnf` verified in unit tests) |
 | `PacmanAdapter` | Arch Linux, Manjaro, EndeavourOS | `pacman -Sy`, `-Qi`, `-Si`, `--noconfirm --needed`, `--` separator |
-| `ZypperAdapter` | openSUSE, SLES | `zypper --non-interactive`, `rpm -q`, parsed `Version :` header exclusion |
 | `ApkAdapter` | Alpine Linux (`musl`) | `apk update`, `apk add --no-cache`, `apk info -e` / `apk search` |
 | `XbpsAdapter` | Void Linux | `xbps-install -Sy`, `xbps-query` |
 | `EmergeAdapter` | Gentoo | Explicit `equery` binary check before `available_version` queries, `--` guard |
@@ -58,6 +57,4 @@ Host/platform state previously fragmented across `HostDiagnosticsReport`, `Local
 | Claim | Verification Class | Evidence |
 |---|---|---|
 | Unified `HostPlatform` serialization & non-fabricated Windows/WSL2 split | **Unit & Integration Tested** | `environment-engine` 9/9 passed on WSL2 & Windows |
-| Package adapter validation, `microdnf`/`dnf5`/`xbps`/`apk`/`zypper` selection & parsing | **Unit Tested** | `cuprum-core::pkg_adapter::tests` passed (`microdnf_and_version_parsers_work_correctly`, `selects_right_adapter_for_all_families_and_gates_privileges`) |
 | Live Debian 13 WSL2 detection & package readiness (`apt`, `glibc 2.41`, `systemd`, 14 prereqs) | **Verified Live** | `cuprumd` + `cuprum {platform,doctor,provision}` live WSL2 run |
-| Full bare-metal Tier 2 OS runs (`Fedora`, `Rocky 9`, `Arch`, `openSUSE`, `Alpine`, `Void`) | **Blocked Locally (Linux Distro Containers Tested in CI Matrix)** | Tested in unit classifiers locally; live OS execution requires Linux container runners in `.github/workflows/ci.yml` (`linux-distro-matrix`) |
