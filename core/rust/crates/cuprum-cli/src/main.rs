@@ -12,9 +12,125 @@ fn write_stdout_line(line: &str) {
     }
 }
 
+
+const CUPRUM_ICON_PNG: &[u8] = include_bytes!("../../../../../icon.png");
+
+fn kitty_graphics_supported() -> bool {
+    if !std::io::stdout().is_terminal() {
+        return false;
+    }
+    if std::env::var("CUPRUM_FORCE_KITTY_GRAPHICS").as_deref() == Ok("1") {
+        return true;
+    }
+    let term = std::env::var("TERM").unwrap_or_default();
+    let program = std::env::var("TERM_PROGRAM")
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    std::env::var_os("KITTY_WINDOW_ID").is_some()
+        || term == "xterm-kitty"
+        || term == "xterm-ghostty"
+        || program == "wezterm"
+        || program == "ghostty"
+}
+
+fn png_dimensions(png: &[u8]) -> Option<(u32, u32)> {
+    if png.len() < 24 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
+        return None;
+    }
+    let width = u32::from_be_bytes(png[16..20].try_into().ok()?);
+    let height = u32::from_be_bytes(png[20..24].try_into().ok()?);
+    (width > 0 && height > 0).then_some((width, height))
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let a = chunk[0] as u32;
+        let b = chunk.get(1).copied().unwrap_or(0) as u32;
+        let c = chunk.get(2).copied().unwrap_or(0) as u32;
+        let value = (a << 16) | (b << 8) | c;
+        output.push(TABLE[((value >> 18) & 63) as usize] as char);
+        output.push(TABLE[((value >> 12) & 63) as usize] as char);
+        output.push(if chunk.len() > 1 { TABLE[((value >> 6) & 63) as usize] as char } else { '=' });
+        output.push(if chunk.len() > 2 { TABLE[(value & 63) as usize] as char } else { '=' });
+    }
+    output
+}
+
+fn render_kitty_logo() -> std::io::Result<()> {
+    let (width, height) = png_dimensions(CUPRUM_ICON_PNG)
+        .ok_or_else(|| std::io::Error::new(ErrorKind::InvalidData, "invalid embedded Cuprum PNG"))?;
+    let terminal_cols = std::env::var("COLUMNS")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(80)
+        .clamp(24, 120);
+    let display_cols = terminal_cols.saturating_sub(2).max(20);
+    let display_rows = ((display_cols as f64) / ((width as f64 / height as f64) * 2.0))
+        .round().max(1.0) as usize;
+    let encoded = base64_encode(CUPRUM_ICON_PNG);
+    let chunks: Vec<&[u8]> = encoded.as_bytes().chunks(4096).collect();
+    let mut out = std::io::stdout().lock();
+    for (index, chunk) in chunks.iter().enumerate() {
+        let more = if index + 1 < chunks.len() { 1 } else { 0 };
+        if index == 0 {
+            write!(out, "\x1b_Ga=T,f=100,c={},r={},q=2,m={};", display_cols, display_rows, more)?;
+        } else {
+            write!(out, "\x1b_Gm={};", more)?;
+        }
+        out.write_all(chunk)?;
+        out.write_all(b"\x1b\\")?;
+    }
+    out.write_all(b"\r\n")?;
+    out.flush()
+}
+
+fn activate_cuprum() {
+    if kitty_graphics_supported() {
+        if let Err(error) = render_kitty_logo() {
+            eprintln!("Cuprum logo rendering failed: {error}");
+            eprintln!("\x1b[38;2;228;127;62mcuprum\x1b[0m");
+        }
+    } else if std::io::stdout().is_terminal() {
+        println!("\x1b[38;2;228;127;62mcuprum\x1b[0m");
+        eprintln!("Image logo requires a Kitty Graphics Protocol-compatible terminal.");
+    } else {
+        println!("cuprum");
+    }
+    println!("Cuprum CLI ready - v{}", env!("CARGO_PKG_VERSION"));
+}
+
+#[cfg(test)]
+mod activation_tests {
+    use super::*;
+
+    #[test]
+    fn embedded_icon_is_a_valid_png_header() {
+        assert!(png_dimensions(CUPRUM_ICON_PNG).is_some());
+    }
+
+    #[test]
+    fn base64_matches_rfc4648_vectors() {
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+    }
+
+    #[test]
+    fn png_dimensions_match_embedded_asset() {
+        assert_eq!(png_dimensions(CUPRUM_ICON_PNG), Some((240, 38)));
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.len() == 1 && args[0] == "--activate" {
+        activate_cuprum();
+        return;
+    }
     let wants_register_web = (args.first().map(String::as_str) == Some("register")
         && !args.iter().any(|a| a == "--status"))
         || (args.is_empty()
