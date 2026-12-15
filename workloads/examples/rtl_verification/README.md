@@ -12,7 +12,32 @@ The design is a 4-bit combinational adder with a 5-bit carry output.
 4. **SymbiYosys + Z3** prove the combinational arithmetic assertion.
 5. A deliberately defective implementation is run against the same testbench. The workload fails if the negative control unexpectedly passes.
 
-## Run inside the Cuprum FPGA category image
+## Execute through the Cuprum control plane
+
+The CI acceptance path is `run-through-cuprum.py`. It starts the Rust `cuprumd` daemon, creates a Cuprum project, copies the workload into that project, asks the workload analyzer for local execution options, requires explicit local confirmation, and submits two real `start_job` RPCs:
+
+- `yosys` category image: simulation, negative control, Verilator lint, and Yosys synthesis.
+- `symbiyosys` per-tool image: formal proof.
+
+It then queries job status and collected provenance, validates the output files, hashes the evidence, and writes a run manifest.
+
+Build the images using the exact registry-resolved references, then invoke the orchestrator:
+
+```bash
+buildah bud -f environments/fpga/Containerfile -t localhost/cuprum-fpga:latest .
+buildah bud -f environments/fpga/tools/symbiyosys.Containerfile \
+  -t localhost/cuprum-tool-symbiyosys:latest .
+cargo build --locked --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd
+python3 workloads/examples/rtl_verification/run-through-cuprum.py \
+  --daemon core/rust/target/debug/cuprumd \
+  --repo-root "$PWD" \
+  --workspace /tmp/cuprum-rtl-workspace \
+  --results /tmp/cuprum-rtl-results
+```
+
+This is the preferred end-to-end path. It exercises Cuprum's project, workload analysis, execution confirmation, scheduler, Podman job execution, provenance, and results APIs—not just direct container commands.
+
+## Run the tool scripts directly (diagnostic mode)
 
 Build the category image from the repository root:
 
