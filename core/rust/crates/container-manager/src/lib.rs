@@ -2271,11 +2271,12 @@ mod p1_2_process_regression_tests {
     fn drains_large_stdout_and_stderr_without_pipe_deadlock() {
         let args = vec![
             "-c".to_string(),
-            "head -c 262144 /dev/zero | tr '\\000' O; head -c 262144 /dev/zero | tr '\\000' E >&2".to_string(),
+            "head -c 262144 /dev/zero | tr '\\000' O; head -c 262144 /dev/zero | tr '\\000' E >&2"
+                .to_string(),
         ];
-        let result = execute_command_with_timeout(
-            "sh", &args, None, &[], Duration::from_secs(10)
-        ).expect("large-output process must complete");
+        let result =
+            execute_command_with_timeout("sh", &args, None, &[], Duration::from_secs(10))
+                .expect("large-output process must complete");
         assert_eq!(result.exit_code, 0);
         assert_eq!(result.stdout.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
         assert_eq!(result.stderr.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
@@ -2286,16 +2287,29 @@ mod p1_2_process_regression_tests {
     fn caps_unterminated_stream_line_without_stopping_pipe_drain() {
         let seen = Arc::new(Mutex::new(Vec::<String>::new()));
         let seen_cb = Arc::clone(&seen);
-        let args = vec!["-c".to_string(), "head -c 1048576 /dev/zero | tr '\\000' X; printf '\\nfinished\\n'".to_string()];
+        let args = vec![
+            "-c".to_string(),
+            "head -c 1048576 /dev/zero | tr '\\000' X; printf '\\nfinished\\n'".to_string(),
+        ];
         let result = execute_command_with_timeout_streaming(
-            "sh", &args, None, &[], Duration::from_secs(10), |_| {},
-            move |line, _| { seen_cb.lock().unwrap().push(line.to_string()); }
-        ).expect("long line must be drained");
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_secs(10),
+            |_| {},
+            move |line, _| {
+                seen_cb.lock().unwrap().push(line.to_string());
+            },
+        )
+        .expect("long line must be drained");
         assert_eq!(result.exit_code, 0);
         let lines = seen.lock().unwrap();
         assert!(lines.iter().any(|line| line.ends_with("...[truncated]")));
         assert!(lines.iter().any(|line| line == "finished"));
-        assert!(lines.iter().all(|line| line.len() <= MAX_STREAM_LINE_BYTES + 32));
+        assert!(lines
+            .iter()
+            .all(|line| line.len() <= MAX_STREAM_LINE_BYTES + 32));
     }
 
     #[cfg(unix)]
@@ -2312,13 +2326,19 @@ mod p1_2_process_regression_tests {
         let args_clone = args.clone();
         let worker = std::thread::spawn(move || {
             execute_command_with_timeout_streaming(
-                "sh", &args_clone, None, &[], Duration::from_secs(20),
-                move |pid| { *pid_cb.lock().unwrap() = pid; },
+                "sh",
+                &args_clone,
+                None,
+                &[],
+                Duration::from_secs(20),
+                move |pid| {
+                    *pid_cb.lock().unwrap() = pid;
+                },
                 move |line, _| {
                     if let Ok(child) = line.trim().parse::<u32>() {
                         *child_cb.lock().unwrap() = child;
                     }
-                }
+                },
             )
         });
         let deadline = Instant::now() + Duration::from_secs(3);
@@ -2327,11 +2347,17 @@ mod p1_2_process_regression_tests {
         }
         let leader = *pid_slot.lock().unwrap();
         let child = *child_slot.lock().unwrap();
-        assert!(leader > 0 && child > 0, "leader and child PIDs must be captured");
+        assert!(
+            leader > 0 && child > 0,
+            "leader and child PIDs must be captured"
+        );
         ContainerManager::terminate_pid_with_grace(leader, Duration::from_millis(100))
             .expect("terminate process group");
         let _ = worker.join().expect("process runner thread");
-        assert!(!ContainerManager::is_pid_alive(child), "descendant must be terminated");
+        assert!(
+            !ContainerManager::is_pid_alive(child),
+            "descendant must be terminated"
+        );
     }
 
     #[cfg(unix)]
@@ -2345,17 +2371,26 @@ mod p1_2_process_regression_tests {
         ];
         let started = Instant::now();
         let result = execute_command_with_timeout_streaming(
-            "sh", &args, None, &[], Duration::from_secs(3), |_| {},
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_secs(3),
+            |_| {},
             move |line, _| {
                 if let Ok(child) = line.trim().parse::<u32>() {
                     *child_cb.lock().unwrap() = child;
                 }
-            }
-        ).expect("leader exit must not block joining inherited pipes");
+            },
+        )
+        .expect("leader exit must not block joining inherited pipes");
         assert_eq!(result.exit_code, 0);
         assert!(started.elapsed() < Duration::from_secs(3));
         let child = *child_slot.lock().unwrap();
         assert!(child > 0, "descendant PID must be captured");
-        assert!(!ContainerManager::is_pid_alive(child), "orphan descendant must be killed");
+        assert!(
+            !ContainerManager::is_pid_alive(child),
+            "orphan descendant must be killed"
+        );
     }
 }
