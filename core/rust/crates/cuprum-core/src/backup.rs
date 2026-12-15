@@ -18,6 +18,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 const MAX_BACKUP_ENTRY_BYTES: usize = 64 * 1024 * 1024;
+const MAX_BACKUP_TOTAL_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum BackupError {
@@ -33,6 +34,8 @@ pub enum BackupError {
     UnsafeArchiveEntry { path: String, reason: String },
     #[error("missing required manifest inside backup archive")]
     MissingManifest,
+    #[error("SQLite snapshot verification failed: {0}")]
+    CorruptSnapshot(String),
     #[error("refusing overwrite of active live database `{0}`; restore into a staging/stopped workspace path")]
     ActiveDatabaseConflict(String),
 }
@@ -194,6 +197,42 @@ fn append_bytes_to_tar<W: std::io::Write>(
     Ok(())
 }
 
+fn verify_sqlite_integrity(db_path: &Path) -> Result<(), BackupError> {
+    let check_conn =
+        Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let status: String = check_conn.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
+    if !status.eq_ignore_ascii_case("ok") {
+        return Err(BackupError::CorruptSnapshot(format!(
+            "PRAGMA integrity_check returned `{status}`"
+        )));
+    }
+    Ok(())
+}
+
+fn snapshot_sqlite_consistent(
+    conn: &Connection,
+    cache_root: &Path,
+    backup_id: &str,
+) -> Result<Vec<u8>, BackupError> {
+    std::fs::create_dir_all(cache_root)?;
+    let snap_path = cache_root.join(format!("vacuum_snapshot_{}.sqlite", backup_id));
+    if snap_path.exists() {
+        let _ = std::fs::remove_file(&snap_path);
+    }
+    let res: Result<Vec<u8>, BackupError> = (|| {
+        conn.execute("VACUUM INTO ?1", params![snap_path.display().to_string()])?;
+        if !snap_path.is_file() {
+            return Err(BackupError::CorruptSnapshot(
+                "VACUUM INTO completed without producing snapshot file".to_string(),
+            ));
+        }
+        verify_sqlite_integrity(&snap_path)?;
+        Ok(std::fs::read(&snap_path)?)
+    })();
+    let _ = std::fs::remove_file(&snap_path);
+    res
+}
+
 pub fn create_session_backup(
     conn: &Connection,
     layout: &WorkspaceLayoutConfig,
@@ -222,29 +261,19 @@ pub fn create_session_backup(
     );
     files_to_archive.push(("metadata/events/session_events.json".into(), events_bytes));
 
-    if let Some(p) = db_path {
-        if p.exists() {
-            let _ = std::fs::create_dir_all(&layout.cache_root);
-            let snap_path = layout
-                .cache_root
-                .join(format!("vacuum_snapshot_{}.sqlite", &backup_id[..8]));
-            let db_bytes = if conn
-                .execute("VACUUM INTO ?1", params![snap_path.display().to_string()])
-                .is_ok()
-                && snap_path.exists()
-            {
-                let bytes = std::fs::read(&snap_path)?;
-                let _ = std::fs::remove_file(&snap_path);
-                bytes
-            } else {
-                std::fs::read(p)?
-            };
-            checksums.insert(
-                "registry/cuprum_state.sqlite".into(),
-                compute_sha256_bytes(&db_bytes),
-            );
-            files_to_archive.push(("registry/cuprum_state.sqlite".into(), db_bytes));
-        }
+    let has_backing_db = db_path.is_some_and(|p| p.exists())
+        || conn
+            .path()
+            .filter(|s| !s.is_empty())
+            .is_some_and(|s| Path::new(s).exists());
+    if has_backing_db {
+        // Consistent SQLite snapshot is mandatory; never fall back to a non-atomic raw file copy.
+        let db_bytes = snapshot_sqlite_consistent(conn, &layout.cache_root, &backup_id)?;
+        checksums.insert(
+            "registry/cuprum_state.sqlite".into(),
+            compute_sha256_bytes(&db_bytes),
+        );
+        files_to_archive.push(("registry/cuprum_state.sqlite".into(), db_bytes));
     }
 
     let manifest = SessionBackupManifest {
@@ -273,6 +302,11 @@ pub fn create_session_backup(
     }
 
     let archive_sha256 = compute_sha256_file(&archive_path)?;
+    if let Err(err) = validate_backup_archive(&archive_path, Some(&archive_sha256)) {
+        let _ = std::fs::remove_file(&archive_path);
+        return Err(err);
+    }
+
     conn.execute(
         "INSERT INTO backups (backup_id, session_id, archive_path, archive_sha256, manifest_json, drive_file_id, verified, created_at) VALUES (?1, ?2, ?3, ?4, ?5, NULL, 1, ?6)",
         params![
@@ -341,13 +375,20 @@ fn validate_safe_tar_rel_path(path: &Path) -> Result<PathBuf, BackupError> {
 }
 
 fn ensure_no_symlink_components(workspace_root: &Path, dest: &Path) -> Result<(), BackupError> {
+    if let Ok(root_meta) = std::fs::symlink_metadata(workspace_root) {
+        if root_meta.file_type().is_symlink() {
+            return Err(BackupError::UnsafeArchiveEntry {
+                path: workspace_root.display().to_string(),
+                reason: "workspace root itself is a symlink".to_string(),
+            });
+        }
+    }
     let Ok(rel) = dest.strip_prefix(workspace_root) else {
         return Err(BackupError::UnsafeArchiveEntry {
             path: dest.display().to_string(),
             reason: "destination escapes workspace root".to_string(),
         });
     };
-    let canon_root = std::fs::canonicalize(workspace_root)?;
     let mut cur = workspace_root.to_path_buf();
     for comp in rel.components() {
         cur.push(comp);
@@ -364,27 +405,33 @@ fn ensure_no_symlink_components(workspace_root: &Path, dest: &Path) -> Result<()
             Err(e) => return Err(BackupError::Io(e)),
         }
     }
-    if let Some(parent) = dest.parent() {
-        if parent.exists() {
-            let canon_parent = std::fs::canonicalize(parent)?;
-            if !canon_parent.starts_with(&canon_root) {
-                return Err(BackupError::UnsafeArchiveEntry {
-                    path: dest.display().to_string(),
-                    reason: "canonical destination parent escapes workspace root".to_string(),
-                });
+    if workspace_root.exists() {
+        let canon_root = std::fs::canonicalize(workspace_root)?;
+        if let Some(parent) = dest.parent() {
+            if parent.exists() {
+                let canon_parent = std::fs::canonicalize(parent)?;
+                if !canon_parent.starts_with(&canon_root) {
+                    return Err(BackupError::UnsafeArchiveEntry {
+                        path: dest.display().to_string(),
+                        reason: "canonical destination parent escapes workspace root".to_string(),
+                    });
+                }
             }
         }
     }
     Ok(())
 }
 
-/// Verifies SHA-256 and safely extracts archive into `target_layout`, preventing traversal/symlink escape.
-pub fn restore_session_backup(
-    conn: Option<&Connection>,
+struct ValidatedArchive {
+    actual_sha256: String,
+    manifest: SessionBackupManifest,
+    files: Vec<(PathBuf, Vec<u8>)>,
+}
+
+fn validate_backup_archive(
     archive_path: &Path,
     expected_sha256: Option<&str>,
-    target_layout: &WorkspaceLayoutConfig,
-) -> Result<RestoreOutcome, BackupError> {
+) -> Result<ValidatedArchive, BackupError> {
     let actual_sha = compute_sha256_file(archive_path)?;
     let expected = expected_sha256
         .map(str::trim)
@@ -400,14 +447,12 @@ pub fn restore_session_backup(
         });
     }
 
-    target_layout
-        .ensure_directories()
-        .map_err(|e| BackupError::Io(std::io::Error::other(e.to_string())))?;
-
-    // Pass 1: validate EVERY archive entry header, bounds, uniqueness & checksums before touching workspace
     let mut extracted_files: Vec<(PathBuf, Vec<u8>)> = Vec::new();
     let mut seen_rel_paths: HashSet<String> = HashSet::new();
+    let mut seen_lower_paths: HashSet<String> = HashSet::new();
     let mut parsed_manifest: Option<SessionBackupManifest> = None;
+    let mut total_bytes: usize = 0;
+
     {
         let file = File::open(archive_path)?;
         let dec = GzDecoder::new(file);
@@ -422,12 +467,23 @@ pub fn restore_session_backup(
                     reason: "symlinks and hardlinks are forbidden during restore".to_string(),
                 });
             }
-            let clean_rel = validate_safe_tar_rel_path(&raw_path)?;
             if !etype.is_file() {
-                continue;
+                return Err(BackupError::UnsafeArchiveEntry {
+                    path: raw_path.display().to_string(),
+                    reason: format!("non-regular archive entry type `{etype:?}` is forbidden"),
+                });
+            }
+            let clean_rel = validate_safe_tar_rel_path(&raw_path)?;
+            if clean_rel.as_os_str().is_empty() {
+                return Err(BackupError::UnsafeArchiveEntry {
+                    path: raw_path.display().to_string(),
+                    reason: "empty relative archive path is forbidden".to_string(),
+                });
             }
             let rel_norm = clean_rel.to_string_lossy().replace('\\', "/");
-            if !seen_rel_paths.insert(rel_norm.clone()) {
+            if !seen_rel_paths.insert(rel_norm.clone())
+                || !seen_lower_paths.insert(rel_norm.to_ascii_lowercase())
+            {
                 return Err(BackupError::UnsafeArchiveEntry {
                     path: rel_norm,
                     reason: "duplicate archive entries are forbidden".to_string(),
@@ -440,7 +496,9 @@ pub fn restore_session_backup(
                 });
             }
             let mut buf = Vec::new();
-            let mut limited = entry.by_ref().take((MAX_BACKUP_ENTRY_BYTES as u64) + 1);
+            let remaining_budget = MAX_BACKUP_TOTAL_BYTES.saturating_sub(total_bytes);
+            let per_entry_cap = (MAX_BACKUP_ENTRY_BYTES.min(remaining_budget)) as u64;
+            let mut limited = entry.by_ref().take(per_entry_cap + 1);
             limited.read_to_end(&mut buf)?;
             if buf.len() > MAX_BACKUP_ENTRY_BYTES {
                 return Err(BackupError::UnsafeArchiveEntry {
@@ -448,7 +506,16 @@ pub fn restore_session_backup(
                     reason: format!("archive entry exceeds max {MAX_BACKUP_ENTRY_BYTES} bytes"),
                 });
             }
-            if is_forbidden_credential_entry(&clean_rel.to_string_lossy()) {
+            total_bytes = total_bytes
+                .checked_add(buf.len())
+                .filter(|&sum| sum <= MAX_BACKUP_TOTAL_BYTES)
+                .ok_or_else(|| BackupError::UnsafeArchiveEntry {
+                    path: rel_norm.clone(),
+                    reason: format!(
+                        "total decompressed backup exceeds max {MAX_BACKUP_TOTAL_BYTES} bytes"
+                    ),
+                })?;
+            if is_forbidden_credential_entry(&rel_norm) {
                 return Err(BackupError::UnsafeArchiveEntry {
                     path: clean_rel.display().to_string(),
                     reason: "archive contains forbidden secret/credential file".to_string(),
@@ -462,18 +529,6 @@ pub fn restore_session_backup(
     }
 
     let manifest = parsed_manifest.ok_or(BackupError::MissingManifest)?;
-    if let Some(c) = conn {
-        if let Some(live_db) = c.path().map(PathBuf::from) {
-            for (rel, _) in &extracted_files {
-                let candidate = target_layout.workspace_root.join(rel);
-                if candidate == live_db {
-                    return Err(BackupError::ActiveDatabaseConflict(
-                        live_db.display().to_string(),
-                    ));
-                }
-            }
-        }
-    }
     for (rel, data) in &extracted_files {
         let rel_norm = rel.to_string_lossy().replace('\\', "/");
         if rel_norm != "manifest.json" && !manifest.file_checksums.contains_key(&rel_norm) {
@@ -493,7 +548,8 @@ pub fn restore_session_backup(
         }
     }
     for rel_str in manifest.file_checksums.keys() {
-        if !seen_rel_paths.contains(rel_str) {
+        let norm = rel_str.replace('\\', "/");
+        if !seen_rel_paths.contains(&norm) {
             return Err(BackupError::UnsafeArchiveEntry {
                 path: rel_str.clone(),
                 reason: "file listed in manifest is missing from archive".to_string(),
@@ -501,15 +557,53 @@ pub fn restore_session_backup(
         }
     }
 
-    // Pass 2: verify target paths contain no pre-existing symlink escape, then write atomically via private staging
+    Ok(ValidatedArchive {
+        actual_sha256: actual_sha,
+        manifest,
+        files: extracted_files,
+    })
+}
+
+/// Verifies SHA-256 and safely extracts archive into `target_layout`, preventing traversal/symlink escape.
+pub fn restore_session_backup(
+    conn: Option<&Connection>,
+    archive_path: &Path,
+    expected_sha256: Option<&str>,
+    target_layout: &WorkspaceLayoutConfig,
+) -> Result<RestoreOutcome, BackupError> {
+    let validated = validate_backup_archive(archive_path, expected_sha256)?;
+    let actual_sha = validated.actual_sha256;
+    let manifest = validated.manifest;
+    let extracted_files = validated.files;
+
+    if let Some(c) = conn {
+        if let Some(live_db) = c.path().map(PathBuf::from) {
+            for (rel, _) in &extracted_files {
+                let candidate = target_layout.workspace_root.join(rel);
+                if candidate == live_db {
+                    return Err(BackupError::ActiveDatabaseConflict(
+                        live_db.display().to_string(),
+                    ));
+                }
+            }
+        }
+    }
+
+    // Pass 2: verify every target path against symlink escape BEFORE creating directories or modifying workspace
     for (rel, _) in &extracted_files {
         let dest = target_layout.workspace_root.join(rel);
         ensure_no_symlink_components(&target_layout.workspace_root, &dest)?;
     }
 
-    let staging_dir = target_layout
+    // Stage all files in a private directory (and validate SQLite snapshot integrity) BEFORE mutating target workspace
+    let stage_parent = target_layout
         .workspace_root
-        .join(format!(".cuprum_restore_stage_{}", Uuid::new_v4()));
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(std::env::temp_dir);
+    std::fs::create_dir_all(&stage_parent)?;
+    let staging_dir = stage_parent.join(format!(".cuprum_restore_stage_{}", Uuid::new_v4()));
     std::fs::create_dir_all(&staging_dir)?;
     #[cfg(unix)]
     {
@@ -517,15 +611,37 @@ pub fn restore_session_backup(
         let _ = std::fs::set_permissions(&staging_dir, std::fs::Permissions::from_mode(0o700));
     }
 
+    let mut staged_pairs: Vec<(PathBuf, PathBuf)> = Vec::with_capacity(extracted_files.len());
+    let stage_res: Result<(), BackupError> = (|| {
+        for (rel, data) in &extracted_files {
+            let staged_file = staging_dir.join(rel);
+            write_atomic_staging_file(&staging_dir, &staged_file, data)?;
+            if rel == Path::new("registry/cuprum_state.sqlite") {
+                verify_sqlite_integrity(&staged_file)?;
+            }
+            let dest = target_layout.workspace_root.join(rel);
+            staged_pairs.push((staged_file, dest));
+        }
+        Ok(())
+    })();
+    if let Err(e) = stage_res {
+        let _ = std::fs::remove_dir_all(&staging_dir);
+        return Err(e);
+    }
+
+    target_layout
+        .ensure_directories()
+        .map_err(|e| BackupError::Io(std::io::Error::other(e.to_string())))?;
+
     let mut count = 0usize;
     let write_res: Result<(), BackupError> = (|| {
-        for (rel, data) in extracted_files {
-            let dest = target_layout.workspace_root.join(&rel);
+        for (staged_file, dest) in &staged_pairs {
             if let Some(parent) = dest.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            ensure_no_symlink_components(&target_layout.workspace_root, &dest)?;
-            write_atomic_staging_file(&staging_dir, &dest, &data)?;
+            ensure_no_symlink_components(&target_layout.workspace_root, dest)?;
+            let data = std::fs::read(staged_file)?;
+            write_atomic_staging_file(&staging_dir, dest, &data)?;
             count += 1;
         }
         Ok(())
@@ -636,5 +752,261 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&layout.workspace_root);
         let _ = std::fs::remove_dir_all(&target.workspace_root);
+    }
+
+    fn build_custom_tar(path: &Path, entries: Vec<(EntryType, &str, &[u8])>) -> String {
+        let f = File::create(path).unwrap();
+        let enc = GzEncoder::new(f, Compression::default());
+        let mut b = Builder::new(enc);
+        for (etype, rel, data) in entries {
+            let mut hdr = Header::new_gnu();
+            hdr.set_entry_type(etype);
+            hdr.set_size(if etype.is_file() {
+                data.len() as u64
+            } else {
+                0
+            });
+            hdr.set_mode(0o644);
+            if matches!(etype, EntryType::Symlink | EntryType::Link) {
+                hdr.set_link_name("/etc/passwd").unwrap();
+            }
+            let bytes = rel.as_bytes();
+            hdr.as_mut_bytes()[..bytes.len()].copy_from_slice(bytes);
+            hdr.set_cksum();
+            if etype.is_file() {
+                b.append(&hdr, data).unwrap();
+            } else {
+                b.append(&hdr, std::io::empty()).unwrap();
+            }
+        }
+        b.into_inner().unwrap().finish().unwrap();
+        compute_sha256_file(path).unwrap()
+    }
+
+    #[test]
+    fn restore_rejects_malicious_archives_and_leaves_workspace_byte_for_byte_unchanged() {
+        let layout = make_temp_layout("p13_src");
+        let target = make_temp_layout("p13_target");
+        let sentinel = target.workspace_root.join("sentinel.txt");
+        std::fs::write(&sentinel, b"original-immutable-bytes").unwrap();
+
+        let manifest_with = |files: &[(&str, &[u8])]| -> Vec<u8> {
+            let mut map = HashMap::new();
+            for (k, v) in files {
+                map.insert((*k).to_string(), compute_sha256_bytes(v));
+            }
+            serde_json::to_vec(&SessionBackupManifest {
+                manifest_version: "1.0".into(),
+                backup_id: "b-test".into(),
+                created_at: Timestamp::now().to_string(),
+                session: None,
+                event_count: 0,
+                file_checksums: map,
+                original_workspace_root: layout.workspace_root.display().to_string(),
+            })
+            .unwrap()
+        };
+
+        // 1. Missing declared manifest entry
+        let m_missing = manifest_with(&[("metadata/missing.txt", b"missing")]);
+        let tar_missing = layout.backups_root.join("missing_entry.tar.gz");
+        let sha_missing = build_custom_tar(
+            &tar_missing,
+            vec![(EntryType::Regular, "manifest.json", &m_missing)],
+        );
+        assert!(matches!(
+            restore_session_backup(None, &tar_missing, Some(&sha_missing), &target),
+            Err(BackupError::UnsafeArchiveEntry { .. })
+        ));
+        assert_eq!(
+            std::fs::read(&sentinel).unwrap(),
+            b"original-immutable-bytes"
+        );
+
+        // 2. Duplicate entries
+        let m_dup = manifest_with(&[("metadata/a.txt", b"hello")]);
+        let tar_dup = layout.backups_root.join("dup.tar.gz");
+        let sha_dup = build_custom_tar(
+            &tar_dup,
+            vec![
+                (EntryType::Regular, "manifest.json", &m_dup),
+                (EntryType::Regular, "metadata/a.txt", b"hello"),
+                (EntryType::Regular, "./metadata/a.txt", b"hello"),
+            ],
+        );
+        assert!(matches!(
+            restore_session_backup(None, &tar_dup, Some(&sha_dup), &target),
+            Err(BackupError::UnsafeArchiveEntry { .. })
+        ));
+
+        // 3. Symlink entry
+        let tar_sym = layout.backups_root.join("sym.tar.gz");
+        let sha_sym = build_custom_tar(
+            &tar_sym,
+            vec![
+                (EntryType::Regular, "manifest.json", &manifest_with(&[])),
+                (EntryType::Symlink, "metadata/link", b""),
+            ],
+        );
+        assert!(matches!(
+            restore_session_backup(None, &tar_sym, Some(&sha_sym), &target),
+            Err(BackupError::UnsafeArchiveEntry { .. })
+        ));
+
+        // 4. Non-regular entry (directory / fifo)
+        let tar_dir = layout.backups_root.join("dir.tar.gz");
+        let sha_dir = build_custom_tar(
+            &tar_dir,
+            vec![
+                (EntryType::Regular, "manifest.json", &manifest_with(&[])),
+                (EntryType::Directory, "metadata/subdir/", b""),
+            ],
+        );
+        assert!(matches!(
+            restore_session_backup(None, &tar_dir, Some(&sha_dir), &target),
+            Err(BackupError::UnsafeArchiveEntry { .. })
+        ));
+
+        // 5. Forbidden credential entry even if listed in manifest
+        let m_cred = manifest_with(&[("secrets/google.token.json", b"secret")]);
+        let tar_cred = layout.backups_root.join("cred.tar.gz");
+        let sha_cred = build_custom_tar(
+            &tar_cred,
+            vec![
+                (EntryType::Regular, "manifest.json", &m_cred),
+                (EntryType::Regular, "secrets/google.token.json", b"secret"),
+            ],
+        );
+        assert!(matches!(
+            restore_session_backup(None, &tar_cred, Some(&sha_cred), &target),
+            Err(BackupError::UnsafeArchiveEntry { .. })
+        ));
+
+        // 6. Oversized header size rejected without reading
+        let tar_big = layout.backups_root.join("big.tar.gz");
+        {
+            let f = File::create(&tar_big).unwrap();
+            let enc = GzEncoder::new(f, Compression::default());
+            let mut b = Builder::new(enc);
+            let mut hdr = Header::new_gnu();
+            hdr.set_size((MAX_BACKUP_ENTRY_BYTES as u64) + 1);
+            hdr.set_mode(0o644);
+            let p = b"metadata/huge.bin";
+            hdr.as_mut_bytes()[..p.len()].copy_from_slice(p);
+            hdr.set_cksum();
+            b.append(&hdr, std::io::empty()).unwrap();
+            let _ = b.into_inner();
+        }
+        let big_sha = compute_sha256_file(&tar_big).unwrap();
+        assert!(restore_session_backup(None, &tar_big, Some(&big_sha), &target).is_err());
+
+        // 7. Wrong SHA-256 leaves workspace unchanged and does not fail silently
+        assert!(matches!(
+            restore_session_backup(None, &tar_dup, Some("deadbeef"), &target),
+            Err(BackupError::IntegrityMismatch { .. })
+        ));
+
+        assert_eq!(
+            std::fs::read(&sentinel).unwrap(),
+            b"original-immutable-bytes"
+        );
+        assert!(!target.workspace_root.join("manifest.json").exists());
+
+        // 8. Pre-existing symlink in target directory fails closed (Unix)
+        #[cfg(unix)]
+        {
+            let valid_m = manifest_with(&[("metadata/safe.txt", b"safe-bytes")]);
+            let valid_tar = layout.backups_root.join("valid_sym_check.tar.gz");
+            let valid_sha = build_custom_tar(
+                &valid_tar,
+                vec![
+                    (EntryType::Regular, "manifest.json", &valid_m),
+                    (EntryType::Regular, "metadata/safe.txt", b"safe-bytes"),
+                ],
+            );
+            let sym_root = make_temp_layout("p13_sym_ws");
+            let outside = std::env::temp_dir().join(format!("cuprum_outside_{}", Uuid::new_v4()));
+            std::fs::create_dir_all(&outside).unwrap();
+            let meta_path = sym_root.workspace_root.join("metadata");
+            std::fs::remove_dir_all(&meta_path).unwrap();
+            std::os::unix::fs::symlink(&outside, &meta_path).unwrap();
+            assert!(matches!(
+                restore_session_backup(None, &valid_tar, Some(&valid_sha), &sym_root),
+                Err(BackupError::UnsafeArchiveEntry { .. })
+            ));
+            assert!(!outside.join("safe.txt").exists());
+            let _ = std::fs::remove_dir_all(&sym_root.workspace_root);
+            let _ = std::fs::remove_dir_all(&outside);
+        }
+
+        let _ = std::fs::remove_dir_all(&layout.workspace_root);
+        let _ = std::fs::remove_dir_all(&target.workspace_root);
+    }
+
+    #[test]
+    fn restored_sqlite_passes_integrity_check_and_fails_cleanly_when_snapshot_impossible() {
+        let layout = make_temp_layout("p13_sqlite_src");
+        let reg_dir = layout.workspace_root.join("registry");
+        std::fs::create_dir_all(&reg_dir).unwrap();
+        let db_path = reg_dir.join("cuprum_state.sqlite");
+        let conn = Connection::open(&db_path).unwrap();
+        apply_migrations(&conn, Some(&db_path), None).unwrap();
+        let sess = start_session(&conn, Some("13"), None).unwrap();
+        let rec = create_session_backup(&conn, &layout, &sess.session_id, Some(&db_path)).unwrap();
+        assert!(rec.verified);
+
+        let target = make_temp_layout("p13_sqlite_dst");
+        let restored = restore_session_backup(
+            Some(&conn),
+            Path::new(&rec.archive_path),
+            Some(&rec.archive_sha256),
+            &target,
+        )
+        .unwrap();
+        assert_eq!(restored.status, "restored");
+        let restored_db = target.workspace_root.join("registry/cuprum_state.sqlite");
+        verify_sqlite_integrity(&restored_db).expect("restored SQLite must pass integrity_check");
+
+        // Opening CuprumEngine against restored workspace loads the restored session from cuprum_state.sqlite
+        let manifest_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let reopened = crate::CuprumEngine::open(
+            &manifest_path,
+            Some(&restored_db),
+            storage_manager::StorageUsage::default(),
+        )
+        .unwrap();
+        assert!(
+            get_session(&reopened.state_conn, &sess.session_id)
+                .unwrap()
+                .is_some(),
+            "restored database opened by CuprumEngine must contain backed-up session"
+        );
+
+        // Snapshot failure (unwritable/nonexistent cache root file obstruction) must NOT fall back to raw copy or record unverified backup
+        let mut bad_layout = make_temp_layout("p13_bad_cache");
+        let cache_blocker = bad_layout.workspace_root.join("cache_is_a_file");
+        std::fs::write(&cache_blocker, b"not-a-dir").unwrap();
+        bad_layout.cache_root = cache_blocker;
+        let before_count = list_backups(&conn, 100).unwrap().len();
+        assert!(
+            create_session_backup(&conn, &bad_layout, &sess.session_id, Some(&db_path)).is_err(),
+            "snapshot failure must return Err instead of raw copy"
+        );
+        assert_eq!(
+            list_backups(&conn, 100).unwrap().len(),
+            before_count,
+            "failed backup must not record an entry in backups table"
+        );
+
+        let _ = std::fs::remove_dir_all(&layout.workspace_root);
+        let _ = std::fs::remove_dir_all(&target.workspace_root);
+        let _ = std::fs::remove_dir_all(&bad_layout.workspace_root);
     }
 }
