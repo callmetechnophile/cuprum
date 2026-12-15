@@ -270,7 +270,7 @@ def main() -> int:
             "\\n".join(
                 (output_root / name).read_text(encoding="utf-8").strip()
                 for name in ("iverilog-version.txt", "verilator-version.txt", "yosys-version.txt")
-            ) + "\\n",
+            ) + "\\n" + (output_root / "formal" / "sby-version.txt").read_text(encoding="utf-8").strip() + "\\n",
             encoding="utf-8",
         )
         required.append(output_root / "tool-versions.txt")
