@@ -110,7 +110,6 @@ case "${DISTRO_ID}" in
   fedora) DISTRO_FAMILY="fedora" ;;
   rhel|rocky|almalinux|centos) DISTRO_FAMILY="rhel" ;;
   arch|manjaro|endeavouros) DISTRO_FAMILY="arch" ;;
-  opensuse*|sles*) DISTRO_FAMILY="suse" ;;
   alpine) DISTRO_FAMILY="alpine" ;;
   gentoo) DISTRO_FAMILY="gentoo" ;;
   *)
@@ -120,8 +119,6 @@ case "${DISTRO_ID}" in
       DISTRO_FAMILY="rhel"
     elif [[ "${ID_LIKE}" == *"arch"* ]]; then
       DISTRO_FAMILY="arch"
-    elif [[ "${ID_LIKE}" == *"suse"* ]]; then
-      DISTRO_FAMILY="suse"
     else
       echo "ERROR: Unsupported Linux distribution '${PRETTY_NAME:-${DISTRO_ID}}' (ID=${DISTRO_ID})." >&2
       exit 11
@@ -298,9 +295,6 @@ if [[ "${SKIP_PACKAGES}" -eq 0 ]]; then
   elif command -v pacman >/dev/null 2>&1; then
     run_priv pacman -Sy --noconfirm --needed \
       podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite curl ca-certificates openssl
-  elif command -v zypper >/dev/null 2>&1; then
-    run_priv zypper --non-interactive install --no-recommends \
-      podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite3 curl ca-certificates openssl
   elif command -v apk >/dev/null 2>&1; then
     run_priv apk add --no-cache \
       podman buildah skopeo shadow shadow-uidmap slirp4netns fuse-overlayfs sqlite curl ca-certificates openssl
@@ -308,7 +302,7 @@ if [[ "${SKIP_PACKAGES}" -eq 0 ]]; then
     run_priv emerge --noreplace --quiet \
       app-containers/podman app-containers/buildah app-containers/skopeo sys-apps/shadow app-containers/slirp4netns sys-fs/fuse-overlayfs dev-db/sqlite net-misc/curl dev-libs/openssl
   else
-    echo "ERROR: No supported package manager found (expected apt-get, dnf, pacman, zypper, apk, or emerge)." >&2
+    echo "ERROR: No supported package manager found (expected apt-get, dnf, pacman, apk, or emerge)." >&2
     exit 12
   fi
 fi
