@@ -231,7 +231,11 @@ jobs:
           elif command -v pacman >/dev/null 2>&1; then
             pacman -Sy --noconfirm --needed bash git openssl curl ca-certificates tar gzip gawk gcc pkgconf sqlite rust python findutils
           elif command -v zypper >/dev/null 2>&1; then
-            zypper --gpg-auto-import-keys --non-interactive install --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 sqlite3-devel python3 findutils
+            # Leap 15.6 container repositories can be stale/slow in hosted CI. Avoid
+# refreshing every repository, and do not request sqlite3-devel: its pinned
+# 3.44.0 build conflicts with the image's preinstalled libsqlite3-0 3.51.x.
+# Rust's SQLite dependency is built with its bundled library in this matrix.
+zypper --non-interactive --no-refresh install --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 python3 findutils
           fi
       - name: Checkout repository (SHA-256 compatible)
         shell: bash
