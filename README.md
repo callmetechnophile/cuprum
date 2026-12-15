@@ -144,7 +144,7 @@ The IPC contract is versioned NDJSON. The documented Linux socket and Windows de
 | Environment | Current classification |
 |---|---|
 | Debian 13 `amd64`, native / WSL2 | Tier 1 reference platform |
-| Ubuntu, Fedora, Rocky/RHEL, Arch, openSUSE, Alpine | Tier 2 capability-checked Linux environments |
+| Ubuntu, Fedora, Rocky/RHEL, Arch, Alpine | Tier 2 capability-checked Linux environments |
 | Windows 11 x64 / ARM64 | Bootstrap host; Linux workloads execute through WSL2 |
 | Android, ChromeOS, restricted/incomplete user namespaces | Unsupported or blocked; fail closed |
 
