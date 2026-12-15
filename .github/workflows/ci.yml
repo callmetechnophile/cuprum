@@ -260,6 +260,30 @@ jobs:
             export RUSTFLAGS="-C target-feature=-crt-static"
           fi
           cargo test --locked --manifest-path core/rust/Cargo.toml -p environment-engine -p execution-policy
+          cargo test --locked --manifest-path core/rust/Cargo.toml -p cuprum-core pkg_adapter -- --nocapture
+          # Execute read-only package-manager queries against each real distro userspace.
+          if command -v apt-cache >/dev/null 2>&1; then
+            apt-cache policy bash
+            dpkg-query -W -f='${Status} ${Version}\n' bash | grep -q 'install ok installed'
+          elif command -v dnf >/dev/null 2>&1 || command -v microdnf >/dev/null 2>&1; then
+            rpm -q bash
+            if command -v dnf5 >/dev/null 2>&1; then
+              dnf5 info bash
+            elif command -v dnf >/dev/null 2>&1; then
+              dnf info bash
+            else
+              microdnf repoquery --info bash
+            fi
+          elif command -v pacman >/dev/null 2>&1; then
+            pacman -Q bash
+            pacman -Si bash
+          elif command -v zypper >/dev/null 2>&1; then
+            rpm -q bash
+            zypper --non-interactive info bash
+          elif command -v apk >/dev/null 2>&1; then
+            apk info bash
+            apk info -a bash
+          fi
           cargo build --locked --manifest-path core/rust/Cargo.toml -p cuprum-cli --bin cuprum -p ipc-server --bin cuprumd
           mkdir -p /tmp/cuprum-matrix-rel /tmp/cuprum-matrix-ws
           openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /tmp/cert.pem -days 1 -subj "/CN=Cuprum-Matrix"
@@ -340,3 +364,97 @@ jobs:
         run: |
           echo "Execution classification: ${{ matrix.execution_mode }} (never falsely labeled as emulated)"
           cargo test --locked --manifest-path core/rust/Cargo.toml -p environment-engine -p container-manager -p tool-library
+
+
+  extended-package-manager-probes:
+    name: Extended Package Manager Operational Probe (${{ matrix.manager }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - manager: xbps
+            image: voidlinux/voidlinux:latest
+          - manager: emerge
+            image: gentoo/stage3:latest
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Execute native package-manager database and environment queries
+        shell: sh
+        run: |
+          set -eu
+          case "${{ matrix.manager }}" in
+            xbps)
+              xbps-query --version
+              xbps-query -l | head -n 30
+              xbps-install -i -R https://repo-default.voidlinux.org/current -S
+              xbps-query -i --repository=https://repo-default.voidlinux.org/current -p pkgver bash
+              ;;
+            emerge)
+              emerge --version
+              emerge --info
+              portageq envvar ROOT
+              ;;
+            *)
+              echo "Unexpected package manager: ${{ matrix.manager }}" >&2
+              exit 2
+              ;;
+          esac
+
+  rootless-podman-transaction-and-tool-smoke:
+    name: Rootless Podman Transaction + Representative Tool Runtime Smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach --force FETCH_HEAD
+      - name: Install rootless container toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify rootless runtime prerequisites
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
+          buildah info >/dev/null
+          podman version
+          buildah version
+      - name: Execute live staged-build, failure-injection, lock and rollback test
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path core/rust/Cargo.toml -p container-manager --test p0_live_podman_rollback -- --ignored --nocapture
+      - name: Build and execute representative engineering tool images
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke() {
+            local tool="$1" file="$2" command="$3"
+            local image="localhost/cuprum-ci-${tool}:ci"
+            local iid="/tmp/${tool}.iid"
+            echo "::group::Build ${tool}"
+            buildah bud --layers=false --platform linux/amd64 --iidfile "${iid}" -f "${file}" -t "${image}" .
+            test -s "${iid}"
+            grep -Eq '^sha256:[0-9a-f]{64}$' "${iid}"
+            echo "::endgroup::"
+            echo "::group::Runtime smoke ${tool}"
+            podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges "${image}" sh -c "${command}"
+            echo "::endgroup::"
+          }
+          smoke typst environments/documentation/tools/typst.Containerfile 'typst --version'
+          smoke verible environments/fpga/tools/verible.Containerfile 'verible-verilog-lint --version'
+          smoke symbiyosys environments/fpga/tools/symbiyosys.Containerfile 'sby --help >/dev/null'
+          smoke opentofu environments/infrastructure_devops/tools/opentofu.Containerfile 'tofu version'
