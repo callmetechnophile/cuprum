@@ -177,7 +177,7 @@ impl WorkspaceLayoutConfig {
             [],
         )?;
         let encoded = serde_json::to_string(self)?;
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = jiff::Timestamp::now().to_string();
         conn.execute(
             "INSERT OR REPLACE INTO system_config (key, value_json, updated_at) VALUES ('workspace_layout', ?1, ?2)",
             params![encoded, now],

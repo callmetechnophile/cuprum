@@ -1,0 +1,65 @@
+{
+  "branch": "fix/p0-ci-remediation",
+  "base_commit": "65a408db71aec3287a44bbc18908d84671af1ce9ea16237edfedec4e161e204b",
+  "overall_status": "COMPLETE_WITH_EXTERNAL_BLOCKERS",
+  "gates": {
+    "linux_wsl2_debian13_amd64": {
+      "rustfmt_check": { "status": "passed" },
+      "clippy_all_targets_deny_warnings": { "status": "passed" },
+      "cargo_test_locked_workspace": { "status": "passed", "passed": 94, "failed": 0, "ignored": 1 },
+      "live_podman_rollback_test": { "status": "passed", "passed": 1, "failed": 0, "duration_sec": 28.26 },
+      "cargo_audit": { "status": "passed", "advisories_loaded": 1650, "crates_scanned": 161, "vulnerabilities_found": 0 },
+      "validate_registry": { "status": "passed", "categories": 11, "unique_tools": 137 },
+      "pytest_full": {
+        "status": "passed",
+        "python": "3.13.5",
+        "passed": 83,
+        "failed": 0,
+        "skipped": 8,
+        "skip_categories": {
+          "windows_only": 6,
+          "blocked_external_google": 2
+        }
+      }
+    },
+    "windows_11_amd64": {
+      "powershell_ast_check": { "status": "passed", "files_checked": 14, "errors": 0 },
+      "rustfmt_check": { "status": "passed" },
+      "clippy_all_targets_deny_warnings": { "status": "passed" },
+      "cargo_test_locked_workspace": { "status": "passed", "passed": 93, "failed": 0, "ignored": 0 },
+      "pytest_full": {
+        "status": "passed",
+        "python": "3.11.18",
+        "passed": 85,
+        "failed": 0,
+        "skipped": 6,
+        "skip_categories": {
+          "linux_or_wsl_only": 4,
+          "blocked_external_google": 2
+        }
+      }
+    },
+    "container_ci_matrix_local_podman": {
+      "verified_locally": ["debian:trixie-slim", "ubuntu:24.04", "fedora:41", "rockylinux:9-minimal", "alpine:3.21"],
+      "ci_yaml_fixed_pending_github_runner": ["archlinux:latest", "opensuse/leap:15.6"]
+    },
+    "live_tool_buildah_smoke_probes_amd64": {
+      "typst": { "status": "runtime_smoke_passed", "iid": "sha256:3452d43434b2ef73bcd314369c244aa4bd506644e2aec1cb50830a05179ca4d3" },
+      "verible": { "status": "runtime_smoke_passed", "iid": "sha256:4d59eee4134f3085b330a777f7816c499e9d3293d49fcfe4d470f9620e6bfab1" },
+      "symbiyosys": { "status": "runtime_smoke_passed", "iid": "sha256:d233f0d2798d76b2555b9204b31253f0544bf83574696c7327f6383dba5eca1f" },
+      "opentofu": { "status": "runtime_smoke_passed", "iid": "sha256:b9bb92d5f3ff6808e423b618f25ca673b7b7023bd1980d3a0e8f9bf7f3da200e" }
+    }
+  },
+  "phases": {
+    "P0-A": "verified",
+    "P0-B": "verified",
+    "P0-C": "verified",
+    "P0-D": "verified",
+    "P0-E": "verified_local_subset_ci_pending",
+    "P0-F": "verified",
+    "P0-G": "verified",
+    "P0-H": "verified",
+    "P0-I": "verified",
+    "P0-J": "verified"
+  }
+}

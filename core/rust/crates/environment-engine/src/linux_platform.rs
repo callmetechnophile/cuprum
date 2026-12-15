@@ -1345,7 +1345,7 @@ pub fn discover_linux_platform(
                         "\"$OV\" \"$FUSE\" \"$FST\" \"$LSM\" \"$LDD\" \"$MUSL\" \"$PODU\" \"$BUIL\" \"$GPU\" \"$GUI\" \"$USB\""
                     ),
                 ],
-                8000,
+                15000,
             ) {
                 if out.status.success() {
                     let text = String::from_utf8_lossy(&out.stdout);

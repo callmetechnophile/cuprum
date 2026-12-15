@@ -3,8 +3,8 @@ use crate::compatibility::{assess_tool_compatibility, HostTargetSpec};
 use crate::dependency_resolver::{resolve_tool_dependencies_for_arch, DependencyError};
 use crate::installation_resolver::{install_tool_with_options, InstallationError, ToolProvisioner};
 use crate::registry::{list_installed_tools, LibraryRegistryError};
-use chrono::Utc;
 use environment_engine::CanonicalArch;
+use jiff::Timestamp;
 use registry_engine::RegistryStore;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -87,23 +87,63 @@ pub fn list_available_updates(
         .map(|s| (s.tool_id.clone(), s))
         .collect();
     let excluded: HashSet<&str> = exclude_tools.iter().map(String::as_str).collect();
-    let now_iso = Utc::now().to_rfc3339();
+    let now_iso = Timestamp::now().to_string();
     let host_arch = host.canonical_arch();
 
     let mut eligible_updates = Vec::new();
     let mut excluded_or_ineligible = Vec::new();
 
     for inst in installed {
-        let Some(inst_ver) = inst.installed_version.clone() else {
-            continue;
-        };
         let Ok(tool) = catalog.get_tool(&inst.tool_id) else {
             continue;
         };
         let state_opt = states.get(&inst.tool_id);
-        let avail_opt = state_opt
+        let avail_from_state_or_catalog = state_opt
             .and_then(|s| s.latest_available_version.clone())
             .or_else(|| tool.version.latest_available_version.clone());
+        let Some(inst_ver) = inst.installed_version.clone() else {
+            excluded_or_ineligible.push(UpdateCandidate {
+                tool_id: tool.id.clone(),
+                name: tool.name.clone(),
+                installed_version: "unverified".to_string(),
+                available_version: avail_from_state_or_catalog
+                    .unwrap_or_else(|| "unknown".to_string()),
+                container_image: inst.container_image,
+                compatible: true,
+                eligible: false,
+                breaking_change_suspected: false,
+                dependencies: tool.dependencies.clone(),
+                installed_edition: inst.installed_edition.clone(),
+                reasons: vec![
+                    "Installed tool version is unverified (`version_unverified`); verify or reinstall explicitly before automated updates."
+                        .to_string(),
+                ],
+                release_url: state_opt.and_then(|s| s.release_url.clone()),
+            });
+            continue;
+        };
+        if inst.update_state == "version_unverified" {
+            excluded_or_ineligible.push(UpdateCandidate {
+                tool_id: tool.id.clone(),
+                name: tool.name.clone(),
+                installed_version: inst_ver,
+                available_version: avail_from_state_or_catalog
+                    .unwrap_or_else(|| "unknown".to_string()),
+                container_image: inst.container_image,
+                compatible: true,
+                eligible: false,
+                breaking_change_suspected: false,
+                dependencies: tool.dependencies.clone(),
+                installed_edition: inst.installed_edition.clone(),
+                reasons: vec![
+                    "Installed tool version status is `version_unverified`; excluded from automated updates."
+                        .to_string(),
+                ],
+                release_url: state_opt.and_then(|s| s.release_url.clone()),
+            });
+            continue;
+        }
+        let avail_opt = avail_from_state_or_catalog;
 
         let Some(avail_ver) = avail_opt else {
             continue;
@@ -263,7 +303,7 @@ pub fn inspect_single_tool_update(
     if compare_versions(&inst_ver, &avail_ver) != VersionComparison::Newer {
         return Ok(None);
     }
-    let now_iso = Utc::now().to_rfc3339();
+    let now_iso = Timestamp::now().to_string();
     let host_arch = host.canonical_arch();
     let mut compat = assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
     if let Some(stored_arch) = inst.target_architecture.as_deref() {

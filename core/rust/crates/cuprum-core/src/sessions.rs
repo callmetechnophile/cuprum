@@ -1,6 +1,6 @@
 //! Persistent SQLite session tracking, activity event journal, and reproducibility provenance.
 
-use chrono::Utc;
+use jiff::{Timestamp, ZonedDateTime};
 use rusqlite::{params, Connection, OptionalExtension};
 use security_manager::redact_secrets;
 use serde::{Deserialize, Serialize};
@@ -96,8 +96,8 @@ pub fn start_session_with_os_release(
     let sid = Uuid::new_v4().to_string();
     let hostname = detect_hostname();
     let arch = std::env::consts::ARCH.to_string();
-    let tz = chrono::Local::now().offset().to_string();
-    let now = Utc::now().to_rfc3339();
+    let tz = ZonedDateTime::now().offset().to_string();
+    let now = Timestamp::now().to_string();
     let effective_os = os_release.or(debian_release);
     conn.execute(
         "INSERT INTO sessions (session_id, hostname, debian_release, os_release, architecture, timezone, account_email, started_at, ended_at, clean_shutdown) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0)",
@@ -128,7 +128,7 @@ pub fn record_activity_event(
 ) -> Result<(), SessionError> {
     let sanitized_msg = redact_secrets(message);
     let sanitized_payload = redact_secrets(&serde_json::to_string(payload)?);
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     conn.execute(
         "INSERT INTO activity_events (session_id, level, component, event_type, message, payload_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![session_id, level, component, event_type, sanitized_msg, sanitized_payload, now],
@@ -217,7 +217,7 @@ pub fn mark_session_clean_shutdown(
     conn: &Connection,
     session_id: &str,
 ) -> Result<(), SessionError> {
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     conn.execute(
         "UPDATE sessions SET ended_at = ?2, clean_shutdown = 1 WHERE session_id = ?1",
         params![session_id, now],

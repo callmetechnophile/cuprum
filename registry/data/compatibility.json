@@ -511,7 +511,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "symbiyosys": {
@@ -892,7 +893,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "esp_idf": {
@@ -1086,7 +1088,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "go": {
@@ -1775,7 +1778,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "k3s": {
@@ -1788,7 +1792,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "prometheus": {
@@ -1815,7 +1820,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "tmux": {
@@ -1884,7 +1890,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "graphviz": {

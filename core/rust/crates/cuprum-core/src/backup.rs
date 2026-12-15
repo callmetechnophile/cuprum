@@ -2,10 +2,10 @@
 
 use crate::config::WorkspaceLayoutConfig;
 use crate::sessions::{get_session, list_session_events, SessionRecord};
-use chrono::Utc;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use flate2::Compression;
+use jiff::Timestamp;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -188,7 +188,7 @@ fn append_bytes_to_tar<W: std::io::Write>(
     let mut header = Header::new_gnu();
     header.set_size(data.len() as u64);
     header.set_mode(0o600);
-    header.set_mtime(Utc::now().timestamp().max(0) as u64);
+    header.set_mtime(Timestamp::now().as_second().max(0) as u64);
     header.set_cksum();
     builder.append_data(&mut header, rel_path, data)?;
     Ok(())
@@ -202,8 +202,8 @@ pub fn create_session_backup(
 ) -> Result<BackupRecord, BackupError> {
     std::fs::create_dir_all(&layout.backups_root)?;
     let backup_id = Uuid::new_v4().to_string();
-    let now = Utc::now().to_rfc3339();
-    let ts_file = Utc::now().format("%Y%m%dT%H%M%SZ");
+    let now = Timestamp::now().to_string();
+    let ts_file = Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
     let archive_path = layout.backups_root.join(format!(
         "cuprum_backup_{ts_file}_{}.tar.gz",
         &backup_id[..8]
@@ -543,7 +543,7 @@ pub fn restore_session_backup(
                 archive_path.display().to_string(),
                 actual_sha,
                 target_layout.workspace_root.display().to_string(),
-                Utc::now().to_rfc3339(),
+                Timestamp::now().to_string(),
             ],
         )?;
     }
@@ -609,7 +609,7 @@ mod tests {
         let manifest = SessionBackupManifest {
             manifest_version: "1.0".into(),
             backup_id: "b1".into(),
-            created_at: Utc::now().to_rfc3339(),
+            created_at: Timestamp::now().to_string(),
             session: None,
             event_count: 0,
             file_checksums: HashMap::new(),

@@ -4,7 +4,7 @@ use crate::repository_client::{
     UpstreamTransport,
 };
 use crate::version_resolver::{compare_versions, VersionComparison};
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,7 +74,7 @@ pub fn check_tool_release<T: UpstreamTransport>(
     prior: &PriorVersionState,
     opts: CheckOptions,
 ) -> ReleaseCheckOutcome {
-    let checked_at = Utc::now().to_rfc3339();
+    let checked_at = Timestamp::now().to_string();
 
     if spec.deprecated {
         return preserved_outcome(

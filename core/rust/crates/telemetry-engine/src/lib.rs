@@ -1,6 +1,6 @@
 //! Structured audit and telemetry logging for Cuprum.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,7 +13,7 @@ pub enum TelemetryLevel {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TelemetryEvent {
-    pub timestamp: DateTime<Utc>,
+    pub timestamp: Timestamp,
     pub level: TelemetryLevel,
     pub component: String,
     pub message: String,
@@ -38,7 +38,7 @@ impl TelemetryLog {
         metadata: serde_json::Value,
     ) {
         self.events.push(TelemetryEvent {
-            timestamp: Utc::now(),
+            timestamp: Timestamp::now(),
             level,
             component: component.into(),
             message: message.into(),

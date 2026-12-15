@@ -8,17 +8,17 @@ use crate::registry::{
     LibraryRegistryError, ToolUpdateHistoryRow,
 };
 use crate::tool_metadata::{CatalogToolRecord, ToolEditionOption};
-use chrono::Utc;
+pub use container_manager::{acquire_image_op_lock, acquire_image_op_lock_in, ImageOpLockGuard};
 use container_manager::{
     validate_portable_containerfile, ContainerError, ContainerManager, LocalImageInfo,
 };
-use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
+use environment_engine::{discover_architecture_report, ArchitecturePreflightGate, CanonicalArch};
+use jiff::Timestamp;
 use registry_engine::RegistryStore;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::path::Path;
 use std::time::Duration;
 use thiserror::Error;
 use uuid::Uuid;
@@ -32,8 +32,101 @@ pub struct VerificationAxes {
     pub install: String,
     pub version: String,
     pub runtime: String,
+    #[serde(default)]
+    pub architecture: String,
     pub hardware: String,
     pub license: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_exit_code: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe_output_excerpt: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeasuredVersionEvaluation {
+    pub installed_version: Option<String>,
+    pub install_axis: String,
+    pub runtime_axis: String,
+    pub version_axis: String,
+    pub update_state: String,
+    pub excerpt: Option<String>,
+}
+
+fn sanitize_version_candidate(raw_tok: &str, allow_integer_single: bool) -> Option<String> {
+    let clean = raw_tok
+        .split(|c: char| {
+            c.is_whitespace()
+                || matches!(
+                    c,
+                    ',' | ';' | '(' | ')' | '[' | ']' | '<' | '>' | '\'' | '"'
+                )
+        })
+        .next()
+        .unwrap_or("")
+        .trim_matches(|c: char| matches!(c, ':' | '.' | '-' | '_'));
+    let stripped = clean
+        .strip_prefix('v')
+        .or_else(|| clean.strip_prefix('V'))
+        .unwrap_or(clean);
+    if stripped.is_empty() || !stripped.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    if !allow_integer_single && !stripped.contains('.') {
+        return None;
+    }
+    if parse_version(stripped).is_some() {
+        Some(stripped.to_string())
+    } else {
+        None
+    }
+}
+
+/// Extracts version using tool-specific extraction rules (e.g., `prefix:ngspice-`, `kv:version=`)
+/// when declared, falling back strictly to measured probe banner tokens (never catalog versions).
+pub fn extract_version_from_tool_probe(tool: &CatalogToolRecord, output: &str) -> Option<String> {
+    if let Some(rule) = tool.version.version_extraction_rule.as_deref() {
+        let lower_rule = rule.trim().to_ascii_lowercase();
+        if let Some(prefix_raw) = rule
+            .trim()
+            .strip_prefix("prefix:")
+            .or_else(|| rule.trim().strip_prefix("kv:"))
+        {
+            let needle = prefix_raw.to_ascii_lowercase();
+            for line in output.lines() {
+                let low = line.to_ascii_lowercase();
+                if let Some(pos) = low.find(&needle) {
+                    let rest = &line[pos + prefix_raw.len()..];
+                    let trimmed = rest
+                        .trim_start_matches(|c: char| c.is_whitespace() || c == '=' || c == ':');
+                    if let Some(tok) = sanitize_version_candidate(trimmed, true) {
+                        return Some(tok);
+                    }
+                }
+            }
+            // Explicit rule configured but output failed to match it cleanly
+            return None;
+        } else if lower_rule == "allow_single_after_tool_name" {
+            let name_needle = tool.name.to_ascii_lowercase();
+            let id_needle = tool.id.to_ascii_lowercase();
+            for line in output.lines() {
+                let low = line.to_ascii_lowercase();
+                for needle in [&name_needle, &id_needle] {
+                    if let Some(pos) = low.find(needle.as_str()) {
+                        let rest = &line[pos + needle.len()..];
+                        let trimmed = rest.trim_start_matches(|c: char| {
+                            c.is_whitespace() || matches!(c, '-' | '_' | ':' | '/')
+                        });
+                        if let Some(tok) = sanitize_version_candidate(trimmed, true) {
+                            return Some(tok);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    extract_version_from_probe_output(output)
 }
 
 pub fn extract_version_from_probe_output(output: &str) -> Option<String> {
@@ -49,23 +142,91 @@ pub fn extract_version_from_probe_output(output: &str) -> Option<String> {
                     ',' | ';' | '(' | ')' | '[' | ']' | '<' | '>' | '\'' | '"'
                 )
         }) {
-            let clean = tok.trim_matches(|c: char| matches!(c, ':' | '.' | '-' | '_'));
-            let stripped = clean
-                .strip_prefix('v')
-                .or_else(|| clean.strip_prefix('V'))
-                .unwrap_or(clean);
-            if !stripped.contains('.') {
-                continue;
-            }
-            if !stripped.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-                continue;
-            }
-            if parse_version(stripped).is_some() {
-                return Some(stripped.to_string());
+            if let Some(v) = sanitize_version_candidate(tok, false) {
+                return Some(v);
             }
         }
     }
     None
+}
+
+/// Evaluates measured verification probe output strictly:
+/// - Never falls back to requested `target_version` or catalog `latest_available_version`
+/// - Fails when exit code != 0
+/// - Fails when an explicit `requested_version` cannot be confirmed or mismatches measured output
+/// - Preserves `version_unverified` with `installed_version: None` when an unpinned probe exits 0
+///   but emits empty or unparseable output.
+pub fn evaluate_probe_version_outcome(
+    tool: &CatalogToolRecord,
+    verify_cmd: Option<&str>,
+    probe_output: Option<&str>,
+    exit_code: i32,
+    requested_version: Option<&str>,
+) -> Result<MeasuredVersionEvaluation, InstallationError> {
+    if exit_code != 0 {
+        return Err(InstallationError::VerificationFailed {
+            tool_id: tool.id.clone(),
+            message: format!(
+                "Verification probe `{}` failed with exit code {exit_code}.",
+                verify_cmd.unwrap_or("<probe>")
+            ),
+        });
+    }
+    let trimmed = probe_output.map(str::trim).unwrap_or("");
+    let excerpt = if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.lines().take(2).collect::<Vec<_>>().join(" | "))
+    };
+    let parsed_measured = if trimmed.is_empty() {
+        None
+    } else {
+        extract_version_from_tool_probe(tool, trimmed)
+    };
+
+    if let Some(req) = requested_version {
+        match parsed_measured {
+            Some(ref meas) if version_matches_target(meas, req) => {}
+            Some(meas) => {
+                return Err(InstallationError::VerificationFailed {
+                    tool_id: tool.id.clone(),
+                    message: format!(
+                        "Verified version `{meas}` does not match requested target version `{req}`."
+                    ),
+                });
+            }
+            None => {
+                return Err(InstallationError::VerificationFailed {
+                    tool_id: tool.id.clone(),
+                    message: format!(
+                        "Cannot confirm requested version `{req}` because verification probe output contained no parseable version."
+                    ),
+                });
+            }
+        }
+    }
+
+    let (installed_version, version_axis, update_state) = match parsed_measured {
+        Some(meas) => (
+            Some(meas),
+            "version_verified".to_string(),
+            "up_to_date".to_string(),
+        ),
+        None => (
+            None,
+            "version_unverified".to_string(),
+            "version_unverified".to_string(),
+        ),
+    };
+
+    Ok(MeasuredVersionEvaluation {
+        installed_version,
+        install_axis: "installation_verified".to_string(),
+        runtime_axis: "runtime_verified".to_string(),
+        version_axis,
+        update_state,
+        excerpt,
+    })
 }
 
 fn version_matches_target(measured: &str, requested: &str) -> bool {
@@ -86,81 +247,6 @@ fn version_matches_target(measured: &str, requested: &str) -> bool {
         return true;
     }
     compare_versions(&m, &r) == VersionComparison::Same
-}
-
-pub struct ImageOpLockGuard {
-    _in_proc: std::sync::MutexGuard<'static, ()>,
-    lock_file: PathBuf,
-}
-
-impl Drop for ImageOpLockGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.lock_file);
-    }
-}
-
-pub fn acquire_image_op_lock(key: &str) -> Result<ImageOpLockGuard, ContainerError> {
-    static LOCK_MAP: OnceLock<Mutex<HashMap<String, &'static Mutex<()>>>> = OnceLock::new();
-    let sanitized: String = key
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let mutex_ref: &'static Mutex<()> = {
-        let map_mutex = LOCK_MAP.get_or_init(|| Mutex::new(HashMap::new()));
-        let mut map = map_mutex.lock().unwrap_or_else(|e| e.into_inner());
-        map.entry(sanitized.clone())
-            .or_insert_with(|| Box::leak(Box::new(Mutex::new(()))))
-    };
-    let guard = mutex_ref.lock().unwrap_or_else(|e| e.into_inner());
-
-    let lock_dir = std::env::temp_dir().join("cuprum-locks");
-    let _ = std::fs::create_dir_all(&lock_dir);
-    let lock_file = lock_dir.join(format!("{sanitized}.lock"));
-    for attempt in 0..20 {
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&lock_file)
-        {
-            Ok(mut f) => {
-                use std::io::Write;
-                let _ = writeln!(f, "pid={}", std::process::id());
-                return Ok(ImageOpLockGuard {
-                    _in_proc: guard,
-                    lock_file,
-                });
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                // Reclaim stale lock if holding process is clearly dead
-                if let Ok(meta) = std::fs::metadata(&lock_file) {
-                    if let Ok(modified) = meta.modified() {
-                        if modified.elapsed().unwrap_or_default() > Duration::from_secs(1800) {
-                            let _ = std::fs::remove_file(&lock_file);
-                            continue;
-                        }
-                    }
-                }
-                if attempt == 19 {
-                    return Err(ContainerError::RuntimeFailure(
-                        format!("lock {sanitized}"),
-                        format!(
-                            "Timed out waiting for concurrent lock `{}`",
-                            lock_file.display()
-                        ),
-                    ));
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Err(e) => return Err(ContainerError::Io(e)),
-        }
-    }
-    unreachable!()
 }
 
 #[derive(Debug, Error)]
@@ -228,6 +314,10 @@ pub struct ToolStatusSummary {
     pub installed_edition: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub available_editions: Vec<ToolEditionOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_verification_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_axes: Option<VerificationAxes>,
     pub message: String,
 }
 
@@ -284,8 +374,11 @@ impl<'a> LiveContainerProvisioner<'a> {
                 });
             }
         }
-        let default_arch = CanonicalArch::parse(std::env::consts::ARCH);
-        let target_arch = target_arch_opt.unwrap_or(&default_arch);
+        let default_arch = match target_arch_opt {
+            Some(a) => a.clone(),
+            None => CanonicalArch::parse(&discover_architecture_report(false).canonical_target),
+        };
+        let target_arch = &default_arch;
         ArchitecturePreflightGate::check_tool_support(
             &tool.id,
             target_arch,
@@ -314,6 +407,7 @@ impl<'a> LiveContainerProvisioner<'a> {
         let image_ref = format!("{image_base}:latest");
 
         let _lock = acquire_image_op_lock(&format!("tool-{}", tool.id))?;
+        let _cleaned_staging = ContainerManager::cleanup_dangling_staging_tags(&image_base);
         let existing_images = self.containers.inspect_local_images().unwrap_or_default();
         let existing_img = existing_images.iter().find(|img| {
             img.image_name == image_ref
@@ -378,7 +472,7 @@ impl<'a> LiveContainerProvisioner<'a> {
                 build_args.push(("OVITO_PACKAGE", pkg));
             }
 
-            let rollback_or_cleanup = |err_msg: String| -> InstallationError {
+            let rollback_or_cleanup = |err_msg: String, promoted: bool| -> InstallationError {
                 ContainerManager::remove_image_tag(&staged_ref);
                 if let Some(prev_id) = prior_id.as_deref() {
                     let live_id = self
@@ -400,6 +494,8 @@ impl<'a> LiveContainerProvisioner<'a> {
                     } else {
                         ContainerManager::remove_image_tag(&backup_ref);
                     }
+                } else if promoted {
+                    ContainerManager::remove_image_tag(&image_ref);
                 }
                 InstallationError::VerificationFailed {
                     tool_id: tool.id.clone(),
@@ -416,10 +512,10 @@ impl<'a> LiveContainerProvisioner<'a> {
                 Duration::from_secs(1200),
             ) {
                 Ok(v) => v,
-                Err(err) => return Err(rollback_or_cleanup(err.to_string())),
+                Err(err) => return Err(rollback_or_cleanup(err.to_string(), false)),
             };
             if res.exit_code != 0 {
-                return Err(rollback_or_cleanup(res.stderr));
+                return Err(rollback_or_cleanup(res.stderr, false));
             }
             staged_iid = built_iid;
 
@@ -431,37 +527,61 @@ impl<'a> LiveContainerProvisioner<'a> {
                         built_arch.as_deref(),
                         target_arch,
                     ) {
-                        return Err(rollback_or_cleanup(arch_err.to_string()));
+                        return Err(rollback_or_cleanup(arch_err.to_string(), false));
                     }
                 }
                 Err(insp_err) => {
-                    return Err(rollback_or_cleanup(format!(
-                        "Failed to inspect built image platform: {insp_err}"
-                    )));
+                    return Err(rollback_or_cleanup(
+                        format!("Failed to inspect built image platform: {insp_err}"),
+                        false,
+                    ));
                 }
             }
 
             match ContainerManager::verify_tool_in_image_full(&staged_ref, verify_cmd) {
                 Ok(out) => {
-                    if let Some(req_ver) = target_version {
-                        if let Some(measured) = extract_version_from_probe_output(&out) {
-                            if !version_matches_target(&measured, req_ver) {
-                                return Err(rollback_or_cleanup(format!(
-                                    "Verified binary printed version `{measured}` which contradicts requested version `{req_ver}`."
-                                )));
-                            }
-                        }
+                    if let Err(ver_err) = evaluate_probe_version_outcome(
+                        tool,
+                        Some(verify_cmd),
+                        Some(&out),
+                        0,
+                        target_version,
+                    ) {
+                        return Err(rollback_or_cleanup(ver_err.to_string(), false));
                     }
                     probed_output_full = Some(out);
                 }
                 Err(e) => {
-                    return Err(rollback_or_cleanup(e.to_string()));
+                    return Err(rollback_or_cleanup(e.to_string(), false));
                 }
             }
 
             if let Err(prom_err) = ContainerManager::promote_staged_image(&staged_ref, &image_ref) {
-                return Err(rollback_or_cleanup(prom_err.to_string()));
+                return Err(rollback_or_cleanup(prom_err.to_string(), false));
             }
+            let post_promote_ok = self
+                .containers
+                .inspect_image_identity(&image_ref)
+                .ok()
+                .and_then(|id_info| id_info.image_id);
+            match (&post_promote_ok, &staged_iid) {
+                (Some(live), Some(expected)) if live != expected => {
+                    return Err(rollback_or_cleanup(
+                        format!(
+                            "Post-promote identity mismatch on `{image_ref}`: got `{live}`, expected `{expected}`."
+                        ),
+                        true,
+                    ));
+                }
+                (None, None) => {
+                    return Err(rollback_or_cleanup(
+                        format!("Failed to obtain immutable SHA-256 image ID for `{image_ref}`."),
+                        true,
+                    ));
+                }
+                _ => {}
+            }
+
             ContainerManager::remove_image_tag(&staged_ref);
             if prior_id.is_some() {
                 ContainerManager::remove_image_tag(&backup_ref);
@@ -485,41 +605,25 @@ impl<'a> LiveContainerProvisioner<'a> {
             .clone()
             .unwrap_or_else(|| real_image_id.clone());
 
-        let parsed_measured_ver = probed_output_full
-            .as_deref()
-            .and_then(extract_version_from_probe_output);
-        if let (Some(req_ver), Some(meas)) = (target_version, parsed_measured_ver.as_deref()) {
-            if !version_matches_target(meas, req_ver) {
-                return Err(InstallationError::VerificationFailed {
-                    tool_id: tool.id.clone(),
-                    message: format!(
-                        "Verified version `{meas}` does not match requested target version `{req_ver}`."
-                    ),
-                });
-            }
-        }
-        let resolved_ver = parsed_measured_ver
-            .clone()
-            .or_else(|| target_version.map(String::from))
-            .or_else(|| tool.version.latest_available_version.clone());
-        let version_axis = if parsed_measured_ver.is_some() {
-            "verified_parsed"
-        } else if target_version.is_some() {
-            "verified_unparsed_banner"
-        } else {
-            "unparsed_cli_output"
-        };
+        let eval = evaluate_probe_version_outcome(
+            tool,
+            Some(verify_cmd),
+            probed_output_full.as_deref(),
+            0,
+            target_version,
+        )?;
         let axes = VerificationAxes {
             source: tool.verification_status.clone(),
-            install: "verified".to_string(),
-            version: version_axis.to_string(),
-            runtime: "verified_in_container".to_string(),
+            install: eval.install_axis.clone(),
+            version: eval.version_axis.clone(),
+            runtime: eval.runtime_axis.clone(),
+            architecture: "architecture_verified".to_string(),
             hardware: if tool.compatibility.gpu_required
                 || tool.compatibility.hardware_access_required
             {
                 "checked_per_host".to_string()
             } else {
-                "compatible".to_string()
+                "hardware_not_tested".to_string()
             },
             license: if tool
                 .proprietary_restrictions
@@ -530,6 +634,9 @@ impl<'a> LiveContainerProvisioner<'a> {
             } else {
                 "open_or_confirmed".to_string()
             },
+            probe_command: Some(verify_cmd.to_string()),
+            probe_exit_code: Some(0),
+            probe_output_excerpt: eval.excerpt.clone(),
         };
 
         self.containers.track_installed_tool(&cat_image, &tool.id);
@@ -539,19 +646,21 @@ impl<'a> LiveContainerProvisioner<'a> {
         } else {
             "Built and verified staged container image"
         };
-        let first_line = probed_output_full
-            .as_deref()
-            .and_then(|s| s.lines().next())
-            .map(ToString::to_string);
-        let notes = match first_line {
+        let notes = match eval.excerpt.as_deref() {
             Some(out) => {
-                format!("{action_verb} `{image_ref}` (image_id `{real_image_id}`; probe: {out}).")
+                format!(
+                    "{action_verb} `{image_ref}` (image_id `{real_image_id}`; version={}; probe: {out}).",
+                    eval.version_axis
+                )
             }
-            None => format!("{action_verb} `{image_ref}` (image_id `{real_image_id}`)."),
+            None => format!(
+                "{action_verb} `{image_ref}` (image_id `{real_image_id}`; version={}).",
+                eval.version_axis
+            ),
         };
 
         Ok(ProvisionResult {
-            installed_version: resolved_ver,
+            installed_version: eval.installed_version,
             container_image: image_ref,
             image_digest: canonical_digest,
             image_id: Some(real_image_id),
@@ -697,6 +806,15 @@ pub fn inspect_tool_status(
             img.architecture.as_deref(),
             &target_arch,
         );
+        let stored_axes: Option<VerificationAxes> = rec
+            .verification_status_json
+            .as_deref()
+            .and_then(|raw| serde_json::from_str(raw).ok());
+        let version_verified = rec.installed_version.is_some()
+            && rec.update_state != "version_unverified"
+            && stored_axes
+                .as_ref()
+                .is_none_or(|ax| ax.version != "version_unverified");
         if rec.install_state == "installed"
             && !rec.reconcile_needed
             && rec.verified_at.is_some()
@@ -710,7 +828,12 @@ pub fn inspect_tool_status(
             } else {
                 InstallAction::ReusedExisting
             };
-            let msg = if update_available {
+            let msg = if !version_verified {
+                format!(
+                    "Existing container image `{}` matches digest, but installed version is unverified (`version_unverified`).",
+                    img.image_name
+                )
+            } else if update_available {
                 format!(
                     "Installed ({}) can be reused now; newer upstream version `{}` is available.",
                     rec.installed_version.as_deref().unwrap_or("unknown"),
@@ -733,9 +856,22 @@ pub fn inspect_tool_status(
                 compatibility_reasons: compat.reasons,
                 action,
                 dependencies: deps_ordered,
-                verification_passed: true,
+                verification_passed: version_verified,
                 installed_edition: rec.installed_edition.clone(),
                 available_editions: tool.editions.clone(),
+                version_verification_status: Some(
+                    stored_axes
+                        .as_ref()
+                        .map(|a| a.version.clone())
+                        .unwrap_or_else(|| {
+                            if version_verified {
+                                "version_verified".to_string()
+                            } else {
+                                "version_unverified".to_string()
+                            }
+                        }),
+                ),
+                verification_axes: stored_axes,
                 message: msg,
             });
         } else if let Err(arch_err) = platform_res {
@@ -754,6 +890,10 @@ pub fn inspect_tool_status(
         }
     }
 
+    let stored_axes: Option<VerificationAxes> = existing
+        .as_ref()
+        .and_then(|e| e.verification_status_json.as_deref())
+        .and_then(|raw| serde_json::from_str(raw).ok());
     let installed_edition = existing.as_ref().and_then(|e| e.installed_edition.clone());
     Ok(ToolStatusSummary {
         tool_id: tool.id.clone(),
@@ -776,6 +916,8 @@ pub fn inspect_tool_status(
         verification_passed: false,
         installed_edition,
         available_editions: tool.editions.clone(),
+        version_verification_status: stored_axes.as_ref().map(|a| a.version.clone()),
+        verification_axes: stored_axes,
         message: "Tool requires on-demand container layer installation or digest verification."
             .to_string(),
     })
@@ -834,19 +976,50 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
             });
         }
     }
+    let prior = get_installed_tool(conn, &tool.id)?;
+    let prior_edition = prior.as_ref().and_then(|p| p.installed_edition.clone());
+
+    // Step 1: Inspect local images and evaluate host/arch/OS/capability compatibility FIRST
+    // so unsupported architectures (e.g., amd64-only tools on arm64) fail closed on `Incompatible`
+    // when confirmation is requested, while read-only previews (`confirmed = false`) return `Ok(status)`.
     let local_images = provisioner.list_local_images();
     let mut status =
         inspect_tool_status(conn, catalog, registry_opt, &local_images, host, tool_id)?;
 
+    // Step 2: Resolve edition selection (only pre-resolving explicit `--edition` or ordinary upgrade)
+    let explicit_ed = edition
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_ascii_lowercase());
+    let is_ordinary_upgrade = target_version.is_some() && prior.is_some();
+
+    if !tool.editions.is_empty() && explicit_ed.is_none() && !confirmed {
+        if let Some(def) = tool
+            .editions
+            .iter()
+            .find(|e| e.is_default)
+            .or_else(|| tool.editions.first())
+        {
+            status.message = format!(
+                "Select edition for {} before installing (`{}` is the default free edition; {} options available).",
+                tool.name,
+                def.label,
+                tool.editions.len()
+            );
+        }
+    }
+
+    if !confirmed {
+        return Ok(status);
+    }
+
+    // Fail closed on host/architecture/runtime incompatibility before prompting for editions or licenses.
     if !status.compatible {
         return Err(InstallationError::Incompatible {
             tool_id: tool.id.clone(),
             reasons: status.compatibility_reasons,
         });
     }
-
-    let prior = get_installed_tool(conn, &tool.id)?;
-    let prior_edition = prior.as_ref().and_then(|p| p.installed_edition.clone());
 
     let selected_edition: Option<ToolEditionOption> = if !tool.editions.is_empty() {
         let default_ed = tool
@@ -855,11 +1028,13 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
             .find(|e| e.is_default)
             .or_else(|| tool.editions.first())
             .cloned();
-        let req_id = edition
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| s.to_ascii_lowercase())
-            .or_else(|| prior_edition.clone());
+        let req_id = explicit_ed.or_else(|| {
+            if is_ordinary_upgrade {
+                prior_edition.clone()
+            } else {
+                None
+            }
+        });
 
         if let Some(eid) = req_id {
             let found = tool
@@ -879,41 +1054,19 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
                             .join(", ")
                     )],
                 })?;
-            if confirmed && found.requires_license {
-                let already_licensed_upgrade = prior_edition
-                    .as_deref()
-                    .is_some_and(|p| p.eq_ignore_ascii_case(&found.id));
-                if !has_license && !already_licensed_upgrade {
-                    let base_msg = found.denied_message.clone().unwrap_or_else(|| {
-                        format!("`{}` requires a valid commercial license.", found.label)
-                    });
-                    let mut links = Vec::new();
-                    if let Some(s) = &found.sales_url {
-                        if !base_msg.contains(s) {
-                            links.push(format!("Sales: {s}"));
-                        }
-                    }
-                    if let Some(f) = &found.faq_url {
-                        if !base_msg.contains(f) {
-                            links.push(format!("FAQs: {f}"));
-                        }
-                    }
-                    let full_msg = if links.is_empty() {
-                        base_msg
-                    } else {
-                        format!("{base_msg} ({})", links.join(" | "))
-                    };
-                    return Err(InstallationError::LicenseRequired {
-                        tool_id: tool.id.clone(),
-                        edition: found.id.clone(),
-                        message: full_msg,
-                        sales_url: found.sales_url.clone(),
-                        faq_url: found.faq_url.clone(),
-                    });
-                }
-            }
             Some(found)
-        } else if confirmed {
+        } else if prior.is_some()
+            && status.action == InstallAction::ReusedExisting
+            && target_version.is_none()
+        {
+            // Reuse existing verified edition cleanly when already up to date
+            prior_edition.as_deref().and_then(|pe| {
+                tool.editions
+                    .iter()
+                    .find(|e| e.id.eq_ignore_ascii_case(pe))
+                    .cloned()
+            })
+        } else {
             return Err(InstallationError::EditionSelectionRequired {
                 tool_id: tool.id.clone(),
                 default_edition: default_ed
@@ -921,16 +1074,6 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
                     .unwrap_or_else(|| "basic".to_string()),
                 editions: tool.editions.clone(),
             });
-        } else {
-            if let Some(def) = &default_ed {
-                status.message = format!(
-                    "Select edition for {} before installing (`{}` is the default free edition; {} options available).",
-                    tool.name,
-                    def.label,
-                    tool.editions.len()
-                );
-            }
-            None
         }
     } else {
         None
@@ -953,8 +1096,41 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         return Ok(status);
     }
 
-    if !confirmed {
-        return Ok(status);
+    // Step 4: Enforce commercial license when confirmed and selected edition requires a license
+    if let Some(found) = &selected_edition {
+        if found.requires_license {
+            let already_licensed_upgrade = prior_edition
+                .as_deref()
+                .is_some_and(|p| p.eq_ignore_ascii_case(&found.id));
+            if !has_license && !already_licensed_upgrade {
+                let base_msg = found.denied_message.clone().unwrap_or_else(|| {
+                    format!("`{}` requires a valid commercial license.", found.label)
+                });
+                let mut links = Vec::new();
+                if let Some(s) = &found.sales_url {
+                    if !base_msg.contains(s) {
+                        links.push(format!("Sales: {s}"));
+                    }
+                }
+                if let Some(f) = &found.faq_url {
+                    if !base_msg.contains(f) {
+                        links.push(format!("FAQs: {f}"));
+                    }
+                }
+                let full_msg = if links.is_empty() {
+                    base_msg
+                } else {
+                    format!("{base_msg} ({})", links.join(" | "))
+                };
+                return Err(InstallationError::LicenseRequired {
+                    tool_id: tool.id.clone(),
+                    edition: found.id.clone(),
+                    message: full_msg,
+                    sales_url: found.sales_url.clone(),
+                    faq_url: found.faq_url.clone(),
+                });
+            }
+        }
     }
 
     let target_arch = host.canonical_arch();
@@ -1026,7 +1202,7 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         .map(String::from)
         .or_else(|| status.latest_available_version.clone());
 
-    let prov_res = match provisioner.build_and_verify_tool_for_arch(
+    let mut prov_res = match provisioner.build_and_verify_tool_for_arch(
         &effective_tool,
         requested_ver.as_deref(),
         host,
@@ -1045,14 +1221,81 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
                     new_digest: None,
                     status: "failed_preserved_prior".to_string(),
                     confirmation_required: true,
-                    confirmed_at: Some(Utc::now().to_rfc3339()),
-                    completed_at: Some(Utc::now().to_rfc3339()),
+                    confirmed_at: Some(Timestamp::now().to_string()),
+                    completed_at: Some(Timestamp::now().to_string()),
                     notes: Some(err.to_string()),
                 },
             );
             return Err(err);
         }
     };
+
+    // Enforce measured probe version invariants regardless of provisioner backend
+    if let Some(raw_probe) = prov_res.verified_version_output.as_deref() {
+        let eval = evaluate_probe_version_outcome(
+            &effective_tool,
+            effective_tool.verification_command.as_deref(),
+            Some(raw_probe),
+            0,
+            requested_ver.as_deref(),
+        )?;
+        prov_res.installed_version = eval.installed_version;
+        let axes = prov_res
+            .verification_axes
+            .get_or_insert_with(VerificationAxes::default);
+        if axes.source.is_empty() {
+            axes.source = tool.verification_status.clone();
+        }
+        axes.install = eval.install_axis;
+        axes.runtime = eval.runtime_axis;
+        axes.version = eval.version_axis;
+        if axes.architecture.is_empty() {
+            axes.architecture = "architecture_verified".to_string();
+        }
+        if axes.probe_output_excerpt.is_none() {
+            axes.probe_output_excerpt = eval.excerpt;
+        }
+    }
+
+    let version_verified = prov_res.installed_version.is_some()
+        && prov_res
+            .verification_axes
+            .as_ref()
+            .is_none_or(|a| a.version != "version_unverified");
+    let effective_axes = prov_res.verification_axes.clone().or_else(|| {
+        Some(VerificationAxes {
+            source: tool.verification_status.clone(),
+            install: if prov_res.verification_passed {
+                "installation_verified".to_string()
+            } else {
+                "installation_failed".to_string()
+            },
+            runtime: if prov_res.verification_passed {
+                "runtime_verified".to_string()
+            } else {
+                "verification_failed".to_string()
+            },
+            version: if version_verified {
+                "version_verified".to_string()
+            } else {
+                "version_unverified".to_string()
+            },
+            architecture: "architecture_verified".to_string(),
+            hardware: "hardware_not_tested".to_string(),
+            license: if tool
+                .proprietary_restrictions
+                .as_ref()
+                .is_some_and(|p| p.is_proprietary)
+            {
+                "proprietary_gated".to_string()
+            } else {
+                "open_or_confirmed".to_string()
+            },
+            probe_command: effective_tool.verification_command.clone(),
+            probe_exit_code: None,
+            probe_output_excerpt: prov_res.verified_version_output.clone(),
+        })
+    });
 
     let mut assocs = prior
         .as_ref()
@@ -1069,7 +1312,7 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         .map(|e| e.id.clone())
         .or(prior_edition);
 
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
     let package_arch = selected_artifact
         .and_then(|a| a.asset_architecture.clone())
         .or_else(|| target_arch.debian_arch().map(ToString::to_string));
@@ -1077,9 +1320,14 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         .image_architecture
         .clone()
         .or_else(|| Some(target_arch.canonical_id().to_string()));
-    let host_arch_recorded = CanonicalArch::parse(std::env::consts::ARCH)
-        .canonical_id()
-        .to_string();
+    let host_arch_recorded =
+        if !host.host_architecture.trim().is_empty() && host.host_architecture != "unknown" {
+            CanonicalArch::parse(&host.host_architecture)
+                .canonical_id()
+                .to_string()
+        } else {
+            target_arch.canonical_id().to_string()
+        };
     let rec = InstalledToolRow {
         tool_id: tool.id.clone(),
         installed_version: prov_res.installed_version.clone(),
@@ -1093,10 +1341,10 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
             .clone()
             .or(tool.source.repository.clone()),
         install_state: "installed".to_string(),
-        update_state: if prov_res.installed_version.is_some() {
+        update_state: if version_verified {
             "up_to_date".to_string()
         } else {
-            "unpinned_verified".to_string()
+            "version_unverified".to_string()
         },
         project_associations: assocs,
         installed_edition: final_edition.clone(),
@@ -1114,16 +1362,14 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         container_base_distro: tool
             .platform_requirements
             .as_ref()
-            .and_then(|p| p.container_base_distro.clone())
-            .or_else(|| Some("debian".to_string())),
+            .and_then(|p| p.container_base_distro.clone()),
         image_id: prov_res
             .image_id
             .clone()
             .or_else(|| Some(prov_res.image_digest.clone())),
         manifest_digest: prov_res.manifest_digest.clone(),
         verified_version_output: prov_res.verified_version_output.clone(),
-        verification_status_json: prov_res
-            .verification_axes
+        verification_status_json: effective_axes
             .as_ref()
             .and_then(|ax| serde_json::to_string(ax).ok()),
         reconcile_needed: false,
@@ -1168,15 +1414,25 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         tx.commit().map_err(LibraryRegistryError::from)?;
     }
 
+    let latest_avail = status
+        .latest_available_version
+        .clone()
+        .or_else(|| prov_res.installed_version.clone());
+    let summary_update_available = match (
+        prov_res.installed_version.as_deref(),
+        latest_avail.as_deref(),
+    ) {
+        (Some(inst), Some(avail)) => compare_versions(inst, avail) == VersionComparison::Newer,
+        _ => false,
+    };
+
     Ok(ToolStatusSummary {
         tool_id: tool.id,
         name: tool.name,
         installed: true,
         installed_version: prov_res.installed_version.clone(),
-        latest_available_version: prov_res
-            .installed_version
-            .or(status.latest_available_version),
-        update_available: false,
+        latest_available_version: latest_avail,
+        update_available: summary_update_available,
         install_state: "installed".to_string(),
         container_image: prov_res.container_image,
         container_digest: Some(prov_res.image_digest),
@@ -1184,9 +1440,11 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         compatibility_reasons: Vec::new(),
         action,
         dependencies: status.dependencies,
-        verification_passed: prov_res.verification_passed,
+        verification_passed: prov_res.verification_passed && version_verified,
         installed_edition: final_edition,
         available_editions: tool.editions,
+        version_verification_status: effective_axes.as_ref().map(|a| a.version.clone()),
+        verification_axes: effective_axes,
         message: prov_res.notes,
     })
 }

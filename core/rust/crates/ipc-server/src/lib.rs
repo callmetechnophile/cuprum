@@ -2,7 +2,6 @@
 //! multi-event NDJSON progress streaming, Unix Domain Sockets (Linux/WSL2),
 //! and Windows Named Pipes (`\\.\pipe\cuprum-ipc`).
 
-use chrono::Utc;
 use colab_manager::ColabCapabilities;
 use container_manager::ContainerManager;
 use cuprum_core::{
@@ -14,6 +13,7 @@ use cuprum_core::{
     ExternalAdapterError, IncomingConflictInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
+use jiff::Timestamp;
 use result_manager::ExecutionProvenance;
 use scheduler_engine::{HybridWorkflowGraph, JobState};
 use serde::{Deserialize, Serialize};
@@ -1632,7 +1632,7 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 conflict_count,
                 sync_status: "completed".to_string(),
                 error_message: None,
-                recorded_at: Utc::now().to_rfc3339(),
+                recorded_at: Timestamp::now().to_string(),
             };
             match guard.record_drive_sync(audit.clone()) {
                 Ok(()) => {
@@ -4153,8 +4153,8 @@ mod tests {
             },
             registration: cuprum_core::admin_config::AdminRegistrationMeta {
                 completed: true,
-                created_at: Utc::now().to_rfc3339(),
-                last_updated: Utc::now().to_rfc3339(),
+                created_at: Timestamp::now().to_string(),
+                last_updated: Timestamp::now().to_string(),
             },
         };
         engine_val.save_admin_registration(sample_cfg).unwrap();

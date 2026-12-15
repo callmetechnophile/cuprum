@@ -1,5 +1,5 @@
-use chrono::{Duration, Utc};
 use container_manager::LocalImageInfo;
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::Connection;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -152,15 +152,15 @@ fn on_demand_install_reuses_matching_image_and_digest_without_building() {
         "sha256:fpga1",
     );
 
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
     let mut prov = MockProvisioner::new(vec![LocalImageInfo {
         image_name: "localhost/cuprum-fpga:latest".into(),
         digest: Some("sha256:fpga1".into()),
         size_bytes: Some(1024),
-        architecture: Some(HostTargetSpec::default().architecture),
+        architecture: Some(host.architecture.clone()),
         os: Some("linux".into()),
         ..Default::default()
     }]);
-    let host = HostTargetSpec::default();
 
     let status =
         inspect_tool_status(&conn, &catalog, None, &prov.local_images, &host, "yosys").unwrap();
@@ -193,8 +193,8 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
-    let host = HostTargetSpec::default();
-    let now = Utc::now();
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
+    let now = Timestamp::now();
 
     // 1. Never checked
     let rep_never = build_startup_update_report(&conn, &catalog, &host, now).unwrap();
@@ -207,8 +207,8 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
         &conn,
         &DiscoveryRunRecord {
             run_id: "r1".into(),
-            started_at: now.to_rfc3339(),
-            completed_at: Some(now.to_rfc3339()),
+            started_at: now.to_string(),
+            completed_at: Some(now.to_string()),
             trigger: "timer".into(),
             tools_checked: 3,
             updates_found: 0,
@@ -257,8 +257,8 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
                 last_modified: None,
                 update_available: false,
                 installation_changed: false,
-                checked_at: now.to_rfc3339(),
-                last_successful_check_at: Some(now.to_rfc3339()),
+                checked_at: now.to_string(),
+                last_successful_check_at: Some(now.to_string()),
                 message: None,
             },
         )
@@ -289,8 +289,8 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
             last_modified: None,
             update_available: true,
             installation_changed: false,
-            checked_at: now.to_rfc3339(),
-            last_successful_check_at: Some(now.to_rfc3339()),
+            checked_at: now.to_string(),
+            last_successful_check_at: Some(now.to_string()),
             message: None,
         },
     )
@@ -310,8 +310,8 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
             last_modified: None,
             update_available: true,
             installation_changed: false,
-            checked_at: now.to_rfc3339(),
-            last_successful_check_at: Some(now.to_rfc3339()),
+            checked_at: now.to_string(),
+            last_successful_check_at: Some(now.to_string()),
             message: None,
         },
     )
@@ -331,7 +331,7 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
             last_modified: None,
             update_available: false,
             installation_changed: false,
-            checked_at: now.to_rfc3339(),
+            checked_at: now.to_string(),
             last_successful_check_at: None,
             message: Some("timeout".into()),
         },
@@ -347,12 +347,12 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
         .contains("No tools have been modified."));
 
     // Host mismatch flags incompatible update (e.g. Debian armhf host when tools target amd64/arm64)
-    let arm_host = HostTargetSpec::new("debian-13-trixie", "armhf");
+    let arm_host = HostTargetSpec::simulated_capable("debian-13-trixie", "armhf");
     let rep_incompat = build_startup_update_report(&conn, &catalog, &arm_host, now).unwrap();
     assert!(rep_incompat.incompatible_updates >= 1);
 
     // Pretty Debian 13 OS-release name normalizes cleanly to debian-13-trixie
-    let pretty_host = HostTargetSpec::new("Debian GNU/Linux 13 (trixie)", "amd64");
+    let pretty_host = HostTargetSpec::simulated_capable("Debian GNU/Linux 13 (trixie)", "amd64");
     let compat = tool_library::assess_tool_compatibility(
         catalog.get_tool("yosys").unwrap(),
         &pretty_host,
@@ -362,7 +362,11 @@ fn startup_notifications_cover_all_states_and_user_defer_ignore_choices() {
     assert!(compat.compatible);
 
     // Defer yosys & ignore verilator
-    defer_tool_update(&conn, "yosys", &(now + Duration::days(3)).to_rfc3339()).unwrap();
+    let defer_until = now
+        .checked_add(SignedDuration::from_hours(72))
+        .unwrap()
+        .to_string();
+    defer_tool_update(&conn, "yosys", &defer_until).unwrap();
     ignore_tool_version(&conn, "verilator", "5.036").unwrap();
     let rep_muted = build_startup_update_report(&conn, &catalog, &host, now).unwrap();
     assert_eq!(rep_muted.updates_available, 0);
@@ -373,8 +377,8 @@ fn update_all_requires_confirmation_and_preserves_prior_on_partial_failure() {
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
-    let host = HostTargetSpec::default();
-    let now = Utc::now().to_rfc3339();
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
+    let now = Timestamp::now().to_string();
 
     seed_installed(
         &conn,
@@ -448,7 +452,8 @@ fn ovito_editions_require_selection_enforce_pro_license_and_preserve_on_upgrade(
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
-    let host = HostTargetSpec::default();
+    // Explicitly model an amd64 workstation with GUI + userns for edition workflow checks
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
     let mut prov = MockProvisioner::new(vec![]);
 
     let ovito = catalog.get_tool("ovito").unwrap();
@@ -467,7 +472,28 @@ fn ovito_editions_require_selection_enforce_pro_license_and_preserve_on_upgrade(
         .unwrap_or("")
         .contains("pip install"));
 
-    // Confirmed install without selecting edition must prompt / require edition choice
+    // 1. On an incompatible arm64 host, Stage 0 architecture check blocks fail-closed BEFORE edition prompts
+    let arm_host = HostTargetSpec::simulated_capable("debian-13-trixie", "arm64");
+    let err_sel_arm = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &arm_host,
+        "ovito",
+        Some("3.18.0"),
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_sel_arm,
+        InstallationError::Incompatible { .. }
+    ));
+
+    // On a compatible amd64 host, missing edition selection returns EditionSelectionRequired
     let err_sel = install_tool_with_options(
         &conn,
         &catalog,
@@ -487,8 +513,55 @@ fn ovito_editions_require_selection_enforce_pro_license_and_preserve_on_upgrade(
         InstallationError::EditionSelectionRequired { .. }
     ));
 
-    // Selecting Pro without license must block & surface official OVITO sales/FAQ links
-    let err_lic = install_tool_with_options(
+    // Selecting Basic on arm64 still enforces architecture compatibility!
+    let err_arm_compat = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &arm_host,
+        "ovito",
+        Some("3.18.0"),
+        true,
+        None,
+        Some("basic"),
+        false,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_arm_compat,
+        InstallationError::Incompatible { .. }
+    ));
+
+    // 2. Basic selected without license succeeds
+    let installed_basic = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        "ovito",
+        Some("3.17.2"),
+        true,
+        None,
+        Some("basic"),
+        false,
+    )
+    .unwrap();
+    assert_eq!(installed_basic.installed_edition.as_deref(), Some("basic"));
+
+    // 3. Re-invoking confirmed install without explicit edition when already installed requires explicit choice rather than silently switching
+    let err_implicit_reinstall = install_tool_with_options(
+        &conn, &catalog, None, &mut prov, &host, "ovito", None, true, None, None, false,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_implicit_reinstall,
+        InstallationError::EditionSelectionRequired { .. }
+    ));
+
+    // 4. Switching Basic -> Pro without license returns LicenseRequired and preserves Basic
+    let err_switch_lic = install_tool_with_options(
         &conn,
         &catalog,
         None,
@@ -502,7 +575,7 @@ fn ovito_editions_require_selection_enforce_pro_license_and_preserve_on_upgrade(
         false,
     )
     .unwrap_err();
-    match err_lic {
+    match err_switch_lic {
         InstallationError::LicenseRequired {
             sales_url, faq_url, ..
         } => {
@@ -511,8 +584,37 @@ fn ovito_editions_require_selection_enforce_pro_license_and_preserve_on_upgrade(
         }
         other => panic!("Expected LicenseRequired, got {other:?}"),
     }
+    assert_eq!(
+        get_installed_tool(&conn, "ovito")
+            .unwrap()
+            .unwrap()
+            .installed_edition
+            .as_deref(),
+        Some("basic")
+    );
 
-    // Installing OVITO Pro with valid license records installed_edition = "pro"
+    // 5. Failed edition switch Basic -> Pro (with license) preserves prior Basic version, image & edition!
+    prov.fail_tools.insert("ovito".into());
+    let err_failed_switch = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        "ovito",
+        Some("3.18.0"),
+        true,
+        None,
+        Some("pro"),
+        true,
+    );
+    assert!(err_failed_switch.is_err());
+    let preserved_basic = get_installed_tool(&conn, "ovito").unwrap().unwrap();
+    assert_eq!(preserved_basic.installed_version.as_deref(), Some("3.17.2"));
+    assert_eq!(preserved_basic.installed_edition.as_deref(), Some("basic"));
+    prov.fail_tools.remove("ovito");
+
+    // 6. Successful licensed Basic -> Pro switch records "pro"
     let installed_pro = install_tool_with_options(
         &conn,
         &catalog,
@@ -529,8 +631,8 @@ fn ovito_editions_require_selection_enforce_pro_license_and_preserve_on_upgrade(
     .unwrap();
     assert_eq!(installed_pro.installed_edition.as_deref(), Some("pro"));
 
-    // Simulate upstream update discovery -> batch update preserves Pro edition & license activation!
-    let now = Utc::now().to_rfc3339();
+    // 7. Existing Pro upgrade via batch update preserves Pro edition & license activation!
+    let now = Timestamp::now().to_string();
     save_check_outcome(
         &conn,
         &ReleaseCheckOutcome {
@@ -565,8 +667,8 @@ fn update_all_orders_dependencies_respects_defer_and_skips_proprietary_saleae() 
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
-    let host = HostTargetSpec::default();
-    let now = Utc::now();
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
+    let now = Timestamp::now();
 
     // Seed openocd (depends on usbutils / libusb / gdb? Wait: cocotb depends on iverilog/python, verilator, yosys)
     // Use python -> numpy -> scipy dependency chain or clang -> lld, and deferred git, plus proprietary saleae_logic
@@ -620,15 +722,22 @@ fn update_all_orders_dependencies_respects_defer_and_skips_proprietary_saleae() 
                 last_modified: None,
                 update_available: true,
                 installation_changed: false,
-                checked_at: now.to_rfc3339(),
-                last_successful_check_at: Some(now.to_rfc3339()),
+                checked_at: now.to_string(),
+                last_successful_check_at: Some(now.to_string()),
                 message: None,
             },
         )
         .unwrap();
     }
 
-    defer_tool_update(&conn, "yosys", &(now + Duration::days(7)).to_rfc3339()).unwrap();
+    defer_tool_update(
+        &conn,
+        "yosys",
+        &now.checked_add(SignedDuration::from_hours(24 * 7))
+            .unwrap()
+            .to_string(),
+    )
+    .unwrap();
 
     let mut prov = MockProvisioner::new(vec![]);
     let rep = execute_update_all(&conn, &catalog, None, &mut prov, &host, &[], None, true).unwrap();
@@ -652,7 +761,7 @@ fn stage0_blocks_arm64_amd64_only_tools_allows_noarch_and_rejects_cross_arch_reu
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
-    let arm_host = HostTargetSpec::new("debian-13-trixie", "arm64");
+    let arm_host = HostTargetSpec::simulated_capable("debian-13-trixie", "arm64");
 
     // 1. amd64-only tool (`ovito`) is blocked fail-closed on arm64
     let mut prov = MockProvisioner::new(vec![]);
@@ -703,7 +812,7 @@ fn stage0_blocks_arm64_amd64_only_tools_allows_noarch_and_rejects_cross_arch_reu
         .any(|r| r.contains("Cannot reuse local image")));
 
     // 4. Verified native install persists v8 SQLite architecture columns
-    let amd_host = HostTargetSpec::new("debian-13-trixie", "amd64");
+    let amd_host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
     let mut prov_amd = MockProvisioner::new(vec![]);
     let installed = install_tool_on_demand(
         &conn,
@@ -794,8 +903,8 @@ fn stage0_batch_update_skips_mismatched_arch_row_without_halting_eligible_tools(
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
-    let now = Utc::now();
-    let host = HostTargetSpec::new("debian-13-trixie", "amd64");
+    let now = Timestamp::now();
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
 
     // Seed compatible amd64 python and mismatched arm64 yosys row
     seed_installed(
@@ -818,7 +927,7 @@ fn stage0_batch_update_skips_mismatched_arch_row_without_halting_eligible_tools(
             install_state: "installed".into(),
             update_state: "up_to_date".into(),
             project_associations: Vec::new(),
-            verified_at: Some(now.to_rfc3339()),
+            verified_at: Some(now.to_string()),
             installed_edition: None,
             host_architecture: Some("arm64".into()),
             execution_architecture: Some("arm64".into()),
@@ -852,8 +961,8 @@ fn stage0_batch_update_skips_mismatched_arch_row_without_halting_eligible_tools(
                 last_modified: None,
                 update_available: true,
                 installation_changed: false,
-                checked_at: now.to_rfc3339(),
-                last_successful_check_at: Some(now.to_rfc3339()),
+                checked_at: now.to_string(),
+                last_successful_check_at: Some(now.to_string()),
                 message: None,
             },
         )
@@ -889,7 +998,7 @@ fn non_debian_hosts_and_musl_libc_constraints_follow_stage0_01_rules() {
         "Rocky Linux 9.5",
         "openSUSE Tumbleweed",
     ] {
-        let host = HostTargetSpec::new(release, "amd64");
+        let host = HostTargetSpec::simulated_capable(release, "amd64");
         let compat = assess_tool_compatibility(yosys, &host, None, None);
         assert!(
             compat.compatible,
@@ -912,7 +1021,7 @@ fn non_debian_hosts_and_musl_libc_constraints_follow_stage0_01_rules() {
     assert!(assess_host_binary_libc_compatibility("musl", "musl").is_ok());
 
     // Host without user_namespaces fails tool requiring user_namespaces
-    let mut no_userns = HostTargetSpec::new("Fedora Linux 41", "amd64");
+    let mut no_userns = HostTargetSpec::simulated_capable("Fedora Linux 41", "amd64");
     no_userns.user_namespaces_supported = false;
     let mut tool_with_caps = yosys.clone();
     tool_with_caps.platform_requirements = Some(CatalogPlatformRequirements {
@@ -951,21 +1060,21 @@ fn p0_rejects_substring_image_reuse_synthetic_digests_and_stale_updates() {
         "localhost/cuprum-fpga:latest",
         "local-built",
     );
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
     let imgs = vec![LocalImageInfo {
         image_name: "localhost/cuprum-fpga-sibling:latest".into(),
         digest: Some("local-built".into()),
         size_bytes: Some(1024),
-        architecture: Some(HostTargetSpec::default().architecture),
+        architecture: Some(host.architecture.clone()),
         os: Some("linux".into()),
         ..Default::default()
     }];
-    let host = HostTargetSpec::default();
     let status = inspect_tool_status(&conn, &catalog, None, &imgs, &host, "yosys").unwrap();
     assert_eq!(status.action, InstallAction::InstallRequired);
     assert!(!status.verification_passed);
 
     // Same version must NOT report single-tool update candidate
-    let now_ts = Utc::now().to_rfc3339();
+    let now_ts = Timestamp::now().to_string();
     save_check_outcome(
         &conn,
         &ReleaseCheckOutcome {
@@ -1040,7 +1149,7 @@ fn p0_serializes_concurrent_tool_ops_and_preserves_prior_on_version_mismatch() {
     );
     let mut failing_prov = MockProvisioner::new(vec![]);
     failing_prov.fail_tools.insert("yosys".to_string());
-    let host = HostTargetSpec::default();
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
     let err = install_tool_on_demand(
         &conn,
         &catalog,
@@ -1063,4 +1172,594 @@ fn p0_serializes_concurrent_tool_ops_and_preserves_prior_on_version_mismatch() {
     let hist = list_update_history(&conn, 10).unwrap();
     assert_eq!(hist[0].tool_id, "yosys");
     assert_eq!(hist[0].status, "failed_preserved_prior");
+}
+
+#[test]
+fn p0_b_eliminates_fabricated_linux_defaults_across_distros_and_unprobed_hosts() {
+    use environment_engine::{
+        default_tier1_tested_matrix, evaluate_architecture_probe, evaluate_linux_platform,
+        InitSystemKind, KernelCapabilities, LibcInfo, RawArchitectureProbe, RawLinuxPlatformProbe,
+    };
+    use tool_library::assess_tool_compatibility;
+
+    let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let yosys = catalog.get_tool("yosys").unwrap();
+
+    // 1. Unprobed Default MUST NOT fabricate Debian/APT/systemd/Tier-1 or true capabilities
+    let def = HostTargetSpec::default();
+    assert_eq!(def.distro_id, "unknown");
+    assert_eq!(def.distro_family, "unknown");
+    assert_eq!(def.debian_release, "unknown");
+    assert_eq!(def.libc_kind, "unknown");
+    assert_eq!(def.package_manager, "unknown");
+    assert_eq!(def.init_system, "unknown");
+    assert_eq!(def.architecture, "unknown");
+    assert_eq!(def.support_tier, "tier3_unsupported_or_blocked");
+    assert!(!def.user_namespaces_supported);
+    assert!(!def.overlayfs_or_fuse_supported);
+    assert!(!def.cgroups_v2_available);
+    assert!(!def.network_namespace_supported);
+    assert!(!def.gpu_present);
+    assert!(!def.gui_display_available);
+    assert!(!def.usb_bus_present);
+    let def_compat = assess_tool_compatibility(yosys, &def, None, None);
+    assert!(!def_compat.compatible);
+    assert!(!def_compat.eligible_for_automated_update);
+
+    // 2. Serde deserialization of partial JSON MUST default to unknown / false / Tier 3
+    let partial: HostTargetSpec = serde_json::from_str("{}").unwrap();
+    assert_eq!(partial.distro_id, "unknown");
+    assert_eq!(partial.package_manager, "unknown");
+    assert_eq!(partial.support_tier, "tier3_unsupported_or_blocked");
+    assert!(!partial.user_namespaces_supported);
+
+    // 3. Unrecognized distro MUST stay unknown & Tier 3 (never falls back to debian/apt)
+    let unknown_host = HostTargetSpec::new("Exherbo Custom Rolling", "amd64");
+    assert_eq!(unknown_host.distro_id, "unknown");
+    assert_eq!(unknown_host.package_manager, "unknown");
+    assert_eq!(unknown_host.support_tier, "tier3_unsupported_or_blocked");
+    assert!(!unknown_host.user_namespaces_supported);
+    assert!(!assess_tool_compatibility(yosys, &unknown_host, None, None).compatible);
+
+    // 4. ArchitectureReport with unknown/linux-unavailable OS MUST NOT turn into debian-13-trixie
+    let win_no_wsl_arch = evaluate_architecture_probe(
+        &RawArchitectureProbe {
+            host_os: "windows".into(),
+            host_arch: "x86_64".into(),
+            host_process_arch: "x86_64".into(),
+            host_detection_method: "windows_api".into(),
+            exec_os: "linux-unavailable".into(),
+            exec_release: None,
+            exec_kernel_arch: None,
+            exec_dpkg_arch: None,
+            exec_long_bit: None,
+            exec_process_arch: None,
+            exec_abi: "unknown".into(),
+            cpu_capabilities: vec![],
+            compiler_target_triple: None,
+            container_runtime: Some("podman".into()),
+            container_builder: None,
+            container_host_arch: None,
+            container_target_arch: None,
+            container_emulation_enabled: false,
+        },
+        false,
+    );
+    let from_arch = HostTargetSpec::from_architecture_report(&win_no_wsl_arch);
+    assert_eq!(from_arch.distro_id, "unknown");
+    assert_eq!(from_arch.debian_release, "unknown");
+    assert_eq!(from_arch.host_os, "windows");
+    assert_eq!(from_arch.host_architecture, "amd64");
+    assert_eq!(from_arch.execution_environment, "windows_host_without_wsl2");
+    assert_eq!(from_arch.support_tier, "tier3_unsupported_or_blocked");
+    assert!(!assess_tool_compatibility(yosys, &from_arch, None, None).compatible);
+
+    // 5. Real probe evaluation matrix across distros, WSL2, Windows-without-WSL2, unknown arch, and missing kernel caps
+    let full_kernel = KernelCapabilities {
+        kernel_name: "Linux".into(),
+        user_namespaces_enabled: Some(true),
+        mount_namespace_supported: Some(true),
+        pid_namespace_supported: Some(true),
+        ipc_namespace_supported: Some(true),
+        uid_gid_mapping_ok: true,
+        subuid_configured: true,
+        subgid_configured: true,
+        cgroup_version: Some("v2".into()),
+        cgroup_controllers: vec!["cpu".into(), "memory".into()],
+        cgroup_delegation_ok: true,
+        seccomp_supported: Some(true),
+        seccomp_mode: Some(2),
+        netns_supported: Some(true),
+        overlayfs_supported: Some(true),
+        fuse_overlayfs_available: true,
+        dev_fuse_accessible: true,
+        storage_fs_type: Some("ext4".into()),
+        storage_fs_compatible: true,
+        lsm_mode: Some("none".into()),
+        podman_available: true,
+        buildah_available: true,
+        skopeo_available: true,
+        rootless_podman_ok: true,
+        buildah_functional_ok: true,
+        gpu_present: false,
+        gui_display_available: false,
+        usb_bus_present: false,
+        ..Default::default()
+    };
+
+    let matrix_cases = [
+        (
+            "debian",
+            "ID=debian\nVERSION_ID=\"13\"\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"",
+            "apt-get",
+            "glibc",
+            false,
+            "tier1_tested",
+        ),
+        (
+            "ubuntu",
+            "ID=ubuntu\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04 LTS\"",
+            "apt-get",
+            "glibc",
+            false,
+            "tier2_capability_compatible",
+        ),
+        (
+            "fedora",
+            "ID=fedora\nVERSION_ID=\"41\"\nPRETTY_NAME=\"Fedora Linux 41\"",
+            "dnf",
+            "glibc",
+            false,
+            "tier2_capability_compatible",
+        ),
+        (
+            "rocky",
+            "ID=rocky\nVERSION_ID=\"9.5\"\nPRETTY_NAME=\"Rocky Linux 9.5\"",
+            "dnf",
+            "glibc",
+            false,
+            "tier2_capability_compatible",
+        ),
+        (
+            "arch",
+            "ID=arch\nPRETTY_NAME=\"Arch Linux\"",
+            "pacman",
+            "glibc",
+            false,
+            "tier2_capability_compatible",
+        ),
+        (
+            "opensuse-leap",
+            "ID=opensuse-leap\nVERSION_ID=\"15.6\"\nPRETTY_NAME=\"openSUSE Leap 15.6\"",
+            "zypper",
+            "glibc",
+            false,
+            "tier2_capability_compatible",
+        ),
+        (
+            "alpine",
+            "ID=alpine\nVERSION_ID=\"3.21\"\nPRETTY_NAME=\"Alpine Linux v3.21\"",
+            "apk",
+            "musl",
+            false,
+            "tier2_capability_compatible",
+        ),
+        (
+            "gentoo",
+            "ID=gentoo\nPRETTY_NAME=\"Gentoo Linux\"",
+            "emerge",
+            "glibc",
+            false,
+            "tier2_capability_compatible",
+        ),
+        (
+            "debian",
+            "ID=debian\nVERSION_ID=\"13\"\nPRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"",
+            "apt-get",
+            "glibc",
+            true,
+            "tier1_tested",
+        ),
+    ];
+
+    for (expected_id, os_rel, pkg_bin, libc_kind, is_wsl, expected_tier) in matrix_cases {
+        let plat = evaluate_linux_platform(&RawLinuxPlatformProbe {
+            host_kind: if is_wsl {
+                "wsl2_linux".into()
+            } else {
+                "native_linux".into()
+            },
+            is_wsl2: is_wsl,
+            wsl_distro_name: is_wsl.then(|| "Debian".into()),
+            os_release_raw: os_rel.into(),
+            android_or_chromeos_marker: None,
+            machine_arch: "x86_64".into(),
+            package_arch: Some("amd64".into()),
+            cpu_capabilities: vec!["avx2".into()],
+            available_package_bins: vec![pkg_bin.into()],
+            libc: LibcInfo {
+                kind: libc_kind.into(),
+                version: Some("2.41".into()),
+                detection_method: "probe".into(),
+            },
+            init_system: if expected_id == "alpine" {
+                InitSystemKind::OpenRc
+            } else {
+                InitSystemKind::Systemd
+            },
+            kernel: full_kernel.clone(),
+            tier1_tested_matrix: default_tier1_tested_matrix(),
+        });
+        let arch = evaluate_architecture_probe(
+            &RawArchitectureProbe {
+                host_os: if is_wsl {
+                    "windows".into()
+                } else {
+                    "linux".into()
+                },
+                host_arch: "x86_64".into(),
+                host_process_arch: "x86_64".into(),
+                host_detection_method: "uname".into(),
+                exec_os: expected_id.into(),
+                exec_release: Some("13".into()),
+                exec_kernel_arch: Some("x86_64".into()),
+                exec_dpkg_arch: Some("amd64".into()),
+                exec_long_bit: Some(64),
+                exec_process_arch: Some("x86_64".into()),
+                exec_abi: "gnu".into(),
+                cpu_capabilities: vec!["avx2".into()],
+                compiler_target_triple: Some("x86_64-unknown-linux-gnu".into()),
+                container_runtime: Some("podman".into()),
+                container_builder: Some("buildah".into()),
+                container_host_arch: Some("amd64".into()),
+                container_target_arch: Some("amd64".into()),
+                container_emulation_enabled: false,
+            },
+            false,
+        );
+        let spec = HostTargetSpec::from_platform_reports(&arch, &plat);
+        assert_eq!(spec.distro_id, expected_id);
+        assert_eq!(spec.support_tier, expected_tier);
+        assert_eq!(
+            spec.execution_environment,
+            if is_wsl { "wsl2_linux" } else { "native_linux" }
+        );
+        assert!(assess_tool_compatibility(yosys, &spec, None, None).compatible);
+    }
+
+    // Unknown distro with empty os-release from platform report stays "unknown" (never "debian")
+    let empty_plat = evaluate_linux_platform(&RawLinuxPlatformProbe {
+        host_kind: "native_linux".into(),
+        is_wsl2: false,
+        wsl_distro_name: None,
+        os_release_raw: String::new(),
+        android_or_chromeos_marker: None,
+        machine_arch: "riscv64".into(),
+        package_arch: None,
+        cpu_capabilities: vec![],
+        available_package_bins: vec![],
+        libc: LibcInfo {
+            kind: "unknown".into(),
+            version: None,
+            detection_method: "none".into(),
+        },
+        init_system: InitSystemKind::Unknown,
+        kernel: KernelCapabilities::default(),
+        tier1_tested_matrix: default_tier1_tested_matrix(),
+    });
+    let empty_spec = HostTargetSpec::from_platform_reports(&win_no_wsl_arch, &empty_plat);
+    assert_eq!(empty_spec.distro_id, "unknown");
+    assert_eq!(empty_spec.support_tier, "tier3_unsupported_or_blocked");
+    assert!(!empty_spec.user_namespaces_supported);
+
+    // Missing kernel capabilities on otherwise valid Debian 13 downgrades to Tier 3 and fails tool compatibility
+    let mut missing_caps = full_kernel;
+    missing_caps.user_namespaces_enabled = Some(false);
+    let blocked_plat = evaluate_linux_platform(&RawLinuxPlatformProbe {
+        host_kind: "native_linux".into(),
+        is_wsl2: false,
+        wsl_distro_name: None,
+        os_release_raw: "ID=debian\nVERSION_ID=\"13\"".into(),
+        android_or_chromeos_marker: None,
+        machine_arch: "x86_64".into(),
+        package_arch: Some("amd64".into()),
+        cpu_capabilities: vec![],
+        available_package_bins: vec!["apt-get".into()],
+        libc: LibcInfo {
+            kind: "glibc".into(),
+            version: Some("2.41".into()),
+            detection_method: "ldd".into(),
+        },
+        init_system: InitSystemKind::Systemd,
+        kernel: missing_caps,
+        tier1_tested_matrix: default_tier1_tested_matrix(),
+    });
+    let blocked_arch = evaluate_architecture_probe(
+        &RawArchitectureProbe {
+            host_os: "linux".into(),
+            host_arch: "x86_64".into(),
+            host_process_arch: "x86_64".into(),
+            host_detection_method: "uname".into(),
+            exec_os: "debian".into(),
+            exec_release: Some("13".into()),
+            exec_kernel_arch: Some("x86_64".into()),
+            exec_dpkg_arch: Some("amd64".into()),
+            exec_long_bit: Some(64),
+            exec_process_arch: Some("x86_64".into()),
+            exec_abi: "gnu".into(),
+            cpu_capabilities: vec![],
+            compiler_target_triple: Some("x86_64-unknown-linux-gnu".into()),
+            container_runtime: Some("podman".into()),
+            container_builder: Some("buildah".into()),
+            container_host_arch: Some("amd64".into()),
+            container_target_arch: Some("amd64".into()),
+            container_emulation_enabled: false,
+        },
+        false,
+    );
+    let blocked_spec = HostTargetSpec::from_platform_reports(&blocked_arch, &blocked_plat);
+    assert_eq!(blocked_spec.support_tier, "tier3_unsupported_or_blocked");
+    assert!(!blocked_spec.user_namespaces_supported);
+    assert!(!assess_tool_compatibility(yosys, &blocked_spec, None, None).compatible);
+}
+
+struct ProbeOutputProvisioner {
+    raw_output: Option<String>,
+    local_images: Vec<LocalImageInfo>,
+}
+
+impl ToolProvisioner for ProbeOutputProvisioner {
+    fn list_local_images(&mut self) -> Vec<LocalImageInfo> {
+        self.local_images.clone()
+    }
+
+    fn build_and_verify_tool(
+        &mut self,
+        tool: &CatalogToolRecord,
+        target_version: Option<&str>,
+    ) -> Result<ProvisionResult, InstallationError> {
+        let eval = tool_library::evaluate_probe_version_outcome(
+            tool,
+            tool.verification_command.as_deref(),
+            self.raw_output.as_deref(),
+            0,
+            target_version,
+        )?;
+        let img = format!(
+            "{}:latest",
+            tool.installation
+                .container_image
+                .as_deref()
+                .unwrap_or("localhost/cuprum-fpga")
+        );
+        Ok(ProvisionResult {
+            installed_version: eval.installed_version,
+            container_image: img,
+            image_digest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+                .into(),
+            image_id: Some(
+                "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".into(),
+            ),
+            manifest_digest: None,
+            image_architecture: Some("amd64".into()),
+            verification_passed: true,
+            verified_version_output: self.raw_output.clone(),
+            verification_axes: Some(tool_library::VerificationAxes {
+                source: tool.verification_status.clone(),
+                install: eval.install_axis,
+                version: eval.version_axis,
+                runtime: eval.runtime_axis,
+                architecture: "architecture_verified".into(),
+                hardware: "hardware_not_tested".into(),
+                license: "open_or_confirmed".into(),
+                probe_command: tool.verification_command.clone(),
+                probe_exit_code: Some(0),
+                probe_output_excerpt: eval.excerpt,
+            }),
+            notes: "probe output provisioner".into(),
+        })
+    }
+}
+
+#[test]
+fn p0_c_enforces_measured_version_verification_and_persists_full_axes() {
+    use tool_library::{
+        evaluate_probe_version_outcome, extract_version_from_tool_probe, list_available_updates,
+        VerificationAxes,
+    };
+
+    let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let yosys = catalog.get_tool("yosys").unwrap();
+    let mut ngspice = catalog.get_tool("ngspice").unwrap().clone();
+
+    // 1. Matching measured version
+    let ok_match = evaluate_probe_version_outcome(
+        yosys,
+        Some("yosys -V"),
+        Some("Yosys 0.52 (git sha1 abc123)\n"),
+        0,
+        Some("0.52"),
+    )
+    .unwrap();
+    assert_eq!(ok_match.installed_version.as_deref(), Some("0.52"));
+    assert_eq!(ok_match.version_axis, "version_verified");
+    assert_eq!(ok_match.install_axis, "installation_verified");
+    assert_eq!(ok_match.runtime_axis, "runtime_verified");
+
+    // 2. Older measured version when requested newer fails closed
+    let err_older = evaluate_probe_version_outcome(
+        yosys,
+        Some("yosys -V"),
+        Some("Yosys 0.50\n"),
+        0,
+        Some("0.52"),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_older,
+        InstallationError::VerificationFailed { .. }
+    ));
+
+    // 3. Newer measured version when requested older fails closed; unpinned records actual measured
+    let err_newer = evaluate_probe_version_outcome(
+        yosys,
+        Some("yosys -V"),
+        Some("Yosys 0.55\n"),
+        0,
+        Some("0.52"),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_newer,
+        InstallationError::VerificationFailed { .. }
+    ));
+    let unpinned_newer =
+        evaluate_probe_version_outcome(yosys, Some("yosys -V"), Some("Yosys 0.55\n"), 0, None)
+            .unwrap();
+    assert_eq!(unpinned_newer.installed_version.as_deref(), Some("0.55"));
+    assert_eq!(unpinned_newer.version_axis, "version_verified");
+
+    // 4. Empty/missing output on unpinned stays None / version_unverified (never catalog fallback); fails on pinned
+    let unpinned_empty =
+        evaluate_probe_version_outcome(yosys, Some("yosys -V"), Some(""), 0, None).unwrap();
+    assert_eq!(unpinned_empty.installed_version, None);
+    assert_eq!(unpinned_empty.version_axis, "version_unverified");
+    assert_eq!(unpinned_empty.update_state, "version_unverified");
+    let pinned_empty =
+        evaluate_probe_version_outcome(yosys, Some("yosys -V"), Some(""), 0, Some("0.52"))
+            .unwrap_err();
+    assert!(matches!(
+        pinned_empty,
+        InstallationError::VerificationFailed { .. }
+    ));
+
+    // 5. Malformed / unparseable banner without version token never falls back to requested or catalog
+    let unpinned_malformed = evaluate_probe_version_outcome(
+        yosys,
+        Some("yosys -V"),
+        Some("Installation ready — banner stripped"),
+        0,
+        None,
+    )
+    .unwrap();
+    assert_eq!(unpinned_malformed.installed_version, None);
+    assert_eq!(unpinned_malformed.version_axis, "version_unverified");
+    let pinned_malformed = evaluate_probe_version_outcome(
+        yosys,
+        Some("yosys -V"),
+        Some("Installation ready — banner stripped"),
+        0,
+        Some("0.52"),
+    )
+    .unwrap_err();
+    assert!(matches!(
+        pinned_malformed,
+        InstallationError::VerificationFailed { .. }
+    ));
+
+    // 6. Non-zero exit code fails closed even if stdout mentions a version
+    let err_exit = evaluate_probe_version_outcome(
+        yosys,
+        Some("yosys -V"),
+        Some("Yosys 0.52\nsegfault"),
+        139,
+        None,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        err_exit,
+        InstallationError::VerificationFailed { .. }
+    ));
+
+    // 7. Tool-specific version extraction rule handles single-token version banners cleanly
+    assert_eq!(
+        extract_version_from_tool_probe(&ngspice, "****** ngspice-43 : Circuit Simulator"),
+        None
+    );
+    ngspice.version.version_extraction_rule = Some("prefix:ngspice-".into());
+    assert_eq!(
+        extract_version_from_tool_probe(&ngspice, "****** ngspice-43 : Circuit Simulator"),
+        Some("43".into())
+    );
+
+    // 8. End-to-end DB persistence:
+    //    (a) Unpinned install where live binary prints "0.50" while catalog has "0.52" persists "0.50" + update_available=true
+    let conn = Connection::open_in_memory().unwrap();
+    ensure_library_schema(&conn).unwrap();
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
+    let mut prov_old_live = ProbeOutputProvisioner {
+        raw_output: Some("Yosys 0.50 (debian-apt)".into()),
+        local_images: vec![],
+    };
+    let summary_diff = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov_old_live,
+        &host,
+        "yosys",
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    assert_eq!(summary_diff.installed_version.as_deref(), Some("0.50"));
+    assert_eq!(
+        summary_diff.version_verification_status.as_deref(),
+        Some("version_verified")
+    );
+    assert!(summary_diff.verification_passed);
+    let stored = get_installed_tool(&conn, "yosys").unwrap().unwrap();
+    assert_eq!(stored.installed_version.as_deref(), Some("0.50"));
+    assert_eq!(stored.approved_version.as_deref(), Some("0.50"));
+    assert_eq!(
+        stored.verified_version_output.as_deref(),
+        Some("Yosys 0.50 (debian-apt)")
+    );
+    let ax: VerificationAxes =
+        serde_json::from_str(stored.verification_status_json.as_deref().unwrap()).unwrap();
+    assert_eq!(ax.install, "installation_verified");
+    assert_eq!(ax.runtime, "runtime_verified");
+    assert_eq!(ax.version, "version_verified");
+
+    //    (b) Unpinned install with unparseable output stores installed_version=None + version_unverified, excluded from automated batch updates
+    let mut prov_unparsed = ProbeOutputProvisioner {
+        raw_output: Some("verilator binary invoked ok".into()),
+        local_images: vec![],
+    };
+    let summary_unverified = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov_unparsed,
+        &host,
+        "verilator",
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    assert_eq!(summary_unverified.installed_version, None);
+    assert!(!summary_unverified.verification_passed);
+    assert_eq!(
+        summary_unverified.version_verification_status.as_deref(),
+        Some("version_unverified")
+    );
+    let stored_unv = get_installed_tool(&conn, "verilator").unwrap().unwrap();
+    assert_eq!(stored_unv.installed_version, None);
+    assert_eq!(stored_unv.update_state, "version_unverified");
+
+    let plan = list_available_updates(&conn, &catalog, None, &host, &[]).unwrap();
+    assert!(plan
+        .excluded_or_ineligible
+        .iter()
+        .any(|c| c.tool_id == "verilator" && !c.eligible));
+    assert!(!plan
+        .eligible_updates
+        .iter()
+        .any(|c| c.tool_id == "verilator"));
 }

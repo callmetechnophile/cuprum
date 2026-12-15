@@ -9,7 +9,7 @@ name = "cuprumd"
 path = "src/main.rs"
 
 [dependencies]
-chrono.workspace = true
+jiff.workspace = true
 colab-manager = { path = "../colab-manager" }
 container-manager = { path = "../container-manager" }
 cuprum-core = { path = "../cuprum-core" }

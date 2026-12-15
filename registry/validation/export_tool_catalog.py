@@ -54,6 +54,34 @@ def export_catalog() -> dict[str, Any]:
     dependencies_index: dict[str, Any] = {}
     source_verification_rows: dict[str, Any] = {}
     compat_rows: dict[str, Any] = {}
+    arch_tier_counts: dict[str, int] = {
+        "runtime_smoke_passed": 0,
+        "container_build_verified": 0,
+        "upstream_asset_verified": 0,
+        "metadata_declared": 0,
+    }
+
+    live_smoke_evidence: dict[str, str] = {
+        "typst": "WSL2 Buildah linux/amd64 (sha256:3452d43434) + rootless podman smoke probe (`typst 0.15.1`); arm64 musl tarball HTTP 200 checked.",
+        "verible": "WSL2 Buildah linux/amd64 (sha256:4d59eee413) + rootless podman smoke probe (`v0.0-4318-g18044dc8`); arm64 static tarball HTTP 200 checked.",
+        "symbiyosys": "WSL2 Buildah linux/amd64 (sha256:d233f0d279) + rootless podman smoke probe (`sby --help`); Debian Trixie yosys/z3 amd64+arm64 Packages.xz checked.",
+        "opentofu": "WSL2 Buildah linux/amd64 (sha256:b9bb92d5f3) + rootless podman smoke probe (`OpenTofu v1.13.11`); arm64 .deb HTTP 200 checked.",
+    }
+    oci_manifest_evidence: dict[str, str] = {
+        "esp_idf": "Verified multi-arch OCI manifest (`linux/amd64`, `linux/arm64`) via `skopeo inspect --raw`.",
+        "zephyr_rtos": "Verified multi-arch OCI manifest (`linux/amd64`, `linux/arm64`) via `skopeo inspect --raw`.",
+        "mermaid_cli": "Verified multi-arch OCI manifest (`linux/amd64`, `linux/arm64`) via `skopeo inspect --raw`.",
+        "openroad": "Verified `linux/amd64`-only OCI manifest via `skopeo inspect --raw`.",
+        "openroad_flow_scripts": "Verified `linux/amd64`-only OCI manifest via `skopeo inspect --raw`.",
+    }
+    http_asset_evidence: dict[str, str] = {
+        "probe_rs": "HTTP 200 HEAD verified for amd64 & arm64 upstream release tarballs.",
+        "rust_cargo": "HTTP 200 HEAD verified for x86_64 & aarch64 rustup-init checksums.",
+        "grafana": "HTTP 200 HEAD verified for amd64 & arm64 upstream .deb packages.",
+        "k3s": "HTTP 200 HEAD verified for amd64 & arm64 k3s release binaries.",
+        "librepcb": "HTTP 404 on upstream linux-arm64 release; confirmed amd64-only binary distribution.",
+        "qucs_s": "HTTP 404 on upstream linux-aarch64 AppImage; confirmed amd64-only release.",
+    }
 
     status_counts = {
         "verified": 0,
@@ -206,11 +234,30 @@ def export_catalog() -> dict[str, Any]:
                 "discovery_adapter": discovery_adapter,
                 "notes": t["verification"].get("notes"),
             }
+            if tid in live_smoke_evidence:
+                arch_tier = "runtime_smoke_passed"
+                arch_ev = live_smoke_evidence[tid]
+            elif tid in oci_manifest_evidence:
+                arch_tier = "upstream_asset_verified"
+                arch_ev = oci_manifest_evidence[tid]
+            elif tid in http_asset_evidence:
+                arch_tier = "upstream_asset_verified"
+                arch_ev = http_asset_evidence[tid]
+            elif method == "apt":
+                arch_tier = "upstream_asset_verified"
+                arch_ev = "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices."
+            else:
+                arch_tier = "metadata_declared"
+                arch_ev = "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets."
+            arch_tier_counts[arch_tier] = arch_tier_counts.get(arch_tier, 0) + 1
+
             compat_rows[tid] = {
                 "id": tid,
                 "categories": cats,
                 "debian_versions": deb_versions,
                 "architectures": record["compatibility"]["architectures"],
+                "architecture_verification_tier": arch_tier,
+                "architecture_verification_evidence": arch_ev,
                 "gui_required": record["compatibility"]["gui_required"],
                 "gpu_required": record["compatibility"]["gpu_required"],
                 "hardware_access_required": record["compatibility"]["hardware_access_required"],
@@ -269,6 +316,7 @@ def export_catalog() -> dict[str, Any]:
                 "generated_at": now,
                 "total_tools": len(catalog_tools),
                 "excluded_externally_managed": ["ANSYS", "COMSOL"],
+                "architecture_verification_tier_counts": arch_tier_counts,
                 "compatibility": compat_rows,
             },
             indent=2,

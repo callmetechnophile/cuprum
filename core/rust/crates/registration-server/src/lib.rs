@@ -7,7 +7,6 @@ pub mod external_ops;
 pub mod security;
 
 use base64::Engine as _;
-use chrono::Utc;
 use cuprum_core::admin_config::{
     check_username_uniqueness, parse_drive_folder_url, redact_admin_config_for_display,
     save_sanitized_profile_logo, validate_date_of_birth, validate_email, validate_full_name,
@@ -17,6 +16,7 @@ use cuprum_core::admin_config::{
     LogoImageFormat, ADMIN_SCHEMA_VERSION, DOB_PRIVACY_EXPLANATION, MAX_LOGO_UPLOAD_BYTES,
 };
 use cuprum_core::CuprumEngine;
+use jiff::Timestamp;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -1324,7 +1324,7 @@ async fn handle_connection(
                     },
                     None => None,
                 };
-                let now = Utc::now().to_rfc3339();
+                let now = Timestamp::now().to_string();
                 let cfg = AdminConfig {
                     schema_version: ADMIN_SCHEMA_VERSION.to_string(),
                     application: AdminApplicationMeta::default(),

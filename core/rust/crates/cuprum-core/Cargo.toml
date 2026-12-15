@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-chrono.workspace = true
+jiff.workspace = true
 colab-manager = { path = "../colab-manager" }
 container-manager = { path = "../container-manager" }
 environment-engine = { path = "../environment-engine" }

@@ -1,6 +1,6 @@
 //! Versioned SQLite schema migrations with pre-migration backups (never destroys user data).
 
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -34,7 +34,7 @@ pub fn backup_sqlite_before_migration(
         return Ok(None);
     }
     std::fs::create_dir_all(backups_dir)?;
-    let ts = Utc::now().format("%Y%m%dT%H%M%SZ");
+    let ts = Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
     let stem = db_path
         .file_stem()
         .and_then(|s| s.to_str())
@@ -78,7 +78,7 @@ pub fn apply_migrations(
     }
 
     let mut applied = Vec::new();
-    let now = Utc::now().to_rfc3339();
+    let now = Timestamp::now().to_string();
 
     if prev < 1 {
         let tx = conn.unchecked_transaction()?;

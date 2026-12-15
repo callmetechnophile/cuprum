@@ -208,6 +208,12 @@ pub struct ExecutionArchitectureInfo {
     pub pointer_width_bits: Option<u8>,
     pub process_architecture: String,
     pub abi: String,
+    #[serde(default)]
+    pub available: bool,
+    #[serde(default)]
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -230,6 +236,12 @@ pub struct ArchitectureReport {
     pub supported_aliases: Vec<String>,
     pub compiler_target_triple: Option<String>,
     pub canonical_target: String,
+    #[serde(default)]
+    pub linux_execution_available: bool,
+    #[serde(default)]
+    pub linux_execution_status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linux_execution_reason: Option<String>,
     pub architecture_consistent: bool,
     pub blocking_reasons: Vec<String>,
     pub warnings: Vec<String>,
@@ -487,7 +499,37 @@ pub fn evaluate_architecture_probe(
         }
     }
 
-    let consistent = blocking_reasons.is_empty() && authoritative_canon.is_supported();
+    let exec_os_lower = raw.exec_os.trim().to_ascii_lowercase();
+    let explicit_exec_unavailable = exec_os_lower == "linux-unavailable"
+        || exec_os_lower == "debian-unavailable"
+        || (raw.host_os.eq_ignore_ascii_case("windows")
+            && !kernel_canon.is_supported()
+            && dpkg_canon.as_ref().is_none_or(|d| !d.is_supported()));
+    let linux_execution_available =
+        !explicit_exec_unavailable && authoritative_canon.is_supported();
+    let (linux_execution_status, linux_execution_reason) = if explicit_exec_unavailable {
+        (
+            "unavailable".to_string(),
+            Some(
+                "Linux/WSL2 execution runtime is unavailable on this host (no active WSL2 Linux distribution detected)."
+                    .to_string(),
+            ),
+        )
+    } else if !authoritative_canon.is_supported() {
+        (
+            "unsupported".to_string(),
+            Some(format!(
+                "Linux execution architecture `{}` is unsupported or undetected.",
+                authoritative_canon.canonical_id()
+            )),
+        )
+    } else {
+        ("available".to_string(), None)
+    };
+
+    let consistent = blocking_reasons.is_empty()
+        && linux_execution_available
+        && authoritative_canon.is_supported();
 
     ArchitectureReport {
         host: HostArchitectureInfo {
@@ -509,6 +551,9 @@ pub fn evaluate_architecture_probe(
             pointer_width_bits: raw.exec_long_bit,
             process_architecture: exec_proc_canon.canonical_id().to_string(),
             abi: raw.exec_abi.clone(),
+            available: linux_execution_available,
+            status: linux_execution_status.clone(),
+            unavailable_reason: linux_execution_reason.clone(),
         },
         container: ContainerArchitectureInfo {
             runtime: raw.container_runtime.clone(),
@@ -535,6 +580,9 @@ pub fn evaluate_architecture_probe(
                 .map(ToString::to_string)
         }),
         canonical_target: authoritative_canon.canonical_id().to_string(),
+        linux_execution_available,
+        linux_execution_status,
+        linux_execution_reason,
         architecture_consistent: consistent,
         blocking_reasons,
         warnings,
@@ -564,9 +612,15 @@ impl ArchitecturePreflightGate {
         }
 
         let target = CanonicalArch::parse(&report.canonical_target);
-        if policy.execution == ExecutionRequirement::Required && !target.is_supported() {
+        if policy.execution == ExecutionRequirement::Required
+            && (!target.is_supported() || !report.linux_execution_available)
+        {
             return Err(ArchitectureError::MissingExecutionArchitecture(
-                report.blocking_reasons.join("; "),
+                report
+                    .linux_execution_reason
+                    .clone()
+                    .filter(|r| !r.is_empty())
+                    .unwrap_or_else(|| report.blocking_reasons.join("; ")),
             ));
         }
 
@@ -774,7 +828,7 @@ fn detect_windows_host_and_process_arch() -> (String, String, String) {
         PROCESSOR_ARCHITECTURE_AMD64 => "amd64",
         PROCESSOR_ARCHITECTURE_ARM64 => "arm64",
         PROCESSOR_ARCHITECTURE_INTEL => "386",
-        _ => std::env::consts::ARCH,
+        _ => "unknown",
     };
     (
         CanonicalArch::parse(host).canonical_id().to_string(),
@@ -785,8 +839,8 @@ fn detect_windows_host_and_process_arch() -> (String, String, String) {
 
 #[cfg(not(windows))]
 fn detect_windows_host_and_process_arch() -> (String, String, String) {
-    let uname = super::probe_command_version("uname", &["-m"])
-        .unwrap_or_else(|| std::env::consts::ARCH.to_string());
+    let uname =
+        super::probe_command_version("uname", &["-m"]).unwrap_or_else(|| "unknown".to_string());
     let proc_arch = CanonicalArch::parse(std::env::consts::ARCH)
         .canonical_id()
         .to_string();
@@ -892,7 +946,7 @@ pub fn probe_live_architecture() -> RawArchitectureProbe {
                     "-c",
                     "OSID=$(awk -F= '$1==\"ID\"{gsub(/\"/,\"\",$2);print $2;exit}' /etc/os-release 2>/dev/null); OSVER=$(awk -F= '$1==\"VERSION_ID\"{gsub(/\"/,\"\",$2);print $2;exit}' /etc/os-release 2>/dev/null); PARCH=$(dpkg --print-architecture 2>/dev/null || rpm --eval '%{_arch}' 2>/dev/null || apk --print-arch 2>/dev/null || uname -m); LDD=$(ldd --version 2>&1 | head -n1); RUSTH=$(rustc -vV 2>/dev/null | awk '/^host:/{print $2;exit}'); PODA=$(podman info --format '{{.Host.Arch}}' 2>/dev/null); PODE=$(podman info --format '{{.Host.Emulated}}' 2>/dev/null); BUILDH=$(buildah info --format '{{.host.arch}}' 2>/dev/null); CCARCH=$(uname -m 2>/dev/null); printf 'O:%s\\nK:%s\\nD:%s\\nB:%s\\nR:%s\\nP:%s\\nE:%s\\nU:%s\\nC:%s\\nH:%s\\nL:%s\\nA:%s\\n' \"$OSID\" \"$CCARCH\" \"$PARCH\" \"$(getconf LONG_BIT 2>/dev/null)\" \"$OSVER\" \"$PODA\" \"$PODE\" \"$BUILDH\" \"$(gcc -dumpmachine 2>/dev/null || cc -dumpmachine 2>/dev/null)\" \"$RUSTH\" \"$LDD\" \"$(ls /lib/ld-musl-* 2>/dev/null | head -n1)\"",
                 ],
-                6000,
+                15000,
             ) {
                 if out.status.success() {
                     exec_os = "linux".to_string();
@@ -1203,5 +1257,127 @@ mod tests {
         )
         .is_err());
         let _ = std::fs::remove_file(&tmp_bin);
+    }
+
+    #[test]
+    fn p0_d_windows_and_linux_arch_reporting_contract_covers_all_eight_cases() {
+        let host_only_policy = PreflightPolicy {
+            container: ContainerRequirement::Skip,
+            execution: ExecutionRequirement::AllowHostOnlyFallback,
+            allow_emulation: false,
+        };
+        let strict_policy = PreflightPolicy::default();
+
+        // 1. Windows x64 host + x64 process + WSL2 Debian amd64
+        let c1 = evaluate_architecture_probe(
+            &clean_probe("x86_64", "amd64", 64, "x86_64-linux-gnu"),
+            false,
+        );
+        assert_eq!(c1.host.architecture, "amd64");
+        assert_eq!(c1.host.process_architecture, "amd64");
+        assert!(!c1.host.emulated_process);
+        assert!(c1.linux_execution_available);
+        assert_eq!(c1.linux_execution_status, "available");
+        assert!(c1.execution.available);
+        assert_eq!(c1.canonical_target, "amd64");
+        assert!(c1.architecture_consistent);
+
+        // 2. Windows ARM64 host + ARM64 process + WSL2 Debian arm64
+        let c2 = evaluate_architecture_probe(
+            &clean_probe("aarch64", "arm64", 64, "aarch64-linux-gnu"),
+            false,
+        );
+        assert_eq!(c2.host.architecture, "arm64");
+        assert!(!c2.host.emulated_process);
+        assert!(c2.linux_execution_available);
+        assert_eq!(c2.canonical_target, "arm64");
+
+        // 3. Windows ARM64 host + emulated x64 process + WSL2 Debian arm64
+        let mut c3_probe = clean_probe("aarch64", "arm64", 64, "aarch64-linux-gnu");
+        c3_probe.host_process_arch = "amd64".into();
+        let c3 = evaluate_architecture_probe(&c3_probe, false);
+        assert_eq!(c3.host.architecture, "arm64");
+        assert_eq!(c3.host.process_architecture, "amd64");
+        assert!(c3.host.emulated_process);
+        assert!(c3.linux_execution_available);
+        assert!(ArchitecturePreflightGate::validate(&c3, strict_policy).is_err());
+
+        // 4. Windows x64 host + WOW64 386 process + WSL2 Debian amd64
+        let mut c4_probe = clean_probe("x86_64", "amd64", 64, "x86_64-linux-gnu");
+        c4_probe.host_process_arch = "386".into();
+        let c4 = evaluate_architecture_probe(&c4_probe, false);
+        assert_eq!(c4.host.architecture, "amd64");
+        assert_eq!(c4.host.process_architecture, "386");
+        assert!(c4.host.emulated_process);
+        assert!(c4.linux_execution_available);
+
+        // 5. Windows x64 host + NO WSL2 guest -> host arch preserved, Linux execution cleanly unavailable
+        let c5_probe = RawArchitectureProbe {
+            host_os: "windows".into(),
+            host_arch: "amd64".into(),
+            host_process_arch: "amd64".into(),
+            host_detection_method: "win32:IsWow64Process2".into(),
+            exec_os: "linux-unavailable".into(),
+            exec_release: None,
+            exec_kernel_arch: None,
+            exec_dpkg_arch: None,
+            exec_long_bit: None,
+            exec_process_arch: None,
+            exec_abi: "unknown".into(),
+            cpu_capabilities: vec![],
+            compiler_target_triple: None,
+            container_runtime: None,
+            container_builder: None,
+            container_host_arch: None,
+            container_target_arch: None,
+            container_emulation_enabled: false,
+        };
+        let c5 = evaluate_architecture_probe(&c5_probe, false);
+        assert_eq!(c5.host.architecture, "amd64");
+        assert_eq!(c5.host.process_architecture, "amd64");
+        assert!(!c5.linux_execution_available);
+        assert_eq!(c5.linux_execution_status, "unavailable");
+        assert!(!c5.execution.available);
+        assert_eq!(c5.execution.status, "unavailable");
+        assert_eq!(c5.canonical_target, "undetected");
+        assert!(!c5.architecture_consistent);
+        assert!(ArchitecturePreflightGate::validate(&c5, strict_policy).is_err());
+        assert_eq!(
+            ArchitecturePreflightGate::validate(&c5, host_only_policy).unwrap(),
+            CanonicalArch::Amd64
+        );
+
+        // 6. Windows ARM64 host + NO WSL2 guest -> host ARM64 preserved, Linux execution cleanly unavailable
+        let mut c6_probe = c5_probe;
+        c6_probe.host_arch = "arm64".into();
+        c6_probe.host_process_arch = "arm64".into();
+        let c6 = evaluate_architecture_probe(&c6_probe, false);
+        assert_eq!(c6.host.architecture, "arm64");
+        assert!(!c6.linux_execution_available);
+        assert_eq!(c6.linux_execution_status, "unavailable");
+        assert_eq!(c6.canonical_target, "undetected");
+        assert_eq!(
+            ArchitecturePreflightGate::validate(&c6, host_only_policy).unwrap(),
+            CanonicalArch::Arm64
+        );
+
+        // 7. Native Linux x86_64
+        let mut c7_probe = clean_probe("x86_64", "amd64", 64, "x86_64-linux-gnu");
+        c7_probe.host_os = "debian".into();
+        let c7 = evaluate_architecture_probe(&c7_probe, false);
+        assert_eq!(c7.host.os, "debian");
+        assert!(c7.linux_execution_available);
+        assert_eq!(c7.canonical_target, "amd64");
+        assert!(c7.architecture_consistent);
+
+        // 8. Native Linux ARM64
+        let mut c8_probe = clean_probe("aarch64", "arm64", 64, "aarch64-linux-gnu");
+        c8_probe.host_os = "fedora".into();
+        c8_probe.exec_os = "fedora".into();
+        let c8 = evaluate_architecture_probe(&c8_probe, false);
+        assert_eq!(c8.host.os, "fedora");
+        assert!(c8.linux_execution_available);
+        assert_eq!(c8.canonical_target, "arm64");
+        assert!(c8.architecture_consistent);
     }
 }

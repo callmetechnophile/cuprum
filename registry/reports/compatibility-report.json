@@ -1,10 +1,16 @@
 {
-  "generated_at": "2026-12-15T05:41:31.298629+00:00",
+  "generated_at": "2026-12-15T10:44:05.228542+00:00",
   "total_tools": 137,
   "excluded_externally_managed": [
     "ANSYS",
     "COMSOL"
   ],
+  "architecture_verification_tier_counts": {
+    "runtime_smoke_passed": 4,
+    "container_build_verified": 0,
+    "upstream_asset_verified": 98,
+    "metadata_declared": 35
+  },
   "compatibility": {
     "devsim": {
       "id": "devsim",
@@ -17,12 +23,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -45,12 +53,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -73,12 +83,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -101,12 +113,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -128,12 +142,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -156,12 +172,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -184,12 +202,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -212,12 +232,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -240,12 +262,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -267,12 +291,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -296,12 +322,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -324,12 +352,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -352,12 +382,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -381,12 +413,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -409,12 +443,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -437,12 +473,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -465,12 +503,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -493,12 +533,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -522,12 +564,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -550,12 +594,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -579,12 +625,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -608,12 +656,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -635,12 +685,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -662,12 +714,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -691,12 +745,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -720,12 +776,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -748,12 +806,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -776,12 +836,14 @@
       "architectures": [
         "noarch"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "any",
         "supported_host_distros": [
           "*"
@@ -803,12 +865,14 @@
       "architectures": [
         "noarch"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "any",
         "supported_host_distros": [
           "*"
@@ -830,12 +894,14 @@
       "architectures": [
         "noarch"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "any",
         "supported_host_distros": [
           "*"
@@ -855,12 +921,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified `linux/amd64`-only OCI manifest via `skopeo inspect --raw`.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "ubuntu",
-        "container_base_image": "docker.io/openroad/orfs",
+        "container_base_image": "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -883,12 +951,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -911,12 +981,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -939,12 +1011,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -966,12 +1040,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -991,14 +1067,17 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
+      "architecture_verification_tier": "runtime_smoke_passed",
+      "architecture_verification_evidence": "WSL2 Buildah linux/amd64 (sha256:4d59eee413) + rootless podman smoke probe (`v0.0-4318-g18044dc8`); arm64 static tarball HTTP 200 checked.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1021,12 +1100,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "runtime_smoke_passed",
+      "architecture_verification_evidence": "WSL2 Buildah linux/amd64 (sha256:d233f0d279) + rootless podman smoke probe (`sby --help`); Debian Trixie yosys/z3 amd64+arm64 Packages.xz checked.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1049,12 +1130,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1077,12 +1160,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1102,12 +1187,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified `linux/amd64`-only OCI manifest via `skopeo inspect --raw`.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "ubuntu",
-        "container_base_image": "docker.io/openroad/orfs",
+        "container_base_image": "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1129,12 +1216,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1157,12 +1246,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1185,12 +1276,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1213,12 +1306,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1240,12 +1335,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1268,12 +1365,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1296,12 +1395,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1323,12 +1424,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1350,12 +1453,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1377,12 +1482,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1406,12 +1513,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1435,12 +1544,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1462,12 +1573,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "HTTP 404 on upstream linux-aarch64 AppImage; confirmed amd64-only release.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1490,12 +1603,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "HTTP 404 on upstream linux-arm64 release; confirmed amd64-only binary distribution.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1518,12 +1633,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1546,12 +1663,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1574,12 +1693,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1602,12 +1723,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1630,12 +1753,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1658,12 +1783,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1686,12 +1813,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1715,12 +1844,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1741,14 +1872,17 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "HTTP 200 HEAD verified for amd64 & arm64 upstream release tarballs.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1770,12 +1904,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified multi-arch OCI manifest (`linux/amd64`, `linux/arm64`) via `skopeo inspect --raw`.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "ubuntu",
-        "container_base_image": "docker.io/espressif/idf",
+        "container_base_image": "docker.io/espressif/idf@sha256:7a09f31a33e197944e2d4ea842340aaffded26bd7e093b0c4f811c7fbfabdd16",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1797,12 +1933,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified multi-arch OCI manifest (`linux/amd64`, `linux/arm64`) via `skopeo inspect --raw`.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "ubuntu",
-        "container_base_image": "ghcr.io/zephyrproject-rtos/ci",
+        "container_base_image": "ghcr.io/zephyrproject-rtos/ci@sha256:8d1eb4e9d20d68f7c542260ab0ba198f17508a3667f46f63b2cca20d0785c189",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1824,12 +1962,14 @@
       "architectures": [
         "noarch"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "any",
         "supported_host_distros": [
           "*"
@@ -1851,12 +1991,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1879,12 +2021,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1907,12 +2051,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1936,12 +2082,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1965,12 +2113,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -1993,12 +2143,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2021,12 +2173,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2049,12 +2203,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2077,12 +2233,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2102,14 +2260,17 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "HTTP 200 HEAD verified for x86_64 & aarch64 rustup-init checksums.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2132,12 +2293,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2160,12 +2323,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2188,12 +2353,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2216,12 +2383,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2244,12 +2413,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2272,12 +2443,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2300,12 +2473,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2328,12 +2503,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2356,12 +2533,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2384,12 +2563,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2412,12 +2593,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2440,12 +2623,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2469,12 +2654,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2497,12 +2684,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2526,12 +2715,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2555,12 +2746,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2583,12 +2776,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2612,12 +2807,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2640,12 +2837,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2670,12 +2869,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2699,12 +2900,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2728,12 +2931,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2757,12 +2962,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2786,12 +2993,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2816,12 +3025,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2846,12 +3057,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2875,12 +3088,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2904,12 +3119,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2932,12 +3149,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2959,12 +3178,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -2987,12 +3208,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3015,12 +3238,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3044,12 +3269,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3072,12 +3299,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3100,12 +3329,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3128,12 +3359,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3155,12 +3388,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3182,12 +3417,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3210,12 +3447,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3238,12 +3477,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3267,12 +3508,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3295,12 +3538,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3323,12 +3568,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3351,12 +3598,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3379,12 +3628,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3404,14 +3655,17 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
+      "architecture_verification_tier": "runtime_smoke_passed",
+      "architecture_verification_evidence": "WSL2 Buildah linux/amd64 (sha256:b9bb92d5f3) + rootless podman smoke probe (`OpenTofu v1.13.11`); arm64 .deb HTTP 200 checked.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3429,14 +3683,17 @@
       ],
       "debian_versions": [],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "HTTP 200 HEAD verified for amd64 & arm64 k3s release binaries.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "alpine",
-        "container_base_image": "docker.io/library/alpine:3.21",
+        "container_base_image": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
         "required_libc": "musl",
         "supported_host_distros": [
           "*"
@@ -3459,12 +3716,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3484,14 +3743,17 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "HTTP 200 HEAD verified for amd64 & arm64 upstream .deb packages.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3514,12 +3776,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3542,12 +3806,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3570,12 +3836,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3598,12 +3866,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3621,14 +3891,17 @@
       ],
       "debian_versions": [],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
+      "architecture_verification_tier": "runtime_smoke_passed",
+      "architecture_verification_evidence": "WSL2 Buildah linux/amd64 (sha256:3452d43434) + rootless podman smoke probe (`typst 0.15.1`); arm64 musl tarball HTTP 200 checked.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "alpine",
-        "container_base_image": "docker.io/library/alpine:3.21",
+        "container_base_image": "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab",
         "required_libc": "musl",
         "supported_host_distros": [
           "*"
@@ -3651,12 +3924,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3677,12 +3952,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified multi-arch OCI manifest (`linux/amd64`, `linux/arm64`) via `skopeo inspect --raw`.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "alpine",
-        "container_base_image": "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
+        "container_base_image": "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli@sha256:18938e53497376d524e04b1fc0bf7b6d61a491ce9ff7032bb2855d57155acb10",
         "required_libc": "musl",
         "supported_host_distros": [
           "*"
@@ -3705,12 +3982,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3733,12 +4012,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3761,12 +4042,14 @@
         "amd64",
         "arm64"
       ],
+      "architecture_verification_tier": "upstream_asset_verified",
+      "architecture_verification_evidence": "Verified present in live Debian 13 (trixie) amd64 and arm64 Packages.xz indices.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3788,12 +4071,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"
@@ -3815,12 +4100,14 @@
       "architectures": [
         "amd64"
       ],
+      "architecture_verification_tier": "metadata_declared",
+      "architecture_verification_evidence": "Architecture constraints derived from Containerfile/upstream source metadata; per-tool build not executed on all targets.",
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
       "platform_requirements": {
         "container_base_distro": "debian",
-        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "container_base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
         "required_libc": "glibc",
         "supported_host_distros": [
           "*"

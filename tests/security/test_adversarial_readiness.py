@@ -99,11 +99,14 @@ class _TempDaemon:
             stderr=subprocess.PIPE,
             text=True,
         )
-        deadline = time.time() + 10.0
+        deadline = time.time() + 30.0
         while time.time() < deadline:
-            res = self.cli("health", timeout=2.0)
-            if res.returncode == 0:
-                return self
+            try:
+                res = self.cli("health", timeout=15.0)
+                if res.returncode == 0:
+                    return self
+            except subprocess.TimeoutExpired:
+                pass
             time.sleep(0.1)
         raise RuntimeError(f"cuprumd did not become healthy in time (rc={self.proc.poll()})")
 

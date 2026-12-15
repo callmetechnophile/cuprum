@@ -2,8 +2,13 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.tool="renode" org.cuprum.category="embedded_firmware"
 
 ARG TOOL_VERSION=1.17.1
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN case "${TARGETARCH}" in \
+      amd64) ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH} for renode portable release" >&2; exit 1 ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl tar gzip libicu76 libstdc++6 zlib1g ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && VER_TAG="$(printf '%s' "${TOOL_VERSION}" | sed 's/^v//')" \

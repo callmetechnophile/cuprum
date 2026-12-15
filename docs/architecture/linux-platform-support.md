@@ -43,8 +43,8 @@ Before provisioning or running containerized tools, `evaluate_linux_platform` va
 
 | Tier | Criteria | Current Evidence Classification |
 |---|---|---|
-| **Tier 1 (Tested)** | Full Rust + Python + rootless Podman + Containerfile suite executed and passed on this `(distro, version, arch)` tuple | Debian 13 (`amd64`) |
-| **Tier 2 (Capability-Compatible)** | Supported Linux family (`Ubuntu`, `Mint`, `Fedora`, `RHEL`/`Rocky`/`Alma`/`CentOS`, `Arch`/`Manjaro`, `openSUSE`, `Alpine`, `Gentoo`, `Raspberry Pi OS`), validated package manager + kernel userns/overlayfs/cgroups | Matrix-tested detection/adapters; upstream OCI container validation; full native host VM test requires dedicated runner |
+| **Tier 1 (Tested)** | Full Rust + Python + rootless Podman + Containerfile suite executed and passed on this `(distro, version, arch)` tuple | Debian 13 (`amd64`, native & WSL2) |
+| **Tier 2 (Capability-Compatible)** | Supported Linux family (`Ubuntu`, `Mint`, `Fedora`, `RHEL`/`Rocky`/`Alma`/`CentOS`, `Arch`/`Manjaro`, `openSUSE`, `Alpine`, `Gentoo`, `Raspberry Pi OS`), validated package manager + kernel userns/overlayfs/cgroups | Matrix-tested detection/adapters (5 OCI distros executed locally in rootless Podman: Debian, Ubuntu, Fedora, Rocky 9 Minimal, Alpine 3.21; Arch & openSUSE Leap configured for CI); full native VM/ARM64 hardware verification requires dedicated runners |
 | **Tier 3 (Unsupported / Blocked)** | Android, ChromeOS, unvalidated embedded Linux, or missing mandatory kernel capabilities (`user_namespaces` disabled, no `fuse-overlayfs`/overlay, unknown arch) | Rejected fail-closed with explicit capability remediation guidance |
 
 ---

@@ -1,6 +1,6 @@
 //! Simulation result artifact collection, actual resource recording, and provenance.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use thiserror::Error;
@@ -35,7 +35,7 @@ pub struct ExecutionProvenance {
     pub tool_id: String,
     pub execution_environment: String,
     pub container_image: Option<String>,
-    pub completed_at: DateTime<Utc>,
+    pub completed_at: Timestamp,
     pub exit_code: i32,
     pub artifacts: Vec<ArtifactRecord>,
     pub measured_consumption: MeasuredConsumption,
@@ -61,7 +61,7 @@ mod tests {
             tool_id: "devsim".to_string(),
             execution_environment: "local".to_string(),
             container_image: Some("cuprum-tcad".to_string()),
-            completed_at: Utc::now(),
+            completed_at: Timestamp::now(),
             exit_code: 0,
             artifacts: vec![ArtifactRecord {
                 name: "iv_curve.csv".to_string(),

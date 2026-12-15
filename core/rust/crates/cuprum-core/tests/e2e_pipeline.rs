@@ -1,9 +1,9 @@
 //! End-to-end integration test across Cuprum's Rust core crates.
 
-use chrono::Utc;
 use colab_manager::ColabCapabilities;
 use cuprum_core::CuprumEngine;
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
+use jiff::Timestamp;
 use result_manager::{ArtifactRecord, ExecutionProvenance, MeasuredConsumption};
 use scheduler_engine::{HybridWorkflowGraph, JobState, WorkflowStage};
 use std::path::PathBuf;
@@ -105,7 +105,7 @@ fn end_to_end_simulation_pipeline_storage_and_recovery() {
                 tool_id: "pytorch".to_string(),
                 execution_environment: "colab_gpu".to_string(),
                 container_image: None,
-                completed_at: Utc::now(),
+                completed_at: Timestamp::now(),
                 exit_code: 0,
                 artifacts: vec![ArtifactRecord {
                     name: "model.pt".to_string(),

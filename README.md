@@ -656,7 +656,8 @@ From the Rust workspace directory:
 cd core/rust
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo test --locked --workspace
+cargo audit --file Cargo.lock
 ```
 
 ### Python adapters
@@ -685,7 +686,7 @@ This test must be reported as skipped/blocked when the required credentials are 
 
 ### CI status
 
-The GitHub Actions API was inspected while preparing this README and returned zero workflow runs for the repository. Workflow files exist, but there is no run evidence in that query. Do not infer CI success from workflow definitions alone.
+`.github/workflows/ci.yml` defines Linux (`ubuntu-latest`), Windows (`windows-latest`), 7-distro container matrix (`debian`, `ubuntu`, `fedora`, `rockylinux`, `alpine`, `archlinux`, `opensuse`), and security audit jobs. Always check live GitHub Actions workflow runs after pushing before treating remote CI jobs as passing; local Podman container matrix runs validate userspace and package-manager behavior rather than native distro kernels.
 
 ### Verification discipline
 
