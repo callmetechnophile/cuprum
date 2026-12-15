@@ -1750,16 +1750,31 @@ impl ContainerManager {
         }
         #[cfg(windows)]
         {
-            let filter = format!("PID eq {pid}");
-            let out = Command::new("tasklist")
-                .args(["/FI", &filter, "/NH", "/FO", "CSV"])
-                .output();
-            match out {
-                Ok(o) => {
-                    let needle = format!(",\"{pid}\",");
-                    String::from_utf8_lossy(&o.stdout).contains(&needle)
+            use std::ffi::c_void;
+
+            const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+            const SYNCHRONIZE: u32 = 0x0010_0000;
+            const STILL_ACTIVE: u32 = 259;
+
+            #[link(name = "kernel32")]
+            extern "system" {
+                fn OpenProcess(access: u32, inherit_handle: i32, pid: u32) -> *mut c_void;
+                fn GetExitCodeProcess(process: *mut c_void, exit_code: *mut u32) -> i32;
+                fn CloseHandle(handle: *mut c_void) -> i32;
+            }
+
+            // `tasklist` is localization- and permission-sensitive in restricted
+            // sessions. The process-handle API is local and authoritative.
+            unsafe {
+                let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid);
+                if handle.is_null() {
+                    return false;
                 }
-                Err(_) => false,
+                let mut exit_code = 0;
+                let running =
+                    GetExitCodeProcess(handle, &mut exit_code) != 0 && exit_code == STILL_ACTIVE;
+                CloseHandle(handle);
+                running
             }
         }
     }
@@ -2036,13 +2051,17 @@ mod tests {
     fn executes_real_subprocess_captures_pid_and_enforces_timeout() {
         let (bin, ok_args, sleep_args) = if cfg!(windows) {
             (
-                "cmd",
+                "powershell",
                 vec![
-                    "/C".to_string(),
-                    "echo".to_string(),
-                    "cuprum_ok".to_string(),
+                    "-NoProfile".to_string(),
+                    "-Command".to_string(),
+                    "Write-Output cuprum_ok".to_string(),
                 ],
-                vec!["/C".to_string(), "ping -n 4 127.0.0.1 >nul".to_string()],
+                vec![
+                    "-NoProfile".to_string(),
+                    "-Command".to_string(),
+                    "Start-Sleep -Seconds 3".to_string(),
+                ],
             )
         } else {
             (

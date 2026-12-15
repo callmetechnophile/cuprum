@@ -25,14 +25,14 @@ jobs:
     name: Rust Fmt, Clippy & Security Audit
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init --object-format=sha256 .
+          git init .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
@@ -69,14 +69,14 @@ jobs:
             ca-certificates curl git openssl python3 python3-venv python3-dev \
             build-essential pkg-config libssl-dev libsqlite3-dev sqlite3 \
             podman buildah skopeo fuse-overlayfs uidmap dbus-user-session
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init --object-format=sha256 .
+          git init .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
@@ -144,14 +144,14 @@ jobs:
     name: Windows 11 Bootstrapper, PowerShell AST & Named Pipe Tests
     runs-on: windows-latest
     steps:
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init --object-format=sha256 .
+          git init .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
@@ -233,14 +233,14 @@ jobs:
           elif command -v zypper >/dev/null 2>&1; then
             zypper --gpg-auto-import-keys --non-interactive install --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 sqlite3-devel python3 findutils
           fi
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init --object-format=sha256 .
+          git init .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
@@ -358,14 +358,14 @@ jobs:
             runner: ubuntu-24.04-arm
             execution_mode: native
     steps:
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init --object-format=sha256 .
+          git init .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
@@ -420,14 +420,14 @@ jobs:
     name: P1.1 Cuprum-Managed RTL Workload (Simulation, Lint, Synthesis, Formal)
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init --object-format=sha256 .
+          git init .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
@@ -505,14 +505,14 @@ jobs:
     name: Rootless Podman Transaction + Representative Tool Runtime Smoke
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository (SHA-256 compatible)
+      - name: Checkout repository
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init --object-format=sha256 .
+          git init .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"

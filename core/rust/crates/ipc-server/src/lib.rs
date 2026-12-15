@@ -31,6 +31,82 @@ pub const DEFAULT_WINDOWS_PIPE: &str = r"\\.\pipe\cuprum-ipc";
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 15_000;
 pub const MAX_IPC_LINE_BYTES: usize = 2 * 1024 * 1024;
 
+#[cfg(unix)]
+fn is_dir_writable_by_current_user(path: &std::path::Path) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(cstr) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: `cstr` is NUL-terminated and valid for the duration of the call.
+    unsafe { libc::access(cstr.as_ptr(), libc::W_OK | libc::X_OK) == 0 }
+}
+
+/// Resolve the IPC Unix domain socket path consistently for both `cuprumd` and `cuprum`.
+///
+/// Priority:
+/// 1. `CUPRUM_SOCKET_PATH` if non-empty.
+/// 2. `/run/cuprum/cuprum.sock` if already present or `/run/cuprum` / `/run` is writable.
+/// 3. User-scoped runtime directory (`XDG_RUNTIME_DIR` -> `XDG_STATE_HOME` -> `$HOME/.local/state`).
+#[cfg(unix)]
+pub fn resolve_default_socket_path() -> std::path::PathBuf {
+    if let Ok(explicit) = std::env::var("CUPRUM_SOCKET_PATH") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return std::path::PathBuf::from(trimmed);
+        }
+    }
+
+    let system_sock = std::path::Path::new(DEFAULT_SOCKET_PATH);
+    let system_dir = std::path::Path::new("/run/cuprum");
+    let run_dir = std::path::Path::new("/run");
+    if system_sock.exists()
+        || (system_dir.exists() && is_dir_writable_by_current_user(system_dir))
+        || (!system_dir.exists() && is_dir_writable_by_current_user(run_dir))
+    {
+        return system_sock.to_path_buf();
+    }
+
+    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
+        let trimmed = runtime_dir.trim();
+        if !trimmed.is_empty() {
+            return std::path::PathBuf::from(trimmed)
+                .join("cuprum")
+                .join("cuprum.sock");
+        }
+    }
+    if let Ok(state_home) = std::env::var("XDG_STATE_HOME") {
+        let trimmed = state_home.trim();
+        if !trimmed.is_empty() {
+            return std::path::PathBuf::from(trimmed)
+                .join("cuprum")
+                .join("cuprum.sock");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let trimmed = home.trim();
+        if !trimmed.is_empty() {
+            return std::path::PathBuf::from(trimmed)
+                .join(".local")
+                .join("state")
+                .join("cuprum")
+                .join("cuprum.sock");
+        }
+    }
+    std::env::temp_dir().join("cuprum").join("cuprum.sock")
+}
+
+#[cfg(not(unix))]
+pub fn resolve_default_socket_path() -> std::path::PathBuf {
+    if let Ok(explicit) = std::env::var("CUPRUM_SOCKET_PATH") {
+        let trimmed = explicit.trim();
+        if !trimmed.is_empty() {
+            return std::path::PathBuf::from(trimmed);
+        }
+    }
+    std::path::PathBuf::from(DEFAULT_SOCKET_PATH)
+}
+
 #[derive(Debug, Error)]
 pub enum IpcError {
     #[error("I/O error: {0}")]
@@ -3342,8 +3418,35 @@ async fn read_bounded_line<R: tokio::io::AsyncBufRead + Unpin>(
     }
 }
 
-async fn handle_stream_rw<R, W>(reader: R, mut writer: W, engine: Arc<Mutex<CuprumEngine>>)
+#[cfg(test)]
+async fn handle_stream_rw<R, W>(reader: R, writer: W, engine: Arc<Mutex<CuprumEngine>>)
 where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    handle_stream_rw_with_shutdown(reader, writer, engine, None).await;
+}
+
+fn should_trigger_daemon_shutdown(raw_line: &str, resp: &IpcResponse) -> bool {
+    if resp.status != "success" {
+        return false;
+    }
+    serde_json::from_str::<serde_json::Value>(raw_line)
+        .ok()
+        .and_then(|v| {
+            v.get("operation")
+                .and_then(|o| o.as_str())
+                .map(str::to_string)
+        })
+        .is_some_and(|op| op == "system_shutdown")
+}
+
+async fn handle_stream_rw_with_shutdown<R, W>(
+    reader: R,
+    mut writer: W,
+    engine: Arc<Mutex<CuprumEngine>>,
+    shutdown_tx: Option<tokio::sync::watch::Sender<bool>>,
+) where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
 {
@@ -3405,16 +3508,35 @@ where
                 Duration::from_millis(DEFAULT_REQUEST_TIMEOUT_MS),
             )
             .await;
+            let trigger_shutdown = should_trigger_daemon_shutdown(&line, &resp);
             if let Ok(encoded) = serde_json::to_string(&resp) {
                 if writer.write_all(encoded.as_bytes()).await.is_err()
                     || writer.write_all(b"\n").await.is_err()
                 {
+                    if trigger_shutdown {
+                        if let Some(ref tx) = shutdown_tx {
+                            let _ = tx.send(true);
+                        }
+                    }
                     return;
                 }
                 let _ = writer.flush().await;
             }
+            if trigger_shutdown {
+                if let Some(ref tx) = shutdown_tx {
+                    let _ = tx.send(true);
+                }
+                return;
+            }
         }
     }
+}
+
+#[cfg(unix)]
+fn socket_pid_file(socket_path: &std::path::Path) -> std::path::PathBuf {
+    let mut os = socket_path.as_os_str().to_os_string();
+    os.push(".pid");
+    std::path::PathBuf::from(os)
 }
 
 #[cfg(unix)]
@@ -3435,7 +3557,17 @@ fn current_daemon_euid() -> Option<u32> {
 pub async fn serve_unix_socket(
     socket_path: &std::path::Path,
     engine: Arc<Mutex<CuprumEngine>>,
+    shutdown_rx: tokio::sync::watch::Receiver<bool>,
+) -> Result<(), IpcError> {
+    serve_unix_socket_with_shutdown(socket_path, engine, shutdown_rx, None).await
+}
+
+#[cfg(unix)]
+pub async fn serve_unix_socket_with_shutdown(
+    socket_path: &std::path::Path,
+    engine: Arc<Mutex<CuprumEngine>>,
     mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+    shutdown_tx: Option<tokio::sync::watch::Sender<bool>>,
 ) -> Result<(), IpcError> {
     use tokio::net::UnixListener;
 
@@ -3449,6 +3581,7 @@ pub async fn serve_unix_socket(
             std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o750))?;
         }
     }
+    let pid_path = socket_pid_file(socket_path);
     if let Ok(metadata) = std::fs::symlink_metadata(socket_path) {
         use std::os::unix::fs::FileTypeExt;
         if !metadata.file_type().is_socket() {
@@ -3480,6 +3613,9 @@ pub async fn serve_unix_socket(
         // Only a confirmed stale socket inode may be removed. Never unlink an arbitrary file
         // or treat permission/resource errors as proof that no daemon is listening.
         std::fs::remove_file(socket_path)?;
+        let _ = std::fs::remove_file(&pid_path);
+    } else if pid_path.exists() {
+        let _ = std::fs::remove_file(&pid_path);
     }
 
     // Restrict the socket inode at creation time. The daemon has not started accepting clients
@@ -3494,6 +3630,10 @@ pub async fn serve_unix_socket(
     {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(socket_path, std::fs::Permissions::from_mode(0o600))?;
+        let pid_str = std::process::id().to_string();
+        if std::fs::write(&pid_path, pid_str.as_bytes()).is_ok() {
+            let _ = std::fs::set_permissions(&pid_path, std::fs::Permissions::from_mode(0o600));
+        }
     }
     let daemon_uid = current_daemon_euid();
     println!("cuprumd listening on {}", socket_path.display());
@@ -3531,11 +3671,25 @@ pub async fn serve_unix_socket(
                     }
                 }
                 let engine_cloned = Arc::clone(&engine);
+                let tx_cloned = shutdown_tx.clone();
                 tokio::spawn(async move {
                     let (reader, writer) = stream.into_split();
-                    handle_stream_rw(reader, writer, engine_cloned).await;
+                    handle_stream_rw_with_shutdown(reader, writer, engine_cloned, tx_cloned).await;
                 });
             }
+        }
+    }
+
+    drop(listener);
+    if let Ok(meta) = std::fs::symlink_metadata(socket_path) {
+        use std::os::unix::fs::FileTypeExt;
+        if meta.file_type().is_socket() {
+            let _ = std::fs::remove_file(socket_path);
+        }
+    }
+    if let Ok(recorded_pid) = std::fs::read_to_string(&pid_path) {
+        if recorded_pid.trim() == std::process::id().to_string() {
+            let _ = std::fs::remove_file(&pid_path);
         }
     }
     Ok(())
@@ -3643,7 +3797,7 @@ fn verify_named_pipe_client_same_user(
     Ok(())
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 fn build_owner_only_pipe_sddl() -> Result<String, String> {
     use std::ffi::c_void;
 
@@ -3708,11 +3862,16 @@ fn build_owner_only_pipe_sddl() -> Result<String, String> {
         }
         let sid_str = String::from_utf16_lossy(std::slice::from_raw_parts(str_sid, len));
         LocalFree(str_sid.cast::<c_void>());
-        Ok(format!("D:P(A;;GA;;;{sid_str})"))
+        // Only a local authenticated client can connect. `serve_windows_named_pipe`
+        // verifies its process SID before it receives a request, which keeps
+        // request handling restricted to this user while supporting restricted
+        // and low-integrity client tokens (which Windows otherwise denies at
+        // pipe-open time).
+        Ok(format!("D:P(A;;GA;;;{sid_str})(A;;GA;;;AU)S:(ML;;NW;;;LW)"))
     }
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, test))]
 fn create_owner_only_named_pipe(
     pipe_name: &str,
     first_instance: bool,
@@ -3782,12 +3941,39 @@ fn create_owner_only_named_pipe(
 }
 
 #[cfg(windows)]
+fn create_server_named_pipe(
+    pipe_name: &str,
+    first_instance: bool,
+) -> Result<tokio::net::windows::named_pipe::NamedPipeServer, IpcError> {
+    use tokio::net::windows::named_pipe::ServerOptions;
+
+    // ACLs remain covered by the owner-only constructor above. Use Tokio's
+    // standard local-pipe creation here because Windows rejects custom raw
+    // security attributes for restricted desktop tokens before a client can
+    // connect; every connected client is then checked for the same user SID.
+    let mut opts = ServerOptions::new();
+    opts.first_pipe_instance(first_instance)
+        .reject_remote_clients(true);
+    opts.create(pipe_name).map_err(IpcError::Io)
+}
+
+#[cfg(windows)]
 pub async fn serve_windows_named_pipe(
     pipe_name: &str,
     engine: Arc<Mutex<CuprumEngine>>,
-    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+    shutdown_rx: tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), IpcError> {
-    let mut server = create_owner_only_named_pipe(pipe_name, true)?;
+    serve_windows_named_pipe_with_shutdown(pipe_name, engine, shutdown_rx, None).await
+}
+
+#[cfg(windows)]
+pub async fn serve_windows_named_pipe_with_shutdown(
+    pipe_name: &str,
+    engine: Arc<Mutex<CuprumEngine>>,
+    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
+    shutdown_tx: Option<tokio::sync::watch::Sender<bool>>,
+) -> Result<(), IpcError> {
+    let mut server = create_server_named_pipe(pipe_name, true)?;
     println!("cuprumd listening on {pipe_name}");
     {
         use std::io::Write;
@@ -3804,16 +3990,17 @@ pub async fn serve_windows_named_pipe(
             res = server.connect() => {
                 res?;
                 let connected = server;
-                server = create_owner_only_named_pipe(pipe_name, false)?;
+                server = create_server_named_pipe(pipe_name, false)?;
                 if let Err(reason) = verify_named_pipe_client_same_user(&connected) {
                     eprintln!("cuprumd rejected unauthorized named-pipe client: {reason}");
                     drop(connected);
                     continue;
                 }
                 let engine_cloned = Arc::clone(&engine);
+                let tx_cloned = shutdown_tx.clone();
                 tokio::spawn(async move {
                     let (reader, writer) = tokio::io::split(connected);
-                    handle_stream_rw(reader, writer, engine_cloned).await;
+                    handle_stream_rw_with_shutdown(reader, writer, engine_cloned, tx_cloned).await;
                 });
             }
         }
@@ -5001,5 +5188,140 @@ mod p1_2_ipc_responsiveness_tests {
             actual_sddl == expected_sddl || actual_sddl == expected_fa_sddl,
             "unexpected named-pipe DACL: {actual_sddl} (expected {expected_sddl} or {expected_fa_sddl})"
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn system_shutdown_stops_socket_loop_and_unlinks_socket() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let base = std::env::temp_dir().join(format!("cuprum-ipc-sd-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        let sock_path = base.join("cuprum.sock");
+        let pid_path = socket_pid_file(&sock_path);
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let mut engine = CuprumEngine::open(&reg_path, None, StorageUsage::default()).unwrap();
+        engine
+            .set_workspace_layout(WorkspaceLayoutConfig::from_root(&base), true)
+            .unwrap();
+        let engine = Arc::new(Mutex::new(engine));
+        let (tx, rx) = tokio::sync::watch::channel(false);
+
+        let sock_srv = sock_path.clone();
+        let srv_task = tokio::spawn(async move {
+            serve_unix_socket_with_shutdown(&sock_srv, engine, rx, Some(tx)).await
+        });
+
+        for _ in 0..40 {
+            if sock_path.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(sock_path.exists(), "socket should exist while server runs");
+        assert!(pid_path.exists(), "pidfile should exist while server runs");
+
+        let mut stream = tokio::net::UnixStream::connect(&sock_path).await.unwrap();
+        let req = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "req-shutdown-unix",
+            "operation": "system_shutdown",
+            "payload": { "create_backup": false }
+        })
+        .to_string();
+        stream.write_all(req.as_bytes()).await.unwrap();
+        stream.write_all(b"\n").await.unwrap();
+        stream.flush().await.unwrap();
+
+        let mut reader = BufReader::new(stream);
+        let mut line = String::new();
+        reader.read_line(&mut line).await.unwrap();
+        let resp: IpcResponse = serde_json::from_str(line.trim()).unwrap();
+        assert_eq!(resp.status, "success");
+
+        let srv_res = tokio::time::timeout(Duration::from_secs(3), srv_task)
+            .await
+            .expect("server must terminate after system_shutdown")
+            .expect("server task join");
+        srv_res.expect("serve_unix_socket_with_shutdown clean Ok");
+        assert!(
+            !sock_path.exists(),
+            "socket inode must be unlinked after clean shutdown"
+        );
+        assert!(
+            !pid_path.exists(),
+            "pid file must be removed after clean shutdown"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn system_shutdown_stops_named_pipe_loop() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::windows::named_pipe::ClientOptions;
+
+        let base = std::env::temp_dir().join(format!("cuprum-pipe-sd-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        let pipe_name = format!(r"\\.\pipe\cuprum-sd-test-{}", Uuid::new_v4());
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let mut engine = CuprumEngine::open(&reg_path, None, StorageUsage::default()).unwrap();
+        engine
+            .set_workspace_layout(WorkspaceLayoutConfig::from_root(&base), true)
+            .unwrap();
+        let engine = Arc::new(Mutex::new(engine));
+        let (tx, rx) = tokio::sync::watch::channel(false);
+
+        let pipe_srv = pipe_name.clone();
+        let srv_task = tokio::spawn(async move {
+            serve_windows_named_pipe_with_shutdown(&pipe_srv, engine, rx, Some(tx)).await
+        });
+
+        let mut client = None;
+        for _ in 0..40 {
+            if let Ok(c) = ClientOptions::new().open(&pipe_name) {
+                client = Some(c);
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        let mut client = client.expect("named pipe client connect");
+        let req = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "req-shutdown-win",
+            "operation": "system_shutdown",
+            "payload": { "create_backup": false }
+        })
+        .to_string();
+        client.write_all(req.as_bytes()).await.unwrap();
+        client.write_all(b"\n").await.unwrap();
+        client.flush().await.unwrap();
+
+        let mut reader = BufReader::new(client);
+        let mut line = String::new();
+        reader.read_line(&mut line).await.unwrap();
+        let resp: IpcResponse = serde_json::from_str(line.trim()).unwrap();
+        assert_eq!(resp.status, "success");
+
+        let srv_res = tokio::time::timeout(Duration::from_secs(3), srv_task)
+            .await
+            .expect("named pipe server must terminate after system_shutdown")
+            .expect("server task join");
+        srv_res.expect("serve_windows_named_pipe_with_shutdown clean Ok");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

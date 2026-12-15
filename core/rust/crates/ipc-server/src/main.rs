@@ -83,6 +83,7 @@ async fn main() {
         };
 
     let (tx, rx) = tokio::sync::watch::channel(false);
+    let tx_ipc = tx.clone();
     tokio::spawn(async move {
         #[cfg(unix)]
         {
@@ -108,10 +109,10 @@ async fn main() {
 
     #[cfg(unix)]
     {
-        let sock_path = std::env::var("CUPRUM_SOCKET_PATH")
-            .map(PathBuf::from)
-            .unwrap_or_else(|_| PathBuf::from(ipc_server::DEFAULT_SOCKET_PATH));
-        if let Err(err) = ipc_server::serve_unix_socket(&sock_path, engine, rx).await {
+        let sock_path = ipc_server::resolve_default_socket_path();
+        if let Err(err) =
+            ipc_server::serve_unix_socket_with_shutdown(&sock_path, engine, rx, Some(tx_ipc)).await
+        {
             eprintln!("cuprumd server error: {err}");
             std::process::exit(1);
         }
@@ -121,7 +122,10 @@ async fn main() {
     {
         let pipe_name = std::env::var("CUPRUM_WINDOWS_PIPE")
             .unwrap_or_else(|_| ipc_server::DEFAULT_WINDOWS_PIPE.to_string());
-        if let Err(err) = ipc_server::serve_windows_named_pipe(&pipe_name, engine, rx).await {
+        if let Err(err) =
+            ipc_server::serve_windows_named_pipe_with_shutdown(&pipe_name, engine, rx, Some(tx_ipc))
+                .await
+        {
             eprintln!("cuprumd named pipe server error: {err}");
             std::process::exit(1);
         }
