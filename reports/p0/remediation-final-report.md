@@ -44,11 +44,24 @@ All 10 remediation phases (`P0-A` through `P0-J`) have been implemented and veri
 
 ## Evidence status correction (2026-12-15)
 
-This section supersedes any earlier statement in this report that remote GitHub Actions confirmation was still pending for the merged `main` remediation commit.
+The remediation PR [#1](https://github.com/callmetechnophile/cuprum/pull/1) is **merged** to `main`. Its merge commit is `d0544119fed56c1d4092bfd960f7a5169c30cfd8d3babcb70d72a3d7585ffb5d`.
 
-- Merged `main` commit: `2feb53f95c4b4ea86ed2f15354a4101f0eb57602efdbb9becb2c80455c4c94b2`.
-- Remote GitHub Actions run: [49537833176](https://github.com/callmetechnophile/cuprum/actions/runs/49537833176), **12/12 jobs successful**.
-- The seven-distro jobs validate container userspace and installer/daemon behavior on a shared runner kernel. They do not prove that each distribution's native kernel has been tested.
-- The four representative tool runtime smoke tests and the live rootless Podman rollback test are reported as manually executed evidence in the remediation record. A follow-up branch adds those checks as explicit required CI jobs, together with package-manager subprocess tests and live read-only probes for the distro matrix.
-- Follow-up CI status must be cited from the follow-up branch's own workflow run. Do not infer its result from the successful main run.
+The post-merge main-branch GitHub Actions run [49548386131](https://github.com/callmetechnophile/cuprum/actions/runs/49548386131) completed successfully with **15/15 jobs green**. This run validates the merged follow-up CI gates, including:
 
+- Rootless Podman prerequisite verification.
+- Live Buildah staged-image failure injection, rollback, lock, and backup-preservation test: **1 passed, 0 failed**.
+- Successful builds and command-level runtime smoke checks for Typst, Verible, SymbiYosys, and OpenTofu. Container networking was disabled for the runtime probes.
+- Native `amd64` and `arm64` platform-gate jobs.
+- Seven distribution container-userspace/installer matrix jobs: Debian, Ubuntu, Fedora, Rocky Linux, Arch, openSUSE, and Alpine.
+- Extended XBPS and Gentoo/Portage operational probes.
+- Windows bootstrapper tests, Rust formatting, Clippy, and security audit.
+
+**Evidence boundaries remain unchanged:**
+
+- The distro matrix runs containers on shared GitHub-hosted kernels. It does not validate each distribution's native kernel.
+- Four representative command-level tool smoke checks do not establish complete functional correctness or runtime support for all 137 catalog tools.
+- ARM64 platform-gate success does not prove that every individual tool image or upstream asset supports ARM64.
+- Google Drive/Colab live user-account workflows, physical hardware passthrough, broad clean-install/upgrade/uninstall coverage, and independent security review remain outside this CI certification.
+- A green CI run proves only the checks actually executed by that workflow at the recorded commit. It is not production certification.
+
+The earlier follow-up-branch wording and the previous 12/12-only evidence statement are superseded by the 15/15 post-merge run above.
