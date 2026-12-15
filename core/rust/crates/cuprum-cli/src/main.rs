@@ -12,7 +12,6 @@ fn write_stdout_line(line: &str) {
     }
 }
 
-
 const ADMIN_HELP_ROWS: &[(&str, &str)] = &[
     ("cuprum", "Show workstation status and pending notifications."),
     ("cuprum --activate", "Display the Cuprum logo and CLI readiness."),
@@ -190,7 +189,11 @@ fn activate_cuprum() {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.as_slice() == ["--admin", "--help"] {\n        admin_help();\n        return;\n    }\n    if args.len() == 1 && args[0] == "--activate" {
+    if args.len() == 2 && args[0] == "--admin" && args[1] == "--help" {
+        admin_help();
+        return;
+    }
+    if args.len() == 1 && args[0] == "--activate" {
         activate_cuprum();
         return;
     }
