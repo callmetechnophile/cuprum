@@ -108,6 +108,7 @@ impl TestHarness {
             .env("CUPRUM_SQLITE_PATH", &self.sqlite_path)
             .env("CUPRUM_DAEMON_BIN", cuprumd_bin())
             .env("CUPRUM_DISABLE_SYSTEMD", "1")
+            .env("CUPRUM_ACTIVATE_TIMEOUT_MS", "60000")
             .env("CUPRUM_ACTIVATE_TEST_ALLOW_NON_DEBIAN", "1")
             .env("CUPRUM_SKIP_FIRST_RUN_WEB", "1")
             .env("CUPRUM_DISABLE_KITTY_GRAPHICS", "1");

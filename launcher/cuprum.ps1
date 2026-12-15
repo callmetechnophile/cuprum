@@ -88,7 +88,7 @@ $cmdLines.Add('STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cuprum"')
 $cmdLines.Add('mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"')
 $skipDaemonPrestart = $false
 foreach ($arg in $CuprumArgs) {
-    if ($arg -in @("--activate", "shutdown", "status", "doctor", "--version", "-V", "version", "--help", "-h", "register", "uninstall")) {
+    if ($arg -cin @("--activate", "shutdown", "status", "doctor", "--version", "-V", "version", "--help", "-h", "register", "uninstall")) {
         $skipDaemonPrestart = $true
         break
     }
