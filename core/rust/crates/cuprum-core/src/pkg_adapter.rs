@@ -382,7 +382,7 @@ impl PackageManagerAdapter for AptAdapter {
             ],
             None,
             &[],
-            Duration::from_secs(5),
+            Duration::from_secs(15),
         )
         .is_ok_and(|r| r.exit_code == 0 && r.stdout.contains("install ok installed"))
     }
@@ -396,7 +396,7 @@ impl PackageManagerAdapter for AptAdapter {
             &["policy".into(), "--".into(), valid[0].clone()],
             None,
             &[],
-            Duration::from_secs(5),
+            Duration::from_secs(20),
         )
         .ok()?;
         parse_package_version_output(PackageManagerKind::Apt, &out.stdout)
@@ -1355,7 +1355,7 @@ mod tests {
                     &["policy".into(), "--".into(), "bash".into()],
                     None,
                     &[],
-                    Duration::from_secs(5),
+                    Duration::from_secs(20),
                 )
                 .expect("apt-cache policy bash");
                 assert_eq!(policy.exit_code, 0);

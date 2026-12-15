@@ -218,7 +218,7 @@ jobs:
           elif command -v pacman >/dev/null 2>&1; then
             pacman -Sy --noconfirm --needed bash git openssl curl ca-certificates tar gzip gawk gcc pkgconf sqlite rust python findutils
           elif command -v zypper >/dev/null 2>&1; then
-            zypper --non-interactive install --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 sqlite3-devel python3 findutils
+            zypper --gpg-auto-import-keys --non-interactive install --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 sqlite3-devel python3 findutils
           fi
       - name: Checkout repository (SHA-256 compatible)
         shell: bash
