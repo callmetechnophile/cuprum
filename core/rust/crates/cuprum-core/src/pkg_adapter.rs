@@ -85,7 +85,7 @@ pub fn parse_package_version_output(pm: PackageManagerKind, stdout: &str) -> Opt
                 .map(|v| v.trim().to_string())
                 .filter(|v| !v.is_empty() && v != "(none)")
         }),
-        PackageManagerKind::Dnf | PackageManagerKind::Pacman | PackageManagerKind::Zypper => {
+        PackageManagerKind::Dnf | PackageManagerKind::Pacman => {
             stdout.lines().find_map(|l| {
                 let (k, v) = l.split_once(':')?;
                 if k.trim().eq_ignore_ascii_case("Version") {
@@ -203,20 +203,6 @@ pub fn host_prerequisite_packages(pm: PackageManagerKind) -> Vec<&'static str> {
             "sqlite",
             "python",
             "python-pip",
-            "git",
-            "curl",
-            "ca-certificates",
-        ],
-        PackageManagerKind::Zypper => vec![
-            "podman",
-            "buildah",
-            "skopeo",
-            "shadow",
-            "slirp4netns",
-            "fuse-overlayfs",
-            "sqlite3",
-            "python3",
-            "python3-pip",
             "git",
             "curl",
             "ca-certificates",
@@ -867,15 +853,6 @@ simple_linux_pm_adapter!(
     remove_args: ["-R", "--noconfirm"]
 );
 
-simple_linux_pm_adapter!(
-    ZypperAdapter, PackageManagerKind::Zypper, "zypper",
-    is_installed: |pkg| "rpm", ["-q", "--", pkg],
-    avail_ver: |pkg| "zypper", ["info", "--", pkg],
-    refresh_args: ["--non-interactive", "refresh"],
-    install_args: ["--non-interactive", "install", "--no-recommends"],
-    upgrade_args: ["--non-interactive", "update"],
-    remove_args: ["--non-interactive", "remove"]
-);
 
 simple_linux_pm_adapter!(
     ApkAdapter, PackageManagerKind::Apk, "apk",
@@ -938,10 +915,6 @@ pub fn select_adapters_for_platform(
                 LinuxDistroFamily::ArchLike | LinuxDistroFamily::OtherLinux,
                 PackageManagerKind::Pacman,
             ) => Some(Box::new(PacmanAdapter)),
-            (
-                LinuxDistroFamily::SuseLike | LinuxDistroFamily::OtherLinux,
-                PackageManagerKind::Zypper,
-            ) => Some(Box::new(ZypperAdapter)),
             (
                 LinuxDistroFamily::AlpineMusl | LinuxDistroFamily::OtherLinux,
                 PackageManagerKind::Apk,
@@ -1087,12 +1060,6 @@ mod tests {
                 PackageManagerKind::Pacman,
                 "pacman",
             ),
-            (
-                "ID=\"opensuse-tumbleweed\"\n",
-                &["zypper"],
-                PackageManagerKind::Zypper,
-                "zypper",
-            ),
             ("ID=alpine\n", &["apk"], PackageManagerKind::Apk, "apk"),
             (
                 "ID=gentoo\n",
@@ -1213,14 +1180,6 @@ mod tests {
         );
         assert_eq!(
             parse_package_version_output(
-                PackageManagerKind::Zypper,
-                "Information for package podman:\nVersion        : 5.3.2-1.1\n"
-            )
-            .as_deref(),
-            Some("5.3.2-1.1")
-        );
-        assert_eq!(
-            parse_package_version_output(
                 PackageManagerKind::Xbps,
                 "architecture: x86_64\npkgver: podman-5.4.0_1\n"
             )
@@ -1244,7 +1203,6 @@ mod tests {
             }),
             Box::new(DnfAdapter { bin_name: "dnf5" }),
             Box::new(PacmanAdapter),
-            Box::new(ZypperAdapter),
             Box::new(ApkAdapter),
             Box::new(EmergeAdapter),
             Box::new(XbpsAdapter),
