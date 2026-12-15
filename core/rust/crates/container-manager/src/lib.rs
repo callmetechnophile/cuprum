@@ -674,6 +674,16 @@ impl ContainerManager {
         )
     }
 
+    pub fn split_image_name_tag(image_ref: &str) -> (&str, &str) {
+        let last_slash = image_ref.rfind('/');
+        let tag_colon = image_ref.rfind(':');
+        match (last_slash, tag_colon) {
+            (Some(s), Some(c)) if c > s => (&image_ref[..c], &image_ref[c + 1..]),
+            (None, Some(c)) => (&image_ref[..c], &image_ref[c + 1..]),
+            _ => (image_ref, "latest"),
+        }
+    }
+
     pub fn plan_podman_run_with_image(
         &self,
         tool: &ToolRecord,
@@ -683,6 +693,13 @@ impl ContainerManager {
         command: &[String],
         explicit_privilege_grant: bool,
     ) -> Result<ContainerInvocationPlan, ContainerError> {
+        if tool.proprietary_restrictions.is_proprietary
+            && !tool.proprietary_restrictions.redistribution_allowed
+        {
+            return Err(ContainerError::ProprietaryRedistributionBlocked(
+                tool.tool_id.clone(),
+            ));
+        }
         if tool.container.privileged && !explicit_privilege_grant {
             return Err(ContainerError::PrivilegedDenied(tool.tool_id.clone()));
         }
@@ -2541,5 +2558,48 @@ mod p1_2_process_regression_tests {
         let leader = *spawned_pid.lock().unwrap();
         assert!(leader > 0);
         assert!(!ContainerManager::is_pid_alive(leader));
+    }
+
+    #[test]
+    fn p1_5_plan_podman_run_blocks_proprietary_tool_and_splits_port_tags() {
+        use super::{ContainerError, ContainerManager, ResourceLimits};
+        use std::path::PathBuf;
+
+        assert_eq!(
+            ContainerManager::split_image_name_tag("localhost:5000/cuprum-fpga:0.50"),
+            ("localhost:5000/cuprum-fpga", "0.50")
+        );
+        assert_eq!(
+            ContainerManager::split_image_name_tag("localhost:5000/cuprum-fpga"),
+            ("localhost:5000/cuprum-fpga", "latest")
+        );
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let store = registry_engine::RegistryStore::from_json_file(&p, None).unwrap();
+        let saleae = store.get_tool("saleae_logic").unwrap();
+        let mgr = ContainerManager::new();
+        let err = mgr
+            .plan_podman_run_with_image(
+                saleae,
+                "localhost/cuprum-instrumentation:latest",
+                ".",
+                &ResourceLimits {
+                    memory_mb: 1024,
+                    cpu_cores: 1.0,
+                },
+                &["logic2".to_string()],
+                false,
+            )
+            .expect_err("proprietary tool must be rejected at Podman runtime planning");
+        assert!(matches!(
+            err,
+            ContainerError::ProprietaryRedistributionBlocked(_)
+        ));
     }
 }

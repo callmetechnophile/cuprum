@@ -1744,6 +1744,13 @@ impl CuprumEngine {
             "Validating tool policy, hardware requirements, and container plan",
         )?;
         let tool = self.registry.get_tool(&job.tool_id)?.clone();
+        if tool.proprietary_restrictions.is_proprietary
+            && !tool.proprietary_restrictions.redistribution_allowed
+        {
+            return Err(CoreError::Container(
+                ContainerError::ProprietaryRedistributionBlocked(tool.tool_id.clone()),
+            ));
+        }
         let arch_rep = self.architecture_report(false);
         let preflight_policy = environment_engine::PreflightPolicy {
             container: environment_engine::ContainerRequirement::Required,
@@ -1874,23 +1881,21 @@ impl CuprumEngine {
             .map(|j| j.os_user_id.clone())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(current_rust_os_user_id);
+        let installed_rec = get_tool_installation(&self.state_conn, &tool.tool_id)
+            .ok()
+            .flatten();
         let persistent = PersistentExecutionProvenance {
             job_id: job_id.to_string(),
             session_id: self.active_session.session_id.clone(),
             os_user_id,
             tool_id: tool.tool_id.clone(),
-            tool_version: tool
-                .version
-                .latest_stable
-                .clone()
-                .or(tool.version.pinned_version.clone()),
+            tool_version: installed_rec
+                .as_ref()
+                .and_then(|r| r.installed_version.clone()),
             execution_environment: format!("{environment:?}").to_ascii_lowercase(),
             container_id: container_name,
             container_image: Some(format!("localhost/{}:latest", plan.category_image)),
-            image_digest: get_tool_installation(&self.state_conn, &tool.tool_id)
-                .ok()
-                .flatten()
-                .and_then(|r| r.image_digest),
+            image_digest: installed_rec.and_then(|r| r.image_digest),
             podman_version: ContainerManager::probe_podman_version(),
             dependencies: tool.dependencies.clone(),
             execution_config: serde_json::json!({
@@ -2058,28 +2063,21 @@ impl CuprumEngine {
         job_id: Uuid,
         provenance: ExecutionProvenance,
     ) -> Result<(), CoreError> {
+        let installed_rec = get_tool_installation(&self.state_conn, &provenance.tool_id)
+            .ok()
+            .flatten();
         let persistent = PersistentExecutionProvenance {
             job_id: job_id.to_string(),
             session_id: self.active_session.session_id.clone(),
             os_user_id: current_rust_os_user_id(),
             tool_id: provenance.tool_id.clone(),
-            tool_version: self
-                .registry
-                .get_tool(&provenance.tool_id)
-                .ok()
-                .and_then(|t| {
-                    t.version
-                        .latest_stable
-                        .clone()
-                        .or(t.version.pinned_version.clone())
-                }),
+            tool_version: installed_rec
+                .as_ref()
+                .and_then(|r| r.installed_version.clone()),
             execution_environment: provenance.execution_environment.clone(),
             container_id: None,
             container_image: provenance.container_image.clone(),
-            image_digest: get_tool_installation(&self.state_conn, &provenance.tool_id)
-                .ok()
-                .flatten()
-                .and_then(|r| r.image_digest),
+            image_digest: installed_rec.and_then(|r| r.image_digest),
             podman_version: ContainerManager::probe_podman_version(),
             dependencies: self
                 .registry
@@ -2196,7 +2194,6 @@ impl CuprumEngine {
             execute_build,
             &target_arch,
         )?;
-        self.record_installed_host_execution_arch(tool_id, &arch_rep);
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -3060,46 +3057,6 @@ impl CuprumEngine {
         environment_engine::CanonicalArch::parse(&rep.canonical_target)
     }
 
-    fn record_installed_host_execution_arch(&self, tool_id: &str, rep: &ArchitectureReport) {
-        let exec_arch =
-            environment_engine::CanonicalArch::parse(&rep.execution.kernel_architecture);
-        let exec_val = if exec_arch.is_supported() {
-            exec_arch.canonical_id().to_string()
-        } else {
-            rep.canonical_target.clone()
-        };
-        let plat = self.linux_platform_report();
-        let family = format!("{:?}", plat.family).to_ascii_lowercase();
-        let tier = match plat.tier {
-            environment_engine::PlatformSupportTier::Tier1Tested => "tier1_tested",
-            environment_engine::PlatformSupportTier::Tier2CapabilityCompatible => {
-                "tier2_capability_compatible"
-            }
-            environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked => {
-                "tier3_unsupported_or_blocked"
-            }
-        };
-        let _ = self.state_conn.execute(
-            "UPDATE tool_installations
-             SET host_architecture = COALESCE(?2, host_architecture),
-                 execution_architecture = COALESCE(?3, execution_architecture),
-                 host_distro_id = COALESCE(?4, host_distro_id),
-                 host_distro_family = COALESCE(?5, host_distro_family),
-                 host_libc = COALESCE(?6, host_libc),
-                 host_support_tier = COALESCE(?7, host_support_tier)
-             WHERE tool_id = ?1",
-            rusqlite::params![
-                tool_id,
-                rep.host.architecture,
-                exec_val,
-                plat.os_release.id,
-                family,
-                plat.libc.kind,
-                tier
-            ],
-        );
-    }
-
     fn host_target_spec(&self) -> HostTargetSpec {
         let rep = self.architecture_report(false);
         let plat = self.linux_platform_report();
@@ -3210,26 +3167,6 @@ impl CuprumEngine {
             edition,
             has_license,
         )?;
-        if summary.installed {
-            let arch_rep = self.architecture_report(false);
-            self.record_installed_host_execution_arch(tool_id, &arch_rep);
-            if let Some(dig) = summary.container_digest.as_deref() {
-                let img_base = summary
-                    .container_image
-                    .split(':')
-                    .next()
-                    .unwrap_or(&summary.container_image);
-                let podman_ver = ContainerManager::probe_podman_version();
-                let _ = crate::installer::record_container_image(
-                    &self.state_conn,
-                    img_base,
-                    "latest",
-                    dig,
-                    podman_ver.as_deref(),
-                    None,
-                );
-            }
-        }
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -3372,31 +3309,6 @@ impl CuprumEngine {
     }
 
     fn sync_update_report_versions(&self, rep: &UpdateExecutionReport) {
-        let podman_ver = ContainerManager::probe_podman_version();
-        let arch_rep = self.architecture_report(false);
-        for r in &rep.results {
-            if r.succeeded {
-                self.record_installed_host_execution_arch(&r.tool_id, &arch_rep);
-                if let Ok(Some(inst)) =
-                    tool_library::get_installed_tool(&self.state_conn, &r.tool_id)
-                {
-                    if let Some(dig) = inst.image_digest.as_deref() {
-                        let (base, tag) = match inst.container_image.rsplit_once(':') {
-                            Some((b, t)) => (b, t),
-                            None => (inst.container_image.as_str(), "latest"),
-                        };
-                        let _ = crate::installer::record_container_image(
-                            &self.state_conn,
-                            base,
-                            tag,
-                            dig,
-                            podman_ver.as_deref(),
-                            None,
-                        );
-                    }
-                }
-            }
-        }
         if rep.executed {
             let _ = record_activity_event(
                 &self.state_conn,
@@ -4263,8 +4175,12 @@ mod tests {
 
         let engine = CuprumEngine::open(&reg_path, Some(&reg_db), StorageUsage::default())
             .expect("open v10");
-        assert_eq!(engine.migration_report.current_version, 10);
+        assert_eq!(
+            engine.migration_report.current_version,
+            CURRENT_SCHEMA_VERSION
+        );
         assert!(engine.migration_report.applied_versions.contains(&10));
+        assert!(engine.migration_report.applied_versions.contains(&11));
 
         // 1. Legacy v9 synthetic digest row is preserved with reconcile_needed = 1
         let yosys = tool_library::get_installed_tool(&engine.state_conn, "yosys")

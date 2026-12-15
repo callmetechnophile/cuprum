@@ -124,6 +124,24 @@ pub fn ensure_library_schema(conn: &Connection) -> Result<(), LibraryRegistryErr
            confirmed_at TEXT,
            completed_at TEXT,
            notes TEXT
+         );
+         CREATE TABLE IF NOT EXISTS installed_tools (
+           tool_id TEXT PRIMARY KEY,
+           installed_version TEXT NOT NULL,
+           updated_at TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS container_images (
+           image_name TEXT NOT NULL,
+           tag TEXT NOT NULL,
+           digest TEXT NOT NULL,
+           podman_version TEXT,
+           size_bytes INTEGER,
+           built_at TEXT NOT NULL,
+           image_id TEXT,
+           manifest_digest TEXT,
+           architecture TEXT,
+           os TEXT,
+           PRIMARY KEY (image_name, tag)
          );",
     )?;
     let existing_cols: std::collections::HashSet<String> = conn
@@ -154,6 +172,23 @@ pub fn ensure_library_schema(conn: &Connection) -> Result<(), LibraryRegistryErr
         if !existing_cols.contains(col) {
             conn.execute_batch(&format!(
                 "ALTER TABLE tool_installations ADD COLUMN {col} {decl};"
+            ))?;
+        }
+    }
+    let img_cols: std::collections::HashSet<String> = conn
+        .prepare("PRAGMA table_info(container_images)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .filter_map(Result::ok)
+        .collect();
+    for (col, decl) in [
+        ("image_id", "TEXT"),
+        ("manifest_digest", "TEXT"),
+        ("architecture", "TEXT"),
+        ("os", "TEXT"),
+    ] {
+        if !img_cols.contains(col) {
+            conn.execute_batch(&format!(
+                "ALTER TABLE container_images ADD COLUMN {col} {decl};"
             ))?;
         }
     }

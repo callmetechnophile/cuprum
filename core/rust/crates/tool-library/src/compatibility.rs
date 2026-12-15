@@ -458,6 +458,19 @@ pub fn assess_tool_compatibility(
     let mut compatible = true;
     let mut eligible = true;
 
+    if tool
+        .proprietary_restrictions
+        .as_ref()
+        .is_some_and(|p| p.is_proprietary && !p.redistribution_allowed)
+    {
+        compatible = false;
+        eligible = false;
+        reasons.push(
+            "Proprietary software cannot be redistributed inside automated Cuprum container images."
+                .to_string(),
+        );
+    }
+
     if tool.verification_status == "unsupported" || tool.verification_status == "deprecated" {
         compatible = false;
         eligible = false;

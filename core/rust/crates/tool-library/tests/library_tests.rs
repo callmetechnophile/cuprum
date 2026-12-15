@@ -87,7 +87,19 @@ impl ToolProvisioner for MockProvisioner {
             verified_version_output: None,
             verification_axes: None,
             notes: "mock built".to_string(),
+            ..Default::default()
         })
+    }
+
+    fn build_and_verify_tool_for_arch(
+        &mut self,
+        tool: &CatalogToolRecord,
+        target_version: Option<&str>,
+        host: &HostTargetSpec,
+    ) -> Result<ProvisionResult, InstallationError> {
+        let mut res = self.build_and_verify_tool(tool, target_version)?;
+        res.image_architecture = Some(host.canonical_arch().canonical_id().to_string());
+        Ok(res)
     }
 }
 
@@ -1557,6 +1569,7 @@ impl ToolProvisioner for ProbeOutputProvisioner {
                 probe_output_excerpt: eval.excerpt,
             }),
             notes: "probe output provisioner".into(),
+            ..Default::default()
         })
     }
 }
@@ -1762,4 +1775,249 @@ fn p0_c_enforces_measured_version_verification_and_persists_full_axes() {
         .eligible_updates
         .iter()
         .any(|c| c.tool_id == "verilator"));
+}
+
+struct ConfigurableProvisioner {
+    result: tool_library::ProvisionResult,
+}
+
+impl ToolProvisioner for ConfigurableProvisioner {
+    fn list_local_images(&mut self) -> Vec<LocalImageInfo> {
+        vec![]
+    }
+
+    fn build_and_verify_tool(
+        &mut self,
+        _tool: &CatalogToolRecord,
+        _target_version: Option<&str>,
+    ) -> Result<tool_library::ProvisionResult, InstallationError> {
+        Ok(self.result.clone())
+    }
+}
+
+#[test]
+fn p1_5_transactional_install_atomic_rollback_and_unknown_metadata_preservation() {
+    let conn = Connection::open_in_memory().expect("sqlite");
+    ensure_library_schema(&conn).expect("schema");
+    let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let mut host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
+    // Unknown host_architecture must remain NULL rather than fabricating target_arch
+    host.host_architecture = "unknown".to_string();
+
+    // 1. Failed verification_passed=false NEVER writes tool_installations, installed_tools, or container_images
+    let mut fail_prov = ConfigurableProvisioner {
+        result: tool_library::ProvisionResult {
+            installed_version: Some("0.50".to_string()),
+            container_image: "localhost:5000/cuprum-fpga:0.50".to_string(),
+            image_digest: "sha256:fail1".to_string(),
+            image_architecture: Some("amd64".to_string()),
+            verification_passed: false,
+            notes: "probe exited 1".to_string(),
+            ..Default::default()
+        },
+    };
+    let fail_err = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut fail_prov,
+        &host,
+        "yosys",
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .expect_err("verification_passed=false must fail");
+    assert!(matches!(
+        fail_err,
+        InstallationError::VerificationFailed { .. }
+    ));
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM tool_installations", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM installed_tools", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM container_images", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+
+    // 2. Atomic rollback across tool_installations + installed_tools if container_images fails
+    conn.execute_batch(
+        "CREATE TRIGGER abort_container_img BEFORE INSERT ON container_images
+         BEGIN SELECT RAISE(ABORT, 'injected container_images failure'); END;",
+    )
+    .expect("create abort trigger");
+    let mut ok_prov = ConfigurableProvisioner {
+        result: tool_library::ProvisionResult {
+            installed_version: Some("0.50".to_string()),
+            container_image: "localhost:5000/cuprum-fpga:0.50".to_string(),
+            image_digest: "sha256:gooddigest050".to_string(),
+            image_id: Some("sha256:gooddigest050".to_string()),
+            image_architecture: Some("amd64".to_string()),
+            container_size_bytes: None,
+            container_runtime_version: None,
+            verification_passed: true,
+            verified_version_output: Some("Yosys 0.50".to_string()),
+            ..Default::default()
+        },
+    };
+    let tx_err = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut ok_prov,
+        &host,
+        "yosys",
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .expect_err("trigger failure must roll back entire transaction");
+    assert!(tx_err
+        .to_string()
+        .contains("injected container_images failure"));
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM tool_installations", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        conn.query_row("SELECT COUNT(*) FROM installed_tools", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    conn.execute_batch("DROP TRIGGER abort_container_img;")
+        .unwrap();
+
+    // 3. Successful install commits tool_installations, installed_tools, and container_images atomically,
+    // splits registry-port image tag properly, and preserves NULL size_bytes & host_architecture=NULL.
+    let ok = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut ok_prov,
+        &host,
+        "yosys",
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .expect("atomic install succeeds");
+    assert!(ok.installed);
+    let inst_ver: String = conn
+        .query_row(
+            "SELECT installed_version FROM installed_tools WHERE tool_id = 'yosys'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(inst_ver, "0.50");
+    let (img_name, img_tag, img_size): (String, String, Option<i64>) = conn
+        .query_row(
+            "SELECT image_name, tag, size_bytes FROM container_images WHERE digest = 'sha256:gooddigest050'",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(img_name, "localhost:5000/cuprum-fpga");
+    assert_eq!(img_tag, "0.50");
+    assert_eq!(img_size, None, "unknown container size must remain NULL");
+    let stored = get_installed_tool(&conn, "yosys").unwrap().unwrap();
+    assert_eq!(stored.host_architecture, None);
+    assert_eq!(stored.execution_architecture.as_deref(), Some("amd64"));
+}
+
+#[test]
+fn p1_5_proprietary_blocked_at_catalog_planning_and_install_and_independent_arch_checks() {
+    let conn = Connection::open_in_memory().expect("sqlite");
+    ensure_library_schema(&conn).expect("schema");
+    let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let saleae = catalog.get_tool("saleae_logic").expect("saleae_logic");
+    assert_eq!(saleae.installation.container_image, None);
+    assert_eq!(saleae.installation.container_digest, None);
+
+    let host_amd64 = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
+    let st_saleae =
+        inspect_tool_status(&conn, &catalog, None, &[], &host_amd64, "saleae_logic").unwrap();
+    assert!(
+        !st_saleae.compatible,
+        "proprietary tool must fail install planning"
+    );
+    assert!(
+        st_saleae
+            .compatibility_reasons
+            .iter()
+            .any(|r| r.contains("Proprietary software")),
+        "{:?}",
+        st_saleae.compatibility_reasons
+    );
+    let mut mock_prov = MockProvisioner::new(vec![]);
+    let inst_err = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut mock_prov,
+        &host_amd64,
+        "saleae_logic",
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .expect_err("proprietary install must be rejected");
+    assert!(matches!(inst_err, InstallationError::Incompatible { .. }));
+
+    // Independent arm64 vs amd64 host & tool asset check
+    let host_arm64 = HostTargetSpec::simulated_capable("debian-13-trixie", "arm64");
+    let yosys_arm64 =
+        inspect_tool_status(&conn, &catalog, None, &[], &host_arm64, "yosys").unwrap();
+    assert!(yosys_arm64.compatible);
+    let yosys_inst_arm = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut ConfigurableProvisioner {
+            result: tool_library::ProvisionResult {
+                installed_version: Some("0.50".to_string()),
+                container_image: "localhost/cuprum-fpga:latest".to_string(),
+                image_digest: "sha256:arm64digest".to_string(),
+                image_architecture: Some("arm64".to_string()),
+                verification_passed: true,
+                verified_version_output: Some("Yosys 0.50".to_string()),
+                ..Default::default()
+            },
+        },
+        &host_arm64,
+        "yosys",
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    assert!(yosys_inst_arm.installed);
+    let row_arm = get_installed_tool(&conn, "yosys").unwrap().unwrap();
+    assert_eq!(row_arm.target_architecture.as_deref(), Some("arm64"));
+    assert_eq!(row_arm.image_architecture.as_deref(), Some("arm64"));
+    assert_eq!(row_arm.package_architecture.as_deref(), Some("arm64"));
 }

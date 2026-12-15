@@ -198,9 +198,19 @@ pub fn inspect_tool_readiness_for_arch(
     let tool = registry
         .get_tool(tool_id)
         .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
-    let approved = requested_version
+    if tool.proprietary_restrictions.is_proprietary
+        && !tool.proprietary_restrictions.redistribution_allowed
+    {
+        return Err(InstallError::Failed(
+            tool_id.to_string(),
+            "Proprietary software cannot be redistributed or planned for automated Cuprum containers.".to_string(),
+        ));
+    }
+    let pinned_or_requested = requested_version
         .map(ToString::to_string)
-        .or_else(|| tool.version.pinned_version.clone())
+        .or_else(|| tool.version.pinned_version.clone());
+    let approved = pinned_or_requested
+        .clone()
         .or_else(|| tool.version.latest_stable.clone());
     if !target_arch.is_supported() {
         let resolution = resolve_dependencies(
@@ -268,9 +278,9 @@ pub fn inspect_tool_readiness_for_arch(
         .find(|img| img.image_name == image_ref || img.image_name == cat_ref);
 
     if let (Some(rec), Some(img)) = (&existing, matched_img) {
-        let ver_matches = match (&rec.installed_version, &approved) {
+        let ver_matches = match (&rec.installed_version, &pinned_or_requested) {
             (Some(inst), Some(app)) => inst == app,
-            (Some(_), None) => true,
+            (Some(_), None) => rec.update_state != "version_unverified",
             _ => false,
         };
         let rec_dig = rec.image_id.as_deref().or(rec.image_digest.as_deref());
@@ -435,22 +445,13 @@ pub fn ensure_tool_installed_for_arch(
     }
     .to_string();
 
-    if let Some(dig) = summary.container_digest.as_deref() {
-        let (base, tag) = match summary.container_image.rsplit_once(':') {
-            Some((b, t)) => (b, t),
-            None => (summary.container_image.as_str(), "latest"),
-        };
-        let podman_ver = ContainerManager::probe_podman_version();
-        let _ = record_container_image(conn, base, tag, dig, podman_ver.as_deref(), None);
-    }
-
     Ok(ToolEnsureOutcome {
         tool_id: summary.tool_id,
         action,
         container_image: summary.container_image,
         image_digest: summary.container_digest,
-        installed_version: summary.installed_version,
-        approved_version: probe.approved_version,
+        installed_version: summary.installed_version.clone(),
+        approved_version: summary.installed_version.or(probe.approved_version),
         resolution: probe.resolution,
         verification_passed: summary.verification_passed,
         notes: summary.message,
@@ -536,5 +537,52 @@ mod tests {
             inspect_tool_readiness(&conn, &reg, "yosys", &imgs_with_digest, None).expect("probe");
         assert_eq!(out_matching.action, "reused");
         assert!(out_matching.verification_passed);
+    }
+
+    #[test]
+    fn p1_5_installer_blocks_proprietary_and_uses_measured_version_without_catalog_fallback() {
+        let conn = Connection::open_in_memory().expect("sqlite");
+        apply_migrations(&conn, None, None).expect("schema");
+        let reg = test_registry();
+
+        let prop_err = inspect_tool_readiness(&conn, &reg, "saleae_logic", &[], None)
+            .expect_err("proprietary saleae_logic must fail planning");
+        assert!(prop_err.to_string().contains("Proprietary software"));
+
+        // Install record has measured installed_version that differs from catalog latest_stable:
+        // when neither requested_version nor pinned_version is set, reuse checks measured version cleanly.
+        let rec = ToolInstallationRecord {
+            tool_id: "ngspice".to_string(),
+            installed_version: Some("42.0-measured".to_string()),
+            approved_version: Some("42.0-measured".to_string()),
+            container_image: "localhost/cuprum-icdesign:latest".to_string(),
+            image_digest: Some("sha256:feedbeef".to_string()),
+            dependencies: vec![],
+            installation_source: Some("apt".to_string()),
+            install_state: "installed".to_string(),
+            update_state: "up_to_date".to_string(),
+            project_associations: vec![],
+            verified_at: Some(Timestamp::now().to_string()),
+            target_architecture: None,
+            image_architecture: None,
+        };
+        save_tool_installation(&conn, &rec).expect("save");
+        let host_canonical = environment_engine::CanonicalArch::parse(std::env::consts::ARCH)
+            .canonical_id()
+            .to_string();
+        let imgs = vec![LocalImageInfo {
+            image_name: "localhost/cuprum-icdesign:latest".to_string(),
+            digest: Some("sha256:feedbeef".to_string()),
+            size_bytes: None,
+            architecture: Some(host_canonical),
+            os: Some("linux".to_string()),
+            ..Default::default()
+        }];
+        let reuse = inspect_tool_readiness(&conn, &reg, "ngspice", &imgs, None).expect("reuse");
+        assert_eq!(reuse.action, "reused");
+
+        let explicit_mismatch =
+            inspect_tool_readiness(&conn, &reg, "ngspice", &imgs, Some("99.9")).expect("mismatch");
+        assert_eq!(explicit_mismatch.action, "update_required");
     }
 }

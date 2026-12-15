@@ -95,6 +95,18 @@ impl ToolCatalog {
         let mut by_id = HashMap::with_capacity(tools.len());
         let mut seen = HashSet::with_capacity(tools.len());
         for (idx, tool) in tools.iter().enumerate() {
+            let id_low = tool.id.to_ascii_lowercase();
+            let name_low = tool.name.to_ascii_lowercase();
+            if id_low == "ansys"
+                || id_low == "comsol"
+                || name_low.contains("ansys")
+                || name_low.contains("comsol")
+            {
+                return Err(CatalogError::DuplicateToolId(format!(
+                    "Forbidden externally managed tool `{}`",
+                    tool.id
+                )));
+            }
             if !seen.insert(tool.id.clone()) {
                 return Err(CatalogError::DuplicateToolId(tool.id.clone()));
             }

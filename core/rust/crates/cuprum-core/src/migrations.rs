@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 10;
+pub const CURRENT_SCHEMA_VERSION: i64 = 11;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -478,6 +478,23 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(10);
+    }
+
+    if prev < 11 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS installed_tools (
+                tool_id TEXT PRIMARY KEY,
+                installed_version TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (11, 'Add installed_tools transactional mirror table in cuprum_state', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(11);
     }
 
     Ok(MigrationReport {
