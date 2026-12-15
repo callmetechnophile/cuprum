@@ -202,7 +202,6 @@ jobs:
           - quay.io/rockylinux/rockylinux:9-minimal
           - alpine:3.21
           - archlinux:latest
-          - opensuse/leap:15.6
     container:
       image: ${{ matrix.distro }}
     steps:
