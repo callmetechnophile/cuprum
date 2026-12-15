@@ -849,7 +849,7 @@ simple_linux_pm_adapter!(
     install_args: ["-S", "--noconfirm", "--needed"],
     upgrade_args: ["-S", "--noconfirm"],
     remove_args: ["-R", "--noconfirm"]
- );
+);
 
 simple_linux_pm_adapter!(
     ApkAdapter, PackageManagerKind::Apk, "apk",
