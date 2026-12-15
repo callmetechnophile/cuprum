@@ -259,7 +259,24 @@ jobs:
           if [ -f /etc/alpine-release ] && [ -z "${RUSTFLAGS:-}" ]; then
             export RUSTFLAGS="-C target-feature=-crt-static"
           fi
-          cargo test --locked --manifest-path core/rust/Cargo.toml -p environment-engine -p execution-policy
+          cargo test --locked --manifest-path core/rust/Cargo.toml -p cuprum-core pkg_adapter -- --nocapture
+          # Execute read-only package-manager queries against each real distro userspace.
+          if command -v apt-cache >/dev/null 2>&1; then
+            apt-cache policy bash
+            dpkg-query -W -f='${Status} ${Version}\n' bash | grep -q 'install ok installed'
+          elif command -v dnf >/dev/null 2>&1 || command -v microdnf >/dev/null 2>&1; then
+            rpm -q bash
+            if command -v dnf5 >/dev/null 2>&1; then dnf5 info bash; elif command -v dnf >/dev/null 2>&1; then dnf info bash; else microdnf info bash; fi
+          elif command -v pacman >/dev/null 2>&1; then
+            pacman -Q bash
+            pacman -Si bash
+          elif command -v zypper >/dev/null 2>&1; then
+            rpm -q bash
+            zypper --non-interactive info bash
+          elif command -v apk >/dev/null 2>&1; then
+            apk info bash
+            apk info -a bash
+          fi
           cargo build --locked --manifest-path core/rust/Cargo.toml -p cuprum-cli --bin cuprum -p ipc-server --bin cuprumd
           mkdir -p /tmp/cuprum-matrix-rel /tmp/cuprum-matrix-ws
           openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /tmp/cert.pem -days 1 -subj "/CN=Cuprum-Matrix"
