@@ -4,26 +4,27 @@ This is an executable, deliberately small reference workload for qualifying Cupr
 
 ## Workload
 
-The design is a 4-bit combinational adder with a 5-bit carry output.
+The design is a 4-bit combinational adder with a 5-bit carry output. Cuprum runs four separately tracked tool jobs:
 
-1. **Icarus Verilog** executes five deterministic test vectors.
+1. **Icarus Verilog** executes five deterministic test vectors and a negative control. The negative control must reject a deliberately defective subtractor.
 2. **Verilator** performs RTL lint.
 3. **Yosys** elaborates, optimizes, checks, and exports a JSON netlist.
 4. **SymbiYosys + Z3** prove the combinational arithmetic assertion.
-5. A deliberately defective implementation is run against the same testbench. The workload fails if the negative control unexpectedly passes.
 
 ## Execute through the Cuprum control plane
 
-The CI acceptance path is `run-through-cuprum.py`. It starts the Rust `cuprumd` daemon, creates a Cuprum project, copies the workload into that project, asks the workload analyzer for local execution options, requires explicit local confirmation, and submits two real `start_job` RPCs:
+The CI acceptance path is `run-through-cuprum.py`. It starts the Rust `cuprumd` daemon, creates a Cuprum project, associates all four tools, copies the workload into that project, asks the workload analyzer for local execution options, requires explicit local confirmation, and submits four real `start_job` RPCs:
 
-- `yosys` category image: simulation, negative control, Verilator lint, and Yosys synthesis.
-- `symbiyosys` per-tool image: formal proof.
+- `iverilog` and `verilator`: `cuprum-icdesign` category image.
+- `yosys`: `cuprum-fpga` category image.
+- `symbiyosys`: dedicated per-tool image.
 
 It then queries job status and collected provenance, validates the output files, hashes the evidence, and writes a run manifest.
 
-Build the images using the exact registry-resolved references, then invoke the orchestrator:
+Build the three images using the exact registry-resolved references, then invoke the orchestrator:
 
 ```bash
+buildah bud -f environments/icdesign/Containerfile -t localhost/cuprum-icdesign:latest .
 buildah bud -f environments/fpga/Containerfile -t localhost/cuprum-fpga:latest .
 buildah bud -f environments/fpga/tools/symbiyosys.Containerfile \
   -t localhost/cuprum-tool-symbiyosys:latest .
