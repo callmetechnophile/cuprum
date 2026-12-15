@@ -622,12 +622,7 @@ impl PackageManagerAdapter for DnfAdapter {
         }
         let valid = validate_pkg_names(&[pkg.to_string()]).ok()?;
         let args = if self.bin_name == "microdnf" {
-            vec![
-                "repoquery".into(),
-                "--qf".into(),
-                "Version: %{version}-%{release}\n".into(),
-                valid[0].clone(),
-            ]
+            vec!["repoquery".into(), "--info".into(), valid[0].clone()]
         } else {
             vec![
                 "info".into(),

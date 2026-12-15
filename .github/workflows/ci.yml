@@ -272,7 +272,7 @@ jobs:
             elif command -v dnf >/dev/null 2>&1; then
               dnf info bash
             else
-              microdnf repoquery --qf 'Version: %{version}-%{release}' bash
+              microdnf repoquery --info bash
             fi
           elif command -v pacman >/dev/null 2>&1; then
             pacman -Q bash
@@ -381,14 +381,15 @@ jobs:
       image: ${{ matrix.image }}
     steps:
       - name: Execute native package-manager database and environment queries
-        shell: bash
+        shell: sh
         run: |
-          set -euo pipefail
+          set -eu
           case "${{ matrix.manager }}" in
             xbps)
               xbps-query --version
               xbps-query -l | head -n 30
-              xbps-query -R -p pkgver bash
+              xbps-install -i -R https://repo-default.voidlinux.org/current -S
+              xbps-query -i --repository=https://repo-default.voidlinux.org/current -p pkgver bash
               ;;
             emerge)
               emerge --version
@@ -450,7 +451,7 @@ jobs:
             grep -Eq '^sha256:[0-9a-f]{64}$' "${iid}"
             echo "::endgroup::"
             echo "::group::Runtime smoke ${tool}"
-            podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges "${image}" sh -lc "${command}"
+            podman run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges "${image}" sh -c "${command}"
             echo "::endgroup::"
           }
           smoke typst environments/documentation/tools/typst.Containerfile 'typst --version'
