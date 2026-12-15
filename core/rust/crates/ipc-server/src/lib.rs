@@ -3284,9 +3284,14 @@ pub async fn serve_unix_socket(
     use tokio::net::UnixListener;
 
     if let Some(parent) = socket_path.parent() {
+        let parent_was_missing = !parent.exists();
         std::fs::create_dir_all(parent)?;
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o750))?;
+        // Restrict only a directory created for this socket. Never chmod shared parents such
+        // as /run or /tmp supplied by an operator.
+        if parent_was_missing {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o750))?;
+        }
     }
     if let Ok(metadata) = std::fs::symlink_metadata(socket_path) {
         use std::os::unix::fs::FileTypeExt;
@@ -3296,16 +3301,25 @@ pub async fn serve_unix_socket(
                 format!("refusing to replace non-socket IPC path `{}`", socket_path.display()),
             )));
         }
-        if std::os::unix::net::UnixStream::connect(socket_path).is_ok() {
-            return Err(IpcError::Io(std::io::Error::new(
-                std::io::ErrorKind::AddrInUse,
-                format!(
-                    "cuprumd socket `{}` is already active",
-                    socket_path.display()
-                ),
-            )));
+        match std::os::unix::net::UnixStream::connect(socket_path) {
+            Ok(_) => {
+                return Err(IpcError::Io(std::io::Error::new(
+                    std::io::ErrorKind::AddrInUse,
+                    format!(
+                        "cuprumd socket `{}` is already active",
+                        socket_path.display()
+                    ),
+                )));
+            }
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotFound
+                ) => {}
+            Err(e) => return Err(IpcError::Io(e)),
         }
-        // Only a stale socket inode may be removed. Never unlink an arbitrary file or symlink.
+        // Only a confirmed stale socket inode may be removed. Never unlink an arbitrary file
+        // or treat permission/resource errors as proof that no daemon is listening.
         std::fs::remove_file(socket_path)?;
     }
 
