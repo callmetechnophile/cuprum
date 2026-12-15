@@ -46,6 +46,7 @@ elif command -v dnf >/dev/null 2>&1; then
   PKG_MGR="dnf"
 elif command -v pacman >/dev/null 2>&1; then
   PKG_MGR="pacman"
+fi
 
 if [[ -z "${PKG_MGR}" ]]; then
   echo "ERROR: No verified supported host package manager found for '${PRETTY_NAME:-$DISTRO_ID}' (expected apt-get, dnf, pacman, apk, or emerge)." >&2
