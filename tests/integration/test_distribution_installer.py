@@ -452,7 +452,16 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
     before_cli = hashlib.sha256((bin_dir / "cuprum").read_bytes()).hexdigest()
     before_daemon = hashlib.sha256((bin_dir / "cuprumd").read_bytes()).hexdigest()
     rel_bad = tmp_path / "rel_bad_0_3_0"
-    shutil.copytree(rel_v2, rel_bad)
+    subprocess.run(
+        [
+            "bash", str(DIST_DIR / "common" / "package-release.sh"),
+            "--version", "0.3.0",
+            arch_flag, str(bin_stage),
+            "--out-dir", str(rel_bad),
+            "--signing-key", str(priv_key),
+        ],
+        check=True,
+    )
     bad_archive = rel_bad / f"cuprum-linux-{arch}.tar.gz"
     bad_archive.write_bytes(bad_archive.read_bytes() + b"intentional-corruption")
     rejected = subprocess.run(
