@@ -41,7 +41,7 @@
     },
     "container_ci_matrix_local_podman": {
       "verified_locally": ["debian:trixie-slim", "ubuntu:24.04", "fedora:41", "rockylinux:9-minimal", "alpine:3.21"],
-      "ci_yaml_fixed_pending_github_runner": ["archlinux:latest", "opensuse/leap:15.6"]
+      "ci_yaml_fixed_pending_github_runner": ["archlinux:latest"]
     },
     "live_tool_buildah_smoke_probes_amd64": {
       "typst": { "status": "runtime_smoke_passed", "iid": "sha256:3452d43434b2ef73bcd314369c244aa4bd506644e2aec1cb50830a05179ca4d3" },
