@@ -6,6 +6,7 @@ RESULT_DIR="${1:-${SOURCE_DIR}/results}"
 FORMAL_DIR="${RESULT_DIR}/formal"
 mkdir -p "${FORMAL_DIR}"
 command -v sby >/dev/null 2>&1 || { echo "ERROR: sby not found" >&2; exit 30; }
+sby --version > "${FORMAL_DIR}/sby-version.txt"
 
 cp "${SOURCE_DIR}/rtl/adder.v" "${FORMAL_DIR}/adder.v"
 cp "${SOURCE_DIR}/formal/formal_top.sv" "${FORMAL_DIR}/formal_top.sv"
