@@ -92,7 +92,7 @@ See [verification policy](docs/tool-library/verification-policy.md), [source ver
 
 ### First executable engineering workload
 
-The repository now includes a small RTL reference workload at [`workloads/examples/rtl_verification/`](workloads/examples/rtl_verification/). CI executes it through the Rust daemon's project creation, workload analysis, explicit routing confirmation, scheduled Podman jobs, and execution-provenance APIs. The jobs run Icarus Verilog simulation, Verilator lint, Yosys synthesis elaboration, a deliberately failing negative control, and a SymbiYosys/Z3 formal proof in rootless OCI containers. CI uploads logs, a generated netlist, hashes, and a run manifest. This is a qualification fixture—not a claim of full FPGA flow, timing closure, or hardware validation.
+The repository now includes a small RTL reference workload at [`workloads/examples/rtl_verification/`](workloads/examples/rtl_verification/). CI executes it through the Rust daemon's project creation, workload analysis, explicit routing confirmation, scheduled Podman jobs, and execution-provenance APIs. Four registry-backed jobs run Icarus Verilog simulation and negative control, Verilator lint, Yosys synthesis elaboration, and a SymbiYosys/Z3 formal proof in rootless OCI containers. CI uploads logs, a generated netlist, hashes, and a run manifest. This is a qualification fixture—not a claim of full FPGA flow, timing closure, or hardware validation.
 
 The Linux installer lifecycle integration test also injects a corrupted signed-release archive during upgrade, verifies that installed binaries and user data remain unchanged, and exercises recovery using the last trusted bundle.
 
