@@ -3298,7 +3298,10 @@ pub async fn serve_unix_socket(
         if !metadata.file_type().is_socket() {
             return Err(IpcError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                format!("refusing to replace non-socket IPC path `{}`", socket_path.display()),
+                format!(
+                    "refusing to replace non-socket IPC path `{}`",
+                    socket_path.display()
+                ),
             )));
         }
         match std::os::unix::net::UnixStream::connect(socket_path) {
