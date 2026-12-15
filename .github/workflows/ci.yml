@@ -1,15 +1,21 @@
 name: Cuprum Production CI
 
 on:
+  # Feature branches are validated by pull_request, avoiding duplicate push + PR runs.
+  # Push validation remains enabled for the protected integration branch.
   push:
     branches:
       - main
-      - "fix/**"
-      - "feat/**"
   pull_request:
     branches:
       - main
   workflow_dispatch:
+
+# Keep only the newest run for a given PR/ref. Superseded commits should not
+# consume the runner pool after a newer commit has been pushed.
+concurrency:
+  group: cuprum-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
