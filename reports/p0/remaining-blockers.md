@@ -1,8 +1,8 @@
 # Cuprum P0 Remediation — Current External & Infrastructure Boundaries
 
-**Status basis:** `main` at `2feb53f95c4b4ea86ed2f15354a4101f0eb57602efdbb9becb2c80455c4c94b2` and the follow-up validation branch `fix/p0-g-j-live-gates-and-pitch-readme`.
+**Status basis:** `main` at `d0544119fed56c1d4092bfd960f7a5169c30cfd8d3babcb70d72a3d7585ffb5d`.
 
-This report supersedes the historical statement that the remediation branch had not been pushed. The P0-A through P0-J remediation was merged to `main`; the main-branch GitHub Actions run [49537833176](https://github.com/callmetechnophile/cuprum/actions/runs/49537833176) completed successfully with **12/12 jobs green**.
+This report supersedes the earlier follow-up-branch status. The README, live rootless Podman/Buildah verification, representative tool runtime smoke tests, package-manager probes, and report corrections were merged to `main` in PR [#1](https://github.com/callmetechnophile/cuprum/pull/1). The post-merge GitHub Actions run [49548386131](https://github.com/callmetechnophile/cuprum/actions/runs/49548386131) completed successfully with **15/15 jobs green**.
 
 ## Remaining validation boundaries
 
@@ -28,10 +28,17 @@ This report supersedes the historical statement that the remediation branch had 
    - A green CI run validates the jobs and commands present in that workflow at that commit. It is not a production certification, independent security audit, or guarantee for every workstation configuration.
    - Signed release publication, clean installation/upgrade/uninstall on every supported host, and independent security review remain separate release gates.
 
-## Follow-up validation gate
+## Verified CI gates on main
 
-A follow-up branch adds an explicit CI job that executes the ignored live rootless Podman/Buildah transaction-and-rollback test and builds/runs four representative tool images with networking disabled and reduced container privileges. Its status must be taken from the branch's own GitHub Actions run, not inferred from the successful main-branch run above.
+The merged main-branch run [49548386131](https://github.com/callmetechnophile/cuprum/actions/runs/49548386131) passed all 15 jobs. The run includes:
 
-- Follow-up branch: [`fix/p0-g-j-live-gates-and-pitch-readme`](https://github.com/callmetechnophile/cuprum/tree/fix/p0-g-j-live-gates-and-pitch-readme)
-- Follow-up CI: [latest branch runs](https://github.com/callmetechnophile/cuprum/actions?query=branch%3Afix%2Fp0-g-j-live-gates-and-pitch-readme)
+- Rootless Podman prerequisite verification.
+- Live Buildah staged-image failure injection, rollback, lock, and backup-preservation test: **1 passed**.
+- Build and runtime smoke of four images: Typst, Verible, SymbiYosys, and OpenTofu. All ran with container networking disabled.
+- Native `amd64` and `arm64` platform-gate jobs.
+- Container-userspace/installer checks for Debian, Ubuntu, Fedora, Rocky Linux, Arch, openSUSE, and Alpine.
+- Extended XBPS and Gentoo/Portage operational probes.
+- Windows bootstrapper tests, Rust formatting, Clippy, and security audit.
+
+The four representative image smoke tests are not full functional qualification of those engineering tools, and they do not constitute runtime coverage of the entire 137-tool catalog.
 
