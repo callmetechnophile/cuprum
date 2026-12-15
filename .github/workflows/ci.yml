@@ -438,6 +438,14 @@ jobs:
           test "$(id -u)" -ne 0
           podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
           buildah info >/dev/null
+      - name: Build Cuprum IC design category image (Icarus and Verilator)
+        run: |
+          set -euo pipefail
+          buildah bud --layers=false --platform linux/amd64 \
+            --iidfile "$RUNNER_TEMP/cuprum-icdesign.iid" \
+            -f environments/icdesign/Containerfile \
+            -t localhost/cuprum-icdesign:latest .
+          grep -Eq '^sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/cuprum-icdesign.iid"
       - name: Build Cuprum FPGA category image
         run: |
           set -euo pipefail
