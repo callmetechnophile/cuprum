@@ -14,7 +14,7 @@ Resolve all nine P0 platform, architecture-detection, runtime-capability, OCI id
 ### P0-01: Host OS Abstraction & Package Adapters
 - Unify host identity into canonical `HostPlatform` (OS, distribution, version, family, libc ABI & version, init system, host/WSL2 execution mode, support tier `Tier 1/2/3`, package managers).
 - Eliminate fabricated Windows-side WSL2 kernel/libc booleans and direct Windows-host `/proc` or Podman leakage; run real isolated diagnostics inside WSL2 guest.
-- Upgrade `HostPackageManager`: support `apt`, `dnf`/`microdnf`/`dnf5`, `yum`, `pacman`, `zypper`, `apk`, `emerge`, `xbps`, `nix` via strict argument arrays with zero shell interpolation, `validate_pkg_names`, `--` separator, explicit `refresh`, `is_installed`, real `available_version` parsing, per-package partial-failure reporting, and CLI/IPC integration for `provision.rs`.
+- Upgrade `HostPackageManager`: support `apt`, `dnf`/`microdnf`/`dnf5`, `yum`, `pacman`, `apk`, `emerge`, `xbps`, `nix` via strict argument arrays with zero shell interpolation, `validate_pkg_names`, `--` separator, explicit `refresh`, `is_installed`, real `available_version` parsing, per-package partial-failure reporting, and CLI/IPC integration for `provision.rs`.
 
 ### P0-02: Complete Architecture & ABI Detection
 - Separate host physical architecture, process architecture (correcting `IsWow64Process2` `proc_machine == 0` emulation handling), WSL2/Linux guest kernel & package architecture, compiler target triple (`rustc -vV` + `musl` ABI awareness), and OCI container runtime/image architecture.
