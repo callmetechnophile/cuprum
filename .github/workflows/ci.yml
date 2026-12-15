@@ -1,15 +1,21 @@
 name: Cuprum Production CI
 
 on:
+  # Feature branches are validated by pull_request, avoiding duplicate push + PR runs.
+  # Push validation remains enabled for the protected integration branch.
   push:
     branches:
       - main
-      - "fix/**"
-      - "feat/**"
   pull_request:
     branches:
       - main
   workflow_dispatch:
+
+# Keep only the newest run for a given PR/ref. Superseded commits should not
+# consume the runner pool after a newer commit has been pushed.
+concurrency:
+  group: cuprum-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -111,14 +117,21 @@ jobs:
         run: |
           export PATH="$PWD/core/rust/target/debug:$PATH"
           /opt/cuprum/venv/bin/pytest -ra tests interfaces/python/tests
+      - name: P1.0 clean-install, upgrade integrity, recovery and safe-uninstall acceptance
+        run: |
+          set -euo pipefail
+          /opt/cuprum/venv/bin/pytest -vv -s tests/integration/test_distribution_installer.py -k linux_packaging_signature_verification_reject_non_debian_and_lifecycle
       - name: Validate ALL Containerfiles, Registry & SBOM packaging
         run: |
           find environments -name '*Containerfile*' -print0 | xargs -0 -n1 sh -c 'grep -q "@sha256:" "$1" || { echo "Unpinned FROM in $1"; exit 1; }' _
           /opt/cuprum/venv/bin/python registry/validation/validate_registry.py
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/ci-key.pem -out /tmp/ci-cert.pem -days 1 -subj "/CN=Cuprum-CI-Release"
           bash distribution/common/package-release.sh \
             --version 0.1.0 \
             --amd64-bin-dir core/rust/target/debug \
-            --out-dir /tmp/cuprum-ci-dist
+            --out-dir /tmp/cuprum-ci-dist \
+            --signing-key /tmp/ci-key.pem \
+            --cert /tmp/ci-cert.pem
           test -f /tmp/cuprum-ci-dist/sbom.cdx.json
           /opt/cuprum/venv/bin/python - <<'PY'
           import json, jsonschema, pathlib
@@ -287,7 +300,7 @@ jobs:
           cargo build --locked --manifest-path core/rust/Cargo.toml -p cuprum-cli --bin cuprum -p ipc-server --bin cuprumd
           mkdir -p /tmp/cuprum-matrix-rel /tmp/cuprum-matrix-ws
           openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/key.pem -out /tmp/cert.pem -days 1 -subj "/CN=Cuprum-Matrix"
-          bash distribution/common/package-release.sh --version 0.1.0 --amd64-bin-dir core/rust/target/debug --out-dir /tmp/cuprum-matrix-rel --signing-key /tmp/key.pem
+          bash distribution/common/package-release.sh --version 0.1.0 --amd64-bin-dir core/rust/target/debug --out-dir /tmp/cuprum-matrix-rel --signing-key /tmp/key.pem --cert /tmp/cert.pem
           CUPRUM_IGNORE_DISK_MIN=1 bash distribution/linux/install.sh \
             --workspace /tmp/cuprum-matrix-ws \
             --release-dir /tmp/cuprum-matrix-rel \
@@ -401,6 +414,92 @@ jobs:
               exit 2
               ;;
           esac
+
+
+  p1-rtl-reference-workload:
+    name: P1.1 Cuprum-Managed RTL Workload (Simulation, Lint, Synthesis, Formal)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach --force FETCH_HEAD
+      - name: Install rootless Podman and Buildah
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Cuprum daemon
+        run: cargo build --locked --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd
+      - name: Verify rootless runtime
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          podman info --format '{{.Host.Security.Rootless}}' | grep -qx true
+          buildah info >/dev/null
+      - name: Build Cuprum IC design category image (Icarus and Verilator)
+        run: |
+          set -euo pipefail
+          buildah bud --layers=false --platform linux/amd64 \
+            --iidfile "$RUNNER_TEMP/cuprum-icdesign.iid" \
+            -f environments/icdesign/Containerfile \
+            -t localhost/cuprum-icdesign:latest .
+          grep -Eq '^sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/cuprum-icdesign.iid"
+      - name: Build Cuprum FPGA category image
+        run: |
+          set -euo pipefail
+          buildah bud --layers=false --platform linux/amd64 \
+            --iidfile "$RUNNER_TEMP/cuprum-fpga.iid" \
+            -f environments/fpga/Containerfile \
+            -t localhost/cuprum-fpga:latest .
+          grep -Eq '^sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/cuprum-fpga.iid"
+      - name: Build Cuprum SymbiYosys tool image
+        run: |
+          set -euo pipefail
+          buildah bud --layers=false --platform linux/amd64 \
+            --iidfile "$RUNNER_TEMP/cuprum-sby.iid" \
+            -f environments/fpga/tools/symbiyosys.Containerfile \
+            -t localhost/cuprum-tool-symbiyosys:latest .
+          grep -Eq '^sha256:[0-9a-f]{64}$' "$RUNNER_TEMP/cuprum-sby.iid"
+      - name: Execute the complete workload through Cuprum projects, routing, jobs and provenance
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workloads/examples/rtl_verification/run-through-cuprum.py
+          python3 workloads/examples/rtl_verification/run-through-cuprum.py \
+            --daemon "$PWD/core/rust/target/debug/cuprumd" \
+            --repo-root "$PWD" \
+            --workspace "$RUNNER_TEMP/cuprum-rtl-workspace" \
+            --results "$RUNNER_TEMP/cuprum-rtl-results"
+      - name: Verify Cuprum-managed workload evidence
+        run: |
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/cuprum-rtl-results/run-manifest.json"
+          test -s "$RUNNER_TEMP/cuprum-rtl-results/outputs/adder-netlist.json"
+          grep -q 'SIMULATION_PASS: 5 vectors' "$RUNNER_TEMP/cuprum-rtl-results/outputs/simulation.log"
+          grep -q 'NEGATIVE_CONTROL_PASS' "$RUNNER_TEMP/cuprum-rtl-results/outputs/negative-control.log"
+          grep -q 'DONE (PASS' "$RUNNER_TEMP/cuprum-rtl-results/outputs/formal/formal.log"
+      - name: Upload reproducible Cuprum execution evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuprum-p1-rtl-reference-evidence
+          path: |
+            ${{ runner.temp }}/cuprum-rtl-results/
+            ${{ runner.temp }}/cuprum-icdesign.iid
+            ${{ runner.temp }}/cuprum-fpga.iid
+            ${{ runner.temp }}/cuprum-sby.iid
+          if-no-files-found: error
+          retention-days: 14
+
 
   rootless-podman-transaction-and-tool-smoke:
     name: Rootless Podman Transaction + Representative Tool Runtime Smoke

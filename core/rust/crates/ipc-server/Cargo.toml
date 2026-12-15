@@ -26,3 +26,6 @@ thiserror.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 workload-analyzer = { path = "../workload-analyzer" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

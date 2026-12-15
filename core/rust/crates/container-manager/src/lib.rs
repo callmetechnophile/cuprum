@@ -4,7 +4,7 @@ use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
 use registry_engine::ToolRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::io::{BufRead, BufReader, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -23,6 +23,8 @@ pub enum ContainerError {
     InvalidContainerfile(String, String),
     #[error("process execution timed out after {0}s")]
     Timeout(u64),
+    #[error("process execution cancelled")]
+    Cancelled,
     #[error("container retention policy `{0:?}` prevented removal")]
     RetentionBlocked(ContainerRetentionPolicy),
     #[error("command `{0}` failed: {1}")]
@@ -284,6 +286,50 @@ pub fn terminate_process_tree(pid: u32) {
     let _ = send_unix_signal(pid, libc::SIGKILL);
 }
 
+#[cfg(unix)]
+fn wait_for_process_group_quiesce(pgid: u32, max_wait: Duration) {
+    if pgid == 0 || pgid > i32::MAX as u32 {
+        return;
+    }
+    let deadline = Instant::now() + max_wait;
+    let pgid_i32 = pgid as i32;
+    loop {
+        let mut any_live = false;
+        if let Ok(entries) = std::fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let Some(name_str) = name.to_str() else {
+                    continue;
+                };
+                if !name_str.bytes().all(|b| b.is_ascii_digit()) {
+                    continue;
+                }
+                if let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) {
+                    if let Some(rparen) = stat.rfind(')') {
+                        let fields: Vec<&str> = stat[rparen + 1..].split_whitespace().collect();
+                        // fields[0]=state, fields[2]=pgrp
+                        if fields.len() >= 3 {
+                            let state = fields[0].chars().next().unwrap_or('?');
+                            let pgrp = fields[2].parse::<i32>().unwrap_or(0);
+                            if pgrp == pgid_i32 && !matches!(state, 'Z' | 'X') {
+                                any_live = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            any_live = unsafe { libc::kill(-pgid_i32, 0) } == 0;
+        }
+        if !any_live || Instant::now() >= deadline {
+            break;
+        }
+        let _ = unsafe { libc::kill(-pgid_i32, libc::SIGKILL) };
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Immediately terminates `pid` and its child process tree on Windows.
 #[cfg(windows)]
 pub fn terminate_process_tree(pid: u32) {
@@ -296,43 +342,66 @@ pub fn terminate_process_tree(pid: u32) {
 
 type LineCallback = Arc<dyn Fn(&str, bool) + Send + Sync>;
 
+const MAX_STREAM_LINE_BYTES: usize = 8192;
+
+/// Drains a child pipe in fixed-size reads. Both total capture and individual streamed
+/// lines are bounded, even when a child emits an arbitrarily long line without a newline.
 fn spawn_pipe_reader_streaming<R: Read + Send + 'static>(
     pipe: Option<R>,
     is_stderr: bool,
     on_line: LineCallback,
 ) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
-        let Some(reader) = pipe else {
+        let Some(mut reader) = pipe else {
             return String::new();
         };
-        let mut buf_reader = BufReader::new(reader);
         let mut full_buf = Vec::new();
-        let mut line_bytes = Vec::new();
-        loop {
-            line_bytes.clear();
-            match buf_reader.read_until(b'\n', &mut line_bytes) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if full_buf.len() < MAX_PIPE_CAPTURE_BYTES {
-                        let remaining = MAX_PIPE_CAPTURE_BYTES - full_buf.len();
-                        let take_len = n.min(remaining);
-                        full_buf.extend_from_slice(&line_bytes[..take_len]);
-                    }
-                    let mut text = String::from_utf8_lossy(&line_bytes).into_owned();
-                    while text.ends_with('\n') || text.ends_with('\r') {
-                        text.pop();
-                    }
-                    if !text.is_empty() {
-                        let capped = if text.len() > 8192 {
-                            format!("{}...[truncated]", &text[..8192])
-                        } else {
-                            text
-                        };
-                        on_line(&capped, is_stderr);
-                    }
-                }
-                Err(_) => break,
+        let mut chunk = [0u8; 8192];
+        let mut line = Vec::with_capacity(MAX_STREAM_LINE_BYTES);
+        let mut line_truncated = false;
+
+        let emit_line = |bytes: &[u8], truncated: bool| {
+            if bytes.is_empty() && !truncated {
+                return;
             }
+            let mut text = String::from_utf8_lossy(bytes).into_owned();
+            while text.ends_with('\n') || text.ends_with('\r') {
+                text.pop();
+            }
+            if truncated {
+                text.push_str("...[truncated]");
+            }
+            on_line(&text, is_stderr);
+        };
+
+        loop {
+            let count = match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            };
+
+            if full_buf.len() < MAX_PIPE_CAPTURE_BYTES {
+                let take = count.min(MAX_PIPE_CAPTURE_BYTES - full_buf.len());
+                full_buf.extend_from_slice(&chunk[..take]);
+            }
+
+            for byte in &chunk[..count] {
+                if *byte == b'\n' {
+                    emit_line(&line, line_truncated);
+                    line.clear();
+                    line_truncated = false;
+                } else if line.len() < MAX_STREAM_LINE_BYTES {
+                    line.push(*byte);
+                } else {
+                    line_truncated = true;
+                }
+            }
+        }
+
+        if !line.is_empty() || line_truncated {
+            emit_line(&line, line_truncated);
         }
         String::from_utf8_lossy(&full_buf).into_owned()
     })
@@ -384,6 +453,39 @@ where
     F: FnOnce(u32),
     L: Fn(&str, bool) + Send + Sync + 'static,
 {
+    execute_command_with_timeout_streaming_and_cancel(
+        binary,
+        args,
+        working_dir,
+        env_vars,
+        timeout,
+        on_spawn,
+        on_line,
+        || false,
+    )
+}
+
+/// Variant of `execute_command_with_timeout_streaming` checking `should_cancel()` before spawn and while waiting.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_command_with_timeout_streaming_and_cancel<F, L, C>(
+    binary: &str,
+    args: &[String],
+    working_dir: Option<&Path>,
+    env_vars: &[(String, String)],
+    timeout: Duration,
+    on_spawn: F,
+    on_line: L,
+    should_cancel: C,
+) -> Result<ProcessExecutionResult, ContainerError>
+where
+    F: FnOnce(u32),
+    L: Fn(&str, bool) + Send + Sync + 'static,
+    C: Fn() -> bool,
+{
+    if should_cancel() {
+        return Err(ContainerError::Cancelled);
+    }
+
     let mut cmd = Command::new(binary);
     cmd.args(args)
         .stdin(Stdio::null())
@@ -415,8 +517,27 @@ where
     let err_handle = spawn_pipe_reader_streaming(child.stderr.take(), true, line_cb);
 
     loop {
+        if should_cancel() {
+            terminate_process_tree(pid);
+            let _ = child.kill();
+            let _ = child.wait();
+            #[cfg(unix)]
+            wait_for_process_group_quiesce(pid, Duration::from_millis(500));
+            let _ = out_handle.join();
+            let _ = err_handle.join();
+            return Err(ContainerError::Cancelled);
+        }
         match child.try_wait()? {
             Some(status) => {
+                // A command is the whole process group, not only its leader. If descendants
+                // outlive the leader and inherited either pipe, joining readers would hang
+                // forever and bypass the configured timeout. Reap the remaining group before
+                // waiting for EOF on the captured pipes.
+                #[cfg(unix)]
+                if ContainerManager::is_process_group_alive(pid) {
+                    terminate_process_tree(pid);
+                    wait_for_process_group_quiesce(pid, Duration::from_millis(500));
+                }
                 let stdout_buf = out_handle.join().unwrap_or_default();
                 let stderr_buf = err_handle.join().unwrap_or_default();
                 return Ok(ProcessExecutionResult {
@@ -433,6 +554,8 @@ where
                     terminate_process_tree(pid);
                     let _ = child.kill();
                     let _ = child.wait();
+                    #[cfg(unix)]
+                    wait_for_process_group_quiesce(pid, Duration::from_millis(500));
                     let _ = out_handle.join();
                     let _ = err_handle.join();
                     return Err(ContainerError::Timeout(timeout.as_secs()));
@@ -600,6 +723,16 @@ impl ContainerManager {
         )
     }
 
+    pub fn split_image_name_tag(image_ref: &str) -> (&str, &str) {
+        let last_slash = image_ref.rfind('/');
+        let tag_colon = image_ref.rfind(':');
+        match (last_slash, tag_colon) {
+            (Some(s), Some(c)) if c > s => (&image_ref[..c], &image_ref[c + 1..]),
+            (None, Some(c)) => (&image_ref[..c], &image_ref[c + 1..]),
+            _ => (image_ref, "latest"),
+        }
+    }
+
     pub fn plan_podman_run_with_image(
         &self,
         tool: &ToolRecord,
@@ -609,6 +742,13 @@ impl ContainerManager {
         command: &[String],
         explicit_privilege_grant: bool,
     ) -> Result<ContainerInvocationPlan, ContainerError> {
+        if tool.proprietary_restrictions.is_proprietary
+            && !tool.proprietary_restrictions.redistribution_allowed
+        {
+            return Err(ContainerError::ProprietaryRedistributionBlocked(
+                tool.tool_id.clone(),
+            ));
+        }
         if tool.container.privileged && !explicit_privilege_grant {
             return Err(ContainerError::PrivilegedDenied(tool.tool_id.clone()));
         }
@@ -700,7 +840,31 @@ impl ContainerManager {
         F: FnOnce(u32),
         L: Fn(&str, bool) + Send + Sync + 'static,
     {
-        execute_command_with_timeout_streaming(
+        self.execute_podman_plan_with_cancel_hooks(
+            plan,
+            working_dir,
+            timeout,
+            on_spawn,
+            on_line,
+            || false,
+        )
+    }
+
+    pub fn execute_podman_plan_with_cancel_hooks<F, L, C>(
+        &self,
+        plan: &ContainerInvocationPlan,
+        working_dir: Option<&Path>,
+        timeout: Duration,
+        on_spawn: F,
+        on_line: L,
+        should_cancel: C,
+    ) -> Result<ProcessExecutionResult, ContainerError>
+    where
+        F: FnOnce(u32),
+        L: Fn(&str, bool) + Send + Sync + 'static,
+        C: Fn() -> bool,
+    {
+        execute_command_with_timeout_streaming_and_cancel(
             &plan.binary,
             &plan.args,
             working_dir,
@@ -708,6 +872,7 @@ impl ContainerManager {
             timeout,
             on_spawn,
             on_line,
+            should_cancel,
         )
     }
 
@@ -1599,6 +1764,16 @@ impl ContainerManager {
         }
     }
 
+    #[cfg(unix)]
+    fn is_process_group_alive(pid: u32) -> bool {
+        if pid == 0 || pid > i32::MAX as u32 {
+            return false;
+        }
+        // SAFETY: a validated positive PID is negated to query only its process group.
+        let rc = unsafe { libc::kill(-(pid as libc::pid_t), 0) };
+        rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    }
+
     pub fn terminate_pid(pid: u32) -> Result<(), ContainerError> {
         Self::terminate_pid_with_grace(pid, Duration::from_millis(500))
     }
@@ -1614,12 +1789,14 @@ impl ContainerManager {
             }
             let start = Instant::now();
             while start.elapsed() < grace {
-                if !Self::is_pid_alive_non_zombie(pid) {
+                // The direct child may exit before grandchildren. Keep waiting while the
+                // process group exists; checking only the leader would orphan descendants.
+                if !Self::is_process_group_alive(pid) {
                     return Ok(());
                 }
                 std::thread::sleep(Duration::from_millis(25));
             }
-            if Self::is_pid_alive_non_zombie(pid) {
+            if Self::is_process_group_alive(pid) {
                 terminate_process_tree(pid);
             }
             Ok(())
@@ -2194,5 +2371,284 @@ mod tests {
             .expect("exited child lock should now reclaim immediately");
         drop(reclaimed);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolves_icdesign_category_containerfile_and_image_reference() {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..");
+        let expected = repo_root
+            .join("environments")
+            .join("icdesign")
+            .join("Containerfile");
+        let (containerfile, is_per_tool) = ContainerManager::resolve_containerfile_for_tool(
+            &repo_root,
+            "cuprum-icdesign",
+            "iverilog",
+        );
+        assert_eq!(containerfile, expected);
+        assert!(!is_per_tool);
+
+        let (image_ref, resolved, is_per_tool) = ContainerManager::resolve_image_ref_for_tool(
+            &repo_root,
+            "cuprum-icdesign",
+            "verilator",
+        );
+        assert_eq!(image_ref, "localhost/cuprum-icdesign:latest");
+        assert_eq!(resolved, expected);
+        assert!(!is_per_tool);
+    }
+}
+
+#[cfg(test)]
+mod p1_2_process_regression_tests {
+    #[cfg(unix)]
+    use super::*;
+    #[cfg(unix)]
+    use std::sync::{Arc, Mutex};
+
+    #[cfg(unix)]
+    #[test]
+    fn drains_large_stdout_and_stderr_without_pipe_deadlock() {
+        let args = vec![
+            "-c".to_string(),
+            "head -c 262144 /dev/zero | tr '\\000' O; head -c 262144 /dev/zero | tr '\\000' E >&2"
+                .to_string(),
+        ];
+        let result = execute_command_with_timeout("sh", &args, None, &[], Duration::from_secs(10))
+            .expect("large-output process must complete");
+        assert_eq!(result.exit_code, 0);
+        assert_eq!(result.stdout.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
+        assert_eq!(result.stderr.len(), MAX_PIPE_CAPTURE_BYTES.min(262144));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn caps_unterminated_stream_line_without_stopping_pipe_drain() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let seen_cb = Arc::clone(&seen);
+        let args = vec![
+            "-c".to_string(),
+            "head -c 1048576 /dev/zero | tr '\\000' X; printf '\\nfinished\\n'".to_string(),
+        ];
+        let result = execute_command_with_timeout_streaming(
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_secs(10),
+            |_| {},
+            move |line, _| {
+                seen_cb.lock().unwrap().push(line.to_string());
+            },
+        )
+        .expect("long line must be drained");
+        assert_eq!(result.exit_code, 0);
+        let lines = seen.lock().unwrap();
+        assert!(lines.iter().any(|line| line.ends_with("...[truncated]")));
+        assert!(lines.iter().any(|line| line == "finished"));
+        assert!(lines
+            .iter()
+            .all(|line| line.len() <= MAX_STREAM_LINE_BYTES + 32));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminate_pid_kills_the_entire_process_group() {
+        let args = vec![
+            "-c".to_string(),
+            "sleep 30 & child=$!; echo $child; wait".to_string(),
+        ];
+        let pid_slot = Arc::new(Mutex::new(0u32));
+        let pid_cb = Arc::clone(&pid_slot);
+        let child_slot = Arc::new(Mutex::new(0u32));
+        let child_cb = Arc::clone(&child_slot);
+        let args_clone = args.clone();
+        let worker = std::thread::spawn(move || {
+            execute_command_with_timeout_streaming(
+                "sh",
+                &args_clone,
+                None,
+                &[],
+                Duration::from_secs(20),
+                move |pid| {
+                    *pid_cb.lock().unwrap() = pid;
+                },
+                move |line, _| {
+                    if let Ok(child) = line.trim().parse::<u32>() {
+                        *child_cb.lock().unwrap() = child;
+                    }
+                },
+            )
+        });
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while *child_slot.lock().unwrap() == 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let leader = *pid_slot.lock().unwrap();
+        let child = *child_slot.lock().unwrap();
+        assert!(
+            leader > 0 && child > 0,
+            "leader and child PIDs must be captured"
+        );
+        ContainerManager::terminate_pid_with_grace(leader, Duration::from_millis(100))
+            .expect("terminate process group");
+        let _ = worker.join().expect("process runner thread");
+        assert!(
+            !ContainerManager::is_pid_alive(child),
+            "descendant must be terminated"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runner_does_not_hang_when_leader_exits_with_pipe_inheriting_child() {
+        let child_slot = Arc::new(Mutex::new(0u32));
+        let child_cb = Arc::clone(&child_slot);
+        let args = vec![
+            "-c".to_string(),
+            "sleep 30 & child=$!; echo $child; exit 0".to_string(),
+        ];
+        let started = Instant::now();
+        let result = execute_command_with_timeout_streaming(
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_secs(3),
+            |_| {},
+            move |line, _| {
+                if let Ok(child) = line.trim().parse::<u32>() {
+                    *child_cb.lock().unwrap() = child;
+                }
+            },
+        )
+        .expect("leader exit must not block joining inherited pipes");
+        assert_eq!(result.exit_code, 0);
+        assert!(started.elapsed() < Duration::from_secs(3));
+        let child = *child_slot.lock().unwrap();
+        assert!(child > 0, "descendant PID must be captured");
+        assert!(
+            !ContainerManager::is_pid_alive(child),
+            "orphan descendant must be killed"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_kills_process_group_and_descendants_and_returns_timeout() {
+        let child_slot = Arc::new(Mutex::new(0u32));
+        let child_cb = Arc::clone(&child_slot);
+        let args = vec!["-c".to_string(), "sleep 30 & echo $!; wait".to_string()];
+        let err = execute_command_with_timeout_streaming_and_cancel(
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_millis(250),
+            |_| {},
+            move |line, _| {
+                if let Ok(pid) = line.trim().parse::<u32>() {
+                    *child_cb.lock().unwrap() = pid;
+                }
+            },
+            || false,
+        )
+        .expect_err("sleeping process must time out");
+        assert!(matches!(err, ContainerError::Timeout(_)));
+        let child = *child_slot.lock().unwrap();
+        assert!(child > 0, "grandchild PID must be captured");
+        assert!(
+            !ContainerManager::is_pid_alive(child),
+            "timed-out process-group descendant must be killed"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cancellation_aborts_before_and_during_wait_killing_descendants() {
+        let pre_cancelled = execute_command_with_timeout_streaming_and_cancel(
+            "sh",
+            &["-c".to_string(), "echo should-not-run".to_string()],
+            None,
+            &[],
+            Duration::from_secs(5),
+            |_| panic!("pre-cancelled command must not spawn"),
+            |_, _| {},
+            || true,
+        );
+        assert!(matches!(pre_cancelled, Err(ContainerError::Cancelled)));
+
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let cancelled_clone = Arc::clone(&cancelled);
+        let spawned_pid = Arc::new(Mutex::new(0u32));
+        let spawned_cb = Arc::clone(&spawned_pid);
+        let args = vec!["-c".to_string(), "sleep 30 & echo $!; wait".to_string()];
+        let res = execute_command_with_timeout_streaming_and_cancel(
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_secs(10),
+            move |pid| {
+                *spawned_cb.lock().unwrap() = pid;
+            },
+            move |line, _| {
+                if line.trim().parse::<u32>().is_ok() {
+                    cancelled_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+            },
+            move || cancelled.load(std::sync::atomic::Ordering::SeqCst),
+        );
+        assert!(matches!(res, Err(ContainerError::Cancelled)));
+        let leader = *spawned_pid.lock().unwrap();
+        assert!(leader > 0);
+        assert!(!ContainerManager::is_pid_alive(leader));
+    }
+
+    #[test]
+    fn p1_5_plan_podman_run_blocks_proprietary_tool_and_splits_port_tags() {
+        use super::{ContainerError, ContainerManager, ResourceLimits};
+        use std::path::PathBuf;
+
+        assert_eq!(
+            ContainerManager::split_image_name_tag("localhost:5000/cuprum-fpga:0.50"),
+            ("localhost:5000/cuprum-fpga", "0.50")
+        );
+        assert_eq!(
+            ContainerManager::split_image_name_tag("localhost:5000/cuprum-fpga"),
+            ("localhost:5000/cuprum-fpga", "latest")
+        );
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let store = registry_engine::RegistryStore::from_json_file(&p, None).unwrap();
+        let saleae = store.get_tool("saleae_logic").unwrap();
+        let mgr = ContainerManager::new();
+        let err = mgr
+            .plan_podman_run_with_image(
+                saleae,
+                "localhost/cuprum-instrumentation:latest",
+                ".",
+                &ResourceLimits {
+                    memory_mb: 1024,
+                    cpu_cores: 1.0,
+                },
+                &["logic2".to_string()],
+                false,
+            )
+            .expect_err("proprietary tool must be rejected at Podman runtime planning");
+        assert!(matches!(
+            err,
+            ContainerError::ProprietaryRedistributionBlocked(_)
+        ));
     }
 }

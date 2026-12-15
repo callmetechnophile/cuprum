@@ -1,6 +1,6 @@
 {
   "catalog_version": "1.0.0",
-  "generated_at": "2026-12-15T10:44:05.228542+00:00",
+  "generated_at": "2026-12-15T15:08:50.586993+00:00",
   "excluded_externally_managed": [
     "ANSYS",
     "COMSOL"
@@ -9266,9 +9266,9 @@
       "installation": {
         "method": "vendor_installer",
         "package_name": "//www.saleae.com/downloads",
-        "container_image": "localhost/cuprum-instrumentation",
-        "container_tag": "latest",
-        "container_digest": "sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+        "container_image": null,
+        "container_tag": null,
+        "container_digest": null,
         "install_command": "Download Saleae Logic 2 AppImage from https://www.saleae.com/downloads and install /etc/udev/rules.d/99-SaleaeLogic.rules",
         "update_command": "Download latest Saleae Logic 2 release from https://www.saleae.com/downloads or apply built-in Logic 2 updater",
         "uninstall_command": "Remove user-installed Saleae Logic 2 AppImage and /etc/udev/rules.d/99-SaleaeLogic.rules"

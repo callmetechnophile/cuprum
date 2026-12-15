@@ -329,6 +329,8 @@ pub struct ProvisionResult {
     pub image_id: Option<String>,
     pub manifest_digest: Option<String>,
     pub image_architecture: Option<String>,
+    pub container_size_bytes: Option<u64>,
+    pub container_runtime_version: Option<String>,
     pub verification_passed: bool,
     pub verified_version_output: Option<String>,
     pub verification_axes: Option<VerificationAxes>,
@@ -438,8 +440,18 @@ impl<'a> LiveContainerProvisioner<'a> {
             if let Ok(probed_full) =
                 ContainerManager::verify_tool_in_image_full(&image_ref, verify_cmd)
             {
-                probed_output_full = Some(probed_full);
-                reused_image_only = true;
+                if evaluate_probe_version_outcome(
+                    tool,
+                    Some(verify_cmd),
+                    Some(&probed_full),
+                    0,
+                    target_version,
+                )
+                .is_ok()
+                {
+                    probed_output_full = Some(probed_full);
+                    reused_image_only = true;
+                }
             }
         }
 
@@ -665,9 +677,9 @@ impl<'a> LiveContainerProvisioner<'a> {
             image_digest: canonical_digest,
             image_id: Some(real_image_id),
             manifest_digest,
-            image_architecture: img_info
-                .and_then(|i| i.architecture.clone())
-                .or_else(|| Some(target_arch.canonical_id().to_string())),
+            image_architecture: img_info.and_then(|i| i.architecture.clone()),
+            container_size_bytes: img_info.and_then(|i| i.size_bytes),
+            container_runtime_version: ContainerManager::probe_podman_version(),
             verification_passed: true,
             verified_version_output: probed_output_full,
             verification_axes: Some(axes),
@@ -1230,7 +1242,33 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         }
     };
 
-    // Enforce measured probe version invariants regardless of provisioner backend
+    // Enforce declared container verification command / passing probe before touching any state.
+    if !prov_res.verification_passed {
+        let err = InstallationError::VerificationFailed {
+            tool_id: tool.id.clone(),
+            message: format!(
+                "Provisioning for `{}` reported verification_passed=false ({}).",
+                tool.id, prov_res.notes
+            ),
+        };
+        let _ = record_update_history(
+            conn,
+            &ToolUpdateHistoryRow {
+                id: Uuid::new_v4().to_string(),
+                tool_id: tool.id.clone(),
+                previous_version: prior.as_ref().and_then(|p| p.installed_version.clone()),
+                target_version: requested_ver,
+                previous_digest: prior.as_ref().and_then(|p| p.image_digest.clone()),
+                new_digest: None,
+                status: "failed_preserved_prior".to_string(),
+                confirmation_required: true,
+                confirmed_at: Some(Timestamp::now().to_string()),
+                completed_at: Some(Timestamp::now().to_string()),
+                notes: Some(err.to_string()),
+            },
+        );
+        return Err(err);
+    }
     if let Some(raw_probe) = prov_res.verified_version_output.as_deref() {
         let eval = evaluate_probe_version_outcome(
             &effective_tool,
@@ -1316,18 +1354,24 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
     let package_arch = selected_artifact
         .and_then(|a| a.asset_architecture.clone())
         .or_else(|| target_arch.debian_arch().map(ToString::to_string));
-    let image_arch = prov_res
-        .image_architecture
-        .clone()
-        .or_else(|| Some(target_arch.canonical_id().to_string()));
-    let host_arch_recorded =
-        if !host.host_architecture.trim().is_empty() && host.host_architecture != "unknown" {
-            CanonicalArch::parse(&host.host_architecture)
-                .canonical_id()
-                .to_string()
+    let image_arch = prov_res.image_architecture.clone();
+    let host_arch_recorded = {
+        let raw = host.host_architecture.trim();
+        let parsed = CanonicalArch::parse(raw);
+        if !raw.is_empty() && raw != "unknown" && parsed.is_supported() {
+            Some(parsed.canonical_id().to_string())
         } else {
-            target_arch.canonical_id().to_string()
-        };
+            None
+        }
+    };
+    let known_str = |s: &str| {
+        let t = s.trim();
+        if t.is_empty() || t == "unknown" {
+            None
+        } else {
+            Some(t.to_string())
+        }
+    };
     let rec = InstalledToolRow {
         tool_id: tool.id.clone(),
         installed_version: prov_res.installed_version.clone(),
@@ -1349,16 +1393,17 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         project_associations: assocs,
         installed_edition: final_edition.clone(),
         verified_at: Some(now.clone()),
-        host_architecture: Some(host_arch_recorded),
-        execution_architecture: Some(target_arch.canonical_id().to_string()),
+        host_architecture: host_arch_recorded,
+        execution_architecture: known_str(&host.execution_architecture)
+            .or_else(|| Some(target_arch.canonical_id().to_string())),
         target_architecture: Some(target_arch.canonical_id().to_string()),
         package_architecture: package_arch,
         image_architecture: image_arch,
         build_target_triple: target_arch.default_target_triple().map(ToString::to_string),
-        host_distro_id: Some(host.distro_id.clone()),
-        host_distro_family: Some(host.distro_family.clone()),
-        host_libc: Some(host.libc_kind.clone()),
-        host_support_tier: Some(host.support_tier.clone()),
+        host_distro_id: known_str(&host.distro_id),
+        host_distro_family: known_str(&host.distro_family),
+        host_libc: known_str(&host.libc_kind),
+        host_support_tier: known_str(&host.support_tier),
         container_base_distro: tool
             .platform_requirements
             .as_ref()
@@ -1387,6 +1432,38 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
             .unchecked_transaction()
             .map_err(LibraryRegistryError::from)?;
         upsert_installed_tool(&tx, &rec)?;
+        if version_verified {
+            if let Some(inst_ver) = prov_res.installed_version.as_deref() {
+                tx.execute(
+                    "INSERT OR REPLACE INTO installed_tools (tool_id, installed_version, updated_at)
+                     VALUES (?1, ?2, ?3)",
+                    params![&tool.id, inst_ver, &now],
+                )
+                .map_err(LibraryRegistryError::from)?;
+            }
+        }
+        let (img_base, img_tag) = ContainerManager::split_image_name_tag(&rec.container_image);
+        tx.execute(
+            "INSERT OR REPLACE INTO container_images
+             (image_name, tag, digest, podman_version, size_bytes, built_at, image_id, manifest_digest, architecture, os)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                img_base,
+                img_tag,
+                &prov_res.image_digest,
+                prov_res.container_runtime_version.as_deref(),
+                prov_res.container_size_bytes.map(|b| b as i64),
+                &now,
+                rec.image_id.as_deref(),
+                rec.manifest_digest.as_deref(),
+                rec.image_architecture.as_deref(),
+                effective_tool
+                    .platform_requirements
+                    .as_ref()
+                    .and_then(|p| p.container_base_distro.as_deref()),
+            ],
+        )
+        .map_err(LibraryRegistryError::from)?;
         if let Some(inst_ver) = prov_res.installed_version.as_deref() {
             let _ = tx.execute(
                 "UPDATE tool_version_state
@@ -1395,7 +1472,7 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
                 params![tool.id, inst_ver],
             );
         }
-        let _ = record_update_history(
+        record_update_history(
             &tx,
             &ToolUpdateHistoryRow {
                 id: Uuid::new_v4().to_string(),
@@ -1410,8 +1487,14 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
                 completed_at: Some(now),
                 notes: Some(prov_res.notes.clone()),
             },
-        );
+        )?;
         tx.commit().map_err(LibraryRegistryError::from)?;
+    }
+
+    if version_verified {
+        if let (Some(reg), Some(inst_ver)) = (registry_opt, prov_res.installed_version.as_deref()) {
+            let _ = reg.set_installed_version(&tool.id, inst_ver);
+        }
     }
 
     let latest_avail = status

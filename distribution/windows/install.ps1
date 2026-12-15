@@ -374,36 +374,62 @@ try {
     $launcherPs1 = @'
 <#
 .SYNOPSIS
-    Thin Windows Cuprum launcher delegating all execution strictly to Debian WSL2.
+    Thin Windows Cuprum launcher delegating all execution strictly to Linux WSL2.
+    Forwards arbitrary flags, spaces, quotes, Unicode, and metacharacters safely via Base64 argv.
 #>
-param(
-    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
-    [string[]]$CuprumArgs
-)
 $ErrorActionPreference = "Stop"
 $cfgPath = Join-Path $env:LOCALAPPDATA "Cuprum\launcher.json"
 $distro = if ($env:CUPRUM_WSL_DISTRO) { $env:CUPRUM_WSL_DISTRO } else { "Debian" }
 $ws = $env:CUPRUM_WORKSPACE_ROOT
 if (Test-Path $cfgPath) {
     $cfg = Get-Content -Raw $cfgPath | ConvertFrom-Json
-    if (-not $env:CUPRUM_WSL_DISTRO -and $cfg.distro) { $distro = $cfg.distro }
-    if (-not $ws -and $cfg.debian_workspace) { $ws = $cfg.debian_workspace }
+    if (-not $env:CUPRUM_WSL_DISTRO -and $cfg.distro) { $distro = [string]$cfg.distro }
+    if (-not $ws -and $cfg.debian_workspace) { $ws = [string]$cfg.debian_workspace }
 }
+$CuprumArgs = @($args)
 if (-not $CuprumArgs -or $CuprumArgs.Count -eq 0) {
     $CuprumArgs = @("status")
 }
-$joined = ($CuprumArgs | ForEach-Object { "'$($_ -replace "'", "'\''")'" }) -join " "
-$wsEscaped = if ($ws) { "'" + ($ws -replace "'", "'\''") + "'" } else { "" }
-$wsExport = if ($wsEscaped) { "export CUPRUM_WORKSPACE_ROOT=$wsEscaped;" } else { "" }
-$script = "$wsExport state_dir=`"\${XDG_STATE_HOME:-\$HOME/.local/state}/cuprum`"; mkdir -p `"`$state_dir`" && chmod 700 `"`$state_dir`"; if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then nohup cuprumd >`"`$state_dir/cuprumd.log`" 2>&1 & for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/cuprum/cuprum.sock ] && break; sleep 0.25; done; fi; exec cuprum $joined"
-$scriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("set -euo pipefail`n$script`n"))
+$cmdLines = New-Object System.Collections.Generic.List[string]
+$cmdLines.Add("set -euo pipefail")
+if ($ws) {
+    $b64Ws = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($ws))
+    $cmdLines.Add("export CUPRUM_WORKSPACE_ROOT=`"`$(printf '%s' '$b64Ws' | base64 -d)`"")
+}
+$argRefs = New-Object System.Collections.Generic.List[string]
+$argUnsets = New-Object System.Collections.Generic.List[string]
+for ($i = 0; $i -lt $CuprumArgs.Count; $i++) {
+    $v = $CuprumArgs[$i]
+    $vn = "__ca$i"
+    if ($null -eq $v -or $v -eq "") {
+        $cmdLines.Add("${vn}=''")
+    }
+    else {
+        $b64v = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($v))
+        $cmdLines.Add(('{0}="$(printf ''%s'' ''{1}'' | base64 -d)"' -f $vn, $b64v))
+    }
+    $argRefs.Add('"$' + $vn + '"')
+    $argUnsets.Add($vn)
+}
+$cmdLines.Add("set -- " + ($argRefs -join " "))
+$cmdLines.Add("unset " + ($argUnsets -join " "))
+$cmdLines.Add('state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/cuprum"; mkdir -p "$state_dir" && chmod 700 "$state_dir"')
+$cmdLines.Add('if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then nohup cuprumd >"$state_dir/cuprumd.log" 2>&1 & for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/cuprum/cuprum.sock ] && break; sleep 0.25; done; fi')
+$cmdLines.Add('exec cuprum "$@"')
+$script = ($cmdLines -join "`n")
+$scriptB64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("$script`n"))
+if ($env:CUPRUM_LAUNCHER_DRY_RUN -eq "1") {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    @{ distro = $distro; args = $CuprumArgs; script_b64 = $scriptB64; script = $script } | ConvertTo-Json -Depth 4
+    exit 0
+}
 & wsl.exe -d $distro -- bash -lc "echo '$scriptB64' | base64 -d | bash -s"
 exit $LASTEXITCODE
 '@
     $launcherPs1Path = Join-Path $LauncherDir "cuprum.ps1"
-    Set-Content -Path $launcherPs1Path -Value $launcherPs1 -Encoding UTF8
+    [System.IO.File]::WriteAllText($launcherPs1Path, ($launcherPs1 -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
 
-    $cmdWrapper = "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"$launcherPs1Path`" %*`r`n"
+    $cmdWrapper = "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"%~dp0cuprum.ps1`" %*`r`nexit /b %ERRORLEVEL%`r`n"
     Set-Content -Path (Join-Path $LauncherDir "cuprum.cmd") -Value $cmdWrapper -Encoding ASCII
 
     if (-not $SkipLauncherPath) {

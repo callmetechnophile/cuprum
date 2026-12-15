@@ -137,22 +137,40 @@ def export_catalog() -> dict[str, Any]:
                 "cuprum-infra": "infrastructure_devops",
                 "cuprum-documentation": "documentation",
             }
+            if tid.lower() in {"ansys", "comsol"} or any(
+                k in t["name"].lower() for k in ("ansys", "comsol")
+            ):
+                raise ValueError(f"Forbidden externally managed tool `{tid}` must never enter Cuprum catalog export")
+            prop = t.get(
+                "proprietary_restrictions",
+                {"is_proprietary": False, "redistribution_allowed": True},
+            )
+            proprietary_non_redistributable = bool(
+                prop.get("is_proprietary") and not prop.get("redistribution_allowed")
+            )
             cat_img = t["container"]["category_image"]
             env_dir = ROOT.parent / "environments" / env_folder_map.get(cat_img, "documentation")
             per_tool_cf = env_dir / "tools" / f"{tid}.Containerfile"
-            resolved_container_image = (
-                f"localhost/cuprum-tool-{tid.replace('_', '-')}"
-                if per_tool_cf.is_file()
-                else f"localhost/{cat_img}"
-            )
-            upstream_base_digest = None
-            cf_for_digest = per_tool_cf if per_tool_cf.is_file() else (env_dir / "Containerfile")
-            if cf_for_digest.is_file():
-                for line in cf_for_digest.read_text(encoding="utf-8").splitlines():
-                    s = line.strip()
-                    if s.upper().startswith("FROM ") and "@sha256:" in s:
-                        upstream_base_digest = "sha256:" + s.split("@sha256:", 1)[1].split()[0]
-                        break
+            if proprietary_non_redistributable:
+                method = "vendor_installer"
+                resolved_container_image = None
+                resolved_container_tag = None
+                upstream_base_digest = None
+            else:
+                resolved_container_image = (
+                    f"localhost/cuprum-tool-{tid.replace('_', '-')}"
+                    if per_tool_cf.is_file()
+                    else f"localhost/{cat_img}"
+                )
+                resolved_container_tag = "latest"
+                upstream_base_digest = None
+                cf_for_digest = per_tool_cf if per_tool_cf.is_file() else (env_dir / "Containerfile")
+                if cf_for_digest.is_file():
+                    for line in cf_for_digest.read_text(encoding="utf-8").splitlines():
+                        s = line.strip()
+                        if s.upper().startswith("FROM ") and "@sha256:" in s:
+                            upstream_base_digest = "sha256:" + s.split("@sha256:", 1)[1].split()[0]
+                            break
 
             record = {
                 "id": tid,
@@ -179,7 +197,7 @@ def export_catalog() -> dict[str, Any]:
                     "method": method,
                     "package_name": pkg_name,
                     "container_image": resolved_container_image,
-                    "container_tag": "latest",
+                    "container_tag": resolved_container_tag,
                     "container_digest": upstream_base_digest,
                     "install_command": t["installation"].get("install_command"),
                     "update_command": t["installation"].get("update_command"),

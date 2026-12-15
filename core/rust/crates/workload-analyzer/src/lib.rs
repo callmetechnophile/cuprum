@@ -435,4 +435,43 @@ mod tests {
         assert_eq!(fp.total_expected_storage_mb.value, Some(120.0));
         assert_eq!(fp.estimated_runtime_seconds.value, None);
     }
+
+    #[test]
+    fn unknown_size_or_gpu_metadata_remains_none_not_zero() {
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let store = RegistryStore::from_json_file(&p, None).unwrap();
+        let mut partial = store.get_tool("devsim").unwrap().clone();
+        partial.size.installed_mb = None;
+        let fp = analyze_footprint(
+            &partial,
+            &WorkloadMetadata {
+                tool_id: "devsim".to_string(),
+                simulation_type: Some("2d_drift_diffusion".to_string()),
+                project_path: None,
+                project_size_mb: None,
+                input_file_size_mb: None,
+                mesh_elements: None,
+                mesh_nodes: None,
+                timesteps: None,
+                iterations: None,
+                solver_type: None,
+                numerical_precision: None,
+                parallel_workers: None,
+                gpu_requested: false,
+            },
+        );
+        assert_eq!(fp.static_install_mb.value, None);
+        assert_eq!(fp.container_overhead_mb.value, None);
+        assert_eq!(fp.dependency_overhead_mb.value, None);
+        assert_eq!(fp.total_expected_storage_mb.value, None);
+        assert_eq!(fp.estimated_gpu_vram_mb.value, None);
+        assert_eq!(fp.estimated_runtime_seconds.value, None);
+    }
 }

@@ -665,6 +665,21 @@ pub fn discover_workspace_info(
                     }
                 }
             }
+            if found.is_none() {
+                if let Some(bundle_root) = std::env::current_exe()
+                    .ok()
+                    .and_then(|p| p.parent().and_then(|b| b.parent()).map(Path::to_path_buf))
+                {
+                    if bundle_root
+                        .join("registry")
+                        .join("data")
+                        .join("electronics-tools.json")
+                        .exists()
+                    {
+                        found = Some(bundle_root);
+                    }
+                }
+            }
             match found {
                 Some(p) => {
                     let src = if p.join(".git").exists() {

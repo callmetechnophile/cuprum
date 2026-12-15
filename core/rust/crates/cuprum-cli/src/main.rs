@@ -12,7 +12,6 @@ fn write_stdout_line(line: &str) {
     }
 }
 
-
 const CUPRUM_ICON_PNG: &[u8] = include_bytes!("../../../../../icon.png");
 
 fn kitty_graphics_supported() -> bool {
@@ -43,8 +42,7 @@ fn png_dimensions(png: &[u8]) -> Option<(u32, u32)> {
 }
 
 fn base64_encode(input: &[u8]) -> String {
-    const TABLE: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
         let a = chunk[0] as u32;
@@ -53,15 +51,24 @@ fn base64_encode(input: &[u8]) -> String {
         let value = (a << 16) | (b << 8) | c;
         output.push(TABLE[((value >> 18) & 63) as usize] as char);
         output.push(TABLE[((value >> 12) & 63) as usize] as char);
-        output.push(if chunk.len() > 1 { TABLE[((value >> 6) & 63) as usize] as char } else { '=' });
-        output.push(if chunk.len() > 2 { TABLE[(value & 63) as usize] as char } else { '=' });
+        output.push(if chunk.len() > 1 {
+            TABLE[((value >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        output.push(if chunk.len() > 2 {
+            TABLE[(value & 63) as usize] as char
+        } else {
+            '='
+        });
     }
     output
 }
 
 fn render_kitty_logo() -> std::io::Result<()> {
-    let (width, height) = png_dimensions(CUPRUM_ICON_PNG)
-        .ok_or_else(|| std::io::Error::new(ErrorKind::InvalidData, "invalid embedded Cuprum PNG"))?;
+    let (width, height) = png_dimensions(CUPRUM_ICON_PNG).ok_or_else(|| {
+        std::io::Error::new(ErrorKind::InvalidData, "invalid embedded Cuprum PNG")
+    })?;
     let terminal_cols = std::env::var("COLUMNS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
@@ -69,14 +76,19 @@ fn render_kitty_logo() -> std::io::Result<()> {
         .clamp(24, 120);
     let display_cols = terminal_cols.saturating_sub(2).max(20);
     let display_rows = ((display_cols as f64) / ((width as f64 / height as f64) * 2.0))
-        .round().max(1.0) as usize;
+        .round()
+        .max(1.0) as usize;
     let encoded = base64_encode(CUPRUM_ICON_PNG);
     let chunks: Vec<&[u8]> = encoded.as_bytes().chunks(4096).collect();
     let mut out = std::io::stdout().lock();
     for (index, chunk) in chunks.iter().enumerate() {
         let more = if index + 1 < chunks.len() { 1 } else { 0 };
         if index == 0 {
-            write!(out, "\x1b_Ga=T,f=100,c={},r={},q=2,m={};", display_cols, display_rows, more)?;
+            write!(
+                out,
+                "\x1b_Ga=T,f=100,c={},r={},q=2,m={};",
+                display_cols, display_rows, more
+            )?;
         } else {
             write!(out, "\x1b_Gm={};", more)?;
         }
@@ -100,28 +112,6 @@ fn activate_cuprum() {
         println!("cuprum");
     }
     println!("Cuprum CLI ready - v{}", env!("CARGO_PKG_VERSION"));
-}
-
-#[cfg(test)]
-mod activation_tests {
-    use super::*;
-
-    #[test]
-    fn embedded_icon_is_a_valid_png_header() {
-        assert!(png_dimensions(CUPRUM_ICON_PNG).is_some());
-    }
-
-    #[test]
-    fn base64_matches_rfc4648_vectors() {
-        assert_eq!(base64_encode(b"f"), "Zg==");
-        assert_eq!(base64_encode(b"fo"), "Zm8=");
-        assert_eq!(base64_encode(b"foo"), "Zm9v");
-    }
-
-    #[test]
-    fn png_dimensions_match_embedded_asset() {
-        assert_eq!(png_dimensions(CUPRUM_ICON_PNG), Some((240, 38)));
-    }
 }
 
 #[tokio::main]
@@ -242,5 +232,27 @@ async fn main() {
             eprintln!("cuprum error: {err}");
             std::process::exit(1);
         }
+    }
+}
+
+#[cfg(test)]
+mod activation_tests {
+    use super::*;
+
+    #[test]
+    fn embedded_icon_is_a_valid_png_header() {
+        assert!(png_dimensions(CUPRUM_ICON_PNG).is_some());
+    }
+
+    #[test]
+    fn base64_matches_rfc4648_vectors() {
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+    }
+
+    #[test]
+    fn png_dimensions_match_embedded_asset() {
+        assert_eq!(png_dimensions(CUPRUM_ICON_PNG), Some((240, 38)));
     }
 }
