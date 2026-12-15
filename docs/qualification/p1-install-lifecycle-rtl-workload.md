@@ -26,15 +26,14 @@ The lifecycle test uses `--skip-packages`, `--skip-systemd`, and `--skip-doctor`
 
 Location: `workloads/examples/rtl_verification/`
 
-The example is a 4-bit combinational adder. Its workload stages are:
+The example is a 4-bit combinational adder. Cuprum records four independent jobs against the registry tool IDs and their actual category/per-tool images. Its workload stages are:
 
-1. Icarus Verilog: five positive simulation vectors.
-2. Negative control: a deliberately incorrect subtractor must fail against the same testbench.
-3. Verilator: RTL lint.
-4. Yosys: elaboration, optimization, consistency checks, statistics, and JSON netlist export.
-5. SymbiYosys + Z3: prove the arithmetic assertion.
+1. Icarus Verilog: five positive simulation vectors plus a negative control that must reject a deliberately incorrect subtractor.
+2. Verilator: RTL lint.
+3. Yosys: elaboration, optimization, consistency checks, statistics, and JSON netlist export.
+4. SymbiYosys + Z3: prove the arithmetic assertion.
 
-The workflow builds two OCI images from the repository's FPGA category and SymbiYosys tool Containerfiles. It starts the real Rust `cuprumd` daemon, creates a project through `project_create`, submits `analyze_workload`, checks the local routing option, requires explicit `confirm_execution`, and executes both stages through the `start_job` IPC operation. The daemon's `CuprumEngine` resolves the registry image references, creates rootless Podman plans, enforces `--network=none`, `--cap-drop=ALL`, and `--security-opt=no-new-privileges`, and mounts the project at `/workspace`. The orchestrator then queries job status and collected execution provenance, validates output artifacts, hashes the evidence, and uploads the project results and manifest as a GitHub Actions artifact.
+The workflow builds three OCI images: the IC design category image for Icarus/Verilator, the FPGA category image for Yosys, and the SymbiYosys per-tool image for formal proof. It starts the real Rust `cuprumd` daemon, creates a project through `project_create`, submits `analyze_workload`, checks the local routing option, requires explicit `confirm_execution`, and executes both stages through the `start_job` IPC operation. The daemon's `CuprumEngine` resolves each registry image reference, creates rootless Podman plans, enforces `--network=none`, `--cap-drop=ALL`, and `--security-opt=no-new-privileges`, and mounts the project at `/workspace`. The orchestrator then queries job status and collected execution provenance, validates output artifacts, hashes the evidence, and uploads the project results and manifest as a GitHub Actions artifact.
 
 ## CI acceptance criteria
 
