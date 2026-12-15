@@ -351,7 +351,13 @@
               "minItems": 1,
               "items": {
                 "type": "string",
-                "minLength": 1
+                "enum": ["amd64", "arm64", "386", "armhf", "armv6", "armel", "noarch", "all"]
+              }
+            },
+            "architecture_artifacts": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/architectureArtifact"
               }
             }
           }
@@ -459,6 +465,9 @@
           "items": {
             "$ref": "#/$defs/toolEdition"
           }
+        },
+        "platform_requirements": {
+          "$ref": "#/$defs/platformRequirements"
         }
       }
     },
@@ -491,6 +500,56 @@
         "denied_message": { "type": ["string", "null"] },
         "sales_url": { "type": ["string", "null"], "format": "uri" },
         "faq_url": { "type": ["string", "null"], "format": "uri" }
+      }
+    },
+    "architectureArtifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package_name",
+        "artifact_url",
+        "sha256",
+        "asset_architecture",
+        "oci_platforms",
+        "dependencies",
+        "install_command",
+        "update_command",
+        "verification_command"
+      ],
+      "properties": {
+        "package_name": { "type": ["string", "null"] },
+        "artifact_url": { "type": ["string", "null"] },
+        "sha256": { "type": ["string", "null"] },
+        "asset_architecture": { "type": ["string", "null"] },
+        "oci_platforms": { "type": "array", "items": { "type": "string" } },
+        "dependencies": { "type": "array", "items": { "type": "string" } },
+        "install_command": { "type": ["string", "null"] },
+        "update_command": { "type": ["string", "null"] },
+        "verification_command": { "type": ["string", "null"] }
+      }
+    },
+    "platformRequirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "container_base_distro",
+        "container_base_image",
+        "required_libc",
+        "supported_host_distros",
+        "required_kernel_capabilities"
+      ],
+      "properties": {
+        "container_base_distro": { "type": "string", "minLength": 1 },
+        "container_base_image": { "type": "string", "minLength": 1 },
+        "required_libc": { "type": "string", "enum": ["glibc", "musl", "any"] },
+        "supported_host_distros": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "required_kernel_capabilities": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
       }
     }
   }

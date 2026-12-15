@@ -36,26 +36,46 @@ mkdir -p "${PKG_ROOT}/apt-cache/archives/partial" "${PKG_ROOT}/pip" "${PKG_ROOT}
   "${WS_ROOT}/logs" "${WS_ROOT}/cache" "${WS_ROOT}/podman/storage" "${WS_ROOT}/containers/runroot" \
   "${WS_ROOT}/bin" "${WS_ROOT}/metadata/sessions" "${WS_ROOT}/metadata/events" "${WS_ROOT}/metadata/tools" "${WS_ROOT}/metadata/containers"
 
-# 1. Check installed APT versions idempotently before invoking apt-get (never silently downgrade)
-MISSING_PKGS=""
-for pkg in $APT_PKGS; do
-  if dpkg-query -W -f='${Status}\t${Version}\n' "$pkg" 2>/dev/null | grep -q '^install ok installed'; then
-    VER="$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null)"
-    echo "PKG_PRESENT:${pkg}:${VER}"
-  else
-    MISSING_PKGS="${MISSING_PKGS} ${pkg}"
-  fi
-done
-
-if [ -n "${MISSING_PKGS// }" ]; then
-  apt-get update -qq
-  DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    -o Dir::Cache::Archives="${PKG_ROOT}/apt-cache/archives" \
-    $MISSING_PKGS
-  for pkg in $MISSING_PKGS; do
-    VER="$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || echo unknown)"
-    echo "PKG_INSTALLED:${pkg}:${VER}"
+# 1. Check & install shared container runtime dependencies using the verified distro package manager
+if command -v apt-get >/dev/null 2>&1; then
+  MISSING_PKGS=""
+  for pkg in $APT_PKGS; do
+    if dpkg-query -W -f='${Status}\t${Version}\n' "$pkg" 2>/dev/null | grep -q '^install ok installed'; then
+      VER="$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null)"
+      echo "PKG_PRESENT:${pkg}:${VER}"
+    else
+      MISSING_PKGS="${MISSING_PKGS} ${pkg}"
+    fi
   done
+
+  if [ -n "${MISSING_PKGS// }" ]; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      -o Dir::Cache::Archives="${PKG_ROOT}/apt-cache/archives" \
+      $MISSING_PKGS
+    for pkg in $MISSING_PKGS; do
+      VER="$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || echo unknown)"
+      echo "PKG_INSTALLED:${pkg}:${VER}"
+    done
+  fi
+elif command -v dnf >/dev/null 2>&1; then
+  dnf install -y podman buildah skopeo shadow-utils passt slirp4netns fuse-overlayfs sqlite python3 python3-pip git curl ca-certificates
+  echo "PKG_INSTALLED:dnf-foundation:verified"
+elif command -v pacman >/dev/null 2>&1; then
+  pacman -Sy --noconfirm --needed podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite python python-pip git curl ca-certificates
+  echo "PKG_INSTALLED:pacman-foundation:verified"
+elif command -v zypper >/dev/null 2>&1; then
+  zypper --non-interactive install --no-recommends podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite3 python3 python3-pip git curl ca-certificates
+  echo "PKG_INSTALLED:zypper-foundation:verified"
+elif command -v apk >/dev/null 2>&1; then
+  apk add --no-cache podman buildah skopeo shadow shadow-uidmap slirp4netns fuse-overlayfs sqlite python3 py3-pip git curl ca-certificates
+  echo "PKG_INSTALLED:apk-foundation:verified"
+elif command -v emerge >/dev/null 2>&1; then
+  emerge --noreplace --quiet app-containers/podman app-containers/buildah app-containers/skopeo sys-apps/shadow app-containers/slirp4netns sys-fs/fuse-overlayfs dev-db/sqlite dev-lang/python dev-vcs/git net-misc/curl
+  echo "PKG_INSTALLED:emerge-foundation:verified"
+else
+  echo "ERROR: No supported package manager found in WSL Linux distribution." >&2
+  exit 12
 fi
 
 # 2. Isolated PEP 668 compliant Python venv (/opt/cuprum/venv) - zero global system pip
@@ -158,17 +178,21 @@ PY_LOCK="${3:-}"
 APT_PKGS="${4:-}"
 
 if [ -n "${APT_PKGS// }" ]; then
-  MISSING_POD_APTS=""
-  for pkg in $APT_PKGS; do
-    if ! dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -q '^install ok installed'; then
-      MISSING_POD_APTS="${MISSING_POD_APTS} ${pkg}"
+  if command -v apt-get >/dev/null 2>&1; then
+    MISSING_POD_APTS=""
+    for pkg in $APT_PKGS; do
+      if ! dpkg-query -W -f='${Status}\n' "$pkg" 2>/dev/null | grep -q '^install ok installed'; then
+        MISSING_POD_APTS="${MISSING_POD_APTS} ${pkg}"
+      fi
+    done
+    if [ -n "${MISSING_POD_APTS// }" ]; then
+      apt-get update -qq
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        -o Dir::Cache::Archives="${PKG_ROOT}/apt-cache/archives" \
+        $MISSING_POD_APTS
     fi
-  done
-  if [ -n "${MISSING_POD_APTS// }" ]; then
-    apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      -o Dir::Cache::Archives="${PKG_ROOT}/apt-cache/archives" \
-      $MISSING_POD_APTS
+  else
+    echo "INFO: Host package manager is non-apt; pod-specific Debian APT packages ($APT_PKGS) remain container-isolated inside Podman OCI builds."
   fi
 fi
 

@@ -49,18 +49,22 @@ jobs:
         run: |
           cargo fmt --manifest-path core/rust/Cargo.toml --all -- --check
           cargo clippy --manifest-path core/rust/Cargo.toml --workspace --all-targets -- -D warnings
-      - name: Run Rust workspace tests
-        run: cargo test --manifest-path core/rust/Cargo.toml --workspace
+      - name: Run Rust workspace tests and blocking security audit
+        run: |
+          cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
+          cargo install --locked cargo-audit
+          cargo audit --file core/rust/Cargo.lock
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install Python test dependencies
+      - name: Install Python test dependencies and audit lockfile
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest jsonschema PyYAML cryptography secretstorage
+          python -m pip install pytest jsonschema PyYAML cryptography secretstorage pip-audit
           python -m pip install -e interfaces/python
+          pip-audit -r dependencies/python-requirements.lock --no-deps --disable-pip
       - name: Build binaries for CLI integration tests
-        run: cargo build --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+        run: cargo build --locked --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
       - name: Run full Python test suite
         run: pytest -ra tests interfaces/python/tests
 
@@ -88,8 +92,8 @@ jobs:
           workspaces: core/rust
       - name: Build & test Rust workspace on Windows
         run: |
-          cargo test --manifest-path core/rust/Cargo.toml --workspace
-          cargo build --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+          cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
+          cargo build --locked --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"

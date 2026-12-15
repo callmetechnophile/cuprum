@@ -422,11 +422,13 @@ Commands:
   cuprum                          Show workstation status & pending notifications
   version                         Show Cuprum application version & update policy
   status                          Show workspace, daemon, container & update status
+  architecture                    Run multi-layer hardware/execution/container architecture report
+  platform                        Inspect Linux distribution, libc, init, PM, kernel & support tier
   health                          Check Rust daemon health & schema version
-  doctor                          Run local Rust workspace, Podman & WSL2 diagnostics
+  doctor                          Run local Rust workspace, Podman & Linux/WSL2 diagnostics
   preflight [<pod|tool>]          Check common, pod, conflict & runtime readiness
   uninstall                       Show/guide data-preserving uninstallation command
-  env                             Discover local OS, Debian, RAM, disk, Podman, CUDA
+  env                             Discover local OS, Linux distro, RAM, disk, Podman, CUDA
   storage [cleanup ...]           Inspect 50 GB cache budget or preview/clean cache buckets
   diagnostics [--out <file>]      Export secret-redacted workstation diagnostic bundle
   category <category_id>          List tools in a registry category
@@ -452,7 +454,8 @@ Commands:
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
   shutdown [--no-backup]          Clean shutdown flushing SQLite session + backup
-  provision                       Inspect non-destructive Debian/WSL2 provisioning status
+  provision [install-prereqs --approve]
+                                  Inspect provisioning status or install missing host prereqs
   auth <login|status|accounts|switch|logout|revoke|configure>
                                   User-owned OAuth2/OIDC multi-account management
   drive <status|account|history|auth|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>
@@ -495,6 +498,29 @@ pub async fn run_cli(
     let args = &rest[1..];
 
     match cmd {
+        "architecture" => match endpoint.call("environment.architecture_report", json!({})).await {
+            Ok(v) => Ok(v),
+            Err(CliError::IpcConnection(_)) => {
+                let rep = environment_engine::discover_architecture_report(false);
+                Ok(serde_json::to_value(rep).unwrap_or_default())
+            }
+            Err(e) => Err(e),
+        },
+        "platform" => {
+            if has_flag(args, "--offline") {
+                let host = environment_engine::discover_host_diagnostics(None);
+                Ok(serde_json::to_value(host.linux_platform).unwrap_or_default())
+            } else {
+                match endpoint.call("environment.linux_platform", json!({})).await {
+                    Ok(v) => Ok(v),
+                    Err(CliError::IpcConnection(_)) => {
+                        let host = environment_engine::discover_host_diagnostics(None);
+                        Ok(serde_json::to_value(host.linux_platform).unwrap_or_default())
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+        }
         "health" => endpoint.call("health_check", json!({})).await,
         "version" => match endpoint.call("app_version", json!({})).await {
             Ok(v) => Ok(v),
@@ -533,11 +559,26 @@ pub async fn run_cli(
                 let ws = environment_engine::discover_workspace_info(None, None, true)
                     .map(|w| serde_json::to_value(w).unwrap_or_default())
                     .unwrap_or_else(|e| json!({ "found": false, "valid": false, "error": e.to_string() }));
+                let lp = &host.linux_platform;
+                let plat_status = if !cfg!(windows) {
+                    if lp.tier == environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked {
+                        "FAIL"
+                    } else {
+                        "PASS"
+                    }
+                } else if host.wsl.preferred_distro.is_some() {
+                    "WARNING"
+                } else {
+                    "FAIL"
+                };
                 let checks = vec![
                     json!({
-                        "name": "debian_execution_environment",
-                        "status": if !cfg!(windows) && host.debian_release.is_some() { "PASS" } else if cfg!(windows) && host.wsl.debian_status == "compatible" { "WARNING" } else { "FAIL" },
-                        "detail": format!("os={} wsl2={} debian_release={:?} wsl_debian={}", host.os_platform, host.is_wsl2, host.debian_release, host.wsl.debian_status),
+                        "name": "linux_execution_platform",
+                        "status": plat_status,
+                        "detail": format!(
+                            "distro={} {:?} version={:?} libc={} init={:?} pm={:?} tier={:?}",
+                            lp.os_release.id, lp.family, lp.os_release.version_id, lp.libc.kind, lp.init_system, lp.package_manager, lp.tier
+                        ),
                     }),
                     json!({
                         "name": "rootless_podman_buildah_skopeo",
@@ -1063,7 +1104,27 @@ pub async fn run_cli(
                 json!({ "create_backup": !has_flag(args, "--no-backup") }),
             )
             .await,
-        "provision" => endpoint.call("provision_plan", json!({})).await,
+        "provision" => match args.first().map(String::as_str) {
+            Some("install-prereqs") => {
+                let approve = has_flag(args, "--approve");
+                let pkgs: Vec<String> = flag_value(args, "--packages")
+                    .map(|s| {
+                        s.split(',')
+                            .map(str::trim)
+                            .filter(|x| !x.is_empty())
+                            .map(ToString::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                endpoint
+                    .call(
+                        "provision_install_prerequisites",
+                        json!({ "approve_privilege": approve, "packages": pkgs }),
+                    )
+                    .await
+            }
+            _ => endpoint.call("provision_plan", json!({})).await,
+        },
         "auth" => match args.first().map(String::as_str) {
             Some("login") => endpoint
                 .call(

@@ -153,7 +153,24 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         | "auth_logout"
         | "auth_revoke" => base.max(Duration::from_secs(120)),
         "app_status"
+        | "app_version"
+        | "update"
+        | "app_update_overview"
+        | "update_list"
+        | "update_schedule"
+        | "startup_notifications"
+        | "library_list"
+        | "library_inspect"
         | "doctor"
+        | "architecture"
+        | "architecture_report"
+        | "environment.architecture_report"
+        | "linux_platform"
+        | "environment.linux_platform"
+        | "host_platform"
+        | "environment.host_platform"
+        | "provision_plan"
+        | "provision_install_prerequisites"
         | "preflight_check"
         | "resolve_pod_dependencies"
         | "inspect_environment"
@@ -853,16 +870,37 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
     let req_id = req.request_id.clone();
 
     match req.operation.as_str() {
-        "health" | "health_check" => IpcResponse::success(
-            req_id,
-            serde_json::json!({
-                "status": "ok",
-                "protocol_version": PROTOCOL_VERSION,
-                "tools_loaded": guard.registry.sqlite_tool_count().unwrap_or(0),
-                "session_id": guard.active_session.session_id,
-                "schema_version": guard.migration_report.current_version,
-            }),
-        ),
+        "health" | "health_check" => {
+            let arch = guard.architecture_report(false);
+            IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "status": "ok",
+                    "protocol_version": PROTOCOL_VERSION,
+                    "tools_loaded": guard.registry.sqlite_tool_count().unwrap_or(0),
+                    "session_id": guard.active_session.session_id,
+                    "schema_version": guard.migration_report.current_version,
+                    "architecture": arch,
+                }),
+            )
+        }
+        "architecture" | "architecture_report" | "environment.architecture_report" => {
+            let allow_emulation = req
+                .payload
+                .get("allow_emulation")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let arch = guard.architecture_report(allow_emulation);
+            IpcResponse::success(req_id, serde_json::to_value(arch).unwrap_or_default())
+        }
+        "linux_platform" | "environment.linux_platform" => {
+            let plat = guard.linux_platform_report();
+            IpcResponse::success(req_id, serde_json::to_value(plat).unwrap_or_default())
+        }
+        "host_platform" | "environment.host_platform" => {
+            let hp = guard.host_platform();
+            IpcResponse::success(req_id, serde_json::to_value(hp).unwrap_or_default())
+        }
         "config_get" => IpcResponse::success(
             req_id,
             serde_json::to_value(guard.get_workspace_layout()).unwrap_or_default(),
@@ -1204,20 +1242,12 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
-            let lib_inst =
-                cuprum_core::installer::get_tool_installation(&guard.state_conn, tool_id)
-                    .ok()
-                    .flatten();
-            match guard.registry.get_installed_version(tool_id) {
-                Ok(reg_ver) => {
-                    let installed_ver = lib_inst
+            match guard.get_installed_tool_row(tool_id) {
+                Ok(lib_inst) => {
+                    let installed_ver = lib_inst.as_ref().and_then(|r| r.installed_version.clone());
+                    let is_installed = lib_inst
                         .as_ref()
-                        .and_then(|r| r.installed_version.clone())
-                        .or(reg_ver);
-                    let is_installed = match &lib_inst {
-                        Some(r) => r.install_state == "installed",
-                        None => installed_ver.is_some(),
-                    };
+                        .is_some_and(|r| r.install_state == "installed" && !r.reconcile_needed);
                     IpcResponse::success(
                         req_id,
                         serde_json::json!({
@@ -1227,9 +1257,11 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                             "install_state": lib_inst
                                 .as_ref()
                                 .map(|r| r.install_state.as_str())
-                                .unwrap_or(if is_installed { "installed" } else { "not_installed" }),
+                                .unwrap_or("not_installed"),
+                            "reconcile_needed": lib_inst.as_ref().is_some_and(|r| r.reconcile_needed),
                             "container_image": lib_inst.as_ref().map(|r| r.container_image.as_str()),
                             "image_digest": lib_inst.as_ref().and_then(|r| r.image_digest.as_deref()),
+                            "image_id": lib_inst.as_ref().and_then(|r| r.image_id.as_deref()),
                             "verified_at": lib_inst.as_ref().and_then(|r| r.verified_at.as_deref()),
                         }),
                     )
@@ -2276,6 +2308,8 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                     "installation_yaml_path": install_yaml,
                     "installation_yaml_present": install_yaml.exists(),
                     "workspace": ws_val,
+                    "architecture": host.architecture_report.clone(),
+                    "linux_platform": host.linux_platform.clone(),
                     "host": host,
                 }),
             )
@@ -2361,6 +2395,27 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
         },
+        "provision_install_prerequisites" => {
+            let approve = req
+                .payload
+                .get("approve_privilege")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let pkgs: Vec<String> = req
+                .payload
+                .get("packages")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            match guard.install_host_prerequisites(&pkgs, approve) {
+                Ok(v) => IpcResponse::success(req_id, v),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "drive_sync_entries_list" => {
             let env = req
                 .payload

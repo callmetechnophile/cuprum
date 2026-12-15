@@ -2,14 +2,20 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.tool="openvaf" org.cuprum.category="ic_design"
 
 ARG TOOL_VERSION=OpenVAF-v23.5.0
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
 ENV RUSTUP_HOME=/opt/rustup
 ENV CARGO_HOME=/opt/cargo
 ENV PATH="/opt/cargo/bin:$PATH"
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN case "${TARGETARCH}" in \
+      amd64) RUST_TRIPLE="x86_64-unknown-linux-gnu" ;; \
+      arm64) RUST_TRIPLE="aarch64-unknown-linux-gnu" ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH} for rustup bootstrap" >&2; exit 1 ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     build-essential clang lld llvm-dev pkg-config curl tar gzip ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL "https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init" -o /tmp/rustup-init \
+    && curl -fsSL "https://static.rust-lang.org/rustup/dist/${RUST_TRIPLE}/rustup-init" -o /tmp/rustup-init \
     && /bin/sh -c 'chmod +x /tmp/rustup-init && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.75.0 && rm -f /tmp/rustup-init' \
     && curl -fsSL "https://github.com/pascalkuthe/OpenVAF/archive/refs/tags/${TOOL_VERSION}.tar.gz" -o /tmp/openvaf.tar.gz \
     && mkdir -p /tmp/openvaf-src \

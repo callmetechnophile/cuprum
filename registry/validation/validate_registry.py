@@ -129,8 +129,8 @@ def validate_installation_docs_and_containers(tools_doc: dict[str, Any] | None =
         for t in cat.get("tools", [])
     }
 
-    proc_rows, proc_errs = _parse_markdown_table(PROCEDURES_DOC, 18, "installation-procedures.md")
-    cmd_rows, cmd_errs = _parse_markdown_table(COMMANDS_DOC, 9, "installation-commands.md")
+    proc_rows, proc_errs = _parse_markdown_table(PROCEDURES_DOC, 20, "installation-procedures.md")
+    cmd_rows, cmd_errs = _parse_markdown_table(COMMANDS_DOC, 10, "installation-commands.md")
     errors.extend(proc_errs)
     errors.extend(cmd_errs)
 
@@ -173,11 +173,23 @@ def validate_installation_docs_and_containers(tools_doc: dict[str, Any] | None =
                     errors.append(f"Forbidden pip/npm command in installation-commands.md for '{tid}'")
 
     env_dir = ROOT_DIR / "environments"
+    nonportable_flag_re = re.compile(r"-(?:march|mtune)=native\b", re.IGNORECASE)
     for cf in env_dir.rglob("*Containerfile*"):
         text = cf.read_text(encoding="utf-8")
+        rel_cf = cf.relative_to(ROOT_DIR)
         for pat in FORBIDDEN_INSTALL_PATTERNS:
             if pat.search(text):
-                errors.append(f"Forbidden pip/npm install in Containerfile {cf.relative_to(ROOT_DIR)}")
+                errors.append(f"Forbidden pip/npm install in Containerfile {rel_cf}")
+        if nonportable_flag_re.search(text):
+            errors.append(f"Non-portable CPU flag (-march=native/-mtune=native) in Containerfile {rel_cf}")
+        from_lines = [ln.strip() for ln in text.splitlines() if ln.strip().upper().startswith("FROM ")]
+        if not from_lines:
+            errors.append(f"Containerfile missing FROM instruction: {rel_cf}")
+        for fl in from_lines:
+            if "@sha256:" not in fl:
+                errors.append(f"Unpinned base image without @sha256 digest in {rel_cf}: {fl}")
+        if re.search(r"https?://[^\s'\"]*(x86_64|amd64)", text) and "TARGETARCH" not in text:
+            errors.append(f"Containerfile hardcodes x86_64/amd64 download URL without TARGETARCH: {rel_cf}")
 
     return errors
 

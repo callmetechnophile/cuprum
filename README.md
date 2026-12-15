@@ -47,7 +47,7 @@ Cuprum is **not a centrally operated SaaS platform**. Local workstation state an
 | Primary control plane | Rust CLI + Rust daemon |
 | External service adapters | Python, restricted to supported Google services |
 | Windows host | Windows 11 + PowerShell launcher/bootstrap |
-| Linux execution environment | Debian 13 (Trixie), native or WSL2 |
+| Linux execution environment | Distribution-agnostic Linux control plane (Tier 1 tested: Debian 13 `amd64`, native or WSL2) |
 | Container engine | Rootless Podman |
 | Image build and registry tooling | Buildah and Skopeo |
 | Local state | SQLite and versioned JSON manifests |
@@ -62,7 +62,7 @@ Cuprum is **not a centrally operated SaaS platform**. Local workstation state an
 
 1. **Local authority:** Rust owns local OS operations, workspace state, registry state, container execution, workload state, and user confirmation.
 2. **No central account dependency:** Users operate their own local installation and authorize their own provider accounts.
-3. **Debian execution plane:** Engineering tools and containers execute in Debian 13, not as Windows-native workloads.
+3. **Linux execution plane with container isolation:** Engineering tools run inside upstream-matched rootless OCI containers on Linux hosts (Tier 1: Debian 13; Tier 2 capability-checked distros; WSL2 on Windows 11), not as Windows-native workloads.
 4. **Explicit execution consent:** Workload analysis and routing do not start computation; an execution target must be confirmed.
 5. **Offline continuity:** Local registry, project, and container operations do not require a Google account.
 6. **Least privilege:** Google Drive integration is documented around the `drive.file` scope and user-selected or Cuprum-created files/folders.
@@ -205,9 +205,9 @@ See [IPC protocol](docs/architecture/ipc-protocol.md), [component boundaries](do
 
 ## Execution model
 
-The execution plane is Debian 13, either native Debian or Debian 13 under Windows Subsystem for Linux 2 (WSL2).
+The control plane runs natively on Linux (Debian 13 is the Tier 1 tested reference platform; native WSL2 Linux distributions are supported on Windows 11).
 
-On Windows, PowerShell is a thin bootstrap/launcher layer. It delegates Cuprum execution to Debian. Engineering containers are run through rootless Podman.
+On Windows, PowerShell is a thin bootstrap/launcher layer that delegates Cuprum execution to the configured WSL2 Linux distribution. Engineering containers are run through rootless Podman with per-tool OCI images.
 
 ### Why rootless Podman?
 
@@ -369,9 +369,9 @@ Important constraints:
 | Host / environment | Role |
 |---|---|
 | Windows 11 x64 / ARM64 | Supported bootstrap host in the Windows installer |
-| Debian 13 native | Linux execution host |
-| Debian 13 under WSL2 | Linux execution environment on Windows |
-| Other Linux distributions | Not established as a supported target by the current deployment documentation |
+| Debian 13 (`amd64`) native / WSL2 | Tier 1 tested Linux host & container execution environment |
+| Ubuntu, Fedora, RHEL/Rocky/Alma, Arch, openSUSE, Alpine | Tier 2 capability-compatible Linux hosts (`HostPlatform` + per-tool OCI containers) |
+| Android, ChromeOS, embedded / incomplete userns | Tier 3 unsupported/blocked (fail-closed kernel capability gate) |
 
 ### Windows 11 + WSL2
 
@@ -409,9 +409,9 @@ Example invocation for the repository-based workstation installer:
 
 Review the planned changes before invoking without `-WhatIf`. Provisioning may require administrator approval, WSL changes, package downloads, and disk space.
 
-### Debian 13
+### Linux Hosts (`installer/provision-linux.sh` & `distribution/linux/install.sh`)
 
-The repository contains Debian provisioning scripts under `installer/` and Linux distribution scripts under `distribution/linux/`. Review the relevant scripts and their parameters before execution. The project targets Debian 13 and rootless Podman.
+The Linux provisioner auto-detects `/etc/os-release` and supported host package managers (`apt`, `dnf`/`dnf5`/`microdnf`, `pacman`, `zypper`, `apk`, `xbps`, `emerge`), validates kernel capabilities (`user_namespaces`, subuid/subgid, cgroups, `/dev/fuse`, seccomp), configures rootless Podman/Buildah/Skopeo, and keeps `systemd` optional. Debian 13 (`amd64`) is Tier 1 tested; other families run as Tier 2 when capabilities pass.
 
 ### Installation safety
 
@@ -712,7 +712,7 @@ This section deliberately distinguishes existing repository structure from propo
 - Versioned NDJSON IPC.
 - Tool catalog and JSON schemas.
 - Workload profiles and routing policy.
-- Debian 13 deployment model.
+- Distribution-agnostic Linux & Debian 13 deployment model.
 - Windows bootstrap and WSL2 launcher.
 - Rootless Podman / Buildah / Skopeo integration points.
 - Per-user Google Drive OAuth/Picker and Drive synchronization architecture.
@@ -722,7 +722,7 @@ This section deliberately distinguishes existing repository structure from propo
 ### Validation still required for a production claim
 
 - Clean install on supported Windows 11 variants.
-- Clean native Debian 13 install.
+- Clean native Linux VM installs across non-Debian Tier 2 families (`Ubuntu`, `Fedora`, `Rocky`, `Arch`, `openSUSE`, `Alpine`) beyond container matrix runs and ARM64 hardware pass.
 - Real workload builds and representative engineering tool execution.
 - Hardware passthrough on supported CPU/GPU configurations.
 - Live Google OAuth, Drive Picker, Drive sync and conflict recovery.
@@ -806,7 +806,11 @@ The MIT license for Cuprum does not override the licenses, terms of service, or 
 | [Architecture overview](docs/architecture/overview.md) | System-level architecture |
 | [Component boundaries](docs/architecture/component-boundaries.md) | Rust/Python ownership |
 | [Data flow](docs/architecture/data-flow.md) | Local and external service flow |
-| [Deployment model](docs/architecture/deployment-model.md) | Debian 13, WSL2, and storage paths |
+| [Deployment model](docs/architecture/deployment-model.md) | Linux, WSL2, and storage paths |
+| [Linux platform support](docs/architecture/linux-platform-support.md) | Host detection, Tier 1/2/3 matrix, and package adapters |
+| [Architecture detection](docs/architecture/architecture-detection.md) | Multi-layer hardware/ABI preflight and `CanonicalArch` |
+| [Container runtime](docs/architecture/container-runtime.md) | Rootless Podman/Buildah staged builds, digests, and rollback |
+| [Verification policy](docs/tool-library/verification-policy.md) | 6-axis verification, version probing, and SQLite v10 |
 | [IPC protocol](docs/architecture/ipc-protocol.md) | NDJSON protocol and RPC operations |
 | [Compute orchestration](docs/architecture/compute-orchestration.md) | Workload analysis and routing |
 | [Google Drive architecture](docs/google-drive-architecture.md) | Drive control and adapter design |

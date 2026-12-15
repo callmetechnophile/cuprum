@@ -22,6 +22,91 @@ wsl2_debian_prerequisites:
   - /etc/subuid
   - /etc/subgid
   purpose: Rootless Podman user namespace UID/GID mapping (65536 count)
+common_linux_package_managers:
+  apt:
+  - podman
+  - buildah
+  - skopeo
+  - uidmap
+  - passt
+  - slirp4netns
+  - fuse-overlayfs
+  - sqlite3
+  - python3
+  - python3-venv
+  - python3-pip
+  - git
+  - curl
+  - ca-certificates
+  dnf:
+  - podman
+  - buildah
+  - skopeo
+  - shadow-utils
+  - passt
+  - slirp4netns
+  - fuse-overlayfs
+  - sqlite
+  - python3
+  - python3-pip
+  - git
+  - curl
+  - ca-certificates
+  pacman:
+  - podman
+  - buildah
+  - skopeo
+  - shadow
+  - passt
+  - slirp4netns
+  - fuse-overlayfs
+  - sqlite
+  - python
+  - python-pip
+  - git
+  - curl
+  - ca-certificates
+  zypper:
+  - podman
+  - buildah
+  - skopeo
+  - shadow
+  - passt
+  - slirp4netns
+  - fuse-overlayfs
+  - sqlite3
+  - python3
+  - python3-pip
+  - git
+  - curl
+  - ca-certificates
+  apk:
+  - podman
+  - buildah
+  - skopeo
+  - shadow
+  - shadow-uidmap
+  - slirp4netns
+  - fuse-overlayfs
+  - sqlite
+  - python3
+  - py3-pip
+  - git
+  - curl
+  - ca-certificates
+  emerge:
+  - app-containers/podman
+  - app-containers/buildah
+  - app-containers/skopeo
+  - sys-apps/shadow
+  - net-misc/passt
+  - app-containers/slirp4netns
+  - sys-fs/fuse-overlayfs
+  - dev-db/sqlite
+  - dev-lang/python
+  - dev-vcs/git
+  - net-misc/curl
+  - app-misc/ca-certificates
 common_debian_apt_packages:
 - package: podman
   debian_13_version: 5.4.2+ds1-2+b2
@@ -74,3 +159,6 @@ storage_and_paths:
   windows_install_root_default: D:\Electronics
   windows_packages_cache_default: D:\Packages
   wsl_podman_storage_driver: overlay (fuse-overlayfs)
+  init_systems_supported:
+  - systemd (optional; enables cuprumd.service and 14-day version-check timer)
+  - openrc / runit / sysvinit / direct background daemon fallback (non-systemd cron or manual invocation)

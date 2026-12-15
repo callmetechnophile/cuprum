@@ -86,7 +86,45 @@ def export_catalog() -> dict[str, Any]:
             pkg_name = pkg_raw.split()[0] if pkg_raw else pkg_raw
             method = t["container"].get("installation_method")
             req_os = t["hardware_requirements"].get("required_os", [])
-            deb_versions = ["debian-13-trixie"] if "linux" in req_os or not req_os else []
+            preqs = t.get("platform_requirements") or {
+                "container_base_distro": "debian",
+                "container_base_image": t["container"].get("base_image") or "docker.io/library/debian:trixie-slim",
+                "required_libc": "glibc",
+                "supported_host_distros": ["*"],
+                "required_kernel_capabilities": ["user_namespaces"],
+            }
+            base_distro = preqs.get("container_base_distro", "debian")
+            deb_versions = ["debian-13-trixie"] if (base_distro == "debian" and ("linux" in req_os or not req_os)) else []
+
+            env_folder_map = {
+                "cuprum-tcad": "tcad",
+                "cuprum-icdesign": "icdesign",
+                "cuprum-fpga": "fpga",
+                "cuprum-pcb": "pcb",
+                "cuprum-embedded": "embedded",
+                "cuprum-toolchain": "programming_build",
+                "cuprum-instrumentation": "instrumentation",
+                "cuprum-rf-dsp": "rf-dsp",
+                "cuprum-aiml": "aiml",
+                "cuprum-infra": "infrastructure_devops",
+                "cuprum-documentation": "documentation",
+            }
+            cat_img = t["container"]["category_image"]
+            env_dir = ROOT.parent / "environments" / env_folder_map.get(cat_img, "documentation")
+            per_tool_cf = env_dir / "tools" / f"{tid}.Containerfile"
+            resolved_container_image = (
+                f"localhost/cuprum-tool-{tid.replace('_', '-')}"
+                if per_tool_cf.is_file()
+                else f"localhost/{cat_img}"
+            )
+            upstream_base_digest = None
+            cf_for_digest = per_tool_cf if per_tool_cf.is_file() else (env_dir / "Containerfile")
+            if cf_for_digest.is_file():
+                for line in cf_for_digest.read_text(encoding="utf-8").splitlines():
+                    s = line.strip()
+                    if s.upper().startswith("FROM ") and "@sha256:" in s:
+                        upstream_base_digest = "sha256:" + s.split("@sha256:", 1)[1].split()[0]
+                        break
 
             record = {
                 "id": tid,
@@ -112,9 +150,9 @@ def export_catalog() -> dict[str, Any]:
                 "installation": {
                     "method": method,
                     "package_name": pkg_name,
-                    "container_image": f"localhost/{t['container']['category_image']}",
+                    "container_image": resolved_container_image,
                     "container_tag": "latest",
-                    "container_digest": None,
+                    "container_digest": upstream_base_digest,
                     "install_command": t["installation"].get("install_command"),
                     "update_command": t["installation"].get("update_command"),
                     "uninstall_command": t["installation"].get("uninstall_command"),
@@ -126,6 +164,7 @@ def export_catalog() -> dict[str, Any]:
                     "gpu_required": bool(t["hardware_requirements"].get("gpu_required", False)),
                     "hardware_access_required": bool(t["container"].get("hardware_access", [])),
                 },
+                "architecture_artifacts": t["hardware_requirements"].get("architecture_artifacts", {}),
                 "license": t.get("license"),
                 "dependencies": t.get("dependencies", []),
                 "system_libraries": t.get("system_libraries", []),
@@ -138,6 +177,7 @@ def export_catalog() -> dict[str, Any]:
                 ),
                 "verification_command": t["execution"].get("verification_command"),
                 "editions": t.get("editions", []),
+                "platform_requirements": preqs,
             }
             errors = list(validator.iter_errors(record))
             if errors:
@@ -174,6 +214,7 @@ def export_catalog() -> dict[str, Any]:
                 "gui_required": record["compatibility"]["gui_required"],
                 "gpu_required": record["compatibility"]["gpu_required"],
                 "hardware_access_required": record["compatibility"]["hardware_access_required"],
+                "platform_requirements": preqs,
                 "colab_compatibility": t["execution"].get("colab_compatibility", "requires_validation"),
             }
 

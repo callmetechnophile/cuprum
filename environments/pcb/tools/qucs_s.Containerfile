@@ -2,11 +2,16 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.tool="qucs_s" org.cuprum.category="pcb_cad"
 
 ARG TOOL_VERSION=26.2.0
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN case "${TARGETARCH}" in \
+      amd64) QUCS_ARCH="x86_64" ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH} for Qucs-S AppImage release" >&2; exit 1 ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl ngspice libgl1 libopengl0 libegl1 libxkbcommon0 libfontconfig1 libdbus-1-3 libglib2.0-0 libgpg-error0 xvfb xauth libx11-xcb1 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && IMG="Qucs-S-${TOOL_VERSION}-linux-x86_64.AppImage" \
+    && IMG="Qucs-S-${TOOL_VERSION}-linux-${QUCS_ARCH}.AppImage" \
     && curl -fsSL "https://github.com/ra3xdh/qucs_s/releases/download/${TOOL_VERSION}/${IMG}" -o "/tmp/${IMG}" \
     && curl -fsSL "https://github.com/ra3xdh/qucs_s/releases/download/${TOOL_VERSION}/hashes.sha256" -o /tmp/hashes.sha256 \
     && sed 's/\*//' /tmp/hashes.sha256 > /tmp/hashes.clean \

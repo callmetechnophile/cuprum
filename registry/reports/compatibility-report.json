@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14T18:36:45.602635+00:00",
+  "generated_at": "2026-12-15T05:41:31.298629+00:00",
   "total_tools": 137,
   "excluded_externally_managed": [
     "ANSYS",
@@ -20,6 +20,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gmsh": {
@@ -31,11 +42,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "meshio": {
@@ -47,11 +70,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "elmer_fem": {
@@ -63,11 +98,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "moose": {
@@ -84,6 +131,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "petsc": {
@@ -95,11 +153,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "sundials": {
@@ -111,11 +181,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "lammps": {
@@ -127,11 +209,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "ase": {
@@ -143,11 +237,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "ovito": {
@@ -164,6 +270,18 @@
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "quantum_espresso": {
@@ -175,11 +293,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gpaw": {
@@ -191,11 +321,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "openmm": {
@@ -207,11 +349,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gpu"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "numpy": {
@@ -223,11 +378,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "scipy": {
@@ -239,11 +406,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "sympy": {
@@ -255,11 +434,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "jupyterlab": {
@@ -271,11 +462,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "xschem": {
@@ -287,11 +490,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "ngspice": {
@@ -303,11 +519,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "magic_vlsi": {
@@ -319,11 +547,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "partial"
     },
     "klayout": {
@@ -335,11 +576,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "partial"
     },
     "netgen": {
@@ -351,11 +605,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "openvaf": {
@@ -372,6 +638,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "cace": {
@@ -388,6 +665,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "iverilog": {
@@ -400,11 +688,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "verilator": {
@@ -417,11 +717,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gtkwave": {
@@ -433,11 +745,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "sky130_pdk": {
@@ -449,11 +774,22 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "noarch"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "any",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gf180mcu_pdk": {
@@ -465,11 +801,22 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "noarch"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "any",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "asap7_pdk": {
@@ -481,11 +828,22 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "noarch"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "any",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "openroad_flow_scripts": {
@@ -493,15 +851,24 @@
       "categories": [
         "ic_design"
       ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
+      "debian_versions": [],
       "architectures": [
         "amd64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "ubuntu",
+        "container_base_image": "docker.io/openroad/orfs",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "yosys": {
@@ -513,11 +880,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "abc": {
@@ -529,11 +908,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "ghdl": {
@@ -545,11 +936,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "surelog": {
@@ -566,6 +969,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "verible": {
@@ -582,6 +996,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "symbiyosys": {
@@ -593,11 +1018,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "z3": {
@@ -609,11 +1046,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "opensta": {
@@ -625,11 +1074,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "openroad": {
@@ -637,15 +1098,24 @@
       "categories": [
         "fpga_rtl"
       ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
+      "debian_versions": [],
       "architectures": [
         "amd64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "ubuntu",
+        "container_base_image": "docker.io/openroad/orfs",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "cocotb": {
@@ -662,6 +1132,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "nextpnr": {
@@ -673,11 +1154,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "icestorm": {
@@ -689,11 +1182,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "prjtrellis": {
@@ -705,11 +1210,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "prjxray": {
@@ -726,6 +1243,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "kicad": {
@@ -737,11 +1265,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "kikit": {
@@ -758,6 +1299,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "skidl": {
@@ -774,6 +1326,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gerbonara": {
@@ -790,6 +1353,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "flatcam": {
@@ -806,6 +1380,18 @@
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "freecad": {
@@ -817,11 +1403,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "openems": {
@@ -833,11 +1432,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "qucs_s": {
@@ -854,6 +1465,18 @@
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "librepcb": {
@@ -870,6 +1493,18 @@
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "pcb_tools": {
@@ -886,6 +1521,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gcc": {
@@ -897,11 +1543,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "clang_llvm": {
@@ -913,11 +1571,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "arm_gnu_toolchain": {
@@ -929,11 +1599,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "riscv_gnu_toolchain": {
@@ -945,11 +1627,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gdb": {
@@ -961,11 +1655,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "openocd": {
@@ -977,11 +1683,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "pyocd": {
@@ -993,11 +1712,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "probe_rs": {
@@ -1014,6 +1746,18 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "esp_idf": {
@@ -1021,15 +1765,26 @@
       "categories": [
         "embedded_firmware"
       ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
+      "debian_versions": [],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "ubuntu",
+        "container_base_image": "docker.io/espressif/idf",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "partial"
     },
     "zephyr_rtos": {
@@ -1037,15 +1792,25 @@
       "categories": [
         "embedded_firmware"
       ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
+      "debian_versions": [],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "ubuntu",
+        "container_base_image": "ghcr.io/zephyrproject-rtos/ci",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "partial"
     },
     "freertos": {
@@ -1057,11 +1822,22 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "noarch"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "any",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "platformio_core": {
@@ -1078,6 +1854,18 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "partial"
     },
     "west": {
@@ -1094,6 +1882,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "esptool": {
@@ -1105,11 +1904,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "dfu_util": {
@@ -1121,11 +1933,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "avrdude": {
@@ -1137,11 +1962,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "renode": {
@@ -1158,6 +1996,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "qemu": {
@@ -1169,11 +2018,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "simavr": {
@@ -1185,11 +2046,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "python": {
@@ -1201,11 +2074,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "rust_cargo": {
@@ -1222,6 +2107,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "go": {
@@ -1233,11 +2129,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "java_jdk": {
@@ -1249,11 +2157,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "nodejs": {
@@ -1265,11 +2185,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "cmake": {
@@ -1281,11 +2213,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "ninja": {
@@ -1297,11 +2241,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "meson": {
@@ -1313,11 +2269,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "make": {
@@ -1329,11 +2297,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "llvm_mlir": {
@@ -1345,11 +2325,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gnu_binutils": {
@@ -1361,11 +2353,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gfortran": {
@@ -1377,11 +2381,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "nasm": {
@@ -1393,11 +2409,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "riscv_assembler": {
@@ -1409,11 +2437,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "git": {
@@ -1426,11 +2466,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "sigrok": {
@@ -1442,11 +2494,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "pulseview": {
@@ -1458,11 +2523,25 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "openhtf": {
@@ -1479,6 +2558,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "pyvisa": {
@@ -1490,11 +2580,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "pyserial": {
@@ -1506,11 +2609,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "saleae_logic": {
@@ -1527,6 +2643,19 @@
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "wireshark": {
@@ -1538,11 +2667,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "usbutils": {
@@ -1554,11 +2696,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "udev_tools": {
@@ -1570,11 +2725,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "iperf3": {
@@ -1586,11 +2754,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gnuradio": {
@@ -1602,11 +2783,25 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui",
+          "usb"
+        ]
+      },
       "colab_compatibility": "partial"
     },
     "gqrx": {
@@ -1618,11 +2813,25 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": true,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gui",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "soapysdr": {
@@ -1634,11 +2843,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "gr_osmosdr": {
@@ -1650,11 +2872,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": true,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "usb"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "liquid_dsp": {
@@ -1666,11 +2901,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "gnu_octave": {
@@ -1682,11 +2929,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "scikit_rf": {
@@ -1703,6 +2962,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "python_sci_stack": {
@@ -1714,11 +2984,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "pytorch": {
@@ -1730,11 +3012,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gpu"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "onnxruntime": {
@@ -1746,11 +3041,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gpu"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "litert": {
@@ -1767,6 +3075,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "opencv": {
@@ -1778,11 +3097,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "scikit_learn": {
@@ -1794,11 +3125,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "hf_transformers": {
@@ -1815,6 +3158,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "apache_tvm": {
@@ -1831,6 +3185,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "llama_cpp": {
@@ -1842,11 +3207,24 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gpu"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "jax": {
@@ -1863,6 +3241,18 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces",
+          "gpu"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "podman": {
@@ -1874,11 +3264,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "buildah": {
@@ -1890,11 +3292,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "skopeo": {
@@ -1906,11 +3320,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "openssh": {
@@ -1922,11 +3348,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "ansible": {
@@ -1938,11 +3376,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "opentofu": {
@@ -1959,6 +3409,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "k3s": {
@@ -1966,15 +3427,24 @@
       "categories": [
         "infrastructure_devops"
       ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
+      "debian_versions": [],
       "architectures": [
         "amd64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "alpine",
+        "container_base_image": "docker.io/library/alpine:3.21",
+        "required_libc": "musl",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "prometheus": {
@@ -1986,11 +3456,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "grafana": {
@@ -2007,6 +3489,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "unsupported"
     },
     "tmux": {
@@ -2018,11 +3511,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "neovim": {
@@ -2034,11 +3539,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "pandoc": {
@@ -2050,11 +3567,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "texlive": {
@@ -2066,11 +3595,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "typst": {
@@ -2078,15 +3619,24 @@
       "categories": [
         "documentation_data"
       ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
+      "debian_versions": [],
       "architectures": [
         "amd64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "alpine",
+        "container_base_image": "docker.io/library/alpine:3.21",
+        "required_libc": "musl",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "graphviz": {
@@ -2098,11 +3648,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "mermaid_cli": {
@@ -2110,15 +3672,25 @@
       "categories": [
         "documentation_data"
       ],
-      "debian_versions": [
-        "debian-13-trixie"
-      ],
+      "debian_versions": [],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "alpine",
+        "container_base_image": "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
+        "required_libc": "musl",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "libreoffice_headless": {
@@ -2130,11 +3702,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "sqlite": {
@@ -2146,11 +3730,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "postgresql_client": {
@@ -2162,11 +3758,23 @@
         "debian-13-trixie"
       ],
       "architectures": [
-        "amd64"
+        "amd64",
+        "arm64"
       ],
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "duckdb": {
@@ -2183,6 +3791,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     },
     "dvc": {
@@ -2199,6 +3818,17 @@
       "gui_required": false,
       "gpu_required": false,
       "hardware_access_required": false,
+      "platform_requirements": {
+        "container_base_distro": "debian",
+        "container_base_image": "docker.io/library/debian:trixie-slim",
+        "required_libc": "glibc",
+        "supported_host_distros": [
+          "*"
+        ],
+        "required_kernel_capabilities": [
+          "user_namespaces"
+        ]
+      },
       "colab_compatibility": "requires_validation"
     }
   }

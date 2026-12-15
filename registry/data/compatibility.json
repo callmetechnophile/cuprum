@@ -29,7 +29,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "meshio": {
@@ -42,7 +43,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "elmer_fem": {
@@ -55,7 +57,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "moose": {
@@ -81,7 +84,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "sundials": {
@@ -94,7 +98,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "lammps": {
@@ -109,7 +114,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "ase": {
@@ -123,7 +129,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "ovito": {
@@ -149,7 +156,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gpaw": {
@@ -162,7 +170,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "openmm": {
@@ -177,7 +186,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "numpy": {
@@ -192,7 +202,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "scipy": {
@@ -207,7 +218,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "sympy": {
@@ -221,7 +233,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "jupyterlab": {
@@ -234,7 +247,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "xschem": {
@@ -247,7 +261,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "ngspice": {
@@ -261,7 +276,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "magic_vlsi": {
@@ -274,7 +290,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "klayout": {
@@ -287,7 +304,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "netgen": {
@@ -300,7 +318,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "openvaf": {
@@ -340,7 +359,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "verilator": {
@@ -354,7 +374,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gtkwave": {
@@ -367,7 +388,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "sky130_pdk": {
@@ -380,7 +402,7 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "noarch"
       ]
     },
     "gf180mcu_pdk": {
@@ -393,7 +415,7 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "noarch"
       ]
     },
     "asap7_pdk": {
@@ -406,7 +428,7 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "noarch"
       ]
     },
     "openroad_flow_scripts": {
@@ -433,7 +455,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "abc": {
@@ -446,7 +469,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "ghdl": {
@@ -460,7 +484,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "surelog": {
@@ -499,7 +524,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "z3": {
@@ -513,7 +539,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "opensta": {
@@ -526,7 +553,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "openroad": {
@@ -566,7 +594,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "icestorm": {
@@ -579,7 +608,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "prjtrellis": {
@@ -592,7 +622,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "prjxray": {
@@ -618,7 +649,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "kikit": {
@@ -685,7 +717,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "openems": {
@@ -698,7 +731,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "qucs_s": {
@@ -751,7 +785,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "clang_llvm": {
@@ -765,7 +800,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "arm_gnu_toolchain": {
@@ -778,7 +814,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "riscv_gnu_toolchain": {
@@ -791,7 +828,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gdb": {
@@ -804,7 +842,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "openocd": {
@@ -821,7 +860,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "pyocd": {
@@ -836,7 +876,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "probe_rs": {
@@ -867,7 +908,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "zephyr_rtos": {
@@ -880,7 +922,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "freertos": {
@@ -893,7 +936,7 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "noarch"
       ]
     },
     "platformio_core": {
@@ -938,7 +981,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "dfu_util": {
@@ -953,7 +997,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "avrdude": {
@@ -969,7 +1014,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "renode": {
@@ -996,7 +1042,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "simavr": {
@@ -1009,7 +1056,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "python": {
@@ -1023,7 +1071,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "rust_cargo": {
@@ -1050,7 +1099,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "java_jdk": {
@@ -1063,7 +1113,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "nodejs": {
@@ -1076,7 +1127,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "cmake": {
@@ -1089,7 +1141,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "ninja": {
@@ -1102,7 +1155,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "meson": {
@@ -1115,7 +1169,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "make": {
@@ -1128,7 +1183,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "llvm_mlir": {
@@ -1141,7 +1197,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gnu_binutils": {
@@ -1154,7 +1211,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gfortran": {
@@ -1167,7 +1225,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "nasm": {
@@ -1180,7 +1239,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "riscv_assembler": {
@@ -1193,7 +1253,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "git": {
@@ -1207,7 +1268,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "sigrok": {
@@ -1222,7 +1284,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "pulseview": {
@@ -1237,7 +1300,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "openhtf": {
@@ -1266,7 +1330,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "pyserial": {
@@ -1281,7 +1346,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "saleae_logic": {
@@ -1312,7 +1378,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "usbutils": {
@@ -1327,7 +1394,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "udev_tools": {
@@ -1343,7 +1411,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "iperf3": {
@@ -1358,7 +1427,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gnuradio": {
@@ -1373,7 +1443,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gqrx": {
@@ -1389,7 +1460,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "soapysdr": {
@@ -1404,7 +1476,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gr_osmosdr": {
@@ -1419,7 +1492,8 @@
       ],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "liquid_dsp": {
@@ -1432,7 +1506,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "gnu_octave": {
@@ -1446,7 +1521,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "scikit_rf": {
@@ -1474,7 +1550,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "pytorch": {
@@ -1490,7 +1567,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "onnxruntime": {
@@ -1505,7 +1583,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "litert": {
@@ -1534,7 +1613,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "scikit_learn": {
@@ -1548,7 +1628,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "hf_transformers": {
@@ -1594,7 +1675,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "jax": {
@@ -1623,7 +1705,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "buildah": {
@@ -1636,7 +1719,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "skopeo": {
@@ -1649,7 +1733,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "openssh": {
@@ -1662,7 +1747,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "ansible": {
@@ -1675,7 +1761,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "opentofu": {
@@ -1714,7 +1801,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "grafana": {
@@ -1740,7 +1828,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "neovim": {
@@ -1753,7 +1842,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "pandoc": {
@@ -1766,7 +1856,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "texlive": {
@@ -1779,7 +1870,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "typst": {
@@ -1805,7 +1897,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "mermaid_cli": {
@@ -1818,7 +1911,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "libreoffice_headless": {
@@ -1831,7 +1925,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "sqlite": {
@@ -1845,7 +1940,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "postgresql_client": {
@@ -1858,7 +1954,8 @@
       "hardware_access": [],
       "gpu_required": false,
       "architecture": [
-        "amd64"
+        "amd64",
+        "arm64"
       ]
     },
     "duckdb": {

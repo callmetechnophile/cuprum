@@ -234,6 +234,7 @@ cat > "${OUT_DIR}/manifest.json" <<EOF
   "release_date": "${RELEASE_DATE}",
   "repository": "https://github.com/callmetechnophile/cuprum",
   "supported_debian_versions": ["debian-12-bookworm", "debian-13-trixie"],
+  "supported_linux_families": ["debian", "ubuntu", "fedora", "rhel", "arch", "suse", "alpine", "gentoo"],
   "minimum_installer_version": "0.1.0",
   "signature_algorithm": "rsa-sha256-x509",
   "signature_file": "manifest.json.sig",

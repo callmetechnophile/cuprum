@@ -83,7 +83,7 @@ function Enable-CuprumWsl2Features {
     return [PSCustomObject]@{ RestartNeeded = $needsReboot }
 }
 
-function Test-CuprumDebian13Distro {
+function Test-CuprumLinuxDistro {
     param([Parameter(Mandatory = $true)][string]$DistroName)
     $prevPref = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -94,15 +94,36 @@ function Test-CuprumDebian13Distro {
     finally {
         $ErrorActionPreference = $prevPref
     }
-    if ($rc -ne 0) { return [PSCustomObject]@{ Compatible = $false; Detail = "os-release unreadable" } }
+    if ($rc -ne 0) { return [PSCustomObject]@{ Compatible = $false; DistroId = "unknown"; Family = "other"; VersionId = "unknown"; Detail = "os-release unreadable" } }
     $joined = ($raw -join "`n") -replace '"', ''
-    $isDebian = ($joined -match '(?m)^ID=debian\r?$')
+    $idVal = if ($joined -match '(?m)^ID=(\S+)') { $Matches[1].ToLower() } else { "unknown" }
+    $idLike = if ($joined -match '(?m)^ID_LIKE=(.+)$') { $Matches[1].ToLower() } else { "" }
     $ver = if ($joined -match '(?m)^VERSION_ID=(\S+)') { $Matches[1] } else { "unknown" }
-    return [PSCustomObject]@{
-        Compatible = ($isDebian -and ($ver -eq "13" -or $ver -eq "trixie"))
-        VersionId  = $ver
-        Detail     = "ID=$(if ($isDebian) {'debian'} else {'other'}) VERSION_ID=$ver"
+    if ($idVal -match 'android|chromeos') {
+        return [PSCustomObject]@{ Compatible = $false; DistroId = $idVal; Family = "unsupported_embedded"; VersionId = $ver; Detail = "ID=$idVal (Tier 3 unsupported)" }
     }
+    $supportedIds = @("debian","raspbian","ubuntu","linuxmint","pop","fedora","rhel","rocky","almalinux","centos","arch","manjaro","endeavouros","alpine","gentoo")
+    $isCompat = ($supportedIds -contains $idVal) -or ($idVal -like "opensuse*") -or ($idLike -match 'debian|ubuntu|fedora|rhel|arch|suse')
+    $fam = if ($idVal -in @("debian","raspbian","ubuntu","linuxmint","pop") -or $idLike -match 'debian|ubuntu') { "debian" }
+           elseif ($idVal -eq "fedora") { "fedora" }
+           elseif ($idVal -in @("rhel","rocky","almalinux","centos") -or $idLike -match 'fedora|rhel') { "rhel" }
+           elseif ($idVal -in @("arch","manjaro","endeavouros") -or $idLike -match 'arch') { "arch" }
+           elseif ($idVal -like "opensuse*" -or $idLike -match 'suse') { "suse" }
+           elseif ($idVal -eq "alpine") { "alpine" }
+           elseif ($idVal -eq "gentoo") { "gentoo" }
+           else { "other" }
+    return [PSCustomObject]@{
+        Compatible = $isCompat
+        DistroId   = $idVal
+        Family     = $fam
+        VersionId  = $ver
+        Detail     = "ID=$idVal FAMILY=$fam VERSION_ID=$ver"
+    }
+}
+
+function Test-CuprumDebian13Distro {
+    param([Parameter(Mandatory = $true)][string]$DistroName)
+    return Test-CuprumLinuxDistro -DistroName $DistroName
 }
 
 function Ensure-CuprumDebian13Wsl2 {
@@ -116,13 +137,16 @@ function Ensure-CuprumDebian13Wsl2 {
         [switch]$DryRun
     )
     $distros = Get-CuprumRegisteredWslDistros
-    $candidates = $distros | Where-Object { $_.Version -eq 2 -and $_.Name -match "^Debian" }
+    $candidates = @($distros | Where-Object { $_.Version -eq 2 -and $_.Name -eq $PreferredDistroName }) +
+                  @($distros | Where-Object { $_.Version -eq 2 -and $_.Name -ne $PreferredDistroName -and $_.Name -match "^(Debian|Ubuntu|Fedora|Rocky|AlmaLinux|Arch|openSUSE|Alpine)" })
     foreach ($cand in $candidates) {
-        $probe = Test-CuprumDebian13Distro -DistroName $cand.Name
+        $probe = Test-CuprumLinuxDistro -DistroName $cand.Name
         if ($probe.Compatible) {
-            Write-CuprumInstallLog -Level "PASS" -Component "wsl" -Message "Reusing existing compatible Debian 13 WSL2 distribution '$($cand.Name)' at '$($cand.BasePath)' (never overwriting)."
+            Write-CuprumInstallLog -Level "PASS" -Component "wsl" -Message "Reusing existing compatible WSL2 Linux distribution '$($cand.Name)' ($($probe.Detail)) at '$($cand.BasePath)' (never overwriting)."
             return [PSCustomObject]@{
                 DistroName = $cand.Name
+                DistroId   = $probe.DistroId
+                Family     = $probe.Family
                 Reused     = $true
                 BasePath   = $cand.BasePath
             }
@@ -294,19 +318,25 @@ TARGET_USER="${1:?missing target user}"
 mkdir -p /etc
 touch /etc/wsl.conf
 WSL_CONF_CHANGED=0
-if ! grep -qE '^\s*systemd\s*=\s*true' /etc/wsl.conf; then
-  WSL_CONF_CHANGED=1
-  if grep -qE '^\[boot\]' /etc/wsl.conf; then
-    sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf
-  else
-    printf '\n[boot]\nsystemd=true\n' >> /etc/wsl.conf
+if command -v systemctl >/dev/null 2>&1 || [ -d /run/systemd/system ]; then
+  if ! grep -qE '^\s*systemd\s*=\s*true' /etc/wsl.conf; then
+    WSL_CONF_CHANGED=1
+    if grep -qE '^\[boot\]' /etc/wsl.conf; then
+      sed -i '/^\[boot\]/a systemd=true' /etc/wsl.conf
+    else
+      printf '\n[boot]\nsystemd=true\n' >> /etc/wsl.conf
+    fi
   fi
 fi
 if [ "$TARGET_USER" = "root" ]; then
   DEFAULT_NONROOT="$(awk -F: '$3>=1000 && $3<65000 {print $1; exit}' /etc/passwd || true)"
   if [ -z "$DEFAULT_NONROOT" ]; then
     DEFAULT_NONROOT="cuprum"
-    useradd -m -s /bin/bash "$DEFAULT_NONROOT"
+    if command -v useradd >/dev/null 2>&1; then
+      useradd -m -s /bin/bash "$DEFAULT_NONROOT"
+    elif command -v adduser >/dev/null 2>&1; then
+      adduser -D "$DEFAULT_NONROOT" 2>/dev/null || adduser --disabled-password --gecos "" "$DEFAULT_NONROOT"
+    fi
     echo "CREATED_NONROOT_USER:${DEFAULT_NONROOT}"
   fi
   TARGET_USER="$DEFAULT_NONROOT"
@@ -330,7 +360,7 @@ if [ "$TARGET_USER" != "root" ]; then
     loginctl enable-linger "$TARGET_USER" 2>/dev/null || true
   fi
 fi
-if [ "$WSL_CONF_CHANGED" -eq 1 ] || [ "$(ps -p 1 -o comm= 2>/dev/null || true)" != "systemd" ]; then
+if [ "$WSL_CONF_CHANGED" -eq 1 ]; then
   echo "NEEDS_WSL_TERMINATE=1"
 fi
 '@

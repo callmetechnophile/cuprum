@@ -8,23 +8,29 @@ pub mod tool_metadata;
 pub mod update_discovery;
 
 pub use catalog::{CatalogError, ToolCatalog};
-pub use compatibility::{assess_tool_compatibility, CompatibilityAssessment, HostTargetSpec};
-pub use dependency_resolver::{resolve_tool_dependencies, DependencyError};
+pub use compatibility::{
+    assess_host_binary_libc_compatibility, assess_tool_compatibility,
+    select_release_asset_for_arch, CompatibilityAssessment, HostTargetSpec, ReleaseAssetMetadata,
+};
+pub use dependency_resolver::{
+    resolve_tool_dependencies, resolve_tool_dependencies_for_arch, DependencyError,
+};
 pub use installation_resolver::{
-    inspect_tool_status, install_tool_on_demand, install_tool_with_options, InstallAction,
+    acquire_image_op_lock, extract_version_from_probe_output, inspect_tool_status,
+    install_tool_on_demand, install_tool_with_options, ImageOpLockGuard, InstallAction,
     InstallationError, LiveContainerProvisioner, ProvisionResult, ToolProvisioner,
-    ToolStatusSummary,
+    ToolStatusSummary, VerificationAxes,
 };
 pub use notifications::{build_startup_update_report, StartupUpdateItem, StartupUpdateReport};
 pub use registry::{
-    ensure_library_schema, get_installed_tool, list_installed_tools, list_update_history,
-    record_update_history, upsert_installed_tool, InstalledToolRow, LibraryRegistryError,
-    ToolUpdateHistoryRow,
+    ensure_library_schema, get_installed_tool, list_all_installed_tool_records,
+    list_installed_tools, list_update_history, record_update_history, upsert_installed_tool,
+    InstalledToolRow, LibraryRegistryError, ToolUpdateHistoryRow,
 };
 pub use tool_metadata::{
-    CanonicalCatalogFile, CatalogCompatibility, CatalogInstallation, CatalogSource,
-    CatalogToolRecord, CatalogVersion, CategoryEntry, CategoryIndexFile, RepositoryConfigEntry,
-    RepositoryMapFile, ToolEditionOption, ToolInspection,
+    CanonicalCatalogFile, CatalogCompatibility, CatalogInstallation, CatalogPlatformRequirements,
+    CatalogSource, CatalogToolRecord, CatalogVersion, CategoryEntry, CategoryIndexFile,
+    RepositoryConfigEntry, RepositoryMapFile, ToolEditionOption, ToolInspection,
 };
 pub use update_discovery::{
     defer_tool_update, execute_tool_update, execute_update_all, ignore_tool_version,

@@ -21,7 +21,7 @@ cuprum tool install ovito --edition pro --has-license [--execute]
 
 Before building any container image:
 1. Resolve canonical tool ID (`ToolCatalog::get_tool`) and dependencies (`resolve_tool_dependencies`).
-2. Assess host compatibility (`debian-13-trixie`, host architecture `amd64`/`arm64`, verification status).
+2. Assess host compatibility (kernel capabilities, `libc` compatibility, Tier 1/Tier 2 Linux support, host architecture `amd64`/`arm64`, verification status).
 3. Query `tool_installations` in SQLite and inspect local Podman images via `ContainerManager::inspect_local_images()`.
 4. Compare installed version and SHA-256 image digest.
 5. **If verified and matching**: Return `InstallAction::ReusedExisting` immediately with zero redundant downloads or builds (associating the optional `--project` metadata cleanly).

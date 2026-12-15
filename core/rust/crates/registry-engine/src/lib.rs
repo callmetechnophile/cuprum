@@ -64,6 +64,22 @@ pub struct ToolRecord {
     pub verification: VerificationInfo,
     #[serde(default)]
     pub editions: Vec<ToolEditionOption>,
+    #[serde(default)]
+    pub platform_requirements: Option<PlatformRequirementsSpec>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PlatformRequirementsSpec {
+    #[serde(default)]
+    pub container_base_distro: Option<String>,
+    #[serde(default)]
+    pub container_base_image: Option<String>,
+    #[serde(default)]
+    pub required_libc: Option<String>,
+    #[serde(default)]
+    pub supported_host_distros: Vec<String>,
+    #[serde(default)]
+    pub required_kernel_capabilities: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -133,6 +149,28 @@ pub struct ContainerSpec {
     pub hardware_access: Vec<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ArchitectureArtifactSpec {
+    #[serde(default)]
+    pub package_name: Option<String>,
+    #[serde(default)]
+    pub artifact_url: Option<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub asset_architecture: Option<String>,
+    #[serde(default)]
+    pub oci_platforms: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub install_command: Option<String>,
+    #[serde(default)]
+    pub update_command: Option<String>,
+    #[serde(default)]
+    pub verification_command: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HardwareRequirements {
     pub minimum_cpu_cores: Option<u32>,
@@ -142,6 +180,8 @@ pub struct HardwareRequirements {
     pub cuda_version: Option<String>,
     pub required_os: Vec<String>,
     pub architecture: Vec<String>,
+    #[serde(default)]
+    pub architecture_artifacts: HashMap<String, ArchitectureArtifactSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -359,6 +399,34 @@ impl RegistryStore {
             .conn
             .query_row("SELECT COUNT(*) FROM tools", [], |r| r.get(0))?;
         Ok(count as usize)
+    }
+
+    pub fn list_legacy_installed_tools(
+        &self,
+    ) -> Result<Vec<(String, String, String)>, RegistryError> {
+        let table_exists: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='installed_tools'",
+            [],
+            |r| r.get(0),
+        )?;
+        if table_exists == 0 {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self
+            .conn
+            .prepare("SELECT tool_id, installed_version, updated_at FROM installed_tools")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
     }
 }
 

@@ -22,6 +22,8 @@ pub struct SessionRecord {
     pub session_id: String,
     pub hostname: String,
     pub debian_release: Option<String>,
+    #[serde(default)]
+    pub os_release: Option<String>,
     pub architecture: String,
     pub timezone: String,
     pub account_email: Option<String>,
@@ -82,19 +84,30 @@ pub fn start_session(
     debian_release: Option<&str>,
     account_email: Option<&str>,
 ) -> Result<SessionRecord, SessionError> {
+    start_session_with_os_release(conn, debian_release, debian_release, account_email)
+}
+
+pub fn start_session_with_os_release(
+    conn: &Connection,
+    os_release: Option<&str>,
+    debian_release: Option<&str>,
+    account_email: Option<&str>,
+) -> Result<SessionRecord, SessionError> {
     let sid = Uuid::new_v4().to_string();
     let hostname = detect_hostname();
     let arch = std::env::consts::ARCH.to_string();
     let tz = chrono::Local::now().offset().to_string();
     let now = Utc::now().to_rfc3339();
+    let effective_os = os_release.or(debian_release);
     conn.execute(
-        "INSERT INTO sessions (session_id, hostname, debian_release, architecture, timezone, account_email, started_at, ended_at, clean_shutdown) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, 0)",
-        params![sid, hostname, debian_release, arch, tz, account_email, now],
+        "INSERT INTO sessions (session_id, hostname, debian_release, os_release, architecture, timezone, account_email, started_at, ended_at, clean_shutdown) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0)",
+        params![sid, hostname, debian_release, effective_os, arch, tz, account_email, now],
     )?;
     Ok(SessionRecord {
         session_id: sid,
         hostname,
         debian_release: debian_release.map(ToString::to_string),
+        os_release: effective_os.map(ToString::to_string),
         architecture: arch,
         timezone: tz,
         account_email: account_email.map(ToString::to_string),
@@ -179,19 +192,20 @@ pub fn get_session(
     session_id: &str,
 ) -> Result<Option<SessionRecord>, SessionError> {
     conn.query_row(
-        "SELECT session_id, hostname, debian_release, architecture, timezone, account_email, started_at, ended_at, clean_shutdown FROM sessions WHERE session_id = ?1",
+        "SELECT session_id, hostname, debian_release, COALESCE(os_release, debian_release), architecture, timezone, account_email, started_at, ended_at, clean_shutdown FROM sessions WHERE session_id = ?1",
         params![session_id],
         |r| {
             Ok(SessionRecord {
                 session_id: r.get(0)?,
                 hostname: r.get(1)?,
                 debian_release: r.get(2)?,
-                architecture: r.get(3)?,
-                timezone: r.get(4)?,
-                account_email: r.get(5)?,
-                started_at: r.get(6)?,
-                ended_at: r.get(7)?,
-                clean_shutdown: r.get::<_, i64>(8)? != 0,
+                os_release: r.get(3)?,
+                architecture: r.get(4)?,
+                timezone: r.get(5)?,
+                account_email: r.get(6)?,
+                started_at: r.get(7)?,
+                ended_at: r.get(8)?,
+                clean_shutdown: r.get::<_, i64>(9)? != 0,
             })
         },
     )

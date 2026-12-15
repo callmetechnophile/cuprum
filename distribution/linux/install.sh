@@ -75,9 +75,9 @@ run_priv() {
   fi
 }
 
-# 1. Detect distribution from /etc/os-release (strict Debian only)
+# 1. Detect distribution from /etc/os-release (distribution-agnostic Linux + Tier 3 block)
 if [[ ! -f "${OS_RELEASE_PATH}" ]]; then
-  echo "ERROR: Cannot read '${OS_RELEASE_PATH}'. Cuprum requires Debian 12 or Debian 13." >&2
+  echo "ERROR: Cannot read '${OS_RELEASE_PATH}'. Cuprum requires a supported Linux distribution." >&2
   exit 10
 fi
 
@@ -93,32 +93,63 @@ parse_os_release_field() {
     print val; exit
   }' "${OS_RELEASE_PATH}"
 }
-ID="$(parse_os_release_field ID)"
+ID="$(parse_os_release_field ID | tr '[:upper:]' '[:lower:]')"
+ID_LIKE="$(parse_os_release_field ID_LIKE | tr '[:upper:]' '[:lower:]')"
 PRETTY_NAME="$(parse_os_release_field PRETTY_NAME)"
 VERSION_ID="$(parse_os_release_field VERSION_ID)"
-if [[ "${ID:-}" != "debian" ]]; then
-  echo "ERROR: Unsupported Linux distribution '${PRETTY_NAME:-${ID:-unknown}}'." >&2
-  echo "Cuprum executes solely inside Debian (12 Bookworm / 13 Trixie) and does not install Debian over another Linux OS." >&2
+DISTRO_ID="${ID:-unknown}"
+
+if [[ "${DISTRO_ID}" == *"android"* || "${DISTRO_ID}" == *"chromeos"* || "${PRETTY_NAME,,}" == *"android"* || "${PRETTY_NAME,,}" == *"chromeos"* || -e /system/build.prop ]]; then
+  echo "ERROR: Unsupported Linux platform '${PRETTY_NAME:-${DISTRO_ID}}' (Android/ChromeOS/embedded are Tier 3 blocked)." >&2
   exit 11
 fi
 
-DEB_VERSION_ID="${VERSION_ID:-unknown}"
-if [[ "${DEB_VERSION_ID}" != "12" && "${DEB_VERSION_ID}" != "13" ]]; then
-  echo "WARNING: Detected Debian '${PRETTY_NAME:-unknown}' (VERSION_ID=${DEB_VERSION_ID}); Cuprum targets Debian 12 or Debian 13." >&2
+DISTRO_FAMILY="other"
+case "${DISTRO_ID}" in
+  debian|raspbian|ubuntu|linuxmint|pop) DISTRO_FAMILY="debian" ;;
+  fedora) DISTRO_FAMILY="fedora" ;;
+  rhel|rocky|almalinux|centos) DISTRO_FAMILY="rhel" ;;
+  arch|manjaro|endeavouros) DISTRO_FAMILY="arch" ;;
+  opensuse*|sles*) DISTRO_FAMILY="suse" ;;
+  alpine) DISTRO_FAMILY="alpine" ;;
+  gentoo) DISTRO_FAMILY="gentoo" ;;
+  *)
+    if [[ "${ID_LIKE}" == *"debian"* || "${ID_LIKE}" == *"ubuntu"* ]]; then
+      DISTRO_FAMILY="debian"
+    elif [[ "${ID_LIKE}" == *"fedora"* || "${ID_LIKE}" == *"rhel"* ]]; then
+      DISTRO_FAMILY="rhel"
+    elif [[ "${ID_LIKE}" == *"arch"* ]]; then
+      DISTRO_FAMILY="arch"
+    elif [[ "${ID_LIKE}" == *"suse"* ]]; then
+      DISTRO_FAMILY="suse"
+    else
+      echo "ERROR: Unsupported Linux distribution '${PRETTY_NAME:-${DISTRO_ID}}' (ID=${DISTRO_ID})." >&2
+      exit 11
+    fi
+    ;;
+esac
+
+HOST_LIBC="glibc"
+if [[ "${DISTRO_FAMILY}" == "alpine" ]] || ldd --version 2>&1 | grep -qi "musl"; then
+  HOST_LIBC="musl"
 fi
 
-# 2. Check architecture
+# 2. Check architecture (preserve distinct 32-bit & ARM ABI variants; never conflate arm/v6 into armel)
 RAW_ARCH="$(uname -m)"
 case "${RAW_ARCH}" in
   x86_64|amd64) ARCH="amd64" ;;
   aarch64|arm64) ARCH="arm64" ;;
+  i386|i486|i586|i686|x86) ARCH="386" ;;
+  armv7l|armv7|armhf) ARCH="armhf" ;;
+  armv6l|armv6) ARCH="armv6" ;;
+  armv5tel|armv5tejl|armv5l|armel) ARCH="armel" ;;
   *)
-    echo "ERROR: Unsupported CPU architecture '${RAW_ARCH}'. Supported: amd64, arm64." >&2
+    echo "ERROR: Unsupported CPU architecture '${RAW_ARCH}'." >&2
     exit 12
     ;;
 esac
 
-echo "[1/9] Detected Debian ${DEB_VERSION_ID} (${PRETTY_NAME:-debian}) | Arch: ${ARCH}"
+echo "[1/9] Detected Linux '${PRETTY_NAME:-${DISTRO_ID}}' (id=${DISTRO_ID}, family=${DISTRO_FAMILY}, libc=${HOST_LIBC}) | Arch: ${ARCH}"
 
 # 3. Determine default & user-selected workspace path
 DEFAULT_WS="${HOME}/Cuprum"
@@ -254,12 +285,32 @@ if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
 fi
 write_checkpoint "release_verified"
 
-# 6. Install Debian runtime dependencies (rootless Podman, Buildah, SQLite, OpenSSL, curl) via scoped sudo
+# 6. Install Linux runtime dependencies (rootless Podman, Buildah, Skopeo, SQLite, OpenSSL, curl) via scoped sudo
 if [[ "${SKIP_PACKAGES}" -eq 0 ]]; then
-  echo "[5/9] Installing Debian runtime dependencies (podman, buildah, sqlite3, uidmap, fuse-overlayfs)..."
-  run_priv apt-get update -qq
-  run_priv DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    podman buildah skopeo uidmap passt slirp4netns fuse-overlayfs sqlite3 curl ca-certificates openssl
+  echo "[5/9] Installing Linux runtime dependencies (podman, buildah, sqlite, uidmap, fuse-overlayfs)..."
+  if command -v apt-get >/dev/null 2>&1; then
+    run_priv apt-get update -qq
+    run_priv env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      podman buildah skopeo uidmap passt slirp4netns fuse-overlayfs sqlite3 curl ca-certificates openssl
+  elif command -v dnf >/dev/null 2>&1; then
+    run_priv dnf install -y \
+      podman buildah skopeo shadow-utils passt slirp4netns fuse-overlayfs sqlite curl ca-certificates openssl
+  elif command -v pacman >/dev/null 2>&1; then
+    run_priv pacman -Sy --noconfirm --needed \
+      podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite curl ca-certificates openssl
+  elif command -v zypper >/dev/null 2>&1; then
+    run_priv zypper --non-interactive install --no-recommends \
+      podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite3 curl ca-certificates openssl
+  elif command -v apk >/dev/null 2>&1; then
+    run_priv apk add --no-cache \
+      podman buildah skopeo shadow shadow-uidmap slirp4netns fuse-overlayfs sqlite curl ca-certificates openssl
+  elif command -v emerge >/dev/null 2>&1; then
+    run_priv emerge --noreplace --quiet \
+      app-containers/podman app-containers/buildah app-containers/skopeo sys-apps/shadow app-containers/slirp4netns sys-fs/fuse-overlayfs dev-db/sqlite net-misc/curl dev-libs/openssl
+  else
+    echo "ERROR: No supported package manager found (expected apt-get, dnf, pacman, zypper, apk, or emerge)." >&2
+    exit 12
+  fi
 fi
 write_checkpoint "dependencies_installed"
 
@@ -350,7 +401,9 @@ fi
 cat > "${INSTALL_YAML}" <<EOF
 installation:
   version: "${RELEASE_VER}"
-  platform: debian
+  platform: "${DISTRO_ID:-linux}"
+  distro_family: "${DISTRO_FAMILY:-unknown}"
+  libc: "${HOST_LIBC:-glibc}"
   architecture: ${ARCH}
 
   workspace:
@@ -456,6 +509,8 @@ EOF
     run_priv systemctl enable --now cuprumd.service
     run_priv systemctl restart cuprumd.service
     run_priv systemctl enable --now cuprum-version-check.timer
+  else
+    echo "INFO: Non-systemd init detected; systemd units staged only. Start daemon manually with '${BIN_DIR}/cuprumd' and schedule 'cuprum update check --trigger cron' every 14 days."
   fi
 fi
 
@@ -468,6 +523,6 @@ fi
 rm -f "${CHECKPOINT_FILE}"
 
 echo ""
-echo "Cuprum v${RELEASE_VER} (${ARCH}) installed cleanly into Debian workspace '${WORKSPACE_ROOT}'."
+echo "Cuprum v${RELEASE_VER} (${DISTRO_ID:-linux}/${ARCH}) installed cleanly into workspace '${WORKSPACE_ROOT}'."
 echo "Configuration written to: ${INSTALL_YAML}"
 echo "Try: cuprum status | cuprum doctor | cuprum library list"

@@ -13,7 +13,7 @@ pub enum LibraryRegistryError {
     Discovery(#[from] DiscoveryStoreError),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledToolRow {
     pub tool_id: String,
     pub installed_version: Option<String>,
@@ -26,8 +26,41 @@ pub struct InstalledToolRow {
     pub update_state: String,
     pub project_associations: Vec<String>,
     pub verified_at: Option<String>,
-    #[serde(default)]
     pub installed_edition: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_target_triple: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_distro_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_distro_family: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_libc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_support_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_base_distro: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_version_output: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_status_json: Option<String>,
+    #[serde(default)]
+    pub reconcile_needed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,7 +93,24 @@ pub fn ensure_library_schema(conn: &Connection) -> Result<(), LibraryRegistryErr
            update_state TEXT NOT NULL DEFAULT 'unknown',
            project_associations_json TEXT NOT NULL DEFAULT '[]',
            verified_at TEXT,
-           installed_edition TEXT
+           installed_edition TEXT,
+           host_architecture TEXT,
+           execution_architecture TEXT,
+           target_architecture TEXT,
+           package_architecture TEXT,
+           image_architecture TEXT,
+           build_target_triple TEXT,
+           host_distro_id TEXT,
+           host_distro_family TEXT,
+           host_libc TEXT,
+           host_support_tier TEXT,
+           container_base_distro TEXT,
+           image_id TEXT,
+           manifest_digest TEXT,
+           verified_version_output TEXT,
+           verification_status_json TEXT,
+           reconcile_needed INTEGER NOT NULL DEFAULT 0,
+           updated_at TEXT
          );
          CREATE TABLE IF NOT EXISTS tool_update_history (
            id TEXT PRIMARY KEY,
@@ -76,46 +126,95 @@ pub fn ensure_library_schema(conn: &Connection) -> Result<(), LibraryRegistryErr
            notes TEXT
          );",
     )?;
-    let has_edition: bool = conn
+    let existing_cols: std::collections::HashSet<String> = conn
         .prepare("PRAGMA table_info(tool_installations)")?
         .query_map([], |r| r.get::<_, String>(1))?
         .filter_map(Result::ok)
-        .any(|col| col == "installed_edition");
-    if !has_edition {
-        conn.execute_batch("ALTER TABLE tool_installations ADD COLUMN installed_edition TEXT;")?;
+        .collect();
+    for (col, decl) in [
+        ("installed_edition", "TEXT"),
+        ("host_architecture", "TEXT"),
+        ("execution_architecture", "TEXT"),
+        ("target_architecture", "TEXT"),
+        ("package_architecture", "TEXT"),
+        ("image_architecture", "TEXT"),
+        ("build_target_triple", "TEXT"),
+        ("host_distro_id", "TEXT"),
+        ("host_distro_family", "TEXT"),
+        ("host_libc", "TEXT"),
+        ("host_support_tier", "TEXT"),
+        ("container_base_distro", "TEXT"),
+        ("image_id", "TEXT"),
+        ("manifest_digest", "TEXT"),
+        ("verified_version_output", "TEXT"),
+        ("verification_status_json", "TEXT"),
+        ("reconcile_needed", "INTEGER NOT NULL DEFAULT 0"),
+        ("updated_at", "TEXT"),
+    ] {
+        if !existing_cols.contains(col) {
+            conn.execute_batch(&format!(
+                "ALTER TABLE tool_installations ADD COLUMN {col} {decl};"
+            ))?;
+        }
     }
     Ok(())
 }
+
+fn map_installed_row(r: &rusqlite::Row<'_>) -> Result<InstalledToolRow, rusqlite::Error> {
+    let deps_raw: String = r.get(5)?;
+    let proj_raw: String = r.get(9)?;
+    let reconcile_int: i64 = r.get::<_, i64>(27).unwrap_or(0);
+    Ok(InstalledToolRow {
+        tool_id: r.get(0)?,
+        installed_version: r.get(1)?,
+        approved_version: r.get(2)?,
+        container_image: r.get(3)?,
+        image_digest: r.get(4)?,
+        dependencies: serde_json::from_str(&deps_raw).unwrap_or_default(),
+        installation_source: r.get(6)?,
+        install_state: r.get(7)?,
+        update_state: r.get(8)?,
+        project_associations: serde_json::from_str(&proj_raw).unwrap_or_default(),
+        verified_at: r.get(10)?,
+        installed_edition: r.get(11)?,
+        host_architecture: r.get(12)?,
+        execution_architecture: r.get(13)?,
+        target_architecture: r.get(14)?,
+        package_architecture: r.get(15)?,
+        image_architecture: r.get(16)?,
+        build_target_triple: r.get(17)?,
+        host_distro_id: r.get(18)?,
+        host_distro_family: r.get(19)?,
+        host_libc: r.get(20)?,
+        host_support_tier: r.get(21)?,
+        container_base_distro: r.get(22)?,
+        image_id: r.get(23).ok().flatten(),
+        manifest_digest: r.get(24).ok().flatten(),
+        verified_version_output: r.get(25).ok().flatten(),
+        verification_status_json: r.get(26).ok().flatten(),
+        reconcile_needed: reconcile_int != 0,
+        updated_at: r.get(28).ok().flatten(),
+    })
+}
+
+const SELECT_TOOL_COLS: &str =
+    "tool_id, installed_version, approved_version, container_image, image_digest,
+                dependencies_json, installation_source, install_state, update_state,
+                project_associations_json, verified_at, installed_edition,
+                host_architecture, execution_architecture, target_architecture,
+                package_architecture, image_architecture, build_target_triple,
+                host_distro_id, host_distro_family, host_libc, host_support_tier,
+                container_base_distro, image_id, manifest_digest,
+                verified_version_output, verification_status_json, reconcile_needed, updated_at";
 
 pub fn get_installed_tool(
     conn: &Connection,
     tool_id: &str,
 ) -> Result<Option<InstalledToolRow>, LibraryRegistryError> {
     conn.query_row(
-        "SELECT tool_id, installed_version, approved_version, container_image, image_digest,
-                dependencies_json, installation_source, install_state, update_state,
-                project_associations_json, verified_at, installed_edition
-         FROM tool_installations
-         WHERE tool_id = ?1",
+        &format!("SELECT {SELECT_TOOL_COLS} FROM tool_installations WHERE tool_id = ?1"),
         params![tool_id],
-        |r| {
-            let deps_raw: String = r.get(5)?;
-            let proj_raw: String = r.get(9)?;
-            Ok(InstalledToolRow {
-                tool_id: r.get(0)?,
-                installed_version: r.get(1)?,
-                approved_version: r.get(2)?,
-                container_image: r.get(3)?,
-                image_digest: r.get(4)?,
-                dependencies: serde_json::from_str(&deps_raw).unwrap_or_default(),
-                installation_source: r.get(6)?,
-                install_state: r.get(7)?,
-                update_state: r.get(8)?,
-                project_associations: serde_json::from_str(&proj_raw).unwrap_or_default(),
-                verified_at: r.get(10)?,
-                installed_edition: r.get(11)?,
-            })
-        },
+        map_installed_row,
     )
     .optional()
     .map_err(LibraryRegistryError::from)
@@ -124,32 +223,26 @@ pub fn get_installed_tool(
 pub fn list_installed_tools(
     conn: &Connection,
 ) -> Result<Vec<InstalledToolRow>, LibraryRegistryError> {
-    let mut stmt = conn.prepare(
-        "SELECT tool_id, installed_version, approved_version, container_image, image_digest,
-                dependencies_json, installation_source, install_state, update_state,
-                project_associations_json, verified_at, installed_edition
-         FROM tool_installations
-         WHERE install_state = 'installed'
-         ORDER BY tool_id ASC",
-    )?;
-    let rows = stmt.query_map([], |r| {
-        let deps_raw: String = r.get(5)?;
-        let proj_raw: String = r.get(9)?;
-        Ok(InstalledToolRow {
-            tool_id: r.get(0)?,
-            installed_version: r.get(1)?,
-            approved_version: r.get(2)?,
-            container_image: r.get(3)?,
-            image_digest: r.get(4)?,
-            dependencies: serde_json::from_str(&deps_raw).unwrap_or_default(),
-            installation_source: r.get(6)?,
-            install_state: r.get(7)?,
-            update_state: r.get(8)?,
-            project_associations: serde_json::from_str(&proj_raw).unwrap_or_default(),
-            verified_at: r.get(10)?,
-            installed_edition: r.get(11)?,
-        })
-    })?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {SELECT_TOOL_COLS} FROM tool_installations
+         WHERE install_state = 'installed' AND COALESCE(reconcile_needed, 0) = 0
+         ORDER BY tool_id ASC"
+    ))?;
+    let rows = stmt.query_map([], map_installed_row)?;
+    let mut out = Vec::new();
+    for r in rows {
+        out.push(r?);
+    }
+    Ok(out)
+}
+
+pub fn list_all_installed_tool_records(
+    conn: &Connection,
+) -> Result<Vec<InstalledToolRow>, LibraryRegistryError> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {SELECT_TOOL_COLS} FROM tool_installations ORDER BY tool_id ASC"
+    ))?;
+    let rows = stmt.query_map([], map_installed_row)?;
     let mut out = Vec::new();
     for r in rows {
         out.push(r?);
@@ -162,11 +255,45 @@ pub fn upsert_installed_tool(
     row: &InstalledToolRow,
 ) -> Result<(), LibraryRegistryError> {
     conn.execute(
-        "INSERT OR REPLACE INTO tool_installations (
+        "INSERT INTO tool_installations (
            tool_id, installed_version, approved_version, container_image, image_digest,
            dependencies_json, installation_source, install_state, update_state,
-           project_associations_json, verified_at, installed_edition
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+           project_associations_json, verified_at, installed_edition,
+           host_architecture, execution_architecture, target_architecture,
+           package_architecture, image_architecture, build_target_triple,
+           host_distro_id, host_distro_family, host_libc, host_support_tier,
+           container_base_distro, image_id, manifest_digest,
+           verified_version_output, verification_status_json, reconcile_needed, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29)
+         ON CONFLICT(tool_id) DO UPDATE SET
+           installed_version = excluded.installed_version,
+           approved_version = excluded.approved_version,
+           container_image = excluded.container_image,
+           image_digest = excluded.image_digest,
+           dependencies_json = excluded.dependencies_json,
+           installation_source = excluded.installation_source,
+           install_state = excluded.install_state,
+           update_state = excluded.update_state,
+           project_associations_json = excluded.project_associations_json,
+           verified_at = excluded.verified_at,
+           installed_edition = excluded.installed_edition,
+           host_architecture = excluded.host_architecture,
+           execution_architecture = excluded.execution_architecture,
+           target_architecture = excluded.target_architecture,
+           package_architecture = excluded.package_architecture,
+           image_architecture = excluded.image_architecture,
+           build_target_triple = excluded.build_target_triple,
+           host_distro_id = excluded.host_distro_id,
+           host_distro_family = excluded.host_distro_family,
+           host_libc = excluded.host_libc,
+           host_support_tier = excluded.host_support_tier,
+           container_base_distro = excluded.container_base_distro,
+           image_id = excluded.image_id,
+           manifest_digest = excluded.manifest_digest,
+           verified_version_output = excluded.verified_version_output,
+           verification_status_json = excluded.verification_status_json,
+           reconcile_needed = excluded.reconcile_needed,
+           updated_at = excluded.updated_at",
         params![
             row.tool_id,
             row.installed_version,
@@ -180,6 +307,23 @@ pub fn upsert_installed_tool(
             serde_json::to_string(&row.project_associations)?,
             row.verified_at,
             row.installed_edition,
+            row.host_architecture,
+            row.execution_architecture,
+            row.target_architecture,
+            row.package_architecture,
+            row.image_architecture,
+            row.build_target_triple,
+            row.host_distro_id,
+            row.host_distro_family,
+            row.host_libc,
+            row.host_support_tier,
+            row.container_base_distro,
+            row.image_id,
+            row.manifest_digest,
+            row.verified_version_output,
+            row.verification_status_json,
+            if row.reconcile_needed { 1i64 } else { 0i64 },
+            row.updated_at,
         ],
     )?;
     Ok(())

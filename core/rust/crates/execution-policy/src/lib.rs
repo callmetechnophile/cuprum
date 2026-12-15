@@ -145,6 +145,36 @@ fn evaluate_local(
         };
     }
 
+    let local_arch = environment_engine::CanonicalArch::parse(&local_env.architecture);
+    if !local_arch.is_supported() {
+        return EnvironmentOption {
+            environment: ExecutionEnvironment::Local,
+            compatible: false,
+            reason: format!(
+                "Local execution architecture `{}` is unknown or unsupported.",
+                local_env.architecture
+            ),
+        };
+    }
+    if !tool.hardware_requirements.architecture.is_empty()
+        && !tool
+            .hardware_requirements
+            .architecture
+            .iter()
+            .any(|a| local_arch.matches_tool_arch(a))
+    {
+        return EnvironmentOption {
+            environment: ExecutionEnvironment::Local,
+            compatible: false,
+            reason: format!(
+                "Tool `{}` does not support local execution architecture `{}` (supported: {}).",
+                tool.tool_id,
+                local_arch.canonical_id(),
+                tool.hardware_requirements.architecture.join(", ")
+            ),
+        };
+    }
+
     let gpu_demanded = tool.hardware_requirements.gpu_required
         || footprint.estimated_gpu_vram_mb.value.is_some()
         || footprint.estimated_gpu_vram_mb.estimation_method == "unverified_gpu_acceleration";
@@ -197,6 +227,46 @@ fn evaluate_local(
                 ),
             };
         }
+    }
+
+    if tool.container.gui_required && !local_env.gui_display_available {
+        return EnvironmentOption {
+            environment: ExecutionEnvironment::Local,
+            compatible: false,
+            reason: "Tool requires GUI display (X11/Wayland/WSLg), but no local display socket was detected."
+                .to_string(),
+        };
+    }
+
+    if !tool.container.hardware_access.is_empty()
+        && local_env
+            .runtime_compatibility
+            .iter()
+            .any(|s| s == "usb_unavailable")
+    {
+        return EnvironmentOption {
+            environment: ExecutionEnvironment::Local,
+            compatible: false,
+            reason: format!(
+                "Tool `{}` requires hardware device passthrough ({}) which is unavailable on this host/WSL2 kernel.",
+                tool.tool_id,
+                tool.container.hardware_access.join(", ")
+            ),
+        };
+    }
+
+    if local_env
+        .runtime_compatibility
+        .iter()
+        .any(|s| s == "netns_unavailable")
+    {
+        return EnvironmentOption {
+            environment: ExecutionEnvironment::Local,
+            compatible: false,
+            reason:
+                "Container execution requires kernel network namespaces, which are unavailable."
+                    .to_string(),
+        };
     }
 
     EnvironmentOption {
@@ -510,5 +580,61 @@ mod tests {
             enforce_confirmation(&decision, &valid).unwrap(),
             ExecutionEnvironment::ColabGpu
         );
+    }
+
+    #[test]
+    fn blocks_local_execution_when_gui_usb_or_netns_unavailable() {
+        let store = load_store();
+        let kicad = store.get_tool("kicad").unwrap();
+        let fp = analyze_footprint(
+            kicad,
+            &WorkloadMetadata {
+                tool_id: "kicad".to_string(),
+                ..Default::default()
+            },
+        );
+        let mut local = LocalEnvironmentSnapshot {
+            os_family: "linux".to_string(),
+            architecture: "x86_64".to_string(),
+            is_wsl2: true,
+            debian_release: Some("Debian 13".to_string()),
+            logical_cpu_cores: 8,
+            total_ram_mb: Some(16000),
+            available_ram_mb: Some(12000),
+            available_disk_mb: Some(80000),
+            workspace_disk: None,
+            podman_storage_disk: None,
+            podman_available: true,
+            podman_version: Some("5.0".to_string()),
+            buildah_available: true,
+            gui_display_available: false,
+            gpu: None,
+            runtime_compatibility: vec!["local_cpu".into(), "local_podman".into()],
+        };
+        let colab = ColabCapabilityInput {
+            authenticated: false,
+            cpu_available: false,
+            gpu_available: false,
+            gpu_vram_mb: None,
+            tpu_available: false,
+        };
+        let dec = evaluate_routing(kicad, &fp, &local, &colab, true);
+        let local_opt = dec
+            .options
+            .iter()
+            .find(|o| o.environment == ExecutionEnvironment::Local)
+            .unwrap();
+        assert!(!local_opt.compatible);
+        assert!(local_opt.reason.contains("GUI"));
+
+        local.gui_display_available = true;
+        local.runtime_compatibility.push("netns_unavailable".into());
+        let dec2 = evaluate_routing(kicad, &fp, &local, &colab, true);
+        let local_opt2 = dec2
+            .options
+            .iter()
+            .find(|o| o.environment == ExecutionEnvironment::Local)
+            .unwrap();
+        assert!(!local_opt2.compatible);
     }
 }

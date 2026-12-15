@@ -2,11 +2,16 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.tool="librepcb" org.cuprum.category="pcb_cad"
 
 ARG TOOL_VERSION=2.1.1
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN case "${TARGETARCH}" in \
+      amd64) LIBREPCB_ARCH="x86_64" ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH} for LibrePCB Linux binary release" >&2; exit 1 ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl tar gzip xvfb xauth libfontconfig1 libgl1 libglib2.0-0 libegl1 libxkbcommon0 libdbus-1-3 libgpg-error0 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && curl -fsSL "https://download.librepcb.org/releases/${TOOL_VERSION}/librepcb-${TOOL_VERSION}-linux-x86_64.tar.gz" -o /tmp/librepcb.tar.gz \
+    && curl -fsSL "https://download.librepcb.org/releases/${TOOL_VERSION}/librepcb-${TOOL_VERSION}-linux-${LIBREPCB_ARCH}.tar.gz" -o /tmp/librepcb.tar.gz \
     && mkdir -p /opt/librepcb \
     && tar -xzf /tmp/librepcb.tar.gz -C /opt/librepcb --strip-components=1 \
     && ln -sf /opt/librepcb/bin/librepcb /usr/local/bin/librepcb \

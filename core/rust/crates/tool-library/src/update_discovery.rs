@@ -1,9 +1,10 @@
 use crate::catalog::{CatalogError, ToolCatalog};
 use crate::compatibility::{assess_tool_compatibility, HostTargetSpec};
-use crate::dependency_resolver::resolve_tool_dependencies;
+use crate::dependency_resolver::{resolve_tool_dependencies_for_arch, DependencyError};
 use crate::installation_resolver::{install_tool_with_options, InstallationError, ToolProvisioner};
 use crate::registry::{list_installed_tools, LibraryRegistryError};
 use chrono::Utc;
+use environment_engine::CanonicalArch;
 use registry_engine::RegistryStore;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -87,6 +88,7 @@ pub fn list_available_updates(
         .collect();
     let excluded: HashSet<&str> = exclude_tools.iter().map(String::as_str).collect();
     let now_iso = Utc::now().to_rfc3339();
+    let host_arch = host.canonical_arch();
 
     let mut eligible_updates = Vec::new();
     let mut excluded_or_ineligible = Vec::new();
@@ -111,14 +113,51 @@ pub fn list_available_updates(
         }
 
         let mut compat = assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
-        let deps = resolve_tool_dependencies(
+        if let Some(stored_arch) = inst.target_architecture.as_deref() {
+            let stored = CanonicalArch::parse(stored_arch);
+            let is_noarch = stored_arch.eq_ignore_ascii_case("noarch")
+                || stored_arch.eq_ignore_ascii_case("all");
+            if stored != host_arch && !is_noarch {
+                compat.compatible = false;
+                compat.eligible_for_automated_update = false;
+                compat.reasons.push(format!(
+                    "Installed target architecture `{}` mismatches host execution architecture `{}`; reinstall required instead of in-place update.",
+                    stored_arch,
+                    host_arch.canonical_id()
+                ));
+            }
+        }
+        if let Some(img_arch) = inst.image_architecture.as_deref() {
+            if CanonicalArch::parse(img_arch) != host_arch {
+                compat.compatible = false;
+                compat.eligible_for_automated_update = false;
+                compat.reasons.push(format!(
+                    "Recorded container image architecture `{}` mismatches host architecture `{}`.",
+                    img_arch,
+                    host_arch.canonical_id()
+                ));
+            }
+        }
+        let deps = match resolve_tool_dependencies_for_arch(
             catalog,
             registry_opt,
             std::slice::from_ref(&tool.id),
+            Some(&host_arch),
             &HashMap::new(),
-        )
-        .map(|r| r.ordered_tool_ids)
-        .unwrap_or_else(|_| tool.dependencies.clone());
+        ) {
+            Ok(r) => r.ordered_tool_ids,
+            Err(DependencyError::Resolver(err)) => {
+                if matches!(
+                    err,
+                    resolver_engine::ResolverError::DependencyArchitectureMismatch { .. }
+                ) {
+                    compat.compatible = false;
+                    compat.eligible_for_automated_update = false;
+                    compat.reasons.push(err.to_string());
+                }
+                tool.dependencies.clone()
+            }
+        };
 
         if let Some(prop) = &tool.proprietary_restrictions {
             if prop.is_proprietary && !prop.redistribution_allowed {
@@ -221,8 +260,37 @@ pub fn inspect_single_tool_update(
     else {
         return Ok(None);
     };
+    if compare_versions(&inst_ver, &avail_ver) != VersionComparison::Newer {
+        return Ok(None);
+    }
     let now_iso = Utc::now().to_rfc3339();
+    let host_arch = host.canonical_arch();
     let mut compat = assess_tool_compatibility(tool, host, Some(&inst_ver), Some(&avail_ver));
+    if let Some(stored_arch) = inst.target_architecture.as_deref() {
+        let stored = CanonicalArch::parse(stored_arch);
+        let is_noarch =
+            stored_arch.eq_ignore_ascii_case("noarch") || stored_arch.eq_ignore_ascii_case("all");
+        if stored != host_arch && !is_noarch {
+            compat.compatible = false;
+            compat.eligible_for_automated_update = false;
+            compat.reasons.push(format!(
+                "Installed target architecture `{}` mismatches host execution architecture `{}`; reinstall required instead of in-place update.",
+                stored_arch,
+                host_arch.canonical_id()
+            ));
+        }
+    }
+    if let Some(img_arch) = inst.image_architecture.as_deref() {
+        if CanonicalArch::parse(img_arch) != host_arch {
+            compat.compatible = false;
+            compat.eligible_for_automated_update = false;
+            compat.reasons.push(format!(
+                "Recorded container image architecture `{}` mismatches host architecture `{}`.",
+                img_arch,
+                host_arch.canonical_id()
+            ));
+        }
+    }
     if let Some(prop) = &tool.proprietary_restrictions {
         if prop.is_proprietary && !prop.redistribution_allowed {
             compat.eligible_for_automated_update = false;
@@ -231,6 +299,17 @@ pub fn inspect_single_tool_update(
                     .to_string(),
             );
         }
+    }
+    if tool
+        .verification_command
+        .as_deref()
+        .is_none_or(|c| c.trim().is_empty())
+    {
+        compat.eligible_for_automated_update = false;
+        compat.reasons.push(
+            "Tool lacks a verified `verification_command`; excluded from automated updates."
+                .to_string(),
+        );
     }
     if state
         .as_ref()
@@ -251,14 +330,26 @@ pub fn inspect_single_tool_update(
             "Update deferred until `{deferred}` by user preference."
         ));
     }
-    let deps = resolve_tool_dependencies(
+    let deps = match resolve_tool_dependencies_for_arch(
         catalog,
         registry_opt,
         std::slice::from_ref(&tool.id),
+        Some(&host_arch),
         &HashMap::new(),
-    )
-    .map(|r| r.ordered_tool_ids)
-    .unwrap_or_else(|_| tool.dependencies.clone());
+    ) {
+        Ok(r) => r.ordered_tool_ids,
+        Err(DependencyError::Resolver(err)) => {
+            if matches!(
+                err,
+                resolver_engine::ResolverError::DependencyArchitectureMismatch { .. }
+            ) {
+                compat.compatible = false;
+                compat.eligible_for_automated_update = false;
+                compat.reasons.push(err.to_string());
+            }
+            tool.dependencies.clone()
+        }
+    };
 
     Ok(Some(UpdateCandidate {
         tool_id: tool.id.clone(),
@@ -371,7 +462,13 @@ fn execute_plan<P: ToolProvisioner>(
     let ordered = topological_sort_candidates(plan.eligible_updates.clone());
     for cand in &ordered {
         let edition_opt = cand.installed_edition.as_deref();
-        let preserve_license = edition_opt.is_some_and(|e| e.eq_ignore_ascii_case("pro"));
+        let preserve_license = edition_opt.is_some_and(|ed_id| {
+            catalog
+                .get_tool(&cand.tool_id)
+                .ok()
+                .and_then(|t| t.editions.iter().find(|e| e.id == ed_id))
+                .is_some_and(|e| e.requires_license)
+        });
         match install_tool_with_options(
             conn,
             catalog,

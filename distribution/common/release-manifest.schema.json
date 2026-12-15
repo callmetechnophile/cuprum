@@ -25,6 +25,10 @@
       "minItems": 1,
       "items": { "type": "string" }
     },
+    "supported_linux_families": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
     "minimum_installer_version": { "type": "string", "minLength": 1 },
     "signature_algorithm": { "type": "string", "enum": ["rsa-sha256-x509", "gpg-detach-sha256"] },
     "signature_file": { "type": "string" },
@@ -45,7 +49,7 @@
         "required": ["filename", "architecture", "size_bytes", "sha256"],
         "properties": {
           "filename": { "type": "string", "minLength": 1 },
-          "architecture": { "type": "string", "enum": ["amd64", "arm64"] },
+          "architecture": { "type": "string", "enum": ["amd64", "arm64", "386", "armhf", "armv6", "armel"] },
           "size_bytes": { "type": "integer", "minimum": 1 },
           "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
         }

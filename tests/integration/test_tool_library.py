@@ -21,16 +21,23 @@ CATALOG_DIR = ROOT_DIR / "registry" / "catalog"
 
 def _find_rust_bin(name: str) -> Path | None:
     exe = f"{name}.exe" if os.name == "nt" else name
-    candidates = [
+    candidates: list[Path] = []
+    if env_target := os.environ.get("CARGO_TARGET_DIR"):
+        candidates.extend([Path(env_target) / "debug" / exe, Path(env_target) / "release" / exe])
+    candidates.extend([
         ROOT_DIR / "core" / "rust" / "target" / "debug" / exe,
         ROOT_DIR / "core" / "rust" / "target" / "release" / exe,
-        Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
-        Path("/mnt/d/Electronics/cache/rust-target-linux/debug") / name,
-        Path("/usr/local/bin") / name,
-    ]
-    for cand in candidates:
-        if cand.exists() and cand.is_file():
-            return cand
+    ])
+    if os.name != "nt":
+        candidates.extend([
+            Path("/mnt/d/Electronics/cache/rust-target-linux/debug") / name,
+            Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
+            Path("/usr/local/bin") / name,
+        ])
+    existing = [cand for cand in candidates if cand.exists() and cand.is_file()]
+    if existing:
+        existing.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        return existing[0]
     found = shutil.which(exe)
     return Path(found) if found else None
 
@@ -61,6 +68,19 @@ def test_catalog_schemas_deduplication_and_exclusions() -> None:
     assert set(by_id["verilator"]["categories"]) >= {"ic_design", "fpga_rtl"}
     assert set(by_id["iverilog"]["categories"]) >= {"ic_design", "fpga_rtl"}
     assert set(by_id["git"]["categories"]) >= {"programming_build", "infrastructure_devops"}
+
+    # Stage 0.01 Layer C per-tool OCI base & libc separation assertions
+    for tid in ("typst", "k3s", "mermaid_cli"):
+        pr = by_id[tid]["platform_requirements"]
+        assert pr["container_base_distro"] == "alpine"
+        assert pr["required_libc"] == "musl"
+        assert pr["supported_host_distros"] == ["*"]
+    for tid in ("openroad", "openroad_flow_scripts", "esp_idf", "zephyr_rtos"):
+        pr = by_id[tid]["platform_requirements"]
+        assert pr["container_base_distro"] == "ubuntu"
+        assert pr["required_libc"] == "glibc"
+    assert by_id["yosys"]["platform_requirements"]["container_base_distro"] == "debian"
+    assert by_id["yosys"]["platform_requirements"]["required_libc"] == "glibc"
 
     # Validate representative release & installation schema samples
     jsonschema.validate(
@@ -170,7 +190,17 @@ def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> Non
 
         health = run_cuprum("health")
         assert health["status"] == "ok"
-        assert health["schema_version"] >= 4
+        assert health["schema_version"] >= 8
+        assert "architecture" in health
+        assert health["architecture"]["canonical_target"] in {"amd64", "arm64", "386", "armhf", "armel", "unknown"}
+
+        arch_rep = run_cuprum("architecture")
+        assert arch_rep["host"]["os"] in {"windows", "linux", "debian", "macos"}
+        assert "execution" in arch_rep
+        assert "container" in arch_rep
+
+        doctor_rep = run_cuprum("doctor")
+        assert any(chk["name"] == "architecture_preflight" for chk in doctor_rep["checks"])
 
         cats = run_cuprum("library", "categories")
         assert cats["total"] == 11
@@ -276,3 +306,15 @@ def test_special_entries_ovito_and_saleae_contract() -> None:
     assert saleae["proprietary_restrictions"]["is_proprietary"] is True
     assert saleae["proprietary_restrictions"]["redistribution_allowed"] is False
     assert saleae["verification"]["status"] == "requires_validation"
+
+
+def test_cuprum_platform_cli_reports_linux_capabilities() -> None:
+    bin_path = _find_rust_bin("cuprum")
+    if bin_path is None:
+        pytest.skip("BLOCKED: compiled cuprum CLI binary not found")
+    res = subprocess.run([str(bin_path), "platform", "--offline"], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, f"cuprum platform failed: {res.stderr}\n{res.stdout}"
+    data = json.loads(res.stdout)
+    assert "os_release" in data and "family" in data
+    assert "libc" in data and "kernel" in data
+    assert "package_manager" in data and "tier" in data

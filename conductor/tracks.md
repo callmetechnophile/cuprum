@@ -13,3 +13,6 @@
 | [x] | production-readiness_20261214 | Production Readiness Remediation: Multi-User Auth, Hardening, Execution Lifecycle & CI | 2026-12-14 | 2026-12-14 |
 | [x] | local-web-registration_20261214 | Local Web Registration, First-Run Configuration & Encrypted admin.json Credentials | 2026-12-14 | 2026-12-14 |
 | [x] | tool-verification-standardization_20261214 | Tool Verification, Special Entry Corrections, Installation Standardization & Batch Upgrades | 2026-12-14 | 2026-12-14 |
+| [x] | architecture-preflight-stage0_20261215 | Stage 0: Mandatory Hardware and Execution Architecture Detection & Preflight Gate | 2026-12-15 | 2026-12-15 |
+| [x] | distro-agnostic-linux-stage0_20261215 | Stage 0.01: Distribution-Agnostic Linux Platform and Architecture | 2026-12-15 | 2026-12-15 |
+| [x] | p0-remediation-architecture-provisioning_20261215 | P0 Architecture and Provisioning Remediation (P0-01 through P0-09) | 2026-12-15 | 2026-12-15 |

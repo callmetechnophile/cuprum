@@ -102,8 +102,8 @@ def generate_docs() -> tuple[int, int]:
         "",
         f"Synchronized deterministically from `registry/data/electronics-tools.json` and `registry/catalog/tools.json` ({len(cat_by_id)} canonical tools across 11 categories; `ANSYS`, `COMSOL`, and host-managed `vscode_server` excluded). All entries strictly avoid PyPI pip and npm installation routes.",
         "",
-        "| Tool ID | Tool Name | Category | Official Website | Official Repository / Source URL | Distribution Type | Package / Archive / Image Identifier | Latest Verified Version | Prerequisites & Compilers | System Libraries | Container Image / Target Env | Host Requirements (GUI/USB/GPU) | Install Procedure | Update Procedure | Uninstall Procedure | Version & Functional Verification | License & Redistribution | Verification Status & Blocker / Evidence Notes |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Tool ID | Tool Name | Category | Official Website | Official Repository / Source URL | Distribution Type | Package / Archive / Image Identifier | Latest Verified Version | Prerequisites & Compilers | System Libraries | Supported Architectures | Container Platform | Container Image / Target Env | Host Requirements (GUI/USB/GPU) | Install Procedure | Update Procedure | Uninstall Procedure | Version & Functional Verification | License & Redistribution | Verification Status & Blocker / Evidence Notes |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     cmd_lines = [
@@ -117,8 +117,8 @@ def generate_docs() -> tuple[int, int]:
         "- Saleae Logic 2 (free-of-charge proprietary vendor binary): download from `https://www.saleae.com/downloads` (Linux AppImage + `/etc/udev/rules.d/99-SaleaeLogic.rules`, host GUI + USB)",
         "- Batch upgrade eligible tools: `cuprum update all` (interactive summary + single prompt) or `cuprum update all --yes`",
         "",
-        "| Tool ID | Tool Name | Installation Route | Install Command | Version Check Command | Functional Verification Command | Upgrade Command | Uninstall Command | Execution Environment |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Tool ID | Tool Name | Installation Route | Supported Architectures | Install Command | Version Check Command | Functional Verification Command | Upgrade Command | Uninstall Command | Execution Environment |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
 
     count = 0
@@ -136,16 +136,34 @@ def generate_docs() -> tuple[int, int]:
             vmeta = tool["verification"]
 
             dist = _dist_type(cont.get("installation_method"), sources.get("package_source"))
+            preqs = tool.get("platform_requirements") or {}
+            base_distro = preqs.get("container_base_distro", "debian")
+            req_libc = preqs.get("required_libc", "glibc")
             cf_ref = _find_containerfile(cont["category_image"], tid)
-            target_env = f"`localhost/{cont['category_image']}:latest` ({cf_ref})"
+            target_env = f"`localhost/{cont['category_image']}:latest` ({cf_ref}, base: `{base_distro}` / `{req_libc}`)"
             if tid == "saleae_logic":
                 target_env = "Host GUI + USB (no OCI bundling)"
             elif tid == "ovito":
-                target_env = f"{cf_ref} (`ovito-basic` MIT default | `ovito-pro` commercial)"
+                target_env = f"{cf_ref} (`ovito-basic` MIT default | `ovito-pro` commercial, base: `{base_distro}` / `{req_libc}`)"
 
             lic_str = _md_cell(tool.get("license"))
             if prop.get("is_proprietary") and not prop.get("redistribution_allowed"):
                 lic_str = f"{lic_str} (Proprietary — no redistribution)"
+
+            supported_arches = tool.get("hardware_requirements", {}).get("architecture") or ["amd64"]
+            arch_arts = tool.get("hardware_requirements", {}).get("architecture_artifacts") or {}
+            platforms: list[str] = []
+            for a in supported_arches:
+                entry = arch_arts.get(a) or {}
+                for p in entry.get("oci_platforms") or []:
+                    if p not in platforms:
+                        platforms.append(p)
+            if not platforms:
+                platforms = ["noarch" if a in ("noarch", "all") else f"linux/{a}" for a in supported_arches]
+            if tid == "saleae_logic":
+                platforms_cell = "Host Linux x86_64 AppImage"
+            else:
+                platforms_cell = ", ".join(platforms)
 
             proc_row = [
                 f"`{tid}`",
@@ -158,6 +176,8 @@ def generate_docs() -> tuple[int, int]:
                 _code_cell(ver.get("latest_stable") or "unverified"),
                 _md_cell(tool.get("dependencies")),
                 _md_cell(tool.get("system_libraries")),
+                _md_cell(supported_arches),
+                _md_cell(platforms_cell),
                 _md_cell(target_env),
                 _md_cell(_host_reqs(tool)),
                 _code_cell(inst.get("install_command") or f"Build {cf_ref}"),
@@ -183,6 +203,7 @@ def generate_docs() -> tuple[int, int]:
                 f"`{tid}`",
                 _md_cell(tool["name"]),
                 _md_cell(cont.get("installation_method") or "unverified"),
+                _md_cell(supported_arches),
                 _code_cell(cuprum_exec),
                 _code_cell(exe.get("verification_command")),
                 _code_cell(exe.get("entrypoint") or exe.get("verification_command")),

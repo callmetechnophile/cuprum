@@ -557,7 +557,10 @@ pub fn parse_drive_folder_url(url: &str) -> Result<(String, String), AdminConfig
     ))
 }
 
-fn contains_forbidden_secret_material(val: &serde_json::Value) -> Option<String> {
+fn contains_forbidden_secret_material_inner(
+    val: &serde_json::Value,
+    in_encrypted_b64_field: bool,
+) -> Option<String> {
     const FORBIDDEN_KEYS: [&str; 12] = [
         "access_token",
         "refresh_token",
@@ -579,7 +582,11 @@ fn contains_forbidden_secret_material(val: &serde_json::Value) -> Option<String>
                 if FORBIDDEN_KEYS.contains(&kl.as_str()) {
                     return Some(format!("forbidden secret field `{k}` in admin.json"));
                 }
-                if let Some(reason) = contains_forbidden_secret_material(v) {
+                let next_encrypted = in_encrypted_b64_field
+                    || kl == "ciphertext_b64"
+                    || kl == "nonce_b64"
+                    || kl == "wrapped_key_b64";
+                if let Some(reason) = contains_forbidden_secret_material_inner(v, next_encrypted) {
                     return Some(reason);
                 }
             }
@@ -587,18 +594,21 @@ fn contains_forbidden_secret_material(val: &serde_json::Value) -> Option<String>
         }
         serde_json::Value::Array(arr) => {
             for item in arr {
-                if let Some(reason) = contains_forbidden_secret_material(item) {
+                if let Some(reason) =
+                    contains_forbidden_secret_material_inner(item, in_encrypted_b64_field)
+                {
                     return Some(reason);
                 }
             }
             None
         }
         serde_json::Value::String(s) => {
-            if s.contains("ya29.")
-                || s.contains("1//")
-                || s.contains("GOCSPX-")
-                || s.contains("AIza")
-                || s.starts_with("data:image/")
+            if !in_encrypted_b64_field
+                && (s.contains("ya29.")
+                    || s.contains("1//")
+                    || s.contains("GOCSPX-")
+                    || s.contains("AIza")
+                    || s.starts_with("data:image/"))
             {
                 return Some(
                     "plaintext credential prefix or Base64 image URI forbidden inside admin.json"
@@ -609,6 +619,10 @@ fn contains_forbidden_secret_material(val: &serde_json::Value) -> Option<String>
         }
         _ => None,
     }
+}
+
+fn contains_forbidden_secret_material(val: &serde_json::Value) -> Option<String> {
+    contains_forbidden_secret_material_inner(val, false)
 }
 
 pub fn validate_admin_config(cfg: &AdminConfig) -> Result<(), AdminConfigError> {

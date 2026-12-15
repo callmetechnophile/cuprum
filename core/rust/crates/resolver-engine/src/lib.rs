@@ -1,5 +1,6 @@
 //! Dependency resolution, cycle detection, conflict checks, and source integrity.
 
+use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
 use registry_engine::{RegistryStore, ToolRecord};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -18,6 +19,12 @@ pub enum ResolverError {
         existing: String,
         requested: String,
     },
+    #[error("architecture mismatch for dependency `{dependency}` of `{tool_id}` on `{target}`")]
+    DependencyArchitectureMismatch {
+        tool_id: String,
+        dependency: String,
+        target: String,
+    },
     #[error("source integrity failure for `{tool_id}`: {reason}")]
     SourceIntegrityFailed { tool_id: String, reason: String },
 }
@@ -35,6 +42,17 @@ pub fn resolve_dependencies(
     root_tool_ids: &[String],
     requested_pins: &HashMap<String, String>,
 ) -> Result<ResolutionPlan, ResolverError> {
+    resolve_dependencies_for_arch(store, root_tool_ids, None, requested_pins)
+}
+
+/// Resolves topological dependencies with optional strict target-architecture enforcement across
+/// every root tool and every transitive dependency.
+pub fn resolve_dependencies_for_arch(
+    store: &RegistryStore,
+    root_tool_ids: &[String],
+    target_arch: Option<&CanonicalArch>,
+    requested_pins: &HashMap<String, String>,
+) -> Result<ResolutionPlan, ResolverError> {
     let tool_map = store.tool_map();
     let mut visiting = HashSet::new();
     let mut visited = HashSet::new();
@@ -46,7 +64,9 @@ pub fn resolve_dependencies(
     for root in root_tool_ids {
         visit(
             root,
+            root,
             &tool_map,
+            target_arch,
             requested_pins,
             &mut visiting,
             &mut visited,
@@ -70,8 +90,10 @@ pub fn resolve_dependencies(
 
 #[allow(clippy::too_many_arguments)]
 fn visit(
+    parent_id: &str,
     tool_id: &str,
     tool_map: &HashMap<&str, &ToolRecord>,
+    target_arch: Option<&CanonicalArch>,
     requested_pins: &HashMap<String, String>,
     visiting: &mut HashSet<String>,
     visited: &mut HashSet<String>,
@@ -95,6 +117,22 @@ fn visit(
             dependency: tool_id.to_string(),
         })?;
 
+    if let Some(arch) = target_arch {
+        if ArchitecturePreflightGate::check_tool_support(
+            &tool.tool_id,
+            arch,
+            &tool.hardware_requirements.architecture,
+        )
+        .is_err()
+        {
+            return Err(ResolverError::DependencyArchitectureMismatch {
+                tool_id: parent_id.to_string(),
+                dependency: tool.tool_id.clone(),
+                target: arch.canonical_id().to_string(),
+            });
+        }
+    }
+
     validate_source_integrity(tool, warnings)?;
 
     for dep in &tool.dependencies {
@@ -105,8 +143,10 @@ fn visit(
             });
         }
         visit(
+            tool_id,
             dep,
             tool_map,
+            target_arch,
             requested_pins,
             visiting,
             visited,

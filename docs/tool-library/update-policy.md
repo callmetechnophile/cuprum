@@ -24,7 +24,10 @@ Cuprum strictly prohibits unattended tool upgrades.
 ## Failure Isolation & Prior-Installation Preservation
 
 When a tool update fails during Buildah image construction or verification:
-1. Prior OCI image tags are snapshotted as `:pre-update` before building and restored cleanly if the new build or runtime verification fails.
-2. The prior working row in `tool_installations` (previous version, edition, and container digest) is preserved intact.
-3. `tool_update_history` logs `failed_preserved_prior`.
-4. Remaining eligible tools in `cuprum update all` continue executing safely without cascading corruption.
+1. Prior OCI image tags are snapshotted (`snapshot_image_immutable` verifying `image_id`) as `:pre-update` before staging and restored cleanly via `restore_image_tag_for_arch` if the new build, parsed version check, or SQLite commit fails.
+2. If `podman tag` fails during rollback, `:pre-update` is preserved intact rather than deleted.
+3. The prior working row in `tool_installations` (previous version, edition, `image_id`, `manifest_digest`) is preserved intact.
+4. `tool_update_history` logs `failed_preserved_prior`.
+5. Remaining eligible tools in `cuprum update all` continue executing safely without cascading corruption.
+
+See [Verification Policy](verification-policy.md) for the full 6-axis verification and SQLite v10 consolidation model.

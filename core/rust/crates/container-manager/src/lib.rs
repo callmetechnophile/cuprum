@@ -1,5 +1,6 @@
 //! Real process execution layer for Podman containers and Buildah image builds.
 
+use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
 use registry_engine::ToolRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -26,6 +27,8 @@ pub enum ContainerError {
     RetentionBlocked(ContainerRetentionPolicy),
     #[error("command `{0}` failed: {1}")]
     RuntimeFailure(String, String),
+    #[error("architecture mismatch for `{target}`: {reason}")]
+    ArchitectureMismatch { target: String, reason: String },
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -44,11 +47,37 @@ pub struct ResourceLimits {
     pub cpu_cores: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LocalImageInfo {
     pub image_name: String,
     pub digest: Option<String>,
+    #[serde(default)]
+    pub image_id: Option<String>,
+    #[serde(default)]
+    pub manifest_digest: Option<String>,
+    #[serde(default)]
+    pub repo_digests: Vec<String>,
+    #[serde(default)]
     pub size_bytes: Option<u64>,
+    #[serde(default)]
+    pub architecture: Option<String>,
+    #[serde(default)]
+    pub os: Option<String>,
+}
+
+pub fn normalize_sha256_id(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed == "<none>" {
+        return None;
+    }
+    if let Some(rest) = trimmed.strip_prefix("sha256:") {
+        let hex = rest.trim();
+        (!hex.is_empty()).then(|| format!("sha256:{hex}"))
+    } else if trimmed.len() >= 12 && trimmed.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(format!("sha256:{trimmed}"))
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -254,8 +283,15 @@ where
     }
 }
 
-/// Validates a Containerfile before passing it to Buildah.
+/// Validates a Containerfile before passing it to Buildah (strictly blocking `-march=native` unless opted in).
 pub fn validate_containerfile(path: &Path) -> Result<Vec<String>, ContainerError> {
+    validate_portable_containerfile(path, false)
+}
+
+pub fn validate_portable_containerfile(
+    path: &Path,
+    allow_native_march: bool,
+) -> Result<Vec<String>, ContainerError> {
     if !path.exists() {
         return Err(ContainerError::InvalidContainerfile(
             path.display().to_string(),
@@ -267,6 +303,16 @@ pub fn validate_containerfile(path: &Path) -> Result<Vec<String>, ContainerError
     let mut warnings = Vec::new();
     for line in content.lines() {
         let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if !trimmed.starts_with('#')
+            && !allow_native_march
+            && (lower.contains("-march=native") || lower.contains("-mtune=native"))
+        {
+            return Err(ContainerError::InvalidContainerfile(
+                path.display().to_string(),
+                "Portable builds forbid `-march=native` / `-mtune=native`; target explicit ISA baselines instead.".to_string(),
+            ));
+        }
         if trimmed.to_ascii_uppercase().starts_with("FROM ") {
             from_lines.push(trimmed.to_string());
             if !trimmed.contains("@sha256:") {
@@ -359,12 +405,61 @@ impl ContainerManager {
         command: &[String],
         explicit_privilege_grant: bool,
     ) -> Result<ContainerInvocationPlan, ContainerError> {
+        let default_image = format!("localhost/{}:latest", tool.container.category_image);
+        self.plan_podman_run_with_image(
+            tool,
+            &default_image,
+            project_host_dir,
+            limits,
+            command,
+            explicit_privilege_grant,
+        )
+    }
+
+    pub fn plan_podman_run_for_repo(
+        &self,
+        repo_root: &Path,
+        tool: &ToolRecord,
+        project_host_dir: &str,
+        limits: &ResourceLimits,
+        command: &[String],
+        explicit_privilege_grant: bool,
+    ) -> Result<ContainerInvocationPlan, ContainerError> {
+        let (image_ref, _, _) = Self::resolve_image_ref_for_tool(
+            repo_root,
+            &tool.container.category_image,
+            &tool.tool_id,
+        );
+        self.plan_podman_run_with_image(
+            tool,
+            &image_ref,
+            project_host_dir,
+            limits,
+            command,
+            explicit_privilege_grant,
+        )
+    }
+
+    pub fn plan_podman_run_with_image(
+        &self,
+        tool: &ToolRecord,
+        image_ref: &str,
+        project_host_dir: &str,
+        limits: &ResourceLimits,
+        command: &[String],
+        explicit_privilege_grant: bool,
+    ) -> Result<ContainerInvocationPlan, ContainerError> {
         if tool.container.privileged && !explicit_privilege_grant {
             return Err(ContainerError::PrivilegedDenied(tool.tool_id.clone()));
         }
         Self::enforce_hardware_access(tool, explicit_privilege_grant)?;
         Self::validate_host_mount_dir(project_host_dir)?;
         let image = &tool.container.category_image;
+        let resolved_ref = if image_ref.contains('/') || image_ref.contains(':') {
+            image_ref.to_string()
+        } else {
+            format!("localhost/{image_ref}:latest")
+        };
         let mut args = vec![
             "run".to_string(),
             "--rm".to_string(),
@@ -402,7 +497,7 @@ impl ContainerManager {
             args.push("DISPLAY".to_string());
         }
 
-        args.push(format!("localhost/{image}:latest"));
+        args.push(resolved_ref);
         args.extend(command.iter().cloned());
 
         Ok(ContainerInvocationPlan {
@@ -608,18 +703,86 @@ impl ContainerManager {
         build_args: &[(&str, &str)],
         timeout: Duration,
     ) -> Result<(Vec<String>, ProcessExecutionResult), ContainerError> {
+        self.build_image_for_arch_with_args(
+            image_or_category,
+            containerfile,
+            context_dir,
+            build_args,
+            None,
+            timeout,
+        )
+    }
+
+    pub fn build_image_for_arch_with_args(
+        &self,
+        image_or_category: &str,
+        containerfile: &Path,
+        context_dir: &Path,
+        build_args: &[(&str, &str)],
+        target_arch: Option<&CanonicalArch>,
+        timeout: Duration,
+    ) -> Result<(Vec<String>, ProcessExecutionResult), ContainerError> {
+        let (warnings, res, _) = self.build_image_for_arch_staged(
+            image_or_category,
+            containerfile,
+            context_dir,
+            build_args,
+            target_arch,
+            timeout,
+        )?;
+        Ok((warnings, res))
+    }
+
+    pub fn build_image_for_arch_staged(
+        &self,
+        image_or_category: &str,
+        containerfile: &Path,
+        context_dir: &Path,
+        build_args: &[(&str, &str)],
+        target_arch: Option<&CanonicalArch>,
+        timeout: Duration,
+    ) -> Result<(Vec<String>, ProcessExecutionResult, Option<String>), ContainerError> {
         let warnings = validate_containerfile(containerfile)?;
         let image_ref = if image_or_category.contains('/') || image_or_category.contains(':') {
             image_or_category.to_string()
         } else {
             format!("localhost/{image_or_category}:latest")
         };
+        static IID_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = IID_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let ns = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let iid_path = std::env::temp_dir().join(format!(
+            "cuprum-buildah-iid-{}-{}-{}.txt",
+            std::process::id(),
+            ns,
+            seq
+        ));
         let mut args = vec![
             "bud".to_string(),
             "--layers".to_string(),
             "--pull=ifnewer".to_string(),
             "--network=host".to_string(),
+            "--iidfile".to_string(),
+            iid_path.display().to_string(),
         ];
+        if let Some(arch) = target_arch {
+            let (Some(oci_arch), Some(oci_plat)) = (arch.debian_arch(), arch.oci_platform()) else {
+                return Err(ContainerError::ArchitectureMismatch {
+                    target: image_ref,
+                    reason: format!(
+                        "Unsupported build target architecture `{}`",
+                        arch.canonical_id()
+                    ),
+                });
+            };
+            args.push("--platform".to_string());
+            args.push(oci_plat.to_string());
+            args.push("--build-arg".to_string());
+            args.push(format!("TARGETARCH={oci_arch}"));
+        }
         for (k, v) in build_args {
             args.push("--build-arg".to_string());
             args.push(format!("{k}={v}"));
@@ -631,8 +794,12 @@ impl ContainerManager {
             image_ref,
             context_dir.display().to_string(),
         ]);
-        let res = execute_command_with_timeout("buildah", &args, Some(context_dir), &[], timeout)?;
-        Ok((warnings, res))
+        let res = execute_command_with_timeout("buildah", &args, Some(context_dir), &[], timeout);
+        let built_iid = std::fs::read_to_string(&iid_path)
+            .ok()
+            .and_then(|s| normalize_sha256_id(&s));
+        let _ = std::fs::remove_file(&iid_path);
+        Ok((warnings, res?, built_iid))
     }
 
     pub fn snapshot_image_tag(source_ref: &str, backup_ref: &str) -> Result<bool, ContainerError> {
@@ -670,6 +837,70 @@ impl ContainerManager {
         Ok(true)
     }
 
+    /// Snapshots an existing image tag strictly by verifying BOTH immutable `image_id` AND backup tag creation.
+    /// If `source_ref` exists locally, fails closed (`Err`) rather than silently continuing if backup fails.
+    pub fn snapshot_image_immutable(
+        &self,
+        source_ref: &str,
+        backup_ref: &str,
+    ) -> Result<Option<String>, ContainerError> {
+        let exists = execute_command_with_timeout(
+            "podman",
+            &[
+                "image".to_string(),
+                "exists".to_string(),
+                source_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )?;
+        if exists.exit_code != 0 {
+            return Ok(None);
+        }
+        let src_info = self.inspect_image_identity(source_ref)?;
+        let src_id = src_info.image_id.clone().ok_or_else(|| {
+            ContainerError::RuntimeFailure(
+                format!("podman image inspect {source_ref}"),
+                "Existing image lacks immutable image_id; aborting destructive update.".to_string(),
+            )
+        })?;
+        Self::snapshot_image_tag(source_ref, backup_ref)?;
+        let bk_info = self.inspect_image_identity(backup_ref)?;
+        if bk_info.image_id.as_deref() != Some(src_id.as_str()) {
+            Self::remove_image_tag(backup_ref);
+            return Err(ContainerError::RuntimeFailure(
+                format!("snapshot verification {backup_ref}"),
+                format!(
+                    "Snapshot immutable ID `{:?}` did not match source `{src_id}`.",
+                    bk_info.image_id
+                ),
+            ));
+        }
+        Ok(Some(src_id))
+    }
+
+    pub fn promote_staged_image(staged_ref: &str, target_ref: &str) -> Result<(), ContainerError> {
+        let tagged = execute_command_with_timeout(
+            "podman",
+            &[
+                "tag".to_string(),
+                staged_ref.to_string(),
+                target_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )?;
+        if tagged.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(
+                format!("podman tag {staged_ref} {target_ref}"),
+                tagged.stderr,
+            ));
+        }
+        Ok(())
+    }
+
     pub fn restore_image_tag(backup_ref: &str, target_ref: &str) -> Result<(), ContainerError> {
         let tagged = execute_command_with_timeout(
             "podman",
@@ -682,14 +913,37 @@ impl ContainerManager {
             &[],
             Duration::from_secs(10),
         )?;
-        Self::remove_image_tag(backup_ref);
         if tagged.exit_code != 0 {
+            // CRITICAL: preserve `backup_ref` intact if restoring onto `target_ref` failed!
             return Err(ContainerError::RuntimeFailure(
                 format!("podman tag {backup_ref} {target_ref}"),
                 tagged.stderr,
             ));
         }
+        Self::remove_image_tag(backup_ref);
         Ok(())
+    }
+
+    /// Stage 0 guarded image recovery: strictly verifies backup snapshot OS/architecture before restoring tag.
+    pub fn restore_image_tag_for_arch(
+        backup_ref: &str,
+        target_ref: &str,
+        expected_arch: &CanonicalArch,
+    ) -> Result<(), ContainerError> {
+        let mgr = Self::new();
+        let (os_opt, arch_opt) = mgr.inspect_image_platform(backup_ref)?;
+        if let Err(err) = ArchitecturePreflightGate::check_image_platform(
+            backup_ref,
+            os_opt.as_deref(),
+            arch_opt.as_deref(),
+            expected_arch,
+        ) {
+            return Err(ContainerError::ArchitectureMismatch {
+                target: backup_ref.to_string(),
+                reason: err.to_string(),
+            });
+        }
+        Self::restore_image_tag(backup_ref, target_ref)
     }
 
     pub fn remove_image_tag(tag_ref: &str) {
@@ -743,30 +997,324 @@ impl ContainerManager {
         let parsed: Vec<serde_json::Value> = serde_json::from_str(&res.stdout).map_err(|e| {
             ContainerError::RuntimeFailure("podman images json".to_string(), e.to_string())
         })?;
+        let mut inspect_ids: Vec<String> = Vec::new();
+        let mut seen_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for item in &parsed {
+            if let Some(id) = item
+                .get("Id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                if seen_ids.insert(id.to_string()) {
+                    inspect_ids.push(id.to_string());
+                }
+            }
+        }
+        struct InspectedMeta {
+            os: Option<String>,
+            arch: Option<String>,
+            image_id: Option<String>,
+            repo_digests: Vec<String>,
+        }
+        let mut meta_by_id: HashMap<String, InspectedMeta> = HashMap::new();
+        if !inspect_ids.is_empty() {
+            let mut insp_args = vec![
+                "image".to_string(),
+                "inspect".to_string(),
+                "--format".to_string(),
+                "{{.Id}}|{{.Os}}|{{.Architecture}}|{{json .RepoDigests}}".to_string(),
+            ];
+            insp_args.extend(inspect_ids.iter().cloned());
+            if let Ok(insp) = execute_command_with_timeout(
+                "podman",
+                &insp_args,
+                None,
+                &[],
+                Duration::from_secs(15),
+            ) {
+                if insp.exit_code == 0 {
+                    for line in insp.stdout.lines() {
+                        let parts: Vec<&str> = line.trim().splitn(4, '|').collect();
+                        if parts.len() == 4 {
+                            let raw_id = parts[0].trim().to_string();
+                            let norm_id = normalize_sha256_id(&raw_id);
+                            let os_v = (!parts[1].trim().is_empty())
+                                .then(|| parts[1].trim().to_ascii_lowercase());
+                            let arch_v = (!parts[2].trim().is_empty()).then(|| {
+                                CanonicalArch::parse(parts[2].trim())
+                                    .canonical_id()
+                                    .to_string()
+                            });
+                            let repo_digests: Vec<String> =
+                                serde_json::from_str(parts[3].trim()).unwrap_or_default();
+                            meta_by_id.insert(
+                                raw_id,
+                                InspectedMeta {
+                                    os: os_v,
+                                    arch: arch_v,
+                                    image_id: norm_id,
+                                    repo_digests,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
         let mut out = Vec::new();
         for item in parsed {
+            let img_id_raw = item
+                .get("Id")
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .unwrap_or("");
             let names: Vec<String> = item
                 .get("Names")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or_default();
-            let digest = item
+            let raw_digest = item
                 .get("Digest")
                 .and_then(|v| v.as_str())
-                .map(ToString::to_string)
-                .filter(|s| !s.is_empty() && s != "<none>");
+                .map(str::trim)
+                .filter(|s| !s.is_empty() && *s != "<none>")
+                .map(ToString::to_string);
             let size_bytes = item.get("Size").and_then(|v| v.as_u64());
+            let mut arch = item
+                .get("Architecture")
+                .and_then(|v| v.as_str())
+                .map(|s| CanonicalArch::parse(s).canonical_id().to_string());
+            let mut os = item
+                .get("Os")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string);
+            let mut image_id = normalize_sha256_id(img_id_raw);
+            let mut repo_digests = Vec::new();
+            if let Some(m) = meta_by_id.get(img_id_raw) {
+                if os.is_none() {
+                    os = m.os.clone();
+                }
+                if arch.is_none() {
+                    arch = m.arch.clone();
+                }
+                if image_id.is_none() {
+                    image_id = m.image_id.clone();
+                }
+                repo_digests = m.repo_digests.clone();
+            }
+            let manifest_digest = raw_digest.or_else(|| {
+                repo_digests.iter().find_map(|rd| {
+                    rd.split_once('@')
+                        .map(|(_, d)| d.to_string())
+                        .filter(|d| !d.is_empty())
+                })
+            });
+            let canonical_digest = manifest_digest.clone().or_else(|| image_id.clone());
             for n in names {
                 if n.contains("<none>") {
                     continue;
                 }
                 out.push(LocalImageInfo {
                     image_name: n,
-                    digest: digest.clone(),
+                    digest: canonical_digest.clone(),
+                    image_id: image_id.clone(),
+                    manifest_digest: manifest_digest.clone(),
+                    repo_digests: repo_digests.clone(),
                     size_bytes,
+                    architecture: arch.clone(),
+                    os: os.clone(),
                 });
             }
         }
         Ok(out)
+    }
+
+    pub fn inspect_image_identity(
+        &self,
+        image_ref: &str,
+    ) -> Result<LocalImageInfo, ContainerError> {
+        let res = execute_command_with_timeout(
+            "podman",
+            &[
+                "image".to_string(),
+                "inspect".to_string(),
+                "--format".to_string(),
+                "{{.Id}}|{{.Os}}|{{.Architecture}}|{{.Size}}|{{.Digest}}|{{json .RepoDigests}}"
+                    .to_string(),
+                image_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )?;
+        if res.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(
+                format!("podman image inspect {image_ref}"),
+                res.stderr,
+            ));
+        }
+        let line = res.stdout.lines().next().unwrap_or("").trim();
+        let parts: Vec<&str> = line.splitn(6, '|').collect();
+        if parts.len() != 6 {
+            return Err(ContainerError::RuntimeFailure(
+                format!("podman image inspect {image_ref}"),
+                format!("Unexpected inspect output: {line}"),
+            ));
+        }
+        let image_id = normalize_sha256_id(parts[0]);
+        let os = (!parts[1].trim().is_empty()).then(|| parts[1].trim().to_ascii_lowercase());
+        let arch = (!parts[2].trim().is_empty()).then(|| {
+            CanonicalArch::parse(parts[2].trim())
+                .canonical_id()
+                .to_string()
+        });
+        let size_bytes = parts[3].trim().parse::<u64>().ok();
+        let raw_dig = parts[4].trim();
+        let repo_digests: Vec<String> = serde_json::from_str(parts[5].trim()).unwrap_or_default();
+        let manifest_digest = (!raw_dig.is_empty() && raw_dig != "<none>")
+            .then(|| raw_dig.to_string())
+            .or_else(|| {
+                repo_digests.iter().find_map(|rd| {
+                    rd.split_once('@')
+                        .map(|(_, d)| d.to_string())
+                        .filter(|d| !d.is_empty())
+                })
+            });
+        Ok(LocalImageInfo {
+            image_name: image_ref.to_string(),
+            digest: manifest_digest.clone().or_else(|| image_id.clone()),
+            image_id,
+            manifest_digest,
+            repo_digests,
+            size_bytes,
+            architecture: arch,
+            os,
+        })
+    }
+
+    pub fn inspect_image_platform(
+        &self,
+        image_ref: &str,
+    ) -> Result<(Option<String>, Option<String>), ContainerError> {
+        let res = execute_command_with_timeout(
+            "podman",
+            &[
+                "image".to_string(),
+                "inspect".to_string(),
+                "--format".to_string(),
+                "{{.Os}}|{{.Architecture}}".to_string(),
+                image_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(10),
+        )?;
+        if res.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(
+                format!("podman image inspect {image_ref}"),
+                res.stderr,
+            ));
+        }
+        let line = res.stdout.lines().next().unwrap_or("").trim();
+        if let Some((os, arch)) = line.split_once('|') {
+            let os_val = (!os.trim().is_empty()).then(|| os.trim().to_ascii_lowercase());
+            let arch_val = (!arch.trim().is_empty())
+                .then(|| CanonicalArch::parse(arch.trim()).canonical_id().to_string());
+            return Ok((os_val, arch_val));
+        }
+        Ok((None, None))
+    }
+
+    /// Selects the matching platform digest from a parsed OCI manifest / manifest-list JSON document.
+    pub fn select_oci_manifest_platform(
+        image_ref: &str,
+        raw_manifest: &serde_json::Value,
+        expected: &CanonicalArch,
+    ) -> Result<(String, Option<String>), ContainerError> {
+        if let Some(manifests) = raw_manifest.get("manifests").and_then(|v| v.as_array()) {
+            for entry in manifests {
+                let plat = entry.get("platform");
+                let os = plat.and_then(|p| p.get("os")).and_then(|v| v.as_str());
+                let arch = plat
+                    .and_then(|p| p.get("architecture"))
+                    .and_then(|v| v.as_str());
+                let variant = plat.and_then(|p| p.get("variant")).and_then(|v| v.as_str());
+                let combined_arch = match (arch, variant) {
+                    (Some("arm"), Some(v)) => Some(format!("arm/{v}")),
+                    (Some(a), _) => Some(a.to_string()),
+                    _ => None,
+                };
+                if ArchitecturePreflightGate::check_image_platform(
+                    image_ref,
+                    os,
+                    combined_arch.as_deref(),
+                    expected,
+                )
+                .is_ok()
+                {
+                    let dig = entry
+                        .get("digest")
+                        .and_then(|v| v.as_str())
+                        .map(ToString::to_string);
+                    let os_str = os.unwrap_or("linux");
+                    let plat_str = expected.oci_platform().unwrap_or(os_str).to_string();
+                    return Ok((plat_str, dig));
+                }
+            }
+            return Err(ContainerError::ArchitectureMismatch {
+                target: image_ref.to_string(),
+                reason: format!(
+                    "Multi-arch manifest list for `{image_ref}` does not include platform `{}`",
+                    expected.oci_platform().unwrap_or(expected.canonical_id())
+                ),
+            });
+        }
+
+        let os = raw_manifest
+            .get("Os")
+            .or_else(|| raw_manifest.get("os"))
+            .and_then(|v| v.as_str());
+        let arch = raw_manifest
+            .get("Architecture")
+            .or_else(|| raw_manifest.get("architecture"))
+            .and_then(|v| v.as_str());
+        ArchitecturePreflightGate::check_image_platform(image_ref, os, arch, expected).map_err(
+            |e| ContainerError::ArchitectureMismatch {
+                target: image_ref.to_string(),
+                reason: e.to_string(),
+            },
+        )?;
+        Ok((
+            expected.oci_platform().unwrap_or("linux").to_string(),
+            raw_manifest
+                .get("Digest")
+                .and_then(|v| v.as_str())
+                .map(ToString::to_string),
+        ))
+    }
+
+    pub fn skopeo_inspect_raw(&self, image_ref: &str) -> Result<serde_json::Value, ContainerError> {
+        let res = execute_command_with_timeout(
+            "skopeo",
+            &[
+                "inspect".to_string(),
+                "--raw".to_string(),
+                image_ref.to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(20),
+        )?;
+        if res.exit_code != 0 {
+            return Err(ContainerError::RuntimeFailure(
+                "skopeo inspect --raw".to_string(),
+                res.stderr,
+            ));
+        }
+        serde_json::from_str(&res.stdout).map_err(|e| {
+            ContainerError::RuntimeFailure("skopeo inspect --raw json".to_string(), e.to_string())
+        })
     }
 
     pub fn skopeo_inspect(&self, image_ref: &str) -> Result<serde_json::Value, ContainerError> {
@@ -881,10 +1429,10 @@ impl ContainerManager {
 
     /// Verifies a tool command inside a built rootless container with network disabled and capabilities dropped,
     /// returning the first non-empty stdout/stderr line as probed version/banner output.
-    pub fn verify_tool_in_image(
+    pub fn verify_tool_in_image_full(
         image_ref: &str,
         verify_cmd: &str,
-    ) -> Result<Option<String>, ContainerError> {
+    ) -> Result<String, ContainerError> {
         let res = execute_command_with_timeout(
             "podman",
             &[
@@ -911,20 +1459,28 @@ impl ContainerManager {
                 ),
             ));
         }
-        let line = res
+        let filtered: Vec<&str> = res
             .stdout
             .lines()
             .chain(res.stderr.lines())
             .map(str::trim)
-            .find(|l| {
+            .filter(|l| {
                 !l.is_empty()
                     && !l.contains("cgroupv2 manager")
                     && !l.contains("using systemd, you may need")
                     && !l.contains("enable lingering with")
                     && !l.contains("Falling back to --cgroup-manager")
             })
-            .map(|l| l.chars().take(120).collect::<String>());
-        Ok(line)
+            .collect();
+        Ok(filtered.join("\n"))
+    }
+
+    pub fn verify_tool_in_image(
+        image_ref: &str,
+        verify_cmd: &str,
+    ) -> Result<Option<String>, ContainerError> {
+        let full = Self::verify_tool_in_image_full(image_ref, verify_cmd)?;
+        Ok(full.lines().next().map(|l| l.chars().take(512).collect()))
     }
 
     pub fn enforce_hardware_access(
@@ -947,6 +1503,25 @@ impl ContainerManager {
             .join("environments")
             .join(folder)
             .join("Containerfile")
+    }
+
+    pub fn resolve_image_ref_for_tool(
+        repo_root: &Path,
+        category_image: &str,
+        tool_id: &str,
+    ) -> (String, PathBuf, bool) {
+        let cat_base = category_image
+            .trim_start_matches("localhost/")
+            .split(':')
+            .next()
+            .unwrap_or("cuprum-tcad");
+        let (cf, is_per_tool) = Self::resolve_containerfile_for_tool(repo_root, cat_base, tool_id);
+        let image_ref = if is_per_tool {
+            format!("localhost/cuprum-tool-{}:latest", tool_id.replace('_', "-"))
+        } else {
+            format!("localhost/{cat_base}:latest")
+        };
+        (image_ref, cf, is_per_tool)
     }
 
     pub fn resolve_containerfile_for_tool(
@@ -1277,5 +1852,72 @@ mod tests {
             .expect("escalate termination");
         let status = child.wait().expect("wait terminated child");
         assert!(!status.success());
+    }
+
+    #[test]
+    fn select_oci_manifest_platform_and_rejects_march_native() {
+        let multi = serde_json::json!({
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "manifests": [
+                {
+                    "digest": "sha256:amd64digest",
+                    "platform": { "os": "linux", "architecture": "amd64" }
+                },
+                {
+                    "digest": "sha256:arm64digest",
+                    "platform": { "os": "linux", "architecture": "arm64" }
+                },
+                {
+                    "digest": "sha256:armhfdigest",
+                    "platform": { "os": "linux", "architecture": "arm", "variant": "v7" }
+                }
+            ]
+        });
+        assert_eq!(
+            ContainerManager::select_oci_manifest_platform(
+                "ghcr.io/cuprum/test:latest",
+                &multi,
+                &environment_engine::CanonicalArch::Arm64
+            )
+            .unwrap(),
+            (
+                "linux/arm64".to_string(),
+                Some("sha256:arm64digest".to_string())
+            )
+        );
+        assert_eq!(
+            ContainerManager::select_oci_manifest_platform(
+                "ghcr.io/cuprum/test:latest",
+                &multi,
+                &environment_engine::CanonicalArch::Armhf
+            )
+            .unwrap(),
+            (
+                "linux/arm/v7".to_string(),
+                Some("sha256:armhfdigest".to_string())
+            )
+        );
+        assert!(ContainerManager::select_oci_manifest_platform(
+            "ghcr.io/cuprum/test:latest",
+            &multi,
+            &environment_engine::CanonicalArch::X86
+        )
+        .is_err());
+
+        let tmp = std::env::temp_dir().join(format!(
+            "cuprum-nonportable-{}.Containerfile",
+            std::process::id()
+        ));
+        std::fs::write(
+            &tmp,
+            "FROM debian:13-slim\nRUN gcc -O2 -march=native app.c\n",
+        )
+        .unwrap();
+        assert!(matches!(
+            validate_portable_containerfile(&tmp, false),
+            Err(ContainerError::InvalidContainerfile(_, _))
+        ));
+        let _ = std::fs::remove_file(&tmp);
     }
 }

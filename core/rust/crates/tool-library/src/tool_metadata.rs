@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use version_discovery_engine::{DiscoveryAdapterKind, ToolSourceSpec};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +86,46 @@ pub struct CatalogToolRecord {
     pub verification_command: Option<String>,
     #[serde(default)]
     pub editions: Vec<ToolEditionOption>,
+    #[serde(default)]
+    pub architecture_artifacts: HashMap<String, ArchitectureArtifactEntry>,
+    #[serde(default)]
+    pub platform_requirements: Option<CatalogPlatformRequirements>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogPlatformRequirements {
+    #[serde(default)]
+    pub container_base_distro: Option<String>,
+    #[serde(default)]
+    pub container_base_image: Option<String>,
+    #[serde(default)]
+    pub required_libc: Option<String>,
+    #[serde(default)]
+    pub supported_host_distros: Vec<String>,
+    #[serde(default)]
+    pub required_kernel_capabilities: Vec<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArchitectureArtifactEntry {
+    #[serde(default)]
+    pub package_name: Option<String>,
+    #[serde(default)]
+    pub artifact_url: Option<String>,
+    #[serde(default)]
+    pub sha256: Option<String>,
+    #[serde(default)]
+    pub asset_architecture: Option<String>,
+    #[serde(default)]
+    pub oci_platforms: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub install_command: Option<String>,
+    #[serde(default)]
+    pub update_command: Option<String>,
+    #[serde(default)]
+    pub verification_command: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

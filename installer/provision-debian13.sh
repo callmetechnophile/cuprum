@@ -291,4 +291,14 @@ if [[ "$(ps -p 1 -o comm=)" == "systemd" ]] && [[ -x /usr/local/bin/cuprumd ]]; 
   su - "${TARGET_USER}" -s /bin/bash -c 'CUPRUM_HOME="$1" exec /usr/local/bin/cuprum health' -- "${REPO_ROOT}"
 fi
 
+# Configure /opt/cuprum/venv via distribution-agnostic PEP 668 isolated virtual environment.
+# For native or multi-distro Linux provisioning, use installer/provision-linux.sh.
+if [[ "${CUPRUM_USE_GENERIC_PROVISIONER:-0}" == "1" ]]; then
+  exec bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/provision-linux.sh" "$@"
+fi
+
+if [[ -f /etc/os-release ]] && ! grep -qiE '^ID="?debian"?' /etc/os-release; then
+  exec bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/provision-linux.sh" "$@"
+fi
+
 echo "Cuprum Debian 13 WSL2 provisioning completed."

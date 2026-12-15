@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 chrono.workspace = true
 container-manager = { path = "../container-manager" }
+environment-engine = { path = "../environment-engine" }
 registry-engine = { path = "../registry-engine" }
 resolver-engine = { path = "../resolver-engine" }
 rusqlite.workspace = true

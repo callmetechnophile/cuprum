@@ -68,10 +68,31 @@
       "required": ["debian_versions", "architectures", "gui_required", "gpu_required", "hardware_access_required"],
       "properties": {
         "debian_versions": { "type": "array", "items": { "type": "string" } },
-        "architectures": { "type": "array", "items": { "type": "string" } },
+        "architectures": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["amd64", "arm64", "386", "armhf", "armv6", "armel", "noarch", "all"] }
+        },
         "gui_required": { "type": "boolean" },
         "gpu_required": { "type": "boolean" },
         "hardware_access_required": { "type": "boolean" }
+      }
+    },
+    "architecture_artifacts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["package_name", "artifact_url", "sha256", "asset_architecture", "oci_platforms", "dependencies", "install_command", "update_command", "verification_command"],
+        "properties": {
+          "package_name": { "type": ["string", "null"] },
+          "artifact_url": { "type": ["string", "null"] },
+          "sha256": { "type": ["string", "null"] },
+          "asset_architecture": { "type": ["string", "null"] },
+          "oci_platforms": { "type": "array", "items": { "type": "string" } },
+          "dependencies": { "type": "array", "items": { "type": "string" } },
+          "install_command": { "type": ["string", "null"] },
+          "update_command": { "type": ["string", "null"] },
+          "verification_command": { "type": ["string", "null"] }
+        }
       }
     },
     "license": { "type": ["string", "null"] },
@@ -103,6 +124,17 @@
           "sales_url": { "type": ["string", "null"] },
           "faq_url": { "type": ["string", "null"] }
         }
+      }
+    },
+    "platform_requirements": {
+      "type": "object",
+      "required": ["container_base_distro", "container_base_image", "required_libc", "supported_host_distros", "required_kernel_capabilities"],
+      "properties": {
+        "container_base_distro": { "type": "string" },
+        "container_base_image": { "type": "string" },
+        "required_libc": { "type": "string", "enum": ["glibc", "musl", "any"] },
+        "supported_host_distros": { "type": "array", "items": { "type": "string" } },
+        "required_kernel_capabilities": { "type": "array", "items": { "type": "string" } }
       }
     },
     "verification_status": {

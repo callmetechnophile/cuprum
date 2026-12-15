@@ -1,0 +1,12 @@
+{
+  "track_id": "distro-agnostic-linux-stage0_20261215",
+  "title": "Stage 0.01: Distribution-Agnostic Linux Host Control Plane & Tool-Specific OCI Userspaces",
+  "type": "architecture",
+  "status": "completed",
+  "created": "2026-12-15",
+  "updated": "2026-12-15",
+  "phases": {
+    "total": 6,
+    "completed": 6
+  }
+}

@@ -258,16 +258,16 @@ try {
         }
     }
 
-    # 3. Check & reuse existing compatible Debian WSL2 without overwriting
+    # 3. Check & reuse existing compatible Linux WSL2 distribution without overwriting (Debian/Ubuntu/Fedora/Rocky/Alma/Arch/openSUSE/Alpine)
     $distros = Get-RegisteredWslDistros
     $compatible = $distros | Where-Object { $_.Name -eq $DistroName -and $_.Version -eq 2 } | Select-Object -First 1
     if (-not $compatible) {
-        $compatible = $distros | Where-Object { $_.Name -match "^Debian" -and $_.Version -eq 2 } | Select-Object -First 1
+        $compatible = $distros | Where-Object { $_.Name -match "^(Debian|Ubuntu|Fedora|Rocky|AlmaLinux|Arch|openSUSE|Alpine)" -and $_.Version -eq 2 } | Select-Object -First 1
     }
 
     if ($compatible) {
         $DistroName = $compatible.Name
-        Write-Host "[3/8] Reusing existing compatible WSL2 Debian distribution '$DistroName' ($($compatible.BasePath))."
+        Write-Host "[3/8] Reusing existing compatible WSL2 Linux distribution '$DistroName' ($($compatible.BasePath))."
     }
     else {
         $defaultWslDir = if (Test-Path "D:\") { "D:\Electronics\wsl\debian13" } else { Join-Path $StateDir "wsl\debian13" }
@@ -300,18 +300,18 @@ try {
         }
     }
 
-    # 4. Ask user where Cuprum workspace should be stored inside Debian
+    # 4. Ask user where Cuprum workspace should be stored inside Linux guest
     $defaultDebWs = if (Test-Path "D:\") { "/mnt/d/Electronics" } else { "~/Cuprum" }
     if (-not $DebianWorkspaceRoot) {
         $DebianWorkspaceRoot = if ($NonInteractive) { $defaultDebWs } else {
-            $inp = Read-Host "Enter Cuprum workspace directory inside Debian [$defaultDebWs]"
+            $inp = Read-Host "Enter Cuprum workspace directory inside Linux guest '$DistroName' [$defaultDebWs]"
             if ($inp) { $inp } else { $defaultDebWs }
         }
     }
     Save-Checkpoint -Stage "wsl_ready"
 
-    # 5. Delegate installation strictly inside Debian using the verified local bundle
-    Write-Host "[4/8] Provisioning Cuprum inside Debian distribution '$DistroName'..."
+    # 5. Delegate installation inside the WSL2 Linux guest using the verified local bundle
+    Write-Host "[4/8] Provisioning Cuprum inside WSL2 Linux distribution '$DistroName'..."
     $wslBundleDir = Convert-ToWslPath $workTmp
     $wslCert = Convert-ToWslPath $CertPath
 

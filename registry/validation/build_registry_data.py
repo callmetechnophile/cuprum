@@ -13,7 +13,136 @@ from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 TIMESTAMP = "2026-12-13T01:35:00+05:30"
-BASE_DEBIAN = "docker.io/library/debian:trixie-slim"
+BASE_DEBIAN = "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
+BASE_ALPINE = "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
+BASE_UBUNTU = "docker.io/library/ubuntu:24.04"
+BASE_FEDORA = "docker.io/library/fedora:41"
+BASE_ROCKY = "quay.io/rockylinux/rockylinux:9-minimal"
+
+TOOL_CONTAINER_BASES: dict[str, tuple[str, str, str]] = {
+    "typst": ("alpine", BASE_ALPINE, "musl"),
+    "k3s": ("alpine", BASE_ALPINE, "musl"),
+    "mermaid_cli": (
+        "alpine",
+        "ghcr.io/mermaid-js/mermaid-cli/mermaid-cli@sha256:18938e53497376d524e04b1fc0bf7b6d61a491ce9ff7032bb2855d57155acb10",
+        "musl",
+    ),
+    "openroad": (
+        "ubuntu",
+        "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
+        "glibc",
+    ),
+    "openroad_flow_scripts": (
+        "ubuntu",
+        "docker.io/openroad/orfs@sha256:b4e9e4fcc2a7a995c4d69d8264de2ca6234aa369ccc97a56df55c30d7b8d001f",
+        "glibc",
+    ),
+    "esp_idf": (
+        "ubuntu",
+        "docker.io/espressif/idf@sha256:7a09f31a33e197944e2d4ea842340aaffded26bd7e093b0c4f811c7fbfabdd16",
+        "glibc",
+    ),
+    "zephyr_rtos": (
+        "ubuntu",
+        "ghcr.io/zephyrproject-rtos/ci@sha256:8d1eb4e9d20d68f7c542260ab0ba198f17508a3667f46f63b2cca20d0785c189",
+        "glibc",
+    ),
+}
+
+# Architecture classifications:
+# - AMD64-only: binary/vendor/Containerfile recipes currently verified strictly for amd64/x86_64
+# - NOARCH: architecture-independent PDKs/kernel header trees (native deps still checked per target)
+# - Default multi-arch (amd64 + arm64): official Debian 13 Trixie APT packages and multi-arch OCI images
+AMD64_ONLY_TOOLS = {
+    "ovito",
+    "moose",
+    "openvaf",
+    "openroad",
+    "openroad_flow_scripts",
+    "surelog",
+    "verible",
+    "prjxray",
+    "flatcam",
+    "qucs_s",
+    "librepcb",
+    "pcb_tools",
+    "probe_rs",
+    "renode",
+    "rust_cargo",
+    "saleae_logic",
+    "opentofu",
+    "k3s",
+    "grafana",
+    "typst",
+    "cocotb",
+    "skidl",
+    "platformio_core",
+    "west",
+    "scikit_rf",
+    "hf_transformers",
+    "jax",
+    "duckdb",
+    "dvc",
+    "devsim",
+    "cace",
+    "kikit",
+    "gerbonara",
+    "openhtf",
+    "litert",
+    "apache_tvm",
+}
+
+NOARCH_TOOLS = {
+    "sky130_pdk",
+    "gf180mcu_pdk",
+    "asap7_pdk",
+    "freertos",
+}
+
+
+def _default_architectures_for(tool_id: str) -> list[str]:
+    if tool_id in NOARCH_TOOLS:
+        return ["noarch"]
+    if tool_id in AMD64_ONLY_TOOLS:
+        return ["amd64"]
+    return ["amd64", "arm64"]
+
+
+def _build_arch_artifacts(
+    tool_id: str,
+    arches: list[str],
+    pkg: str | None,
+    repo: str | None,
+    deps: list[str] | None,
+    install_cmd: str | None,
+    update_cmd: str | None,
+    verify_cmd: str | None,
+) -> dict[str, dict[str, Any]]:
+    pkg_name = pkg.split(":", 1)[1].strip() if pkg and ":" in pkg else pkg
+    artifact_url = pkg if (pkg and pkg.startswith("https://")) else repo
+    oci_map = {
+        "amd64": ["linux/amd64"],
+        "arm64": ["linux/arm64"],
+        "386": ["linux/386"],
+        "armhf": ["linux/arm/v7"],
+        "armel": ["linux/arm/v5"],
+        "noarch": ["linux/amd64", "linux/arm64"],
+        "all": ["linux/amd64", "linux/arm64"],
+    }
+    artifacts: dict[str, dict[str, Any]] = {}
+    for arch in arches:
+        artifacts[arch] = {
+            "package_name": pkg_name,
+            "artifact_url": artifact_url,
+            "sha256": None,
+            "asset_architecture": arch,
+            "oci_platforms": oci_map.get(arch, [f"linux/{arch}"]),
+            "dependencies": deps or [],
+            "install_command": install_cmd,
+            "update_command": update_cmd,
+            "verification_command": verify_cmd,
+        }
+    return artifacts
 
 
 def make_tool(
@@ -54,9 +183,22 @@ def make_tool(
     verif_notes: str | None = None,
     editions: list[dict[str, Any]] | None = None,
     latest_stable: str | None = None,
+    architectures: list[str] | None = None,
 ) -> dict[str, Any]:
     if supported_modes is None:
         supported_modes = ["local"]
+    arches = architectures or _default_architectures_for(tool_id)
+    base_distro, base_image, required_libc = TOOL_CONTAINER_BASES.get(
+        tool_id,
+        ("debian", BASE_DEBIAN, "any" if arches == ["noarch"] else "glibc"),
+    )
+    kernel_caps = ["user_namespaces"]
+    if gpu_req or gpu_backend:
+        kernel_caps.append("gpu")
+    if gui:
+        kernel_caps.append("gui")
+    if hw_access:
+        kernel_caps.append("usb")
     record: dict[str, Any] = {
         "tool_id": tool_id,
         "name": name,
@@ -85,7 +227,7 @@ def make_tool(
         "system_libraries": sys_libs or [],
         "container": {
             "category_image": category_image,
-            "base_image": BASE_DEBIAN,
+            "base_image": base_image,
             "installation_method": install_method,
             "run_command": entrypoint,
             "volumes": ["/workspace:/workspace"],
@@ -101,7 +243,17 @@ def make_tool(
             "gpu_backend": gpu_backend,
             "cuda_version": cuda_ver,
             "required_os": ["linux"],
-            "architecture": ["amd64"],
+            "architecture": arches,
+            "architecture_artifacts": _build_arch_artifacts(
+                tool_id,
+                arches,
+                pkg,
+                repo,
+                deps,
+                install_cmd,
+                update_cmd,
+                verify_cmd,
+            ),
         },
         "execution": {
             "supported_modes": supported_modes,
@@ -124,6 +276,13 @@ def make_tool(
             "status": verif_status,
             "last_checked": TIMESTAMP,
             "notes": verif_notes or "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation.",
+        },
+        "platform_requirements": {
+            "container_base_distro": base_distro,
+            "container_base_image": base_image,
+            "required_libc": required_libc,
+            "supported_host_distros": ["*"],
+            "required_kernel_capabilities": kernel_caps,
         },
     }
     if editions is not None:

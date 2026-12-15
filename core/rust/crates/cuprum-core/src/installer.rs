@@ -2,14 +2,17 @@
 
 use chrono::Utc;
 use container_manager::{ContainerError, ContainerManager, LocalImageInfo};
-use registry_engine::{RegistryStore, ToolRecord};
-use resolver_engine::{resolve_dependencies, ResolutionPlan};
+use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
+use registry_engine::RegistryStore;
+use resolver_engine::{resolve_dependencies_for_arch, ResolutionPlan};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use std::time::Duration;
 use thiserror::Error;
+use tool_library::{
+    install_tool_with_options, HostTargetSpec, InstallAction, LiveContainerProvisioner, ToolCatalog,
+};
 
 #[derive(Debug, Error)]
 pub enum InstallError {
@@ -36,6 +39,10 @@ pub struct ToolInstallationRecord {
     pub update_state: String,
     pub project_associations: Vec<String>,
     pub verified_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_architecture: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -59,7 +66,7 @@ pub fn get_tool_installation(
         "
         SELECT tool_id, installed_version, approved_version, container_image, image_digest,
                dependencies_json, installation_source, install_state, update_state,
-               project_associations_json, verified_at
+               project_associations_json, verified_at, target_architecture, image_architecture
         FROM tool_installations WHERE tool_id = ?1
         ",
         params![tool_id],
@@ -78,6 +85,8 @@ pub fn get_tool_installation(
                 update_state: r.get(8)?,
                 project_associations: serde_json::from_str(&proj_raw).unwrap_or_default(),
                 verified_at: r.get(10)?,
+                target_architecture: r.get(11).ok().flatten(),
+                image_architecture: r.get(12).ok().flatten(),
             })
         },
     )
@@ -91,11 +100,24 @@ pub fn save_tool_installation(
 ) -> Result<(), InstallError> {
     conn.execute(
         "
-        INSERT OR REPLACE INTO tool_installations (
+        INSERT INTO tool_installations (
             tool_id, installed_version, approved_version, container_image, image_digest,
             dependencies_json, installation_source, install_state, update_state,
-            project_associations_json, verified_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+            project_associations_json, verified_at, target_architecture, image_architecture
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+        ON CONFLICT(tool_id) DO UPDATE SET
+            installed_version = excluded.installed_version,
+            approved_version = excluded.approved_version,
+            container_image = excluded.container_image,
+            image_digest = excluded.image_digest,
+            dependencies_json = excluded.dependencies_json,
+            installation_source = excluded.installation_source,
+            install_state = excluded.install_state,
+            update_state = excluded.update_state,
+            project_associations_json = excluded.project_associations_json,
+            verified_at = excluded.verified_at,
+            target_architecture = COALESCE(excluded.target_architecture, tool_installations.target_architecture),
+            image_architecture = COALESCE(excluded.image_architecture, tool_installations.image_architecture)
         ",
         params![
             rec.tool_id,
@@ -109,6 +131,8 @@ pub fn save_tool_installation(
             rec.update_state,
             serde_json::to_string(&rec.project_associations)?,
             rec.verified_at,
+            rec.target_architecture,
+            rec.image_architecture,
         ],
     )?;
     Ok(())
@@ -140,7 +164,7 @@ pub fn record_container_image(
     Ok(())
 }
 
-/// Evaluates whether a tool and its category container image can be safely reused without network pull.
+/// Evaluates whether a tool and its container image can be safely reused without network pull.
 pub fn inspect_tool_readiness(
     conn: &Connection,
     registry: &RegistryStore,
@@ -148,12 +172,48 @@ pub fn inspect_tool_readiness(
     local_images: &[LocalImageInfo],
     requested_version: Option<&str>,
 ) -> Result<ToolEnsureOutcome, InstallError> {
+    let default_arch = CanonicalArch::parse(std::env::consts::ARCH);
+    inspect_tool_readiness_for_arch(
+        conn,
+        registry,
+        tool_id,
+        local_images,
+        requested_version,
+        &default_arch,
+    )
+}
+
+/// Architecture-enforced readiness probe for reuse/install decisions.
+pub fn inspect_tool_readiness_for_arch(
+    conn: &Connection,
+    registry: &RegistryStore,
+    tool_id: &str,
+    local_images: &[LocalImageInfo],
+    requested_version: Option<&str>,
+    target_arch: &CanonicalArch,
+) -> Result<ToolEnsureOutcome, InstallError> {
+    if !target_arch.is_supported() {
+        return Err(InstallError::Failed(
+            tool_id.to_string(),
+            format!(
+                "Stage 0 architecture preflight failed: target architecture `{}` is unsupported.",
+                target_arch.canonical_id()
+            ),
+        ));
+    }
     let tool = registry
         .get_tool(tool_id)
         .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
-    let resolution = resolve_dependencies(
+    ArchitecturePreflightGate::check_tool_support(
+        &tool.tool_id,
+        target_arch,
+        &tool.hardware_requirements.architecture,
+    )
+    .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
+    let resolution = resolve_dependencies_for_arch(
         registry,
         std::slice::from_ref(&tool.tool_id),
+        Some(target_arch),
         &HashMap::new(),
     )
     .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
@@ -163,15 +223,22 @@ pub fn inspect_tool_readiness(
         .or_else(|| tool.version.pinned_version.clone())
         .or_else(|| tool.version.latest_stable.clone());
 
-    let existing = get_tool_installation(conn, tool_id)?;
-    let image_ref = format!("localhost/{}:latest", tool.container.category_image);
-    let matched_img = local_images.iter().find(|img| {
-        img.image_name == image_ref
-            || img
-                .image_name
-                .ends_with(&format!("/{}:latest", tool.container.category_image))
-            || img.image_name == format!("{}:latest", tool.container.category_image)
-    });
+    let existing = tool_library::get_installed_tool(conn, tool_id)
+        .ok()
+        .flatten();
+    let image_ref = existing
+        .as_ref()
+        .map(|e| e.container_image.clone())
+        .unwrap_or_else(|| {
+            format!(
+                "localhost/cuprum-tool-{}:latest",
+                tool.tool_id.replace('_', "-")
+            )
+        });
+    let cat_ref = format!("localhost/{}:latest", tool.container.category_image);
+    let matched_img = local_images
+        .iter()
+        .find(|img| img.image_name == image_ref || img.image_name == cat_ref);
 
     if let (Some(rec), Some(img)) = (&existing, matched_img) {
         let ver_matches = match (&rec.installed_version, &approved) {
@@ -179,21 +246,53 @@ pub fn inspect_tool_readiness(
             (Some(_), None) => true,
             _ => false,
         };
-        let digest_matches = match (&rec.image_digest, &img.digest) {
-            (Some(d1), Some(d2)) => !d1.trim().is_empty() && !d2.trim().is_empty() && d1 == d2,
+        let rec_dig = rec.image_id.as_deref().or(rec.image_digest.as_deref());
+        let img_dig = img
+            .manifest_digest
+            .as_deref()
+            .or(img.image_id.as_deref())
+            .or(img.digest.as_deref());
+        let is_synthetic = |d: &str| matches!(d.trim(), "" | "local-built" | "local-untagged");
+        let digest_matches = match (rec_dig, img_dig) {
+            (Some(d1), Some(d2)) => !is_synthetic(d1) && !is_synthetic(d2) && d1 == d2,
             _ => false,
         };
-        if ver_matches && digest_matches && rec.install_state == "installed" {
+        let rec_arch_ok = rec.target_architecture.as_deref().is_none_or(|a| {
+            a.eq_ignore_ascii_case("noarch")
+                || a.eq_ignore_ascii_case("all")
+                || CanonicalArch::parse(a) == *target_arch
+        }) && rec
+            .image_architecture
+            .as_deref()
+            .is_none_or(|a| CanonicalArch::parse(a) == *target_arch);
+        let img_platform_ok = ArchitecturePreflightGate::check_image_platform(
+            &img.image_name,
+            img.os.as_deref(),
+            img.architecture.as_deref(),
+            target_arch,
+        )
+        .is_ok();
+        if ver_matches
+            && digest_matches
+            && !rec.reconcile_needed
+            && rec.install_state == "installed"
+            && rec.verified_at.is_some()
+            && rec_arch_ok
+            && img_platform_ok
+        {
             return Ok(ToolEnsureOutcome {
                 tool_id: tool.tool_id.clone(),
                 action: "reused".to_string(),
                 container_image: img.image_name.clone(),
-                image_digest: img.digest.clone().or_else(|| rec.image_digest.clone()),
+                image_digest: img_dig.map(ToString::to_string),
                 installed_version: rec.installed_version.clone(),
                 approved_version: approved,
                 resolution,
                 verification_passed: true,
-                notes: "Compatible local container image and tool version verified; skipped redundant download/build.".to_string(),
+                notes: format!(
+                    "Compatible local `{}` container image and tool version verified; skipped redundant download/build.",
+                    target_arch.canonical_id()
+                ),
             });
         }
     }
@@ -206,16 +305,21 @@ pub fn inspect_tool_readiness(
             "install_required".to_string()
         },
         container_image: image_ref,
-        image_digest: matched_img.and_then(|i| i.digest.clone()),
+        image_digest: matched_img.and_then(|i| {
+            i.manifest_digest
+                .clone()
+                .or_else(|| i.image_id.clone())
+                .or_else(|| i.digest.clone())
+        }),
         installed_version: existing.and_then(|e| e.installed_version),
         approved_version: approved,
         resolution,
         verification_passed: false,
-        notes: "Image build or version update required before execution.".to_string(),
+        notes: "Image build or version verification required before execution.".to_string(),
     })
 }
 
-/// Demand-driven installation: reuses verified image/digest when matching; builds via Buildah otherwise.
+/// Canonical demand-driven installation: delegates strictly to `tool_library::installation_resolver`.
 #[allow(clippy::too_many_arguments)]
 pub fn ensure_tool_installed(
     conn: &Connection,
@@ -226,151 +330,87 @@ pub fn ensure_tool_installed(
     project_assoc: Option<&str>,
     execute_build: bool,
 ) -> Result<ToolEnsureOutcome, InstallError> {
-    let tool: ToolRecord = registry
-        .get_tool(tool_id)
-        .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?
-        .clone();
+    let default_arch = CanonicalArch::parse(std::env::consts::ARCH);
+    ensure_tool_installed_for_arch(
+        conn,
+        registry,
+        containers,
+        tool_id,
+        repo_root,
+        project_assoc,
+        execute_build,
+        &default_arch,
+    )
+}
 
-    if tool.proprietary_restrictions.is_proprietary
-        && !tool.proprietary_restrictions.redistribution_allowed
-    {
-        return Err(InstallError::Container(
-            ContainerError::ProprietaryRedistributionBlocked(tool.tool_id),
-        ));
-    }
+#[allow(clippy::too_many_arguments)]
+pub fn ensure_tool_installed_for_arch(
+    conn: &Connection,
+    registry: &RegistryStore,
+    containers: &mut ContainerManager,
+    tool_id: &str,
+    repo_root: &Path,
+    project_assoc: Option<&str>,
+    execute_build: bool,
+    target_arch: &CanonicalArch,
+) -> Result<ToolEnsureOutcome, InstallError> {
     let local_images = containers.inspect_local_images().unwrap_or_default();
-    let probe = inspect_tool_readiness(conn, registry, tool_id, &local_images, None)?;
-    if probe.action == "reused" {
-        if let Some(proj) = project_assoc {
-            if let Some(mut rec) = get_tool_installation(conn, tool_id)? {
-                if !rec.project_associations.iter().any(|p| p == proj) {
-                    rec.project_associations.push(proj.to_string());
-                    save_tool_installation(conn, &rec)?;
-                }
-            }
-        }
-        return Ok(probe);
-    }
-
+    let probe =
+        inspect_tool_readiness_for_arch(conn, registry, tool_id, &local_images, None, target_arch)?;
     if !execute_build {
         return Ok(probe);
     }
 
-    let image_ref = format!("localhost/{}:latest", tool.container.category_image);
-    let existing_img = local_images.iter().find(|img| {
-        img.image_name == image_ref
-            || img
-                .image_name
-                .ends_with(&format!("/{}:latest", tool.container.category_image))
-            || img.image_name == format!("{}:latest", tool.container.category_image)
-    });
-    let verify_cmd_opt = tool
-        .execution
-        .verification_command
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    let mut probed_output: Option<String> = None;
-    let mut reused_image_only = false;
-    if existing_img.is_some() {
-        if let Some(verify_cmd) = verify_cmd_opt {
-            if let Ok(probed) = ContainerManager::verify_tool_in_image(&image_ref, verify_cmd) {
-                probed_output = probed;
-                reused_image_only = true;
-            }
-        }
-    }
-
-    if !reused_image_only {
-        let cf = ContainerManager::resolve_containerfile_for_category(
-            repo_root,
-            &tool.container.category_image,
-        );
-        let ctx_dir = cf.parent().unwrap_or(repo_root);
-        let (_, build_res) = containers.build_image_with_buildah(
-            &tool.container.category_image,
-            &cf,
-            ctx_dir,
-            Duration::from_secs(600),
-        )?;
-        if build_res.exit_code != 0 {
-            return Err(InstallError::Failed(tool.tool_id, build_res.stderr));
-        }
-        if let Some(verify_cmd) = verify_cmd_opt {
-            probed_output = ContainerManager::verify_tool_in_image(&image_ref, verify_cmd)
-                .map_err(|e| InstallError::Failed(tool.tool_id.clone(), e.to_string()))?;
-        }
-    }
-
-    let refreshed_images = containers.inspect_local_images().unwrap_or_default();
-    let img_info = refreshed_images
-        .iter()
-        .find(|img| img.image_name.contains(&tool.container.category_image));
-    let digest = img_info
-        .and_then(|i| i.digest.clone())
-        .unwrap_or_else(|| "local-untagged".to_string());
-    let podman_ver = ContainerManager::probe_podman_version();
-    record_container_image(
-        conn,
-        &format!("localhost/{}", tool.container.category_image),
-        "latest",
-        &digest,
-        podman_ver.as_deref(),
-        img_info.and_then(|i| i.size_bytes),
-    )?;
-
-    let installed_ver = tool
-        .version
-        .pinned_version
-        .clone()
-        .or_else(|| tool.version.latest_stable.clone())
-        .or(probed_output);
-    let mut assocs = Vec::new();
-    if let Some(p) = project_assoc {
-        assocs.push(p.to_string());
-    }
-    let rec = ToolInstallationRecord {
-        tool_id: tool.tool_id.clone(),
-        installed_version: installed_ver.clone(),
-        approved_version: installed_ver.clone(),
-        container_image: format!("localhost/{}:latest", tool.container.category_image),
-        image_digest: Some(digest.clone()),
-        dependencies: probe.resolution.ordered_tool_ids.clone(),
-        installation_source: tool
-            .sources
-            .package_source
-            .clone()
-            .or(tool.sources.repository.clone()),
-        install_state: "installed".to_string(),
-        update_state: if installed_ver.is_some() {
-            "up_to_date".to_string()
-        } else {
-            "unpinned_verified".to_string()
-        },
-        project_associations: assocs,
-        verified_at: Some(Utc::now().to_rfc3339()),
+    let catalog = ToolCatalog::load_from_repo_root(repo_root)
+        .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
+    let host = HostTargetSpec::new("debian-13-trixie", target_arch.canonical_id());
+    let mut provisioner = LiveContainerProvisioner {
+        containers,
+        repo_root,
     };
-    save_tool_installation(conn, &rec)?;
-    if let Some(ver) = installed_ver.as_deref() {
-        let _ = registry.set_installed_version(&tool.tool_id, ver);
+    let summary = install_tool_with_options(
+        conn,
+        &catalog,
+        Some(registry),
+        &mut provisioner,
+        &host,
+        tool_id,
+        None,
+        true,
+        project_assoc,
+        None,
+        false,
+    )
+    .map_err(|e| InstallError::Failed(tool_id.to_string(), e.to_string()))?;
+
+    let action = match summary.action {
+        InstallAction::ReusedExisting => "reused",
+        InstallAction::Updated => "updated",
+        InstallAction::Installed => "installed",
+        InstallAction::InstallRequired => "install_required",
+        InstallAction::UpdateAvailable => "update_required",
     }
-    containers.track_installed_tool(&tool.container.category_image, &tool.tool_id);
+    .to_string();
+
+    if let Some(dig) = summary.container_digest.as_deref() {
+        let (base, tag) = match summary.container_image.rsplit_once(':') {
+            Some((b, t)) => (b, t),
+            None => (summary.container_image.as_str(), "latest"),
+        };
+        let podman_ver = ContainerManager::probe_podman_version();
+        let _ = record_container_image(conn, base, tag, dig, podman_ver.as_deref(), None);
+    }
 
     Ok(ToolEnsureOutcome {
-        tool_id: tool.tool_id,
-        action: if probe.installed_version.is_some() {
-            "updated".to_string()
-        } else {
-            "installed".to_string()
-        },
-        container_image: rec.container_image,
-        image_digest: Some(digest),
-        installed_version: installed_ver,
-        approved_version: rec.approved_version,
+        tool_id: summary.tool_id,
+        action,
+        container_image: summary.container_image,
+        image_digest: summary.container_digest,
+        installed_version: summary.installed_version,
+        approved_version: probe.approved_version,
         resolution: probe.resolution,
-        verification_passed: true,
-        notes: "Built container layer cleanly with Buildah, verified tool binary inside container, and recorded digest in SQLite.".to_string(),
+        verification_passed: summary.verification_passed,
+        notes: summary.message,
     })
 }
 
@@ -415,13 +455,18 @@ mod tests {
             install_state: "installed".to_string(),
             update_state: "up_to_date".to_string(),
             project_associations: vec![],
-            verified_at: None,
+            verified_at: Some(Utc::now().to_rfc3339()),
+            target_architecture: None,
+            image_architecture: None,
         };
         save_tool_installation(&conn, &rec).expect("save");
         let imgs_with_digest = vec![LocalImageInfo {
             image_name: "localhost/cuprum-fpga:latest".to_string(),
             digest: Some("sha256:abc123".to_string()),
             size_bytes: Some(1024),
+            architecture: Some("amd64".to_string()),
+            os: Some("linux".to_string()),
+            ..Default::default()
         }];
         let out_missing_rec_digest =
             inspect_tool_readiness(&conn, &reg, "yosys", &imgs_with_digest, None).expect("probe");
@@ -435,6 +480,9 @@ mod tests {
             image_name: "localhost/cuprum-fpga:latest".to_string(),
             digest: None,
             size_bytes: Some(1024),
+            architecture: Some("amd64".to_string()),
+            os: Some("linux".to_string()),
+            ..Default::default()
         }];
         let out_missing_img_digest =
             inspect_tool_readiness(&conn, &reg, "yosys", &imgs_no_digest, None).expect("probe");

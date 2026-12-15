@@ -1,4 +1,9 @@
-//! Local host, WSL2/Debian, filesystem disk capacity, GPU, and container runtime discovery.
+//! Local host, WSL2/Debian, architecture preflight, filesystem disk capacity, GPU, and container runtime discovery.
+
+pub mod architecture;
+pub mod linux_platform;
+pub use architecture::*;
+pub use linux_platform::*;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
@@ -114,6 +119,10 @@ pub struct WslDiagnostics {
     pub state: String,
     pub wsl_version_output: Option<String>,
     pub registered_distros: Vec<WslDistroInfo>,
+    #[serde(default)]
+    pub compatible_distros: Vec<String>,
+    #[serde(default)]
+    pub preferred_distro: Option<String>,
     pub debian_status: String,
     pub detail: String,
 }
@@ -137,6 +146,9 @@ pub struct HostDiagnosticsReport {
     pub python_interpreters: Vec<PythonCandidateReport>,
     pub uv: UvDiagnostics,
     pub wsl: WslDiagnostics,
+    pub architecture_report: ArchitectureReport,
+    pub linux_platform: LinuxPlatformReport,
+    pub host_platform: HostPlatform,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -329,38 +341,87 @@ pub fn discover_environment_for_paths(
     let logical_cpu_cores = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
-    let is_wsl2 = std::env::var_os("WSL_DISTRO_NAME").is_some()
-        || std::fs::read_to_string("/proc/version")
-            .map(|v| v.to_ascii_lowercase().contains("microsoft"))
-            .unwrap_or(false);
-    let debian_release = read_debian_release();
-    let (total_ram_mb, available_ram_mb) = read_meminfo_mb();
-    let podman_version = probe_command_version("podman", &["--version"]);
-    let buildah_available = probe_command_version("buildah", &["--version"]).is_some();
-    let wslg_x11 = Path::new("/mnt/wslg/.X11-unix/X0").exists();
-    let wslg_wayland = Path::new("/mnt/wslg/runtime-dir/wayland-0").exists();
-    let gui_display_available = std::env::var_os("DISPLAY").is_some()
-        || std::env::var_os("WAYLAND_DISPLAY").is_some()
-        || wslg_x11
-        || wslg_wayland;
-    let gpu = probe_nvidia_smi();
+
+    let (
+        is_wsl2,
+        debian_release,
+        total_ram_mb,
+        available_ram_mb,
+        podman_version,
+        buildah_available,
+        gui_display_available,
+        gpu,
+        mut runtime_compatibility,
+    ) = if cfg!(windows) {
+        (
+            false,
+            None,
+            None,
+            None,
+            None,
+            false,
+            false,
+            None,
+            vec!["windows_bootstrap_host".to_string()],
+        )
+    } else {
+        let is_wsl2 = std::env::var_os("WSL_DISTRO_NAME").is_some()
+            || std::fs::read_to_string("/proc/version")
+                .map(|v| v.to_ascii_lowercase().contains("microsoft"))
+                .unwrap_or(false);
+        let debian_release = read_debian_release();
+        let (total_ram_mb, available_ram_mb) = read_meminfo_mb();
+        let podman_version = probe_command_version("podman", &["--version"]);
+        let buildah_available = probe_command_version("buildah", &["--version"]).is_some();
+        let wslg_x11 = Path::new("/mnt/wslg/.X11-unix/X0").exists();
+        let wslg_wayland = Path::new("/mnt/wslg/runtime-dir/wayland-0").exists();
+        let gui_display_available = std::env::var_os("DISPLAY").is_some()
+            || std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || wslg_x11
+            || wslg_wayland;
+        let gpu = probe_nvidia_smi();
+        let mut compat = vec!["local_cpu".to_string()];
+        if podman_version.is_some() {
+            compat.push("local_podman".to_string());
+        }
+        if buildah_available {
+            compat.push("local_buildah".to_string());
+        }
+        if gpu.as_ref().is_some_and(|g| g.cuda_available) {
+            compat.push("local_cuda".to_string());
+        }
+        if gui_display_available {
+            compat.push("local_gui".to_string());
+        }
+        if Path::new("/dev/bus/usb").exists() {
+            compat.push("usb_bus".to_string());
+        } else {
+            compat.push("usb_unavailable".to_string());
+        }
+        if std::fs::read_link("/proc/self/ns/net").is_ok() {
+            compat.push("local_netns".to_string());
+        } else {
+            compat.push("netns_unavailable".to_string());
+        }
+        (
+            is_wsl2,
+            debian_release,
+            total_ram_mb,
+            available_ram_mb,
+            podman_version,
+            buildah_available,
+            gui_display_available,
+            gpu,
+            compat,
+        )
+    };
 
     let workspace_disk = probe_filesystem_disk(workspace_path);
     let podman_storage_disk = probe_filesystem_disk(podman_storage_path);
     let available_disk_mb = podman_storage_disk
         .available_mb
         .or(workspace_disk.available_mb);
-
-    let mut runtime_compatibility = vec!["local_cpu".to_string()];
-    if podman_version.is_some() {
-        runtime_compatibility.push("local_podman".to_string());
-    }
-    if buildah_available {
-        runtime_compatibility.push("local_buildah".to_string());
-    }
-    if gpu.as_ref().is_some_and(|g| g.cuda_available) {
-        runtime_compatibility.push("local_cuda".to_string());
-    }
+    let _ = &mut runtime_compatibility;
 
     LocalEnvironmentSnapshot {
         os_family: std::env::consts::OS.to_string(),
@@ -398,8 +459,19 @@ pub fn discover_local_environment() -> LocalEnvironmentSnapshot {
         .unwrap_or_else(|| {
             if cfg!(windows) {
                 PathBuf::from(r"D:\Electronics\podman\storage")
+            } else if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+                let rootless_dir = PathBuf::from(home)
+                    .join(".local")
+                    .join("share")
+                    .join("containers")
+                    .join("storage");
+                if rootless_dir.exists() || !Path::new("/mnt/d/Electronics").exists() {
+                    rootless_dir
+                } else {
+                    PathBuf::from("/mnt/d/Electronics/podman/storage")
+                }
             } else {
-                PathBuf::from("/mnt/d/Electronics/podman/storage")
+                PathBuf::from("/var/tmp/cuprum/podman/storage")
             }
         });
     discover_environment_for_paths(&ws, &podman_path)
@@ -769,13 +841,24 @@ pub fn inspect_uv_configuration(uv_config_path: Option<&Path>) -> UvDiagnostics 
 
 pub fn inspect_wsl_state() -> WslDiagnostics {
     if !cfg!(windows) {
-        let debian_ok = Path::new("/etc/debian_version").exists();
+        let os_id = std::fs::read_to_string("/etc/os-release")
+            .ok()
+            .map(|r| parse_os_release(&r).id)
+            .unwrap_or_else(|| "linux".to_string());
+        let debian_ok = Path::new("/etc/debian_version").exists() || os_id == "debian";
         return WslDiagnostics {
             wsl_exe_present: false,
             state: "not_applicable".to_string(),
             wsl_version_output: None,
             registered_distros: Vec::new(),
-            debian_status: if debian_ok { "compatible" } else { "missing" }.to_string(),
+            compatible_distros: vec![os_id.clone()],
+            preferred_distro: Some(os_id),
+            debian_status: if debian_ok {
+                "compatible"
+            } else {
+                "non_debian_linux"
+            }
+            .to_string(),
             detail: "Running directly inside Linux environment.".to_string(),
         };
     }
@@ -788,6 +871,8 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
             state: "not_installed".to_string(),
             wsl_version_output: None,
             registered_distros: Vec::new(),
+            compatible_distros: Vec::new(),
+            preferred_distro: None,
             debian_status: "missing".to_string(),
             detail: "wsl.exe not found on Windows host.".to_string(),
         };
@@ -840,18 +925,36 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
         }
     }
 
-    let debian_status = if !distros
+    let compatible_distros: Vec<String> = distros
         .iter()
-        .any(|d| d.name.to_ascii_lowercase().starts_with("debian"))
-    {
-        "missing"
-    } else if distros
+        .filter(|d| {
+            let low = d.name.to_ascii_lowercase();
+            d.version == Some(2)
+                && !low.starts_with("docker-desktop")
+                && !low.starts_with("podman-machine")
+        })
+        .map(|d| d.name.clone())
+        .collect();
+    let preferred_distro = compatible_distros
+        .iter()
+        .find(|n| n.to_ascii_lowercase().starts_with("debian"))
+        .or_else(|| compatible_distros.first())
+        .cloned();
+
+    let debian_status = if distros
         .iter()
         .any(|d| d.name.to_ascii_lowercase().starts_with("debian") && d.version == Some(2))
     {
         "compatible"
-    } else {
+    } else if !compatible_distros.is_empty() {
+        "non_debian_wsl2_available"
+    } else if distros
+        .iter()
+        .any(|d| d.name.to_ascii_lowercase().starts_with("debian"))
+    {
         "incompatible"
+    } else {
+        "missing"
     }
     .to_string();
 
@@ -882,6 +985,8 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
                         Some(clean_out)
                     },
                     registered_distros: distros,
+                    compatible_distros,
+                    preferred_distro,
                     debian_status,
                     detail: "WSL command responded normally.".to_string(),
                 }
@@ -901,6 +1006,8 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
                         clean_out.clone()
                     }),
                     registered_distros: distros,
+                    compatible_distros,
+                    preferred_distro,
                     debian_status,
                     detail: if clean_err.is_empty() {
                         clean_out
@@ -915,6 +1022,8 @@ pub fn inspect_wsl_state() -> WslDiagnostics {
             state: "error".to_string(),
             wsl_version_output: None,
             registered_distros: distros,
+            compatible_distros,
+            preferred_distro,
             debian_status,
             detail: e.to_string(),
         },
@@ -934,8 +1043,6 @@ pub fn discover_host_and_env(
     let disk = probe_filesystem_disk(&anchor);
     let snap = discover_local_environment();
     let git_ver = probe_command_version("git", &["--version"]);
-    let buildah_ver = probe_command_version("buildah", &["--version"]);
-    let skopeo_ver = probe_command_version("skopeo", &["--version"]);
 
     let mut py_candidates = Vec::new();
     if let Some(exp) = std::env::var_os("CUPRUM_PYTHON").filter(|v| !v.is_empty()) {
@@ -964,24 +1071,64 @@ pub fn discover_host_and_env(
         .map(|p| probe_python_executable(p))
         .collect();
 
+    let wsl = inspect_wsl_state();
+    let mut arch_report = discover_architecture_report(false);
+    let linux_platform = discover_linux_platform(
+        wsl.preferred_distro.as_deref(),
+        false,
+        false,
+        false,
+        &arch_report.cpu_capabilities,
+    );
+    if cfg!(windows) && wsl.preferred_distro.is_none() {
+        arch_report
+            .warnings
+            .push(format!("WSL Linux guest status: {}", wsl.debian_status));
+    }
+    let host_platform = linux_platform.to_host_platform(
+        &arch_report.host.os,
+        &arch_report.host.architecture,
+        &arch_report.host.process_architecture,
+    );
+
+    let (buildah_ver, skopeo_ver) = if cfg!(windows) {
+        (None, None)
+    } else {
+        (
+            probe_command_version("buildah", &["--version"]),
+            probe_command_version("skopeo", &["--version"]),
+        )
+    };
+
     let report = HostDiagnosticsReport {
         os_platform: snap.os_family.clone(),
-        architecture: snap.architecture.clone(),
-        is_wsl2: snap.is_wsl2,
-        debian_release: snap.debian_release.clone(),
+        architecture: arch_report.canonical_target.clone(),
+        is_wsl2: if cfg!(windows) {
+            linux_platform.is_wsl2
+        } else {
+            snap.is_wsl2
+        },
+        debian_release: snap.debian_release.clone().or_else(|| {
+            (!linux_platform.os_release.pretty_name.is_empty()
+                && linux_platform.host_kind != "windows_host")
+                .then(|| linux_platform.os_release.pretty_name.clone())
+        }),
         disk_total_bytes: disk.total_bytes,
         disk_available_bytes: disk.available_bytes,
         git_available: git_ver.is_some(),
         git_version: git_ver,
-        podman_available: snap.podman_available,
+        podman_available: linux_platform.kernel.podman_available,
         podman_version: snap.podman_version.clone(),
-        buildah_available: buildah_ver.is_some(),
+        buildah_available: linux_platform.kernel.buildah_available,
         buildah_version: buildah_ver,
-        skopeo_available: skopeo_ver.is_some(),
+        skopeo_available: linux_platform.kernel.skopeo_available,
         skopeo_version: skopeo_ver,
         python_interpreters,
         uv: inspect_uv_configuration(None),
-        wsl: inspect_wsl_state(),
+        wsl,
+        architecture_report: arch_report,
+        linux_platform,
+        host_platform,
     };
     (report, snap)
 }

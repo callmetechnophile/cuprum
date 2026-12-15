@@ -134,10 +134,11 @@ if (-not $DryRun) {
     $pkgWsl = ConvertTo-CuprumWslPath -WinPath $PackagesRoot
     $repoWsl = ConvertTo-CuprumWslPath -WinPath $RepoRoot
     $archStr = if ($env:PROCESSOR_ARCHITECTURE -match 'ARM64') { "arm64" } else { "amd64" }
+    $distroPlatform = if ($wslRes.PSObject.Properties.Name -contains 'DistroId' -and $wslRes.DistroId) { $wslRes.DistroId } else { "debian" }
     $installYaml = @"
 installation:
   version: "0.1.0"
-  platform: debian
+  platform: $distroPlatform
   architecture: $archStr
   workspace:
     root: "$wsWsl"
@@ -174,10 +175,12 @@ if [ -x "${WS_WSL}/bin/cuprumd" ] && [ -x "${WS_WSL}/bin/cuprum" ]; then
   install -m 0755 "${WS_WSL}/bin/cuprumd" /usr/local/bin/cuprumd
   install -m 0755 "${WS_WSL}/bin/cuprum" /usr/local/bin/cuprum
 elif [ ! -x /usr/local/bin/cuprumd ] || [ ! -x /usr/local/bin/cuprum ]; then
-  if [ -f "${REPO_WSL}/installer/provision-debian13.sh" ]; then
+  if [ -f "${REPO_WSL}/installer/provision-linux.sh" ]; then
+    CUPRUM_BUILD_FROM_SOURCE=1 bash "${REPO_WSL}/installer/provision-linux.sh" "${WS_WSL}" "${PKG_WSL}"
+  elif [ -f "${REPO_WSL}/installer/provision-debian13.sh" ]; then
     CUPRUM_BUILD_FROM_SOURCE=1 bash "${REPO_WSL}/installer/provision-debian13.sh" "${REPO_WSL}" "${WS_WSL}" "${PKG_WSL}"
   else
-    echo "ERROR: cuprum/cuprumd binaries missing and provision-debian13.sh unavailable." >&2
+    echo "ERROR: cuprum/cuprumd binaries missing and provisioner unavailable." >&2
     exit 14
   fi
 fi
@@ -189,7 +192,7 @@ if ! /opt/cuprum/venv/bin/python -c "import cuprum_api" 2>/dev/null; then
 fi
 
 cp -rf "${REPO_WSL}/registry/." "${WS_WSL}/registry/"
-if [ ! -f /etc/systemd/system/cuprumd.service ] && [ -f "${REPO_WSL}/installer/provision-debian13.sh" ]; then
+if [ "$(ps -p 1 -o comm= 2>/dev/null || true)" = "systemd" ] && [ ! -f /etc/systemd/system/cuprumd.service ] && [ -f "${REPO_WSL}/installer/provision-debian13.sh" ]; then
   bash "${REPO_WSL}/installer/provision-debian13.sh" "${REPO_WSL}" "${WS_WSL}" "${PKG_WSL}"
 fi
 '@

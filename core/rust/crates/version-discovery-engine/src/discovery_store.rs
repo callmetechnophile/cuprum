@@ -82,22 +82,13 @@ pub fn load_prior_state(
 ) -> Result<PriorVersionState, DiscoveryStoreError> {
     let installed_version: Option<String> = conn
         .query_row(
-            "SELECT installed_version FROM tool_installations WHERE tool_id = ?1",
+            "SELECT installed_version FROM tool_installations WHERE tool_id = ?1 AND install_state IN ('installed', 'reconcile_needed')",
             params![tool_id],
             |row| row.get(0),
         )
         .optional()
         .unwrap_or(None)
-        .flatten()
-        .or_else(|| {
-            conn.query_row(
-                "SELECT installed_version FROM installed_tools WHERE tool_id = ?1",
-                params![tool_id],
-                |row| row.get(0),
-            )
-            .optional()
-            .unwrap_or(None)
-        });
+        .flatten();
 
     let stored = conn
         .query_row(

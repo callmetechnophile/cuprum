@@ -3,11 +3,17 @@ LABEL org.cuprum.tool="grafana" org.cuprum.category="infrastructure_devops"
 
 ARG TOOL_VERSION=13.4.0
 ARG GRAFANA_BUILD=47910217634
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN case "${TARGETARCH}" in \
+      amd64) DEB_ARCH="amd64" ;; \
+      arm64) DEB_ARCH="arm64" ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH} for grafana" >&2; exit 1 ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl adduser libfontconfig1 musl ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && DEB_NAME="grafana_${TOOL_VERSION}_${GRAFANA_BUILD}_linux_amd64.deb" \
+    && DEB_NAME="grafana_${TOOL_VERSION}_${GRAFANA_BUILD}_linux_${DEB_ARCH}.deb" \
     && curl -fsSL "https://dl.grafana.com/grafana/release/${TOOL_VERSION}/${DEB_NAME}" -o "/tmp/${DEB_NAME}" \
     && curl -fsSL "https://dl.grafana.com/grafana/release/${TOOL_VERSION}/${DEB_NAME}.sha256" -o /tmp/grafana.sha256 \
     && echo "$(awk '{print $1}' /tmp/grafana.sha256)  /tmp/${DEB_NAME}" | sha256sum -c - \

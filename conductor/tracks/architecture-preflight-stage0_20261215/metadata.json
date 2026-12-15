@@ -1,0 +1,12 @@
+{
+  "track_id": "architecture-preflight-stage0_20261215",
+  "title": "Stage 0: Mandatory Hardware and Execution Architecture Detection & Preflight Gate",
+  "type": "feature",
+  "status": "completed",
+  "created": "2026-12-15",
+  "updated": "2026-12-15",
+  "phases": {
+    "total": 5,
+    "completed": 5
+  }
+}

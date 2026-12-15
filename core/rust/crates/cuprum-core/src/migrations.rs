@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 7;
+pub const CURRENT_SCHEMA_VERSION: i64 = 10;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -14,6 +14,8 @@ pub enum MigrationError {
     Io(#[from] std::io::Error),
     #[error("SQLite error during migration: {0}")]
     Sqlite(#[from] rusqlite::Error),
+    #[error("Registry error during legacy migration: {0}")]
+    Registry(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -371,10 +373,157 @@ pub fn apply_migrations(
         applied.push(7);
     }
 
+    if prev < 8 {
+        let tx = conn.unchecked_transaction()?;
+        for col_sql in [
+            "ALTER TABLE tool_installations ADD COLUMN host_architecture TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN execution_architecture TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN target_architecture TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN package_architecture TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN image_architecture TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN build_target_triple TEXT",
+        ] {
+            let _ = tx.execute(col_sql, []);
+        }
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (8, 'tool_installations architecture metadata columns', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(8);
+    }
+
+    if prev < 9 {
+        let tx = conn.unchecked_transaction()?;
+        for col_sql in [
+            "ALTER TABLE tool_installations ADD COLUMN host_distro_id TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN host_distro_family TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN host_libc TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN host_support_tier TEXT",
+            "ALTER TABLE tool_installations ADD COLUMN container_base_distro TEXT",
+            "ALTER TABLE sessions ADD COLUMN os_release TEXT",
+        ] {
+            let _ = tx.execute(col_sql, []);
+        }
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (9, 'Stage 0.01 distribution-agnostic Linux platform and container base metadata', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(9);
+    }
+
+    if prev < 10 {
+        let tx = conn.unchecked_transaction()?;
+        let ensure_col = |table: &str, col: &str, decl: &str| -> Result<(), MigrationError> {
+            let exists = {
+                let mut stmt = tx.prepare(&format!("PRAGMA table_info({table})"))?;
+                let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+                let mut found = false;
+                for r in rows {
+                    if r?.eq_ignore_ascii_case(col) {
+                        found = true;
+                    }
+                }
+                found
+            };
+            if !exists {
+                tx.execute(&format!("ALTER TABLE {table} ADD COLUMN {col} {decl}"), [])?;
+            }
+            Ok(())
+        };
+
+        ensure_col("tool_installations", "image_id", "TEXT")?;
+        ensure_col("tool_installations", "manifest_digest", "TEXT")?;
+        ensure_col("tool_installations", "verified_version_output", "TEXT")?;
+        ensure_col("tool_installations", "verification_status_json", "TEXT")?;
+        ensure_col(
+            "tool_installations",
+            "reconcile_needed",
+            "INTEGER NOT NULL DEFAULT 0",
+        )?;
+        ensure_col("tool_installations", "updated_at", "TEXT")?;
+
+        ensure_col("container_images", "image_id", "TEXT")?;
+        ensure_col("container_images", "manifest_digest", "TEXT")?;
+        ensure_col("container_images", "architecture", "TEXT")?;
+        ensure_col("container_images", "os", "TEXT")?;
+
+        // Scrub legacy synthetic digest placeholders non-destructively and flag unverified rows for reconciliation.
+        tx.execute(
+            "UPDATE tool_installations
+             SET image_digest = NULL
+             WHERE image_digest IN ('', 'local-built', 'local-untagged')",
+            [],
+        )?;
+        tx.execute(
+            "UPDATE tool_installations
+             SET reconcile_needed = 1,
+                 install_state = 'reconcile_needed',
+                 updated_at = COALESCE(updated_at, ?1)
+             WHERE install_state = 'installed'
+               AND ((image_digest IS NULL AND image_id IS NULL) OR verified_at IS NULL)",
+            params![now],
+        )?;
+        tx.execute(
+            "UPDATE tool_installations
+             SET image_id = COALESCE(image_id, image_digest)
+             WHERE image_digest LIKE 'sha256:%'",
+            [],
+        )?;
+
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (10, 'P0 canonical SQLite v10: immutable image_id, 6-axis verification status, non-destructive reconciliation', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(10);
+    }
+
     Ok(MigrationReport {
         previous_version: prev,
         current_version: CURRENT_SCHEMA_VERSION,
         applied_versions: applied,
         pre_migration_backup: backup,
     })
+}
+
+/// Non-destructively consolidates legacy `cuprum.sqlite::installed_tools` rows into authoritative
+/// `cuprum_state.sqlite::tool_installations` without dropping history or claiming unverified trust.
+pub fn migrate_legacy_installed_tools_from_registry(
+    state_conn: &Connection,
+    registry: &registry_engine::RegistryStore,
+) -> Result<usize, MigrationError> {
+    let rows = registry
+        .list_legacy_installed_tools()
+        .map_err(|e| MigrationError::Registry(e.to_string()))?;
+    if rows.is_empty() {
+        return Ok(0);
+    }
+
+    let mut migrated = 0usize;
+    let tx = state_conn.unchecked_transaction()?;
+    for (tool_id, installed_version, updated_at) in rows {
+        let exists: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM tool_installations WHERE tool_id = ?1",
+            params![&tool_id],
+            |r| r.get(0),
+        )?;
+        if exists == 0 {
+            let cat_image = registry
+                .get_tool(&tool_id)
+                .map(|t| format!("localhost/{}:latest", t.container.category_image))
+                .unwrap_or_else(|_| "localhost/cuprum-tcad:latest".to_string());
+            tx.execute(
+                "INSERT INTO tool_installations (
+                    tool_id, installed_version, approved_version, container_image,
+                    install_state, update_state, reconcile_needed, updated_at
+                 ) VALUES (?1, ?2, ?2, ?3, 'reconcile_needed', 'reconcile_needed', 1, ?4)",
+                params![tool_id, installed_version, cat_image, updated_at],
+            )?;
+            migrated += 1;
+        }
+    }
+    tx.commit()?;
+    Ok(migrated)
 }

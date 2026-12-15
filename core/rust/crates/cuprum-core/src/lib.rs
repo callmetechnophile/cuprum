@@ -7,6 +7,7 @@ pub mod drive;
 pub mod external_adapter;
 pub mod installer;
 pub mod migrations;
+pub mod pkg_adapter;
 pub mod projects;
 pub mod provision;
 pub mod sessions;
@@ -39,33 +40,41 @@ pub use external_adapter::{
     SubprocessPythonAdapter, ADAPTER_PROTOCOL_VERSION,
 };
 pub use installer::{
-    ensure_tool_installed, get_tool_installation, inspect_tool_readiness, record_container_image,
+    ensure_tool_installed, ensure_tool_installed_for_arch, get_tool_installation,
+    inspect_tool_readiness, inspect_tool_readiness_for_arch, record_container_image,
     save_tool_installation, InstallError, ToolEnsureOutcome, ToolInstallationRecord,
 };
 pub use migrations::{
-    apply_migrations, backup_sqlite_before_migration, MigrationError, MigrationReport,
-    CURRENT_SCHEMA_VERSION,
+    apply_migrations, backup_sqlite_before_migration, migrate_legacy_installed_tools_from_registry,
+    MigrationError, MigrationReport, CURRENT_SCHEMA_VERSION,
+};
+pub use pkg_adapter::{
+    host_prerequisite_packages, parse_package_version_output, select_adapter_for_platform,
+    select_adapters_for_platform, ApkAdapter, AptAdapter, DnfAdapter, EmergeAdapter,
+    PackageActionPlan, PackageActionResult, PackageManagerAdapter, PackageManagerError,
+    PacmanAdapter, XbpsAdapter, ZypperAdapter,
 };
 pub use projects::{
     associate_project_tool, create_project, get_project, list_projects, ProjectError, ProjectRecord,
 };
 pub use provision::{
-    check_rootless_podman_health, check_rootless_podman_health_cached, inspect_provision_status,
-    install_missing_debian_packages, validate_rootfs_archive_for_wsl, DebianProvisionStatus,
-    ProvisionError, RootlessPodmanHealth,
+    check_rootless_podman_health, check_rootless_podman_health_cached,
+    inspect_linux_provision_status, inspect_provision_status, install_missing_debian_packages,
+    install_missing_host_prerequisites, validate_rootfs_archive_for_wsl, DebianProvisionStatus,
+    LinuxProvisionStatus, ProvisionError, RootlessPodmanHealth,
 };
 pub use sessions::{
     get_provenance as get_sqlite_provenance, get_session, list_session_events,
     mark_session_clean_shutdown, record_activity_event, save_provenance as save_sqlite_provenance,
-    start_session, ActivityEventRecord, PersistentExecutionProvenance, SessionError, SessionRecord,
+    ActivityEventRecord, PersistentExecutionProvenance, SessionError, SessionRecord,
 };
 
 use colab_manager::ColabCapabilities;
 use container_manager::{ContainerError, ContainerManager, ProcessExecutionResult, ResourceLimits};
 use environment_engine::{
-    discover_host_and_env, discover_host_diagnostics, discover_local_environment,
-    discover_workspace_info, CuprumWorkspaceInfo, HostDiagnosticsReport, LocalEnvironmentSnapshot,
-    WorkspaceError,
+    discover_architecture_report, discover_host_and_env, discover_host_diagnostics,
+    discover_local_environment, discover_workspace_info, ArchitectureReport, CuprumWorkspaceInfo,
+    HostDiagnosticsReport, LocalEnvironmentSnapshot, WorkspaceError,
 };
 use execution_policy::{
     enforce_confirmation, evaluate_routing, ColabCapabilityInput, ExecutionConfirmation,
@@ -399,6 +408,8 @@ pub struct CuprumEngine {
     pub tool_catalog: Option<ToolCatalog>,
     pub admin_paths: AdminStoragePaths,
     pub key_store: MasterKeyStore,
+    cached_host_diagnostics: std::sync::Mutex<Option<HostDiagnosticsReport>>,
+    cached_arch_report: std::sync::Mutex<Option<ArchitectureReport>>,
 }
 
 impl CuprumEngine {
@@ -438,6 +449,8 @@ impl CuprumEngine {
             state_db_path.as_deref(),
             backup_dir_for_migration.as_deref(),
         )?;
+        let _migrated_legacy_tools =
+            migrate_legacy_installed_tools_from_registry(&state_conn, &registry)?;
         let mut layout = match WorkspaceLayoutConfig::load_from_sqlite(&state_conn)? {
             Some(saved) => saved,
             None => {
@@ -450,7 +463,27 @@ impl CuprumEngine {
             let _ = layout.save_to_sqlite(&state_conn);
         }
         let env_snap = discover_local_environment();
-        let active_session = start_session(&state_conn, env_snap.debian_release.as_deref(), None)?;
+        let os_release_label: String = if cfg!(unix) {
+            let p = environment_engine::discover_linux_platform(
+                None,
+                env_snap.gpu.is_some(),
+                false,
+                false,
+                &[],
+            );
+            p.os_release.pretty_name
+        } else {
+            env_snap
+                .debian_release
+                .clone()
+                .unwrap_or_else(|| format!("windows-host ({})", std::env::consts::ARCH))
+        };
+        let active_session = sessions::start_session_with_os_release(
+            &state_conn,
+            Some(os_release_label.as_str()),
+            env_snap.debian_release.as_deref(),
+            None,
+        )?;
         let recovered = scheduler.recover_interrupted_jobs()?;
 
         let manifest_ancestor = manifest_path
@@ -546,6 +579,8 @@ impl CuprumEngine {
             tool_catalog,
             admin_paths: AdminStoragePaths::discover_default(),
             key_store: MasterKeyStore::open_default(),
+            cached_host_diagnostics: std::sync::Mutex::new(None),
+            cached_arch_report: std::sync::Mutex::new(None),
         })
     }
 
@@ -1080,26 +1115,68 @@ impl CuprumEngine {
         );
         let tool_count = self.registry.sqlite_tool_count().unwrap_or(0);
 
+        let arch_rep = &host.architecture_report;
         checks.push(PreflightCheckItem {
-            name: "sqlite_registry".to_string(),
-            status: if tool_count >= 137 { "PASS" } else { "WARNING" }.to_string(),
-            detail: format!("{tool_count} tool records loaded in SQLite"),
-        });
-
-        let debian_ok = !cfg!(windows) && host.debian_release.is_some();
-        checks.push(PreflightCheckItem {
-            name: "debian_execution_environment".to_string(),
-            status: if debian_ok {
+            name: "architecture_preflight".to_string(),
+            status: if arch_rep.architecture_consistent {
                 "PASS"
-            } else if cfg!(windows) && host.wsl.debian_status == "compatible" {
+            } else if cfg!(windows)
+                && matches!(
+                    arch_rep.execution.os.as_str(),
+                    "linux-unavailable" | "debian-unavailable"
+                )
+            {
                 "WARNING"
             } else {
                 "FAIL"
             }
             .to_string(),
             detail: format!(
-                "os={} wsl2={} debian_release={:?} wsl_debian={}",
-                host.os_platform, host.is_wsl2, host.debian_release, host.wsl.debian_status
+                "host={} ({}) exec={} ({:?}) container={:?} consistent={}",
+                arch_rep.host.architecture,
+                arch_rep.host.process_architecture,
+                arch_rep.execution.kernel_architecture,
+                arch_rep.execution.package_architecture,
+                arch_rep.container.target_architecture,
+                arch_rep.architecture_consistent
+            ),
+        });
+
+        checks.push(PreflightCheckItem {
+            name: "sqlite_registry".to_string(),
+            status: if tool_count >= 137 { "PASS" } else { "WARNING" }.to_string(),
+            detail: format!("{tool_count} tool records loaded in SQLite"),
+        });
+
+        let lp = &host.linux_platform;
+        let platform_status = if !cfg!(windows) {
+            match lp.tier {
+                environment_engine::PlatformSupportTier::Tier1Tested
+                | environment_engine::PlatformSupportTier::Tier2CapabilityCompatible => "PASS",
+                environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked => "FAIL",
+            }
+        } else if host.wsl.preferred_distro.is_some()
+            && lp.tier != environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked
+        {
+            "PASS"
+        } else if host.wsl.preferred_distro.is_some() {
+            "WARNING"
+        } else {
+            "FAIL"
+        };
+        checks.push(PreflightCheckItem {
+            name: "linux_execution_platform".to_string(),
+            status: platform_status.to_string(),
+            detail: format!(
+                "distro={} {:?} version={:?} libc={} init={:?} pm={:?} tier={:?} wsl_preferred={:?}",
+                lp.os_release.id,
+                lp.family,
+                lp.os_release.version_id,
+                lp.libc.kind,
+                lp.init_system,
+                lp.package_manager,
+                lp.tier,
+                host.wsl.preferred_distro
             ),
         });
 
@@ -1422,6 +1499,16 @@ impl CuprumEngine {
         let out = self.storage.execute_cleanup(buckets, confirmed)?;
         for b in &out.cleaned_buckets {
             match b.as_str() {
+                "podman_cache" => {
+                    let _ = container_manager::execute_command_with_timeout(
+                        "podman",
+                        &["image".to_string(), "prune".to_string(), "-f".to_string()],
+                        None,
+                        &[],
+                        Duration::from_secs(30),
+                    );
+                    let _ = std::fs::remove_dir_all(self.layout.cache_root.join("containers"));
+                }
                 "apt_cache" => {
                     let _ = std::fs::remove_dir_all(self.layout.cache_root.join("apt"));
                 }
@@ -1643,6 +1730,52 @@ impl CuprumEngine {
             "Validating tool policy, hardware requirements, and container plan",
         )?;
         let tool = self.registry.get_tool(&job.tool_id)?.clone();
+        let arch_rep = self.architecture_report(false);
+        let preflight_policy = environment_engine::PreflightPolicy {
+            container: environment_engine::ContainerRequirement::Required,
+            execution: environment_engine::ExecutionRequirement::Required,
+            allow_emulation: false,
+        };
+        environment_engine::ArchitecturePreflightGate::validate(&arch_rep, preflight_policy)
+            .map_err(|e| {
+                CoreError::Container(ContainerError::ArchitectureMismatch {
+                    target: arch_rep.canonical_target.clone(),
+                    reason: e.to_string(),
+                })
+            })?;
+        let target_arch = environment_engine::CanonicalArch::parse(&arch_rep.canonical_target);
+        environment_engine::ArchitecturePreflightGate::check_tool_support(
+            &tool.tool_id,
+            &target_arch,
+            &tool.hardware_requirements.architecture,
+        )
+        .map_err(|e| {
+            CoreError::Container(ContainerError::ArchitectureMismatch {
+                target: tool.tool_id.clone(),
+                reason: e.to_string(),
+            })
+        })?;
+        let _ = resolver_engine::resolve_dependencies_for_arch(
+            &self.registry,
+            std::slice::from_ref(&tool.tool_id),
+            Some(&target_arch),
+            &HashMap::new(),
+        )?;
+        let expected_img_ref = format!("localhost/{}:latest", tool.container.category_image);
+        if let Ok((img_os, img_arch)) = self.containers.inspect_image_platform(&expected_img_ref) {
+            environment_engine::ArchitecturePreflightGate::check_image_platform(
+                &expected_img_ref,
+                img_os.as_deref(),
+                img_arch.as_deref(),
+                &target_arch,
+            )
+            .map_err(|e| {
+                CoreError::Container(ContainerError::ArchitectureMismatch {
+                    target: expected_img_ref.clone(),
+                    reason: e.to_string(),
+                })
+            })?;
+        }
         ContainerManager::enforce_hardware_access(&tool, explicit_privilege_grant)?;
         self.scheduler.transition(
             job_id,
@@ -1650,8 +1783,22 @@ impl CuprumEngine {
             15,
             "Preparing Podman container invocation",
         )?;
-        let mut plan = self.containers.plan_podman_run(
+        let installed_img = tool_library::get_installed_tool(&self.state_conn, &tool.tool_id)
+            .ok()
+            .flatten()
+            .filter(|r| !r.reconcile_needed && r.install_state == "installed")
+            .map(|r| r.container_image)
+            .unwrap_or_else(|| {
+                ContainerManager::resolve_image_ref_for_tool(
+                    &self.repo_root,
+                    &tool.container.category_image,
+                    &tool.tool_id,
+                )
+                .0
+            });
+        let mut plan = self.containers.plan_podman_run_with_image(
             &tool,
+            &installed_img,
             project_host_dir,
             limits,
             command,
@@ -1933,6 +2080,12 @@ impl CuprumEngine {
         }
         layout.save_to_sqlite(&self.state_conn)?;
         self.layout = layout.clone();
+        if let Ok(mut g) = self.cached_host_diagnostics.lock() {
+            *g = None;
+        }
+        if let Ok(mut g) = self.cached_arch_report.lock() {
+            *g = None;
+        }
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -1951,12 +2104,14 @@ impl CuprumEngine {
         requested_version: Option<&str>,
     ) -> Result<ToolEnsureOutcome, CoreError> {
         let local_images = self.containers.inspect_local_images().unwrap_or_default();
-        Ok(inspect_tool_readiness(
+        let target_arch = self.resolved_target_arch();
+        Ok(inspect_tool_readiness_for_arch(
             &self.state_conn,
             &self.registry,
             tool_id,
             &local_images,
             requested_version,
+            &target_arch,
         )?)
     }
 
@@ -1966,7 +2121,24 @@ impl CuprumEngine {
         project_assoc: Option<&str>,
         execute_build: bool,
     ) -> Result<ToolEnsureOutcome, CoreError> {
-        let outcome = ensure_tool_installed(
+        let arch_rep = self.architecture_report(false);
+        if execute_build {
+            let policy = environment_engine::PreflightPolicy {
+                container: environment_engine::ContainerRequirement::Required,
+                execution: environment_engine::ExecutionRequirement::Required,
+                allow_emulation: false,
+            };
+            environment_engine::ArchitecturePreflightGate::validate(&arch_rep, policy).map_err(
+                |e| {
+                    CoreError::Container(ContainerError::ArchitectureMismatch {
+                        target: arch_rep.canonical_target.clone(),
+                        reason: e.to_string(),
+                    })
+                },
+            )?;
+        }
+        let target_arch = self.resolved_target_arch();
+        let outcome = ensure_tool_installed_for_arch(
             &self.state_conn,
             &self.registry,
             &mut self.containers,
@@ -1974,7 +2146,9 @@ impl CuprumEngine {
             &self.repo_root,
             project_assoc,
             execute_build,
+            &target_arch,
         )?;
+        self.record_installed_host_execution_arch(tool_id, &arch_rep);
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -1997,8 +2171,10 @@ impl CuprumEngine {
         account_email: Option<&str>,
     ) -> Result<SessionRecord, CoreError> {
         let env_snap = discover_local_environment();
-        let rec = start_session(
+        let linux_plat = self.linux_platform_report();
+        let rec = sessions::start_session_with_os_release(
             &self.state_conn,
+            Some(linux_plat.os_release.pretty_name.as_str()),
             env_snap.debian_release.as_deref(),
             account_email,
         )?;
@@ -2085,6 +2261,46 @@ impl CuprumEngine {
             &target_layout,
         )?;
         self.layout = target_layout;
+        let current_arch = self.resolved_target_arch();
+        let mut mismatched_tools = Vec::new();
+        if let Ok(installed_rows) = tool_library::list_installed_tools(&self.state_conn) {
+            for row in installed_rows {
+                let recorded = row
+                    .target_architecture
+                    .as_deref()
+                    .or(row.image_architecture.as_deref());
+                if let Some(arch_str) = recorded {
+                    let is_noarch = arch_str.eq_ignore_ascii_case("noarch")
+                        || arch_str.eq_ignore_ascii_case("all");
+                    let parsed = environment_engine::CanonicalArch::parse(arch_str);
+                    if parsed != current_arch && !is_noarch {
+                        mismatched_tools.push(format!("{}:{arch_str}", row.tool_id));
+                        let _ = self.state_conn.execute(
+                            "UPDATE tool_installations SET update_state = 'rebuild_required_arch_mismatch' WHERE tool_id = ?1",
+                            rusqlite::params![row.tool_id],
+                        );
+                    }
+                }
+            }
+        }
+        if !mismatched_tools.is_empty() {
+            let _ = record_activity_event(
+                &self.state_conn,
+                &self.active_session.session_id,
+                "warning",
+                "backup-manager",
+                "backup_architecture_mismatch",
+                &format!(
+                    "Restored installations require container rebuild for `{}`: {}",
+                    current_arch.canonical_id(),
+                    mismatched_tools.join(", ")
+                ),
+                &serde_json::json!({
+                    "current_target_architecture": current_arch.canonical_id(),
+                    "mismatched_tools": mismatched_tools,
+                }),
+            );
+        }
         let _ = record_activity_event(
             &self.state_conn,
             &self.active_session.session_id,
@@ -2163,7 +2379,40 @@ impl CuprumEngine {
     }
 
     pub fn host_diagnostics(&self) -> HostDiagnosticsReport {
-        discover_host_diagnostics(Some(&self.layout.workspace_root))
+        if let Ok(guard) = self.cached_host_diagnostics.lock() {
+            if let Some(cached) = guard.as_ref() {
+                return cached.clone();
+            }
+        }
+        let fresh = discover_host_diagnostics(Some(&self.layout.workspace_root));
+        if let Ok(mut guard) = self.cached_host_diagnostics.lock() {
+            *guard = Some(fresh.clone());
+        }
+        fresh
+    }
+
+    pub fn architecture_report(&self, allow_emulation: bool) -> ArchitectureReport {
+        if !allow_emulation {
+            if let Ok(guard) = self.cached_arch_report.lock() {
+                if let Some(cached) = guard.as_ref() {
+                    return cached.clone();
+                }
+            }
+            let fresh = discover_architecture_report(false);
+            if let Ok(mut guard) = self.cached_arch_report.lock() {
+                *guard = Some(fresh.clone());
+            }
+            return fresh;
+        }
+        discover_architecture_report(true)
+    }
+
+    pub fn linux_platform_report(&self) -> environment_engine::LinuxPlatformReport {
+        self.host_diagnostics().linux_platform
+    }
+
+    pub fn host_platform(&self) -> environment_engine::HostPlatform {
+        self.host_diagnostics().host_platform
     }
 
     pub fn discover_workspace(&self) -> Result<CuprumWorkspaceInfo, CoreError> {
@@ -2231,6 +2480,23 @@ impl CuprumEngine {
 
     pub fn inspect_provision(&self) -> Result<DebianProvisionStatus, CoreError> {
         Ok(inspect_provision_status(&self.repo_root, &self.layout)?)
+    }
+
+    pub fn install_host_prerequisites(
+        &self,
+        missing_packages: &[String],
+        explicit_privilege_approval: bool,
+    ) -> Result<serde_json::Value, CoreError> {
+        let packages = if missing_packages.is_empty() {
+            self.inspect_provision()?.missing_packages
+        } else {
+            missing_packages.to_vec()
+        };
+        Ok(install_missing_host_prerequisites(
+            &packages,
+            &self.layout.workspace_root.join("cache").join("packages"),
+            explicit_privilege_approval,
+        )?)
     }
 
     /// Authoritative 8-step Rust orchestration for permitted Python external service operations.
@@ -2706,7 +2972,11 @@ impl CuprumEngine {
             "version": env!("CARGO_PKG_VERSION"),
             "protocol_version": "1.0",
             "schema_version": self.migration_report.current_version,
-            "platform": if cfg!(unix) { "debian" } else { "windows-host" },
+            "platform": if cfg!(unix) { host.distro_id.as_str() } else { "windows-host" },
+            "distro_family": host.distro_family,
+            "libc_kind": host.libc_kind,
+            "support_tier": host.support_tier,
+            "os_release": self.active_session.os_release,
             "debian_release": host.debian_release,
             "architecture": host.architecture,
             "installation_yaml_present": install_yaml.exists(),
@@ -2737,19 +3007,68 @@ impl CuprumEngine {
         })
     }
 
-    fn host_target_spec(&self) -> HostTargetSpec {
-        let env_snap = discover_local_environment();
-        let arch = match env_snap.architecture.as_str() {
-            "x86_64" => "amd64",
-            "aarch64" => "arm64",
-            other => other,
+    fn resolved_target_arch(&self) -> environment_engine::CanonicalArch {
+        let rep = self.architecture_report(false);
+        let parsed = environment_engine::CanonicalArch::parse(&rep.canonical_target);
+        if parsed.is_supported() {
+            parsed
+        } else {
+            environment_engine::CanonicalArch::parse(std::env::consts::ARCH)
+        }
+    }
+
+    fn record_installed_host_execution_arch(&self, tool_id: &str, rep: &ArchitectureReport) {
+        let exec_arch =
+            environment_engine::CanonicalArch::parse(&rep.execution.kernel_architecture);
+        let exec_val = if exec_arch.is_supported() {
+            exec_arch.canonical_id().to_string()
+        } else {
+            rep.canonical_target.clone()
         };
-        let deb = env_snap
-            .debian_release
-            .unwrap_or_else(|| "debian-13-trixie".to_string());
-        HostTargetSpec {
-            debian_release: deb,
-            architecture: arch.to_string(),
+        let plat = self.linux_platform_report();
+        let family = format!("{:?}", plat.family).to_ascii_lowercase();
+        let tier = match plat.tier {
+            environment_engine::PlatformSupportTier::Tier1Tested => "tier1_tested",
+            environment_engine::PlatformSupportTier::Tier2CapabilityCompatible => {
+                "tier2_capability_compatible"
+            }
+            environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked => {
+                "tier3_unsupported_or_blocked"
+            }
+        };
+        let _ = self.state_conn.execute(
+            "UPDATE tool_installations
+             SET host_architecture = COALESCE(?2, host_architecture),
+                 execution_architecture = COALESCE(?3, execution_architecture),
+                 host_distro_id = COALESCE(?4, host_distro_id),
+                 host_distro_family = COALESCE(?5, host_distro_family),
+                 host_libc = COALESCE(?6, host_libc),
+                 host_support_tier = COALESCE(?7, host_support_tier)
+             WHERE tool_id = ?1",
+            rusqlite::params![
+                tool_id,
+                rep.host.architecture,
+                exec_val,
+                plat.os_release.id,
+                family,
+                plat.libc.kind,
+                tier
+            ],
+        );
+    }
+
+    fn host_target_spec(&self) -> HostTargetSpec {
+        let rep = self.architecture_report(false);
+        let plat = self.linux_platform_report();
+        if environment_engine::CanonicalArch::parse(&rep.canonical_target).is_supported() {
+            HostTargetSpec::from_platform_reports(&rep, &plat)
+        } else {
+            let env_snap = discover_local_environment();
+            let deb = env_snap
+                .debian_release
+                .unwrap_or_else(|| plat.os_release.pretty_name.clone());
+            let arch = environment_engine::CanonicalArch::parse(&env_snap.architecture);
+            HostTargetSpec::new(deb, arch.canonical_id())
         }
     }
 
@@ -2828,6 +3147,16 @@ impl CuprumEngine {
         edition: Option<&str>,
         has_license: bool,
     ) -> Result<ToolStatusSummary, CoreError> {
+        let budget = self.storage.evaluate();
+        if !budget.staging_allowed {
+            return Err(CoreError::Storage(
+                storage_manager::StorageError::BudgetExceeded {
+                    used_bytes: budget.used_cache_bytes,
+                    requested_bytes: 0,
+                    limit_bytes: budget.budget_bytes,
+                },
+            ));
+        }
         let cat = self.library_catalog()?;
         let host = self.host_target_spec();
         let mut provisioner = LiveContainerProvisioner {
@@ -2848,9 +3177,8 @@ impl CuprumEngine {
             has_license,
         )?;
         if summary.installed {
-            if let Some(inst_ver) = summary.installed_version.as_deref() {
-                let _ = self.registry.set_installed_version(tool_id, inst_ver);
-            }
+            let arch_rep = self.architecture_report(false);
+            self.record_installed_host_execution_arch(tool_id, &arch_rep);
             if let Some(dig) = summary.container_digest.as_deref() {
                 let img_base = summary
                     .container_image
@@ -2882,6 +3210,13 @@ impl CuprumEngine {
 
     pub fn library_tool_list(&self) -> Result<Vec<InstalledToolRow>, CoreError> {
         Ok(list_installed_tools(&self.state_conn)?)
+    }
+
+    pub fn get_installed_tool_row(
+        &self,
+        tool_id: &str,
+    ) -> Result<Option<InstalledToolRow>, CoreError> {
+        Ok(tool_library::get_installed_tool(&self.state_conn, tool_id)?)
     }
 
     pub fn library_tool_status(&self, tool_id: &str) -> Result<ToolStatusSummary, CoreError> {
@@ -3004,11 +3339,10 @@ impl CuprumEngine {
 
     fn sync_update_report_versions(&self, rep: &UpdateExecutionReport) {
         let podman_ver = ContainerManager::probe_podman_version();
+        let arch_rep = self.architecture_report(false);
         for r in &rep.results {
             if r.succeeded {
-                let _ = self
-                    .registry
-                    .set_installed_version(&r.tool_id, &r.target_version);
+                self.record_installed_host_execution_arch(&r.tool_id, &arch_rep);
                 if let Ok(Some(inst)) =
                     tool_library::get_installed_tool(&self.state_conn, &r.tool_id)
                 {
@@ -3305,8 +3639,13 @@ mod tests {
             update_state: "up_to_date".to_string(),
             project_associations: vec![],
             verified_at: Some(chrono::Utc::now().to_rfc3339()),
+            target_architecture: None,
+            image_architecture: None,
         };
         save_tool_installation(&engine.state_conn, &rec).expect("save install rec");
+        let host_canonical = environment_engine::CanonicalArch::parse(std::env::consts::ARCH)
+            .canonical_id()
+            .to_string();
         let readiness = inspect_tool_readiness(
             &engine.state_conn,
             &engine.registry,
@@ -3315,6 +3654,9 @@ mod tests {
                 image_name: "localhost/cuprum-icdesign:latest".to_string(),
                 digest: Some("sha256:deadbeef".to_string()),
                 size_bytes: Some(1024),
+                architecture: Some(host_canonical),
+                os: Some("linux".to_string()),
+                ..Default::default()
             }],
             None,
         )
@@ -3716,6 +4058,196 @@ mod tests {
         let repaired = engine.repair_admin_registration().unwrap();
         assert_eq!(repaired.profile.username, "ada_eng");
         assert_eq!(engine.registration_status()["registered"], true);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn sqlite_v8_persists_arch_metadata_and_restore_flags_cross_arch_mismatch() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-stage0-v8-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).expect("create temp dir");
+        let ws1 = tmp.join("ws1");
+        let target_ws = tmp.join("restored-ws");
+        let reg_path = manifest_path();
+        let db_path = tmp.join("state.sqlite");
+
+        // Pre-seed v7 database and verify clean upgrade to v8 with architecture columns
+        {
+            let legacy = rusqlite::Connection::open(&db_path).expect("open pre-v8");
+            legacy
+                .execute_batch(
+                    "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL);
+                     INSERT INTO schema_migrations VALUES (7, 'legacy v7', '2026-12-14T00:00:00Z');
+                     CREATE TABLE tool_installations (
+                       tool_id TEXT PRIMARY KEY,
+                       installed_version TEXT,
+                       approved_version TEXT,
+                       container_image TEXT NOT NULL,
+                       image_digest TEXT,
+                       dependencies_json TEXT NOT NULL DEFAULT '[]',
+                       installation_source TEXT,
+                       install_state TEXT NOT NULL,
+                       update_state TEXT NOT NULL DEFAULT 'unknown',
+                       project_associations_json TEXT NOT NULL DEFAULT '[]',
+                       verified_at TEXT,
+                       installed_edition TEXT
+                     );",
+                )
+                .expect("seed v7");
+        }
+
+        let mut engine =
+            CuprumEngine::open(&reg_path, Some(&db_path), StorageUsage::default()).expect("engine");
+        assert_eq!(
+            engine.migration_report.current_version,
+            CURRENT_SCHEMA_VERSION
+        );
+        assert!(engine.migration_report.current_version >= 9);
+        assert!(engine.active_session.os_release.is_some());
+        assert!(engine.migration_report.pre_migration_backup.is_some());
+        engine
+            .set_workspace_layout(WorkspaceLayoutConfig::from_root(&ws1), true)
+            .expect("set ws1");
+
+        // Record a foreign-architecture installation and back up
+        let foreign_arch = if matches!(
+            environment_engine::CanonicalArch::parse(std::env::consts::ARCH),
+            environment_engine::CanonicalArch::Amd64
+        ) {
+            "arm64"
+        } else {
+            "amd64"
+        };
+        tool_library::upsert_installed_tool(
+            &engine.state_conn,
+            &InstalledToolRow {
+                tool_id: "yosys".to_string(),
+                installed_version: Some("0.52".to_string()),
+                approved_version: Some("0.52".to_string()),
+                container_image: "localhost/cuprum-fpga:latest".to_string(),
+                image_digest: Some("sha256:foreign".to_string()),
+                dependencies: Vec::new(),
+                installation_source: Some("apt".to_string()),
+                install_state: "installed".to_string(),
+                update_state: "up_to_date".to_string(),
+                project_associations: Vec::new(),
+                verified_at: Some(chrono::Utc::now().to_rfc3339()),
+                installed_edition: None,
+                host_architecture: Some(foreign_arch.to_string()),
+                execution_architecture: Some(foreign_arch.to_string()),
+                target_architecture: Some(foreign_arch.to_string()),
+                package_architecture: Some(foreign_arch.to_string()),
+                image_architecture: Some(foreign_arch.to_string()),
+                build_target_triple: Some(format!("{foreign_arch}-linux-gnu")),
+                host_distro_id: Some("debian".to_string()),
+                host_distro_family: Some("debian".to_string()),
+                host_libc: Some("glibc".to_string()),
+                host_support_tier: Some("tier1_tested".to_string()),
+                container_base_distro: Some("debian".to_string()),
+                ..Default::default()
+            },
+        )
+        .expect("upsert foreign row");
+
+        let bk = engine.create_backup().expect("backup");
+        let bk_path = PathBuf::from(&bk.archive_path);
+        let target_layout = WorkspaceLayoutConfig::from_root(&target_ws);
+        engine
+            .restore_backup(&bk_path, Some(&bk.archive_sha256), target_layout)
+            .expect("restore");
+
+        let restored = tool_library::get_installed_tool(&engine.state_conn, "yosys")
+            .unwrap()
+            .unwrap();
+        assert_eq!(restored.update_state, "rebuild_required_arch_mismatch");
+        assert_eq!(restored.target_architecture.as_deref(), Some(foreign_arch));
+        assert_eq!(restored.host_distro_id.as_deref(), Some("debian"));
+        assert_eq!(restored.container_base_distro.as_deref(), Some("debian"));
+        let events = engine.list_events(None, 20).expect("events");
+        assert!(events
+            .iter()
+            .any(|e| e.event_type == "backup_architecture_mismatch"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn p0_sqlite_v10_migrates_legacy_tools_and_scrubs_synthetic_digests_without_data_loss() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-p0-v10-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).expect("create temp dir");
+        let reg_path = manifest_path();
+        let state_db = tmp.join("cuprum_state.sqlite");
+        let reg_db = tmp.join("cuprum.sqlite");
+
+        // Pre-seed a v9 state DB with synthetic `local-built` row AND legacy `cuprum.sqlite::installed_tools` row
+        {
+            let legacy_reg =
+                RegistryStore::from_json_file(&reg_path, Some(&reg_db)).expect("seed legacy reg");
+            legacy_reg
+                .set_installed_version("ngspice", "44.2")
+                .expect("seed installed_tools");
+        }
+        {
+            let v9 = rusqlite::Connection::open(&state_db).expect("open state_db");
+            v9.execute_batch(
+                "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL);
+                 INSERT INTO schema_migrations VALUES (9, 'legacy v9', '2026-12-15T00:00:00Z');
+                 CREATE TABLE system_config (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL);
+                 CREATE TABLE sessions (session_id TEXT PRIMARY KEY, hostname TEXT NOT NULL, debian_release TEXT, architecture TEXT NOT NULL, timezone TEXT NOT NULL, account_email TEXT, started_at TEXT NOT NULL, ended_at TEXT, clean_shutdown INTEGER NOT NULL DEFAULT 0, os_release TEXT, host_debian_release TEXT);
+                 CREATE TABLE activity_events (event_id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, level TEXT NOT NULL, component TEXT NOT NULL, event_type TEXT NOT NULL, message TEXT NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+                 CREATE TABLE tool_installations (
+                   tool_id TEXT PRIMARY KEY,
+                   installed_version TEXT,
+                   approved_version TEXT,
+                   container_image TEXT NOT NULL,
+                   image_digest TEXT,
+                   dependencies_json TEXT NOT NULL DEFAULT '[]',
+                   installation_source TEXT,
+                   install_state TEXT NOT NULL,
+                   update_state TEXT NOT NULL DEFAULT 'unknown',
+                   project_associations_json TEXT NOT NULL DEFAULT '[]',
+                   verified_at TEXT,
+                   installed_edition TEXT,
+                   host_architecture TEXT,
+                   execution_architecture TEXT,
+                   target_architecture TEXT,
+                   package_architecture TEXT,
+                   image_architecture TEXT,
+                   build_target_triple TEXT,
+                   host_distro_id TEXT,
+                   host_distro_family TEXT,
+                   host_libc TEXT,
+                   host_support_tier TEXT,
+                   container_base_distro TEXT
+                 );
+                 CREATE TABLE container_images (image_name TEXT PRIMARY KEY, tag TEXT NOT NULL, digest TEXT NOT NULL, podman_version TEXT, size_bytes INTEGER, built_at TEXT NOT NULL);
+                 INSERT INTO tool_installations (tool_id, installed_version, container_image, image_digest, install_state)
+                 VALUES ('yosys', '0.52', 'localhost/cuprum-fpga:latest', 'local-built', 'installed');",
+            )
+            .expect("seed v9 state");
+        }
+
+        let engine = CuprumEngine::open(&reg_path, Some(&reg_db), StorageUsage::default())
+            .expect("open v10");
+        assert_eq!(engine.migration_report.current_version, 10);
+        assert!(engine.migration_report.applied_versions.contains(&10));
+
+        // 1. Legacy v9 synthetic digest row is preserved with reconcile_needed = 1
+        let yosys = tool_library::get_installed_tool(&engine.state_conn, "yosys")
+            .unwrap()
+            .unwrap();
+        assert_eq!(yosys.installed_version.as_deref(), Some("0.52"));
+        assert_eq!(yosys.image_digest, None);
+        assert_eq!(yosys.install_state, "reconcile_needed");
+        assert!(yosys.reconcile_needed);
+
+        // 2. Legacy cuprum.sqlite::installed_tools row migrated into tool_installations as reconcile_needed
+        let ngspice = tool_library::get_installed_tool(&engine.state_conn, "ngspice")
+            .unwrap()
+            .unwrap();
+        assert_eq!(ngspice.installed_version.as_deref(), Some("44.2"));
+        assert_eq!(ngspice.install_state, "reconcile_needed");
+        assert!(ngspice.reconcile_needed);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

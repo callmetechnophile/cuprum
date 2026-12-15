@@ -2,11 +2,16 @@ FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91
 LABEL org.cuprum.tool="probe_rs" org.cuprum.category="embedded_firmware"
 
 ARG TOOL_VERSION=v0.32.0
+ARG TARGETARCH=amd64
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN case "${TARGETARCH}" in \
+      amd64) ARCHIVE="probe-rs-tools-x86_64-unknown-linux-gnu.tar.xz" ;; \
+      arm64) ARCHIVE="probe-rs-tools-aarch64-unknown-linux-gnu.tar.xz" ;; \
+      *) echo "Unsupported TARGETARCH=${TARGETARCH} for probe-rs" >&2; exit 1 ;; \
+    esac \
+    && apt-get update && apt-get install -y --no-install-recommends \
     curl xz-utils libudev1 ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
-    && ARCHIVE="probe-rs-tools-x86_64-unknown-linux-gnu.tar.xz" \
     && curl -fsSL "https://github.com/probe-rs/probe-rs/releases/download/${TOOL_VERSION}/${ARCHIVE}" -o "/tmp/${ARCHIVE}" \
     && curl -fsSL "https://github.com/probe-rs/probe-rs/releases/download/${TOOL_VERSION}/${ARCHIVE}.sha256" -o /tmp/probe.sha256 \
     && echo "$(awk '{print $1}' /tmp/probe.sha256)  /tmp/${ARCHIVE}" | sha256sum -c - \

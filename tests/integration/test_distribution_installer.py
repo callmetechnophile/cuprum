@@ -302,13 +302,13 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
     )
     assert no_cert.returncode != 0
 
-    # Non-Debian OS is rejected cleanly without touching filesystem
-    fake_ubuntu = tmp_path / "os-release-ubuntu"
-    fake_ubuntu.write_text('ID=ubuntu\nPRETTY_NAME="Ubuntu 24.04 LTS"\n', encoding="utf-8")
-    env_ubu = os.environ.copy()
-    env_ubu["CUPRUM_OS_RELEASE_PATH"] = str(fake_ubuntu)
-    env_ubu["HOME"] = str(tmp_path / "home")
-    res_ubu = subprocess.run(
+    # Tier 3 OS (Android / ChromeOS / embedded) is rejected cleanly without touching filesystem
+    fake_android = tmp_path / "os-release-android"
+    fake_android.write_text('ID=android\nPRETTY_NAME="Android Linux"\n', encoding="utf-8")
+    env_and = os.environ.copy()
+    env_and["CUPRUM_OS_RELEASE_PATH"] = str(fake_android)
+    env_and["HOME"] = str(tmp_path / "home")
+    res_and = subprocess.run(
         [
             "bash", str(DIST_DIR / "linux" / "install.sh"),
             "--workspace", str(tmp_path / "ws_never_created"),
@@ -316,15 +316,53 @@ def test_linux_packaging_signature_verification_reject_non_debian_and_lifecycle(
             "--cert", str(pub_cert),
             "--non-interactive",
         ],
-        env=env_ubu,
+        env=env_and,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert res_ubu.returncode != 0
-    assert "Unsupported Linux distribution" in res_ubu.stderr
-    assert "Debian" in res_ubu.stderr
+    assert res_and.returncode != 0
+    assert "Unsupported Linux platform" in res_and.stderr
     assert not (tmp_path / "ws_never_created" / "config").exists()
+
+    # Supported non-Debian Tier 2 Linux distributions (Ubuntu, Fedora, Alpine) install cleanly into sandboxed workspace
+    for tag, os_txt in [
+        ("ubuntu", 'ID=ubuntu\nID_LIKE=debian\nVERSION_ID="24.04"\nPRETTY_NAME="Ubuntu 24.04.1 LTS"\n'),
+        ("fedora", 'ID=fedora\nVERSION_ID=41\nPRETTY_NAME="Fedora Linux 41 (Workstation Edition)"\n'),
+        ("alpine", 'ID=alpine\nVERSION_ID=3.21.0\nPRETTY_NAME="Alpine Linux v3.21"\n'),
+    ]:
+        fake_os = tmp_path / f"os-release-{tag}"
+        fake_os.write_text(os_txt, encoding="utf-8")
+        ws_t = tmp_path / f"ws_{tag}"
+        bin_t = tmp_path / f"bin_{tag}"
+        sysd_t = tmp_path / f"sysd_{tag}"
+        home_t = tmp_path / f"home_{tag}"
+        home_t.mkdir(parents=True, exist_ok=True)
+        env_t = os.environ.copy()
+        env_t["CUPRUM_OS_RELEASE_PATH"] = str(fake_os)
+        env_t["CUPRUM_IGNORE_DISK_MIN"] = "1"
+        env_t["HOME"] = str(home_t)
+        res_t = subprocess.run(
+            [
+                "bash", str(DIST_DIR / "linux" / "install.sh"),
+                "--workspace", str(ws_t),
+                "--release-dir", str(rel_v1),
+                "--cert", str(pub_cert),
+                "--bin-dir", str(bin_t),
+                "--systemd-dir", str(sysd_t),
+                "--skip-packages",
+                "--skip-systemd",
+                "--skip-doctor",
+                "--non-interactive",
+            ],
+            env=env_t,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert res_t.returncode == 0, f"{tag} install failed:\n{res_t.stdout}\n{res_t.stderr}"
+        yaml_t = (ws_t / "config" / "installation.yaml").read_text(encoding="utf-8")
+        assert f'platform: "{tag}"' in yaml_t, f"Expected platform={tag} in {yaml_t}"
 
     # Valid Debian 13 sandboxed fresh install + interrupted checkpoint recovery + upgrade + uninstall preserve data
     fake_deb = tmp_path / "os-release-debian"
