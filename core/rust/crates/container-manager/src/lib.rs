@@ -23,6 +23,8 @@ pub enum ContainerError {
     InvalidContainerfile(String, String),
     #[error("process execution timed out after {0}s")]
     Timeout(u64),
+    #[error("process execution cancelled")]
+    Cancelled,
     #[error("container retention policy `{0:?}` prevented removal")]
     RetentionBlocked(ContainerRetentionPolicy),
     #[error("command `{0}` failed: {1}")]
@@ -407,6 +409,39 @@ where
     F: FnOnce(u32),
     L: Fn(&str, bool) + Send + Sync + 'static,
 {
+    execute_command_with_timeout_streaming_and_cancel(
+        binary,
+        args,
+        working_dir,
+        env_vars,
+        timeout,
+        on_spawn,
+        on_line,
+        || false,
+    )
+}
+
+/// Variant of `execute_command_with_timeout_streaming` checking `should_cancel()` before spawn and while waiting.
+#[allow(clippy::too_many_arguments)]
+pub fn execute_command_with_timeout_streaming_and_cancel<F, L, C>(
+    binary: &str,
+    args: &[String],
+    working_dir: Option<&Path>,
+    env_vars: &[(String, String)],
+    timeout: Duration,
+    on_spawn: F,
+    on_line: L,
+    should_cancel: C,
+) -> Result<ProcessExecutionResult, ContainerError>
+where
+    F: FnOnce(u32),
+    L: Fn(&str, bool) + Send + Sync + 'static,
+    C: Fn() -> bool,
+{
+    if should_cancel() {
+        return Err(ContainerError::Cancelled);
+    }
+
     let mut cmd = Command::new(binary);
     cmd.args(args)
         .stdin(Stdio::null())
@@ -438,6 +473,14 @@ where
     let err_handle = spawn_pipe_reader_streaming(child.stderr.take(), true, line_cb);
 
     loop {
+        if should_cancel() {
+            terminate_process_tree(pid);
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = out_handle.join();
+            let _ = err_handle.join();
+            return Err(ContainerError::Cancelled);
+        }
         match child.try_wait()? {
             Some(status) => {
                 // A command is the whole process group, not only its leader. If descendants
@@ -731,7 +774,31 @@ impl ContainerManager {
         F: FnOnce(u32),
         L: Fn(&str, bool) + Send + Sync + 'static,
     {
-        execute_command_with_timeout_streaming(
+        self.execute_podman_plan_with_cancel_hooks(
+            plan,
+            working_dir,
+            timeout,
+            on_spawn,
+            on_line,
+            || false,
+        )
+    }
+
+    pub fn execute_podman_plan_with_cancel_hooks<F, L, C>(
+        &self,
+        plan: &ContainerInvocationPlan,
+        working_dir: Option<&Path>,
+        timeout: Duration,
+        on_spawn: F,
+        on_line: L,
+        should_cancel: C,
+    ) -> Result<ProcessExecutionResult, ContainerError>
+    where
+        F: FnOnce(u32),
+        L: Fn(&str, bool) + Send + Sync + 'static,
+        C: Fn() -> bool,
+    {
+        execute_command_with_timeout_streaming_and_cancel(
             &plan.binary,
             &plan.args,
             working_dir,
@@ -739,6 +806,7 @@ impl ContainerManager {
             timeout,
             on_spawn,
             on_line,
+            should_cancel,
         )
     }
 
@@ -2271,7 +2339,9 @@ mod tests {
 
 #[cfg(test)]
 mod p1_2_process_regression_tests {
+    #[cfg(unix)]
     use super::*;
+    #[cfg(unix)]
     use std::sync::{Arc, Mutex};
 
     #[cfg(unix)]
@@ -2399,5 +2469,77 @@ mod p1_2_process_regression_tests {
             !ContainerManager::is_pid_alive(child),
             "orphan descendant must be killed"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_kills_process_group_and_descendants_and_returns_timeout() {
+        let child_slot = Arc::new(Mutex::new(0u32));
+        let child_cb = Arc::clone(&child_slot);
+        let args = vec!["-c".to_string(), "sleep 30 & echo $!; wait".to_string()];
+        let err = execute_command_with_timeout_streaming_and_cancel(
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_millis(250),
+            |_| {},
+            move |line, _| {
+                if let Ok(pid) = line.trim().parse::<u32>() {
+                    *child_cb.lock().unwrap() = pid;
+                }
+            },
+            || false,
+        )
+        .expect_err("sleeping process must time out");
+        assert!(matches!(err, ContainerError::Timeout(_)));
+        let child = *child_slot.lock().unwrap();
+        assert!(child > 0, "grandchild PID must be captured");
+        assert!(
+            !ContainerManager::is_pid_alive(child),
+            "timed-out process-group descendant must be killed"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cancellation_aborts_before_and_during_wait_killing_descendants() {
+        let pre_cancelled = execute_command_with_timeout_streaming_and_cancel(
+            "sh",
+            &["-c".to_string(), "echo should-not-run".to_string()],
+            None,
+            &[],
+            Duration::from_secs(5),
+            |_| panic!("pre-cancelled command must not spawn"),
+            |_, _| {},
+            || true,
+        );
+        assert!(matches!(pre_cancelled, Err(ContainerError::Cancelled)));
+
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let cancelled_clone = Arc::clone(&cancelled);
+        let spawned_pid = Arc::new(Mutex::new(0u32));
+        let spawned_cb = Arc::clone(&spawned_pid);
+        let args = vec!["-c".to_string(), "sleep 30 & echo $!; wait".to_string()];
+        let res = execute_command_with_timeout_streaming_and_cancel(
+            "sh",
+            &args,
+            None,
+            &[],
+            Duration::from_secs(10),
+            move |pid| {
+                *spawned_cb.lock().unwrap() = pid;
+            },
+            move |line, _| {
+                if line.trim().parse::<u32>().is_ok() {
+                    cancelled_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                }
+            },
+            move || cancelled.load(std::sync::atomic::Ordering::SeqCst),
+        );
+        assert!(matches!(res, Err(ContainerError::Cancelled)));
+        let leader = *spawned_pid.lock().unwrap();
+        assert!(leader > 0);
+        assert!(!ContainerManager::is_pid_alive(leader));
     }
 }

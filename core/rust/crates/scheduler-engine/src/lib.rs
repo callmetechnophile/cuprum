@@ -556,6 +556,21 @@ impl SchedulerEngine {
             .get(&job_id)
             .ok_or(SchedulerError::JobNotFound(job_id))
     }
+
+    pub fn list_jobs(&self) -> Vec<ScheduledJob> {
+        let mut jobs: Vec<ScheduledJob> = self.jobs.values().cloned().collect();
+        jobs.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| a.job_id.cmp(&b.job_id))
+        });
+        jobs
+    }
+
+    pub fn list_jobs_from_sqlite(db_path: &Path) -> Result<Vec<ScheduledJob>, SchedulerError> {
+        let engine = Self::open(Some(db_path))?;
+        Ok(engine.list_jobs())
+    }
 }
 
 pub fn validate_hybrid_workflow(graph: &HybridWorkflowGraph) -> Result<(), SchedulerError> {

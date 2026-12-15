@@ -243,6 +243,41 @@ pub async fn process_request_json(
         );
     }
 
+    if matches!(req.operation.as_str(), "list_jobs" | "jobs_list") {
+        if let Ok(mut guard) = engine.try_lock() {
+            return dispatch_operation_sync(&mut guard, req);
+        }
+        if let Some(jobs_db_path) = std::env::var_os("CUPRUM_SQLITE_PATH")
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+            .map(|p| {
+                if p.file_name().and_then(|n| n.to_str()) == Some("cuprum_jobs.sqlite") {
+                    p
+                } else {
+                    p.with_file_name("cuprum_jobs.sqlite")
+                }
+            })
+            .filter(|p| p.exists())
+        {
+            let jobs = tokio::task::spawn_blocking(move || {
+                scheduler_engine::SchedulerEngine::list_jobs_from_sqlite(&jobs_db_path)
+            })
+            .await
+            .ok()
+            .and_then(|r| r.ok())
+            .unwrap_or_default();
+            return IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "total": jobs.len(),
+                    "jobs": jobs,
+                    "source": "sqlite_readonly",
+                    "engine_state": "not_sampled",
+                }),
+            );
+        }
+    }
+
     let op_timeout = effective_operation_timeout(&req, timeout);
     let fut = dispatch_operation(engine, req);
     match tokio::time::timeout(op_timeout, fut).await {
@@ -505,8 +540,8 @@ impl Drop for StreamJobCleanupGuard {
         let engine = Arc::clone(&self.engine);
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
             rt.spawn(async move {
-                if ContainerManager::probe_podman_version().is_some() {
-                    let _ = tokio::task::spawn_blocking(move || {
+                let _ = tokio::task::spawn_blocking(move || {
+                    if ContainerManager::probe_podman_version().is_some() {
                         let _ = container_manager::execute_command_with_timeout(
                             "podman",
                             &["rm".to_string(), "-f".to_string(), cname],
@@ -514,21 +549,23 @@ impl Drop for StreamJobCleanupGuard {
                             &[],
                             Duration::from_secs(5),
                         );
-                    })
-                    .await;
-                }
+                    }
+                })
+                .await;
                 let mut guard = engine.lock().await;
                 let _ = guard.cancel_job(job_id);
             });
-        } else if ContainerManager::probe_podman_version().is_some() {
+        } else {
             std::thread::spawn(move || {
-                let _ = container_manager::execute_command_with_timeout(
-                    "podman",
-                    &["rm".to_string(), "-f".to_string(), cname],
-                    None,
-                    &[],
-                    Duration::from_secs(5),
-                );
+                if ContainerManager::probe_podman_version().is_some() {
+                    let _ = container_manager::execute_command_with_timeout(
+                        "podman",
+                        &["rm".to_string(), "-f".to_string(), cname],
+                        None,
+                        &[],
+                        Duration::from_secs(5),
+                    );
+                }
             });
         }
     }
@@ -542,7 +579,7 @@ async fn stream_podman_job_tx(
     _default_timeout: Duration,
     tx: tokio::sync::mpsc::UnboundedSender<StreamEvent>,
 ) {
-    let (project_host_dir, tool, plan, environment, pid_handle) = {
+    let (project_host_dir, tool, plan, environment, pid_handle, cancelled_handle) = {
         let mut guard = engine.lock().await;
         let ws_proj = params.project_host_dir_override.clone().unwrap_or_else(|| {
             guard
@@ -564,7 +601,8 @@ async fn stream_podman_job_tx(
         ) {
             Ok((tool, plan, env)) => {
                 let pids = guard.active_pids_handle();
-                (ws_proj, tool, plan, env, pids)
+                let cancelled = guard.cancelled_jobs_handle();
+                (ws_proj, tool, plan, env, pids, cancelled)
             }
             Err(e) => {
                 let err_resp = map_core_error(req_id.clone(), e);
@@ -615,10 +653,11 @@ async fn stream_podman_job_tx(
     let (line_tx, mut line_rx) = tokio::sync::mpsc::unbounded_channel::<(bool, String)>();
     let plan_clone = plan.clone();
     let pid_map = std::sync::Arc::clone(&pid_handle);
+    let cancelled_map = std::sync::Arc::clone(&cancelled_handle);
     let job_id = params.job_id;
     let exec_timeout = params.timeout;
     let mut exec_handle = tokio::task::spawn_blocking(move || {
-        ContainerManager::new().execute_podman_plan_streaming(
+        ContainerManager::new().execute_podman_plan_with_cancel_hooks(
             &plan_clone,
             None,
             exec_timeout,
@@ -629,6 +668,12 @@ async fn stream_podman_job_tx(
             },
             move |line, is_stderr| {
                 let _ = line_tx.send((is_stderr, line.to_string()));
+            },
+            move || {
+                cancelled_map
+                    .lock()
+                    .ok()
+                    .is_some_and(|s| s.contains(&job_id))
             },
         )
     });
@@ -707,6 +752,24 @@ async fn stream_podman_job_tx(
                 }),
             });
         }
+        Ok(Err(container_manager::ContainerError::Cancelled)) => {
+            cleanup_guard.armed = false;
+            if let Ok(mut m) = pid_handle.lock() {
+                m.remove(&params.job_id);
+            }
+            let _ = guard.cancel_job(params.job_id);
+            let _ = tx.send(StreamEvent::Complete {
+                protocol_version: PROTOCOL_VERSION.to_string(),
+                request_id: req_id,
+                sequence: seq,
+                status: "cancelled".to_string(),
+                data: serde_json::json!({
+                    "job_id": params.job_id.to_string(),
+                    "state": "cancelled",
+                    "execution_mode": "container",
+                }),
+            });
+        }
         Ok(Err(e)) => {
             cleanup_guard.armed = false;
             if let Ok(mut m) = pid_handle.lock() {
@@ -752,6 +815,37 @@ fn parse_uuid_field(payload: &serde_json::Value, key: &str) -> Result<Uuid, Stri
 
 async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -> IpcResponse {
     let req_id = req.request_id.clone();
+    if req.operation == "cancel_job" {
+        let job_id = match parse_uuid_field(&req.payload, "job_id") {
+            Ok(id) => id,
+            Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
+        };
+        let (job, pid_opt, cname_opt) = {
+            let mut guard = engine.lock().await;
+            match guard.cancel_job_nonblocking_prepare(job_id) {
+                Ok(res) => res,
+                Err(e) => return map_core_error(req_id, e),
+            }
+        };
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Some(pid) = pid_opt {
+                let _ = ContainerManager::terminate_pid(pid);
+            }
+            if let Some(cname) = cname_opt {
+                if ContainerManager::probe_podman_version().is_some() {
+                    let _ = container_manager::execute_command_with_timeout(
+                        "podman",
+                        &["rm".to_string(), "-f".to_string(), cname],
+                        None,
+                        &[],
+                        Duration::from_secs(5),
+                    );
+                }
+            }
+        })
+        .await;
+        return IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default());
+    }
     // Handle real containerized local execution without holding `engine` lock during child wait
     if req.operation == "start_job" {
         let params = match parse_podman_job_params(&req.payload) {
@@ -760,7 +854,7 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
         };
         if let Some(params) = params {
-            let (project_host_dir, tool, plan, environment, pid_handle) = {
+            let (project_host_dir, tool, plan, environment, pid_handle, cancelled_handle) = {
                 let mut guard = engine.lock().await;
                 let ws_proj = params.project_host_dir_override.clone().unwrap_or_else(|| {
                     guard
@@ -782,7 +876,8 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                 ) {
                     Ok((tool, plan, env)) => {
                         let pids = guard.active_pids_handle();
-                        (ws_proj, tool, plan, env, pids)
+                        let cancelled = guard.cancelled_jobs_handle();
+                        (ws_proj, tool, plan, env, pids, cancelled)
                     }
                     Err(e) => return map_core_error(req_id, e),
                 }
@@ -796,10 +891,11 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
             };
             let plan_clone = plan.clone();
             let pid_map = std::sync::Arc::clone(&pid_handle);
+            let cancelled_map = std::sync::Arc::clone(&cancelled_handle);
             let job_id = params.job_id;
             let timeout = params.timeout;
             let exec_res = tokio::task::spawn_blocking(move || {
-                ContainerManager::new().execute_podman_plan_with_pid(
+                ContainerManager::new().execute_podman_plan_with_cancel_hooks(
                     &plan_clone,
                     None,
                     timeout,
@@ -807,6 +903,13 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                         if let Ok(mut m) = pid_map.lock() {
                             m.insert(job_id, pid);
                         }
+                    },
+                    |_, _| {},
+                    move || {
+                        cancelled_map
+                            .lock()
+                            .ok()
+                            .is_some_and(|s| s.contains(&job_id))
                     },
                 )
             })
@@ -848,6 +951,20 @@ async fn dispatch_operation(engine: Arc<Mutex<CuprumEngine>>, req: IpcRequest) -
                             "stderr": outcome.stderr,
                             "memory_mb": params.memory_mb,
                             "cpu_cores": params.cpu_cores,
+                            "execution_mode": "container",
+                        }),
+                    )
+                }
+                Ok(Err(container_manager::ContainerError::Cancelled)) => {
+                    if let Ok(mut m) = pid_handle.lock() {
+                        m.remove(&params.job_id);
+                    }
+                    let _ = guard.cancel_job(params.job_id);
+                    IpcResponse::success(
+                        req_id,
+                        serde_json::json!({
+                            "job_id": params.job_id.to_string(),
+                            "state": "cancelled",
                             "execution_mode": "container",
                         }),
                     )
@@ -1517,6 +1634,18 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 }
                 Err(e) => map_core_error(req_id, e),
             }
+        }
+        "list_jobs" | "jobs_list" => {
+            let jobs = guard.list_jobs();
+            IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "total": jobs.len(),
+                    "jobs": jobs,
+                    "source": "engine",
+                    "engine_state": "sampled",
+                }),
+            )
         }
         "cancel_job" => {
             let job_id = match parse_uuid_field(&req.payload, "job_id") {
@@ -3515,17 +3644,150 @@ fn verify_named_pipe_client_same_user(
 }
 
 #[cfg(windows)]
+fn build_owner_only_pipe_sddl() -> Result<String, String> {
+    use std::ffi::c_void;
+
+    const TOKEN_QUERY: u32 = 0x0008;
+    const TOKEN_USER_CLASS: u32 = 1;
+
+    #[repr(C)]
+    struct SidAndAttributes {
+        sid: *mut c_void,
+        attributes: u32,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+        fn LocalFree(mem: *mut c_void) -> *mut c_void;
+    }
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn OpenProcessToken(proc_h: *mut c_void, access: u32, token_h: *mut *mut c_void) -> i32;
+        fn GetTokenInformation(
+            token_h: *mut c_void,
+            info_class: u32,
+            info: *mut c_void,
+            len: u32,
+            ret_len: *mut u32,
+        ) -> i32;
+        fn IsValidSid(sid: *mut c_void) -> i32;
+        fn ConvertSidToStringSidW(sid: *mut c_void, str_sid: *mut *mut u16) -> i32;
+    }
+
+    unsafe {
+        let mut tok_h: *mut c_void = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok_h) == 0 || tok_h.is_null() {
+            return Err("OpenProcessToken(GetCurrentProcess) failed".to_string());
+        }
+        let mut scratch: [u64; 32] = [0u64; 32];
+        let mut ret_len: u32 = 0;
+        let ok = GetTokenInformation(
+            tok_h,
+            TOKEN_USER_CLASS,
+            scratch.as_mut_ptr().cast::<c_void>(),
+            std::mem::size_of_val(&scratch) as u32,
+            &mut ret_len,
+        );
+        CloseHandle(tok_h);
+        if ok == 0 || (ret_len as usize) < std::mem::size_of::<SidAndAttributes>() {
+            return Err("GetTokenInformation(TokenUser) failed".to_string());
+        }
+        let sid_ptr = (*scratch.as_ptr().cast::<SidAndAttributes>()).sid;
+        if sid_ptr.is_null() || IsValidSid(sid_ptr) == 0 {
+            return Err("TokenUser returned invalid SID".to_string());
+        }
+        let mut str_sid: *mut u16 = std::ptr::null_mut();
+        if ConvertSidToStringSidW(sid_ptr, &mut str_sid) == 0 || str_sid.is_null() {
+            return Err("ConvertSidToStringSidW failed".to_string());
+        }
+        let mut len = 0usize;
+        while *str_sid.add(len) != 0 {
+            len += 1;
+        }
+        let sid_str = String::from_utf16_lossy(std::slice::from_raw_parts(str_sid, len));
+        LocalFree(str_sid.cast::<c_void>());
+        Ok(format!("D:P(A;;GA;;;{sid_str})"))
+    }
+}
+
+#[cfg(windows)]
+fn create_owner_only_named_pipe(
+    pipe_name: &str,
+    first_instance: bool,
+) -> Result<tokio::net::windows::named_pipe::NamedPipeServer, IpcError> {
+    use std::ffi::c_void;
+    use tokio::net::windows::named_pipe::ServerOptions;
+
+    const SDDL_REVISION_1: u32 = 1;
+
+    #[repr(C)]
+    struct SecurityAttributes {
+        n_length: u32,
+        lp_security_descriptor: *mut c_void,
+        b_inherit_handle: i32,
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            string_sd: *const u16,
+            revision: u32,
+            sd: *mut *mut c_void,
+            sd_size: *mut u32,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LocalFree(mem: *mut c_void) -> *mut c_void;
+    }
+
+    let sddl = build_owner_only_pipe_sddl()
+        .map_err(|e| IpcError::Io(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)))?;
+    let mut sddl_utf16: Vec<u16> = sddl.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut sd_ptr: *mut c_void = std::ptr::null_mut();
+
+    // SAFETY: `sddl_utf16` is NUL-terminated UTF-16 SDDL built from the current process user SID.
+    // `sd_ptr` is freed unconditionally with `LocalFree` immediately after pipe creation.
+    let ok = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl_utf16.as_mut_ptr(),
+            SDDL_REVISION_1,
+            &mut sd_ptr,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 || sd_ptr.is_null() {
+        return Err(IpcError::Io(std::io::Error::last_os_error()));
+    }
+    let mut attrs = SecurityAttributes {
+        n_length: std::mem::size_of::<SecurityAttributes>() as u32,
+        lp_security_descriptor: sd_ptr,
+        b_inherit_handle: 0,
+    };
+    let mut opts = ServerOptions::new();
+    opts.first_pipe_instance(first_instance)
+        .reject_remote_clients(true);
+    let created = unsafe {
+        opts.create_with_security_attributes_raw(
+            pipe_name,
+            (&mut attrs as *mut SecurityAttributes).cast::<c_void>(),
+        )
+    };
+    unsafe {
+        LocalFree(sd_ptr);
+    }
+    created.map_err(IpcError::Io)
+}
+
+#[cfg(windows)]
 pub async fn serve_windows_named_pipe(
     pipe_name: &str,
     engine: Arc<Mutex<CuprumEngine>>,
     mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
 ) -> Result<(), IpcError> {
-    use tokio::net::windows::named_pipe::ServerOptions;
-
-    let mut server = ServerOptions::new()
-        .first_pipe_instance(true)
-        .reject_remote_clients(true)
-        .create(pipe_name)?;
+    let mut server = create_owner_only_named_pipe(pipe_name, true)?;
     println!("cuprumd listening on {pipe_name}");
     {
         use std::io::Write;
@@ -3542,9 +3804,7 @@ pub async fn serve_windows_named_pipe(
             res = server.connect() => {
                 res?;
                 let connected = server;
-                server = ServerOptions::new()
-                    .reject_remote_clients(true)
-                    .create(pipe_name)?;
+                server = create_owner_only_named_pipe(pipe_name, false)?;
                 if let Err(reason) = verify_named_pipe_client_same_user(&connected) {
                     eprintln!("cuprumd rejected unauthorized named-pipe client: {reason}");
                     drop(connected);
@@ -4456,5 +4716,290 @@ mod p1_2_ipc_responsiveness_tests {
         assert_eq!(data["exit_code"], 0);
         assert_eq!(data["tool_id"], "iverilog");
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn list_jobs_returns_sqlite_jobs_even_when_engine_mutex_is_held() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-list-jobs-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("registry.sqlite");
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let mut engine_val =
+            CuprumEngine::open(&manifest, Some(&db_path), StorageUsage::default()).unwrap();
+        let job_id = Uuid::new_v4();
+        engine_val
+            .scheduler
+            .record_analyzed_job(job_id, "devsim", true);
+        let engine = Arc::new(Mutex::new(engine_val));
+
+        std::env::set_var("CUPRUM_SQLITE_PATH", &db_path);
+        let held_guard = engine.lock().await;
+        let request = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "list-while-locked",
+            "operation": "list_jobs",
+            "payload": {}
+        })
+        .to_string();
+        let resp = tokio::time::timeout(
+            Duration::from_millis(200),
+            process_request_json(Arc::clone(&engine), &request, Duration::from_secs(5)),
+        )
+        .await
+        .expect("list_jobs must not hang behind locked engine mutex");
+        assert_eq!(resp.status, "success");
+        let data = resp.data.as_ref().unwrap();
+        assert_eq!(data["engine_state"], "not_sampled");
+        let jobs = data["jobs"].as_array().unwrap();
+        assert!(jobs
+            .iter()
+            .any(|j| j["job_id"] == job_id.to_string() && j["tool_id"] == "devsim"));
+        drop(held_guard);
+        std::env::remove_var("CUPRUM_SQLITE_PATH");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn cancel_job_is_terminal_and_prevents_late_completion() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-cancel-job-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("registry.sqlite");
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let mut engine_val =
+            CuprumEngine::open(&manifest, Some(&db_path), StorageUsage::default()).unwrap();
+        let job_id = Uuid::new_v4();
+        engine_val
+            .scheduler
+            .record_analyzed_job(job_id, "iverilog", true);
+        engine_val.scheduler.enqueue_confirmed_job(
+            job_id,
+            "iverilog",
+            execution_policy::ExecutionEnvironment::Local,
+        );
+        engine_val.scheduler.start_job(job_id).unwrap();
+        let engine = Arc::new(Mutex::new(engine_val));
+
+        let cancel_req = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "cancel-1",
+            "operation": "cancel_job",
+            "payload": { "job_id": job_id.to_string() }
+        })
+        .to_string();
+        let cancel_resp =
+            process_request_json(Arc::clone(&engine), &cancel_req, Duration::from_secs(5)).await;
+        assert_eq!(cancel_resp.status, "success");
+        assert_eq!(cancel_resp.data.as_ref().unwrap()["state"], "cancelled");
+
+        let list_req = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "list-1",
+            "operation": "list_jobs",
+            "payload": {}
+        })
+        .to_string();
+        let list_resp =
+            process_request_json(Arc::clone(&engine), &list_req, Duration::from_secs(5)).await;
+        assert_eq!(list_resp.status, "success");
+        assert!(list_resp.data.as_ref().unwrap()["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|j| j["job_id"] == job_id.to_string() && j["state"] == "cancelled"));
+
+        let complete_req = serde_json::json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "request_id": "complete-after-cancel",
+            "operation": "complete_job",
+            "payload": { "job_id": job_id.to_string(), "exit_code": 0 }
+        })
+        .to_string();
+        let complete_resp =
+            process_request_json(Arc::clone(&engine), &complete_req, Duration::from_secs(5)).await;
+        assert_eq!(complete_resp.status, "error");
+        assert_eq!(
+            complete_resp.error.as_ref().unwrap().code,
+            "SCHEDULER_ERROR"
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn unix_socket_refuses_live_steal_non_socket_and_sets_0600_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = std::env::temp_dir().join(format!("cuprum-sock-sec-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let reg_file = tmp.join("not-a-socket");
+        std::fs::write(&reg_file, b"keep-me").unwrap();
+
+        let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let engine = Arc::new(Mutex::new(
+            CuprumEngine::open(&manifest, None, StorageUsage::default()).unwrap(),
+        ));
+        let (_tx0, rx0) = tokio::sync::watch::channel(false);
+        let non_sock_err = serve_unix_socket(&reg_file, Arc::clone(&engine), rx0)
+            .await
+            .expect_err("non-socket file must not be unlinked");
+        assert!(matches!(
+            non_sock_err,
+            IpcError::Io(ref e) if e.kind() == std::io::ErrorKind::InvalidInput
+        ));
+        assert_eq!(std::fs::read(&reg_file).unwrap(), b"keep-me");
+
+        let sock_path = tmp.join("cuprum.sock");
+        let (tx1, rx1) = tokio::sync::watch::channel(false);
+        let sock1 = sock_path.clone();
+        let eng1 = Arc::clone(&engine);
+        let srv1 = tokio::spawn(async move { serve_unix_socket(&sock1, eng1, rx1).await });
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        while !sock_path.exists() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(sock_path.exists(), "socket must bind cleanly");
+        let mode = std::fs::metadata(&sock_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "socket permissions must be 0600");
+
+        let (_tx2, rx2) = tokio::sync::watch::channel(false);
+        let steal_err = serve_unix_socket(&sock_path, Arc::clone(&engine), rx2)
+            .await
+            .expect_err("second daemon must refuse to steal active socket");
+        assert!(matches!(
+            steal_err,
+            IpcError::Io(ref e) if e.kind() == std::io::ErrorKind::AddrInUse
+        ));
+
+        let resp: IpcResponse = {
+            use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+            let stream = tokio::net::UnixStream::connect(&sock_path)
+                .await
+                .expect("original daemon must still accept connections");
+            let (reader, mut writer) = stream.into_split();
+            let req_line = serde_json::json!({
+                "protocol_version": PROTOCOL_VERSION,
+                "request_id": "alive-after-steal-attempt",
+                "operation": "health",
+                "payload": {}
+            })
+            .to_string()
+                + "\n";
+            writer.write_all(req_line.as_bytes()).await.unwrap();
+            let mut line = String::new();
+            BufReader::new(reader).read_line(&mut line).await.unwrap();
+            serde_json::from_str(&line).unwrap()
+        };
+        assert_eq!(resp.status, "success");
+
+        let _ = tx1.send(true);
+        let _ = tokio::time::timeout(Duration::from_secs(2), srv1).await;
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn windows_named_pipe_enforces_owner_only_dacl_and_rejects_second_first_instance() {
+        use std::ffi::c_void;
+        use std::os::windows::io::AsRawHandle;
+
+        #[link(name = "advapi32")]
+        extern "system" {
+            fn GetSecurityInfo(
+                handle: *mut c_void,
+                obj_type: u32,
+                sec_info: u32,
+                owner: *mut *mut c_void,
+                group: *mut *mut c_void,
+                dacl: *mut *mut c_void,
+                sacl: *mut *mut c_void,
+                sd: *mut *mut c_void,
+            ) -> u32;
+            fn ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd: *mut c_void,
+                revision: u32,
+                sec_info: u32,
+                str_sd: *mut *mut u16,
+                str_sd_len: *mut u32,
+            ) -> i32;
+        }
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn LocalFree(mem: *mut c_void) -> *mut c_void;
+        }
+
+        let expected_sddl = build_owner_only_pipe_sddl().expect("current user SID SDDL");
+        assert!(expected_sddl.starts_with("D:P(A;;GA;;;S-1-5-"));
+
+        let pipe_name = format!(r"\\.\pipe\cuprum-acl-test-{}", Uuid::new_v4());
+        let pipe1 = create_owner_only_named_pipe(&pipe_name, true).expect("owner-only named pipe");
+
+        let err2 = create_owner_only_named_pipe(&pipe_name, true)
+            .expect_err("second first_pipe_instance must fail while pipe is live");
+        assert!(matches!(err2, IpcError::Io(_)));
+
+        let mut sd_ptr: *mut c_void = std::ptr::null_mut();
+        let rc = unsafe {
+            GetSecurityInfo(
+                pipe1.as_raw_handle(),
+                6, // SE_KERNEL_OBJECT
+                4, // DACL_SECURITY_INFORMATION
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                &mut sd_ptr,
+            )
+        };
+        assert_eq!(rc, 0, "GetSecurityInfo must succeed on named pipe handle");
+        assert!(!sd_ptr.is_null());
+
+        let mut sddl_ptr: *mut u16 = std::ptr::null_mut();
+        let ok = unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                sd_ptr,
+                1, // SDDL_REVISION_1
+                4, // DACL_SECURITY_INFORMATION
+                &mut sddl_ptr,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_ne!(ok, 0);
+        let actual_sddl = unsafe {
+            let mut len = 0usize;
+            while *sddl_ptr.add(len) != 0 {
+                len += 1;
+            }
+            let s = String::from_utf16_lossy(std::slice::from_raw_parts(sddl_ptr, len));
+            LocalFree(sddl_ptr.cast::<c_void>());
+            LocalFree(sd_ptr);
+            s
+        };
+        let expected_fa_sddl = expected_sddl.replace(";GA;", ";FA;");
+        assert!(
+            actual_sddl == expected_sddl || actual_sddl == expected_fa_sddl,
+            "unexpected named-pipe DACL: {actual_sddl} (expected {expected_sddl} or {expected_fa_sddl})"
+        );
     }
 }

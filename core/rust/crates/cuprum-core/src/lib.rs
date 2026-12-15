@@ -402,6 +402,7 @@ pub struct CuprumEngine {
     pub active_pids: HashMap<Uuid, u32>,
     shared_active_pids: std::sync::Arc<std::sync::Mutex<HashMap<Uuid, u32>>>,
     shared_active_containers: std::sync::Arc<std::sync::Mutex<HashMap<Uuid, String>>>,
+    shared_cancelled_jobs: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<Uuid>>>,
     pending_decisions: HashMap<Uuid, (String, RoutingDecision)>,
     provenance_records: HashMap<Uuid, ExecutionProvenance>,
     colab_caps: ColabCapabilities,
@@ -573,6 +574,9 @@ impl CuprumEngine {
             active_pids: HashMap::new(),
             shared_active_pids: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
             shared_active_containers: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+            shared_cancelled_jobs: std::sync::Arc::new(std::sync::Mutex::new(
+                std::collections::HashSet::new(),
+            )),
             pending_decisions: HashMap::new(),
             provenance_records: HashMap::new(),
             colab_caps: ColabCapabilities::default(),
@@ -1707,6 +1711,16 @@ impl CuprumEngine {
         std::sync::Arc::clone(&self.shared_active_pids)
     }
 
+    pub fn cancelled_jobs_handle(
+        &self,
+    ) -> std::sync::Arc<std::sync::Mutex<std::collections::HashSet<Uuid>>> {
+        std::sync::Arc::clone(&self.shared_cancelled_jobs)
+    }
+
+    pub fn list_jobs(&self) -> Vec<ScheduledJob> {
+        self.scheduler.list_jobs()
+    }
+
     pub fn prepare_local_podman_job(
         &mut self,
         job_id: Uuid,
@@ -1978,7 +1992,41 @@ impl CuprumEngine {
         }
     }
 
+    pub fn cancel_job_nonblocking_prepare(
+        &mut self,
+        job_id: Uuid,
+    ) -> Result<(ScheduledJob, Option<u32>, Option<String>), CoreError> {
+        if let Ok(mut cancelled) = self.shared_cancelled_jobs.lock() {
+            cancelled.insert(job_id);
+        }
+        let pid = self.active_pids.remove(&job_id).or_else(|| {
+            self.shared_active_pids
+                .lock()
+                .ok()
+                .and_then(|mut guard| guard.remove(&job_id))
+        });
+        let container_name = self
+            .shared_active_containers
+            .lock()
+            .ok()
+            .and_then(|mut guard| guard.remove(&job_id));
+        let job = self.scheduler.cancel_job(job_id)?.clone();
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "warn",
+            "scheduler-engine",
+            "job_cancelled",
+            &format!("Cancelled job `{job_id}`"),
+            &serde_json::json!({ "job_id": job_id.to_string() }),
+        );
+        Ok((job, pid, container_name))
+    }
+
     pub fn cancel_job(&mut self, job_id: Uuid) -> Result<ScheduledJob, CoreError> {
+        if let Ok(mut cancelled) = self.shared_cancelled_jobs.lock() {
+            cancelled.insert(job_id);
+        }
         if let Some(pid) = self.active_pids.remove(&job_id) {
             let _ = ContainerManager::terminate_pid(pid);
         }
