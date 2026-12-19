@@ -13,7 +13,7 @@ RUN case "${TARGETARCH}" in \
     curl bzip2 xvfb xauth libgl1 libopengl0 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libxtst6 libxrender1 libxi6 tar gzip ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 -o /usr/local/bin/micromamba \
-    && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  /usr/local/bin/micromamba" | sha256sum -c - \
+    && echo "443d1d661dae658b6759b11202ab3f914678e4a0fff571d27c0d574182d1b520  /usr/local/bin/micromamba" | sha256sum -c - \
     && chmod +x /usr/local/bin/micromamba \
     && micromamba create -y -n flatcam -c conda-forge \
        python=3.11 numpy=1.26 shapely=1.8 pyqt matplotlib rtree scipy svg.path vispy lxml simplejson reportlab rasterio ezdxf qrcode svglib gdal pyopengl dill kiwisolver cycler python-dateutil freetype-py fonttools pyserial ortools-python \
