@@ -1,4 +1,4 @@
-# Cuprum
+# CUPRUM
 
 <div align="center">
 
