@@ -86,10 +86,29 @@ if ($exportHome) { $cmdLines.Add($exportHome) }
 foreach ($l in $argInitLines) { $cmdLines.Add($l) }
 $cmdLines.Add('STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cuprum"')
 $cmdLines.Add('mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"')
-$cmdLines.Add('if [ ! -S /run/cuprum/cuprum.sock ] && command -v cuprumd >/dev/null 2>&1; then')
-$cmdLines.Add('  nohup cuprumd >"$STATE_DIR/cuprumd.log" 2>&1 &')
-$cmdLines.Add('  for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/cuprum/cuprum.sock ] && break; sleep 0.25; done')
-$cmdLines.Add('fi')
+$skipDaemonPrestart = $false
+foreach ($arg in $CuprumArgs) {
+    if ($arg -cin @("--activate", "shutdown", "status", "doctor", "--version", "-V", "version", "--help", "-h", "register", "uninstall")) {
+        $skipDaemonPrestart = $true
+        break
+    }
+}
+if (-not $skipDaemonPrestart) {
+    $cmdLines.Add('SOCK_PATH="${CUPRUM_SOCKET_PATH:-}"')
+    $cmdLines.Add('if [ -z "$SOCK_PATH" ]; then')
+    $cmdLines.Add('  if [ -S /run/cuprum/cuprum.sock ] || [ -w /run/cuprum ] || { [ ! -e /run/cuprum ] && [ -w /run ]; }; then')
+    $cmdLines.Add('    SOCK_PATH=/run/cuprum/cuprum.sock')
+    $cmdLines.Add('  elif [ -n "${XDG_RUNTIME_DIR:-}" ]; then')
+    $cmdLines.Add('    SOCK_PATH="${XDG_RUNTIME_DIR}/cuprum/cuprum.sock"')
+    $cmdLines.Add('  else')
+    $cmdLines.Add('    SOCK_PATH="${STATE_DIR}/cuprum.sock"')
+    $cmdLines.Add('  fi')
+    $cmdLines.Add('fi')
+    $cmdLines.Add('if [ ! -S "$SOCK_PATH" ] && command -v cuprumd >/dev/null 2>&1; then')
+    $cmdLines.Add('  nohup cuprumd >"$STATE_DIR/cuprumd.log" 2>&1 &')
+    $cmdLines.Add('  for _i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$SOCK_PATH" ] && break; sleep 0.25; done')
+    $cmdLines.Add('fi')
+}
 $cmdLines.Add('if command -v cuprum >/dev/null 2>&1; then')
 $cmdLines.Add('  exec cuprum "$@"')
 $cmdLines.Add('elif [ -n "${CUPRUM_WORKSPACE_ROOT:-}" ] && [ -x "${CUPRUM_WORKSPACE_ROOT}/bin/cuprum" ]; then')

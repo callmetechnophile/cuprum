@@ -1,5 +1,7 @@
 //! Authoritative Cuprum Rust CLI library driving `cuprumd` over UDS (Debian) or Named Pipe (Windows).
 
+pub mod activation;
+
 use ipc_server::{IpcRequest, IpcResponse, PROTOCOL_VERSION};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, IsTerminal, Write};
@@ -38,10 +40,7 @@ impl ClientEndpoint {
         }
         #[cfg(unix)]
         {
-            let path = std::env::var("CUPRUM_SOCKET_PATH")
-                .map(PathBuf::from)
-                .unwrap_or_else(|_| PathBuf::from(ipc_server::DEFAULT_SOCKET_PATH));
-            Self::UnixSocket(path)
+            Self::UnixSocket(ipc_server::resolve_default_socket_path())
         }
         #[cfg(windows)]
         {
@@ -51,7 +50,41 @@ impl ClientEndpoint {
         }
     }
 
+    pub fn endpoint_string(&self) -> String {
+        match self {
+            Self::UnixSocket(path) => path.display().to_string(),
+            Self::WindowsNamedPipe(pipe) => pipe.clone(),
+        }
+    }
+
+    fn default_wait_ms(&self) -> u64 {
+        std::env::var("CUPRUM_IPC_WAIT_MS")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .unwrap_or_else(|| {
+                let is_default = match self {
+                    Self::UnixSocket(p) => p == ipc_server::resolve_default_socket_path().as_path(),
+                    Self::WindowsNamedPipe(n) => n == ipc_server::DEFAULT_WINDOWS_PIPE,
+                };
+                if is_default {
+                    2500
+                } else {
+                    0
+                }
+            })
+    }
+
     pub async fn call(&self, operation: &str, payload: Value) -> Result<Value, CliError> {
+        self.call_with_wait(operation, payload, self.default_wait_ms())
+            .await
+    }
+
+    pub async fn call_with_wait(
+        &self,
+        operation: &str,
+        payload: Value,
+        wait_ms: u64,
+    ) -> Result<Value, CliError> {
         let req = IpcRequest {
             protocol_version: PROTOCOL_VERSION.to_string(),
             request_id: Uuid::new_v4().to_string(),
@@ -60,23 +93,6 @@ impl ClientEndpoint {
             stream: false,
         };
         let encoded = serde_json::to_string(&req)? + "\n";
-
-        let wait_ms = std::env::var("CUPRUM_IPC_WAIT_MS")
-            .ok()
-            .and_then(|s| s.parse::<u64>().ok())
-            .unwrap_or_else(|| {
-                let is_default = match self {
-                    Self::UnixSocket(p) => {
-                        p == std::path::Path::new(ipc_server::DEFAULT_SOCKET_PATH)
-                    }
-                    Self::WindowsNamedPipe(n) => n == ipc_server::DEFAULT_WINDOWS_PIPE,
-                };
-                if is_default {
-                    2500
-                } else {
-                    0
-                }
-            });
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(wait_ms);
 
         let raw_line = match self {
@@ -416,11 +432,14 @@ pub fn prompt_batch_update_confirmation<R: BufRead, W: Write>(
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
+  cuprum [--socket <path> | --pipe <name>] --activate [--no-graphics] [--json]
   cuprum [--socket <path> | --pipe <name>] <command> [args...]
 
 Commands:
   cuprum                          Show workstation status & pending notifications
-  version                         Show Cuprum application version & update policy
+  --activate [--no-graphics] [--json]
+                                  Initialize & start the Cuprum platform + daemon
+  --version | -V | version        Show Cuprum application version & update policy
   status                          Show workspace, daemon, container & update status
   architecture                    Run multi-layer hardware/execution/container architecture report
   platform                        Inspect Linux distribution, libc, init, PM, kernel & support tier
@@ -487,6 +506,18 @@ pub async fn run_cli(
             _ => break,
         }
     }
+    if let Some(opts) =
+        activation::parse_activate_options(raw_args).map_err(|e| CliError::Usage(e.to_string()))?
+    {
+        let rep = activation::activate_cuprum(&opts)
+            .await
+            .map_err(|e| CliError::Rpc {
+                code: "ACTIVATION_FAILED".to_string(),
+                message: e.to_string(),
+            })?;
+        return Ok(serde_json::to_value(rep)?);
+    }
+
     let endpoint =
         explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt, pipe_opt));
     let rest = &raw_args[i..];
@@ -522,19 +553,71 @@ pub async fn run_cli(
             }
         }
         "health" => endpoint.call("health_check", json!({})).await,
-        "version" => match endpoint.call("app_version", json!({})).await {
-            Ok(v) => Ok(v),
-            Err(CliError::IpcConnection(_)) => Ok(json!({
-                "application": "cuprum",
-                "version": env!("CARGO_PKG_VERSION"),
-                "daemon_connected": false,
-                "application_update_policy": "notify_only",
-                "tool_update_policy": "user_authorized",
-                "release_repository": "https://github.com/callmetechnophile/cuprum",
-            })),
-            Err(e) => Err(e),
-        },
-        "status" => endpoint.call("app_status", json!({})).await,
+        "version" | "--version" | "-V" => {
+            let probe_wait = if std::env::var_os("CUPRUM_IPC_WAIT_MS").is_some() {
+                endpoint.default_wait_ms()
+            } else {
+                250
+            };
+            match endpoint.call_with_wait("app_version", json!({}), probe_wait).await {
+                Ok(mut v) => {
+                    if let Some(obj) = v.as_object_mut() {
+                        obj.insert("daemon_connected".to_string(), json!(true));
+                    }
+                    Ok(v)
+                }
+                Err(CliError::IpcConnection(_)) => Ok(json!({
+                    "application": "cuprum",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "daemon_connected": false,
+                    "application_update_policy": "notify_only",
+                    "tool_update_policy": "user_authorized",
+                    "release_repository": "https://github.com/callmetechnophile/cuprum",
+                })),
+                Err(e) => Err(e),
+            }
+        }
+        "status" => {
+            let probe_wait = if std::env::var_os("CUPRUM_IPC_WAIT_MS").is_some() {
+                endpoint.default_wait_ms()
+            } else {
+                250
+            };
+            match endpoint.call_with_wait("app_status", json!({}), probe_wait).await {
+                Ok(mut v) => {
+                    if let Some(obj) = v.as_object_mut() {
+                        obj.insert("daemon_connected".to_string(), json!(true));
+                        obj.insert("daemon_state".to_string(), json!("running"));
+                        obj.insert("endpoint".to_string(), json!(endpoint.endpoint_string()));
+                    }
+                    Ok(v)
+                }
+                Err(CliError::IpcConnection(reason)) => {
+                    let host = environment_engine::discover_host_diagnostics(None);
+                    let ws = environment_engine::discover_workspace_info(None, None, true)
+                        .map(|w| serde_json::to_value(w).unwrap_or_default())
+                        .unwrap_or_else(|e| {
+                            json!({ "found": false, "valid": false, "error": e.to_string() })
+                        });
+                    Ok(json!({
+                        "daemon_connected": false,
+                        "daemon_state": "stopped",
+                        "endpoint": endpoint.endpoint_string(),
+                        "application": {
+                            "application": "cuprum",
+                            "version": env!("CARGO_PKG_VERSION"),
+                            "daemon_connected": false,
+                        },
+                        "workspace": ws,
+                        "podman_available": host.podman_available,
+                        "buildah_available": host.buildah_available,
+                        "connection_detail": reason,
+                        "message": "Cuprum daemon is stopped. Run `cuprum --activate` to start.",
+                    }))
+                }
+                Err(e) => Err(e),
+            }
+        }
         "uninstall" => {
             let status = endpoint.call("app_status", json!({})).await.ok();
             let ws_root = status

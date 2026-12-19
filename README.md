@@ -2,6 +2,8 @@
 
 <div align="center">
 
+<img src="icon.png" alt="Cuprum platform icon" width="96">
+
 ### One engineering workstation. A reproducible toolchain.
 
 **A local-first, Linux-native control plane for engineering software, isolated tool environments, and compute workflows.**
@@ -230,6 +232,14 @@ Cuprum is licensed under the [MIT License](LICENSE). Third-party tools, SDKs, ba
 </div>
 
 
-## CLI branding
+## Platform activation and CLI branding
 
-Run `cuprum --activate` to display the embedded Cuprum logo and wordmark in terminals that support the Kitty Graphics Protocol. The CLI embeds `icon.png`, so no external image file or network access is required at runtime. Other terminals receive a text fallback. This command displays the CLI identity and readiness; it does not start the daemon, install tools, or provision containers.
+Run `cuprum --activate` inside Debian 13 (or through `launcher/cuprum.ps1 --activate` on Windows + WSL2) to validate the Debian host and workspace, acquire the cross-process activation lock, verify or start `cuprumd`, wait for IPC health and rootless Podman/Buildah/Skopeo readiness, and display the startup status panel alongside the embedded Cuprum logo (`icon.png` over Kitty Graphics Protocol when supported, or an ANSI/Unicode fallback in standard terminals).
+
+Common lifecycle commands:
+
+- `cuprum --activate [--no-graphics] [--json]` — Idempotently initialize, verify, and activate the platform
+- `cuprum status` — Report live daemon, workspace, container runtime, and update status (or stopped state when offline)
+- `cuprum doctor` — Run workstation, rootless Podman, Python venv, and host platform diagnostics
+- `cuprum --version` (`-V` / `version`) — Display installed version and update policy
+- `cuprum shutdown [--no-backup]` — Perform controlled daemon shutdown, flush SQLite session state, and unlink the Unix socket
