@@ -1,6 +1,7 @@
 //! Authoritative Cuprum Rust CLI library driving `cuprumd` over UDS (Debian) or Named Pipe (Windows).
 
 pub mod activation;
+pub mod terminal;
 
 use ipc_server::{IpcRequest, IpcResponse, PROTOCOL_VERSION};
 use serde_json::{json, Value};
@@ -635,7 +636,15 @@ pub async fn run_cli(
             }))
         }
         "doctor" => match endpoint.call("doctor", json!({})).await {
-            Ok(v) => Ok(v),
+            Ok(mut v) => {
+                if let Some(obj) = v.as_object_mut() {
+                    obj.insert(
+                        "terminal".to_string(),
+                        crate::terminal::inspect_terminal_summary(),
+                    );
+                }
+                Ok(v)
+            }
             Err(CliError::IpcConnection(_)) => {
                 // Offline fallback strictly inside Rust when daemon isn't started yet
                 let host = environment_engine::discover_host_diagnostics(None);
@@ -669,7 +678,13 @@ pub async fn run_cli(
                         "detail": format!("podman={} buildah={} skopeo={}", host.podman_available, host.buildah_available, host.skopeo_available),
                     }),
                 ];
-                Ok(json!({ "workspace": ws, "host": host, "checks": checks, "daemon_connected": false }))
+                Ok(json!({
+                    "workspace": ws,
+                    "host": host,
+                    "checks": checks,
+                    "terminal": crate::terminal::inspect_terminal_summary(),
+                    "daemon_connected": false,
+                }))
             }
             Err(e) => Err(e),
         },

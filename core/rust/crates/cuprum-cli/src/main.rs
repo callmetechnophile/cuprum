@@ -1,6 +1,8 @@
 //! Authoritative Cuprum CLI binary entrypoint.
 
-use cuprum_cli::activation::{activate_cuprum, parse_activate_options, render_activation_output};
+use cuprum_cli::activation::{
+    activate_cuprum_with_terminal, parse_activate_options, render_activation_output_with_detection,
+};
 use std::io::{ErrorKind, IsTerminal, Write};
 
 fn write_stdout_line(line: &str) {
@@ -18,9 +20,9 @@ async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     match parse_activate_options(&args) {
-        Ok(Some(opts)) => match activate_cuprum(&opts).await {
-            Ok(report) => {
-                render_activation_output(&report, &opts);
+        Ok(Some(opts)) => match activate_cuprum_with_terminal(&opts).await {
+            Ok((report, detection)) => {
+                render_activation_output_with_detection(&report, &opts, &detection);
                 return;
             }
             Err(err) => {

@@ -680,6 +680,31 @@ pub fn discover_workspace_info(
                     }
                 }
             }
+            if found.is_none() {
+                let cfg_file = std::env::var_os("XDG_CONFIG_HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        std::env::var_os("HOME")
+                            .filter(|v| !v.is_empty())
+                            .map(|h| PathBuf::from(h).join(".config"))
+                    })
+                    .map(|c| c.join("cuprum").join("workspace_root"));
+                if let Some(ptr) = cfg_file {
+                    if let Ok(raw) = std::fs::read_to_string(ptr) {
+                        let wp = PathBuf::from(raw.trim());
+                        if !raw.trim().is_empty()
+                            && wp
+                                .join("registry")
+                                .join("data")
+                                .join("electronics-tools.json")
+                                .exists()
+                        {
+                            found = Some(wp);
+                        }
+                    }
+                }
+            }
             match found {
                 Some(p) => {
                     let src = if p.join(".git").exists() {

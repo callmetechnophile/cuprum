@@ -775,3 +775,132 @@ def test_windows_launcher_forwards_flags_quotes_unicode_and_metacharacters(tmp_p
     assert len(lines) == 2
     assert lines[0] == '"it\'s \\"quoted\\" $HOME"'
     assert lines[1] == "/mnt/d/Projects/My Sim (v1)"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell uninstall/reinstall checks require Linux/bash")
+def test_linux_uninstall_cleans_runtime_and_shell_integration_before_clean_reinstall(tmp_path: Path) -> None:
+    rel_dir = tmp_path / "rel"
+    rel_dir.mkdir()
+    ws = tmp_path / "ws"
+    bin_dir = tmp_path / "bin"
+    sysd_dir = tmp_path / "systemd"
+    state_dir = tmp_path / "state"
+    profile_script = tmp_path / "profile.d" / "cuprum.sh"
+    home_dir = tmp_path / "home"
+    fake_bin = tmp_path / "fake_bins"
+    for d in (bin_dir, sysd_dir, state_dir, profile_script.parent, home_dir, fake_bin):
+        d.mkdir(parents=True)
+
+    (fake_bin / "cuprum").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_bin / "cuprumd").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_bin / "cuprum").chmod(0o755)
+    (fake_bin / "cuprumd").chmod(0o755)
+
+    priv_key = tmp_path / "key.pem"
+    pub_cert = tmp_path / "cert.pem"
+    subprocess.run(
+        [
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-keyout", str(priv_key), "-out", str(pub_cert),
+            "-days", "1", "-subj", "/CN=Cuprum-Uninstall-Test",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [
+            "bash", str(DIST_DIR / "common" / "package-release.sh"),
+            "--version", "0.1.0",
+            "--amd64-bin-dir", str(fake_bin),
+            "--out-dir", str(rel_dir),
+            "--signing-key", str(priv_key),
+            "--cert", str(pub_cert),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    os_rel = tmp_path / "os-release"
+    os_rel.write_text('ID=debian\nVERSION_ID="13"\nPRETTY_NAME="Debian GNU/Linux 13 (trixie)"\n', encoding="utf-8")
+    env = {
+        **os.environ,
+        "HOME": str(home_dir),
+        "CUPRUM_OS_RELEASE_PATH": str(os_rel),
+        "CUPRUM_IGNORE_DISK_MIN": "1",
+        "CUPRUM_STATE_HOME": str(state_dir),
+        "CUPRUM_PROFILE_SCRIPT": str(profile_script),
+    }
+
+    inst1 = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "install.sh"),
+            "--workspace", str(ws),
+            "--release-dir", str(rel_dir),
+            "--cert", str(pub_cert),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-packages", "--skip-systemd", "--skip-doctor", "--non-interactive",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert inst1.returncode == 0, inst1.stderr
+
+    # Seed user project, shell profile, symlink, and runtime files
+    (ws / "projects" / "sim.cir").write_text("* spice\n", encoding="utf-8")
+    (ws / "backups" / "b1.tar.gz").write_text("bak", encoding="utf-8")
+    profile_script.write_text("export CUPRUM_HOME=test\n", encoding="utf-8")
+    (bin_dir / "cuprum-link").symlink_to(ws / "bin" / "cuprum")
+    (state_dir / "cuprum.sock").write_text("", encoding="utf-8")
+    (state_dir / "cuprum.sock.pid").write_text("99999", encoding="utf-8")
+    (state_dir / "activation.lock").write_text("", encoding="utf-8")
+
+    uninst = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "uninstall.sh"),
+            "--workspace", str(ws),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-systemd",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert uninst.returncode == 0, uninst.stderr
+    assert not (bin_dir / "cuprum").exists()
+    assert not (bin_dir / "cuprumd").exists()
+    assert not (bin_dir / "cuprum-link").exists()
+    assert not profile_script.exists()
+    assert not (state_dir / "cuprum.sock").exists()
+    assert not (state_dir / "cuprum.sock.pid").exists()
+    assert not (state_dir / "activation.lock").exists()
+    assert not (ws / "adapters").exists()
+    assert not (ws / "interfaces").exists()
+    assert not (ws / "environments").exists()
+    assert not (ws / "config").exists()
+    assert (ws / "projects" / "sim.cir").exists()
+    assert (ws / "backups" / "b1.tar.gz").exists()
+
+    inst2 = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "install.sh"),
+            "--workspace", str(ws),
+            "--release-dir", str(rel_dir),
+            "--cert", str(pub_cert),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-packages", "--skip-systemd", "--skip-doctor", "--non-interactive",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert inst2.returncode == 0, inst2.stderr
+    assert (bin_dir / "cuprum").exists()
+    assert (ws / "config" / "installation.yaml").exists()
+    assert (ws / "projects" / "sim.cir").exists()
