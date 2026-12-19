@@ -330,16 +330,6 @@ fn wait_for_process_group_quiesce(pgid: u32, max_wait: Duration) {
     }
 }
 
-/// Immediately terminates `pid` and its child process tree on Windows.
-#[cfg(windows)]
-pub fn terminate_process_tree(pid: u32) {
-    let _ = Command::new("taskkill")
-        .args(["/PID", &pid.to_string(), "/T", "/F"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
 type LineCallback = Arc<dyn Fn(&str, bool) + Send + Sync>;
 
 const MAX_STREAM_LINE_BYTES: usize = 8192;
@@ -1744,42 +1734,9 @@ impl ContainerManager {
         if pid == 0 {
             return false;
         }
-        #[cfg(unix)]
-        {
-            Self::is_pid_alive_non_zombie(pid)
-        }
-        #[cfg(windows)]
-        {
-            use std::ffi::c_void;
-
-            const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-            const SYNCHRONIZE: u32 = 0x0010_0000;
-            const STILL_ACTIVE: u32 = 259;
-
-            #[link(name = "kernel32")]
-            extern "system" {
-                fn OpenProcess(access: u32, inherit_handle: i32, pid: u32) -> *mut c_void;
-                fn GetExitCodeProcess(process: *mut c_void, exit_code: *mut u32) -> i32;
-                fn CloseHandle(handle: *mut c_void) -> i32;
-            }
-
-            // `tasklist` is localization- and permission-sensitive in restricted
-            // sessions. The process-handle API is local and authoritative.
-            unsafe {
-                let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid);
-                if handle.is_null() {
-                    return false;
-                }
-                let mut exit_code = 0;
-                let running =
-                    GetExitCodeProcess(handle, &mut exit_code) != 0 && exit_code == STILL_ACTIVE;
-                CloseHandle(handle);
-                running
-            }
-        }
+        Self::is_pid_alive_non_zombie(pid)
     }
 
-    #[cfg(unix)]
     fn is_process_group_alive(pid: u32) -> bool {
         if pid == 0 || pid > i32::MAX as u32 {
             return false;
@@ -1793,53 +1750,26 @@ impl ContainerManager {
         Self::terminate_pid_with_grace(pid, Duration::from_millis(500))
     }
 
-    /// Terminates a process group/tree gracefully (`SIGTERM` on Unix) and escalates to `SIGKILL`
-    /// if still alive after `grace`. Uses `taskkill /PID ... /T /F` on Windows.
+    /// Terminates a process group gracefully (`SIGTERM` on Unix) and escalates to `SIGKILL`
+    /// if still alive after `grace`.
     pub fn terminate_pid_with_grace(pid: u32, grace: Duration) -> Result<(), ContainerError> {
-        #[cfg(unix)]
-        {
-            let signalled = send_unix_signal(pid, libc::SIGTERM);
-            if !signalled && !Self::is_pid_alive_non_zombie(pid) {
+        let signalled = send_unix_signal(pid, libc::SIGTERM);
+        if !signalled && !Self::is_pid_alive_non_zombie(pid) {
+            return Ok(());
+        }
+        let start = Instant::now();
+        while start.elapsed() < grace {
+            // The direct child may exit before grandchildren. Keep waiting while the
+            // process group exists; checking only the leader would orphan descendants.
+            if !Self::is_process_group_alive(pid) {
                 return Ok(());
             }
-            let start = Instant::now();
-            while start.elapsed() < grace {
-                // The direct child may exit before grandchildren. Keep waiting while the
-                // process group exists; checking only the leader would orphan descendants.
-                if !Self::is_process_group_alive(pid) {
-                    return Ok(());
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            if Self::is_process_group_alive(pid) {
-                terminate_process_tree(pid);
-            }
-            Ok(())
+            std::thread::sleep(Duration::from_millis(25));
         }
-        #[cfg(windows)]
-        {
-            let _ = grace;
-            let args = vec![
-                "/PID".to_string(),
-                pid.to_string(),
-                "/T".to_string(),
-                "/F".to_string(),
-            ];
-            let res = execute_command_with_timeout(
-                "taskkill",
-                &args,
-                None,
-                &[],
-                Duration::from_secs(10),
-            )?;
-            if res.exit_code != 0 {
-                return Err(ContainerError::RuntimeFailure(
-                    "taskkill".to_string(),
-                    res.stderr,
-                ));
-            }
-            Ok(())
+        if Self::is_process_group_alive(pid) {
+            terminate_process_tree(pid);
         }
+        Ok(())
     }
 
     /// Verifies a tool command inside a built rootless container with network disabled and capabilities dropped,
@@ -2049,27 +1979,11 @@ mod tests {
 
     #[test]
     fn executes_real_subprocess_captures_pid_and_enforces_timeout() {
-        let (bin, ok_args, sleep_args) = if cfg!(windows) {
-            (
-                "powershell",
-                vec![
-                    "-NoProfile".to_string(),
-                    "-Command".to_string(),
-                    "Write-Output cuprum_ok".to_string(),
-                ],
-                vec![
-                    "-NoProfile".to_string(),
-                    "-Command".to_string(),
-                    "Start-Sleep -Seconds 3".to_string(),
-                ],
-            )
-        } else {
-            (
-                "sh",
-                vec!["-c".to_string(), "echo cuprum_ok".to_string()],
-                vec!["-c".to_string(), "sleep 3".to_string()],
-            )
-        };
+        let (bin, ok_args, sleep_args) = (
+            "sh",
+            vec!["-c".to_string(), "echo cuprum_ok".to_string()],
+            vec!["-c".to_string(), "sleep 3".to_string()],
+        );
 
         let ok_res =
             execute_command_with_timeout(bin, &ok_args, None, &[], Duration::from_secs(5)).unwrap();
@@ -2135,24 +2049,13 @@ mod tests {
 
     #[test]
     fn streams_large_stdout_without_pipe_deadlock() {
-        let (bin, args) = if cfg!(windows) {
-            (
-                "powershell",
-                vec![
-                    "-NoProfile".to_string(),
-                    "-Command".to_string(),
-                    "Write-Output ('A' * 131072)".to_string(),
-                ],
-            )
-        } else {
-            (
-                "sh",
-                vec![
-                    "-c".to_string(),
-                    "head -c 131072 /dev/zero | tr '\\0' 'A'".to_string(),
-                ],
-            )
-        };
+        let (bin, args) = (
+            "sh",
+            vec![
+                "-c".to_string(),
+                "head -c 131072 /dev/zero | tr '\\0' 'A'".to_string(),
+            ],
+        );
         let mut seen_pid = 0;
         let res = execute_command_with_timeout_hook(
             bin,
@@ -2205,25 +2108,13 @@ mod tests {
 
     #[test]
     fn streams_lines_incrementally_while_process_runs() {
-        let (bin, args) = if cfg!(windows) {
-            (
-                "powershell",
-                vec![
-                    "-NoProfile".to_string(),
-                    "-Command".to_string(),
-                    "Write-Output 'line-1'; Start-Sleep -Milliseconds 120; Write-Output 'line-2'"
-                        .to_string(),
-                ],
-            )
-        } else {
-            (
-                "sh",
-                vec![
-                    "-c".to_string(),
-                    "printf 'line-1\\n'; sleep 0.12; printf 'line-2\\n'".to_string(),
-                ],
-            )
-        };
+        let (bin, args) = (
+            "sh",
+            vec![
+                "-c".to_string(),
+                "printf 'line-1\\n'; sleep 0.12; printf 'line-2\\n'".to_string(),
+            ],
+        );
         let (tx, rx) = std::sync::mpsc::channel::<(Instant, String)>();
         let res = execute_command_with_timeout_streaming(
             bin,
@@ -2364,14 +2255,8 @@ mod tests {
         );
 
         // 2. Live child PID holding lock causes deterministic timeout rejection
-        #[cfg(unix)]
         let mut child = Command::new("sleep")
             .arg("5")
-            .spawn()
-            .expect("spawn live sleep helper");
-        #[cfg(windows)]
-        let mut child = Command::new("powershell")
-            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 5"])
             .spawn()
             .expect("spawn live sleep helper");
 

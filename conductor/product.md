@@ -1,6 +1,6 @@
 # Product Context: Cuprum
 
-**Cuprum** is a modular electronics engineering workstation and compute orchestration platform for native Linux and Windows 11 + WSL2 (Tier 1 Debian 13 and Tier 2 capability-compatible Linux distributions).
+**Cuprum** is a modular electronics engineering workstation and compute orchestration platform **built exclusively for Linux systems** (Tier 1 Debian 13 and Tier 2 capability-compatible Linux distributions). Windows or macOS hardware never runs native Cuprum builds — non-Linux devices serve solely as hosts or clients for Linux environments (for example, Windows 11 hosting Debian/Linux via WSL2).
 
 ## Vision & Goals
 

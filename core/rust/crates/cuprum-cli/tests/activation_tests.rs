@@ -48,11 +48,7 @@ fn cuprum_bin() -> PathBuf {
 }
 
 fn cuprumd_bin() -> PathBuf {
-    let exe = if cfg!(windows) {
-        "cuprumd.exe"
-    } else {
-        "cuprumd"
-    };
+    let exe = "cuprumd";
     let cli = cuprum_bin();
     let dir = cli.parent().expect("cli binary directory");
     let candidate = dir.join(exe);
@@ -107,17 +103,8 @@ impl TestHarness {
         let state_dir = dir.join("state");
         std::fs::create_dir_all(&state_dir).unwrap();
         let sqlite_path = dir.join("registry.sqlite");
-        let (endpoint_flag, endpoint_val) = if cfg!(unix) {
-            (
-                "--socket".to_string(),
-                dir.join("cuprum.sock").display().to_string(),
-            )
-        } else {
-            (
-                "--pipe".to_string(),
-                format!(r"\\.\pipe\cuprum-act-{name}-{id}"),
-            )
-        };
+        let endpoint_flag = "--socket".to_string();
+        let endpoint_val = dir.join("cuprum.sock").display().to_string();
         Self {
             dir,
             endpoint_flag,
@@ -145,11 +132,7 @@ impl TestHarness {
         if cfg!(unix) && !rootless_podman_healthy_on_host() {
             cmd.env("CUPRUM_ACTIVATE_TEST_ALLOW_DEGRADED_PODMAN", "1");
         }
-        if self.endpoint_flag == "--socket" {
-            cmd.env("CUPRUM_SOCKET_PATH", &self.endpoint_val);
-        } else {
-            cmd.env("CUPRUM_WINDOWS_PIPE", &self.endpoint_val);
-        }
+        cmd.env("CUPRUM_SOCKET_PATH", &self.endpoint_val);
         cmd
     }
 
@@ -273,15 +256,7 @@ fn t04_activation_rejects_missing_or_invalid_workspace_configuration() {
     assert!(!out2.status.success(), "incomplete workspace dir must fail");
 }
 
-#[cfg(windows)]
-fn write_script(dir: &Path, stem: &str, win_body: &str, _unix_body: &str) -> PathBuf {
-    let p = dir.join(format!("{stem}.cmd"));
-    std::fs::write(&p, win_body).unwrap();
-    p
-}
-
-#[cfg(unix)]
-fn write_script(dir: &Path, stem: &str, _win_body: &str, unix_body: &str) -> PathBuf {
+fn write_script(dir: &Path, stem: &str, unix_body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let p = dir.join(format!("{stem}.sh"));
     std::fs::write(&p, unix_body).unwrap();
@@ -296,7 +271,6 @@ fn t05_activation_reports_daemon_startup_failure() {
     let bad_bin = write_script(
         &h.dir,
         "fail_daemon",
-        "@echo simulated daemon boot error >&2\r\n@exit /b 42\r\n",
         "#!/bin/sh\necho 'simulated daemon boot error' >&2\nexit 42\n",
     );
 
@@ -320,12 +294,7 @@ fn t05_activation_reports_daemon_startup_failure() {
 fn t06_activation_times_out_when_ipc_socket_never_becomes_ready() {
     let h = TestHarness::new("t06");
 
-    let silent_bin = write_script(
-        &h.dir,
-        "silent_daemon",
-        "@powershell -NoProfile -Command \"Start-Sleep -Seconds 10\"\r\n",
-        "#!/bin/sh\nsleep 10\n",
-    );
+    let silent_bin = write_script(&h.dir, "silent_daemon", "#!/bin/sh\nsleep 10\n");
 
     let mut cmd = h.base_cmd();
     cmd.env("CUPRUM_DAEMON_BIN", &silent_bin)
@@ -372,16 +341,6 @@ fn t07_activation_recovers_stale_socket_and_refuses_non_socket() {
     let rep = parse_json_stdout(&out);
     assert_eq!(rep["activated"], true);
     assert_eq!(rep["stale_socket_recovered"], true);
-}
-
-#[cfg(windows)]
-#[test]
-fn t07_activation_handles_recreation_of_closed_named_pipe() {
-    let h = TestHarness::new("t07w");
-    let out = h.run(&["--activate", "--json"]);
-    assert!(out.status.success());
-    let rep = parse_json_stdout(&out);
-    assert_eq!(rep["activated"], true);
 }
 
 #[test]
@@ -468,25 +427,6 @@ fn t09_activation_fails_when_rootless_podman_unavailable() {
             || h.run(&["status"]).status.success()
                 && parse_json_stdout(&h.run(&["status"]))["daemon_connected"] == false,
         "failed activation must terminate its temporary daemon"
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn t09_activation_refuses_windows_host_without_debian_override() {
-    let h = TestHarness::new("t09w");
-    let mut cmd = h.base_cmd();
-    cmd.env_remove("CUPRUM_ACTIVATE_TEST_ALLOW_NON_DEBIAN")
-        .args([&h.endpoint_flag, &h.endpoint_val, "--activate"]);
-    let out = cmd.output().unwrap();
-    assert!(
-        !out.status.success(),
-        "native Windows activation without Debian must fail"
-    );
-    let err = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        err.contains("Debian"),
-        "expected Debian requirement diagnostic, got: {err}"
     );
 }
 

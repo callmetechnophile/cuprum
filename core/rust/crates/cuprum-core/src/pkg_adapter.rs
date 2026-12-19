@@ -304,9 +304,6 @@ fn run_pkg_cmd(
     operation: &str,
     pkgs: &[String],
 ) -> Result<PackageActionResult, PackageManagerError> {
-    if cfg!(windows) {
-        return Err(PackageManagerError::WindowsHostUnsupported);
-    }
     let env_pairs: Vec<(String, String)> = envs
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
@@ -350,9 +347,6 @@ impl PackageManagerAdapter for AptAdapter {
         "apt-get"
     }
     fn is_installed(&self, pkg: &str) -> bool {
-        if cfg!(windows) {
-            return false;
-        }
         let Ok(valid) = validate_pkg_names(&[pkg.to_string()]) else {
             return false;
         };
@@ -371,9 +365,6 @@ impl PackageManagerAdapter for AptAdapter {
         .is_ok_and(|r| r.exit_code == 0 && r.stdout.contains("install ok installed"))
     }
     fn available_version(&self, pkg: &str) -> Option<String> {
-        if cfg!(windows) {
-            return None;
-        }
         let valid = validate_pkg_names(&[pkg.to_string()]).ok()?;
         let out = execute_command_with_timeout(
             "apt-cache",
@@ -585,9 +576,6 @@ impl PackageManagerAdapter for DnfAdapter {
         self.bin_name
     }
     fn is_installed(&self, pkg: &str) -> bool {
-        if cfg!(windows) {
-            return false;
-        }
         let Ok(valid) = validate_pkg_names(&[pkg.to_string()]) else {
             return false;
         };
@@ -601,9 +589,6 @@ impl PackageManagerAdapter for DnfAdapter {
         .is_ok_and(|r| r.exit_code == 0)
     }
     fn available_version(&self, pkg: &str) -> Option<String> {
-        if cfg!(windows) {
-            return None;
-        }
         let valid = validate_pkg_names(&[pkg.to_string()]).ok()?;
         let args = if self.bin_name == "microdnf" {
             vec!["repoquery".into(), "--info".into(), valid[0].clone()]
@@ -765,7 +750,6 @@ macro_rules! simple_linux_pm_adapter {
             fn kind(&self) -> PackageManagerKind { $kind }
             fn binary_name(&self) -> &'static str { $bin }
             fn is_installed(&self, $pkg_i: &str) -> bool {
-                if cfg!(windows) { return false; }
                 let Ok(_valid) = validate_pkg_names(&[$pkg_i.to_string()]) else {
                     return false;
                 };
@@ -774,7 +758,6 @@ macro_rules! simple_linux_pm_adapter {
                     .is_ok_and(|r| r.exit_code == 0)
             }
             fn available_version(&self, $pkg_v: &str) -> Option<String> {
-                if cfg!(windows) { return None; }
                 let _valid = validate_pkg_names(&[$pkg_v.to_string()]).ok()?;
                 let args: Vec<String> = vec![$($ver_arg.to_string()),*];
                 let out = execute_command_with_timeout($ver_bin, &args, None, &[], Duration::from_secs(10)).ok()?;
@@ -925,7 +908,7 @@ pub fn select_adapters_for_platform(
             _ => None,
         };
         if let Some(a) = adapter {
-            if verify_binary_on_host && !cfg!(windows) && !find_exec(a.binary_name()) {
+            if verify_binary_on_host && !find_exec(a.binary_name()) {
                 continue;
             }
             out.push(a);
@@ -948,7 +931,7 @@ pub fn select_adapter_for_platform(
         ));
     };
 
-    if verify_binary_on_host && !cfg!(windows) && !find_exec(adapter.binary_name()) {
+    if verify_binary_on_host && !find_exec(adapter.binary_name()) {
         return Err(PackageManagerError::ExecutableMissing(
             adapter.binary_name().to_string(),
         ));
@@ -1323,20 +1306,6 @@ mod tests {
                 }
                 assert!(find_exec("apt-get"));
             }
-        }
-        #[cfg(windows)]
-        {
-            let err = run_pkg_cmd(
-                "cmd",
-                &["/C".into(), "exit 1".into()],
-                &[],
-                5,
-                PackageManagerKind::Apt,
-                "install",
-                &["curl".into()],
-            )
-            .unwrap_err();
-            assert!(matches!(err, PackageManagerError::WindowsHostUnsupported));
         }
     }
 }

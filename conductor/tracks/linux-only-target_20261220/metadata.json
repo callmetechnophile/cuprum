@@ -1,0 +1,8 @@
+{
+  "track_id": "linux-only-target_20261220",
+  "title": "Enforce Linux-Only Build & Execution Target (Strip Native Windows Rust/IPC/CI, Retain Host WSL2 Bootstrapper)",
+  "status": "completed",
+  "branch": "refactor/linux-only-target",
+  "created": "2026-12-20",
+  "updated": "2026-12-20"
+}

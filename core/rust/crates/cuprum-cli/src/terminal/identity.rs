@@ -116,47 +116,5 @@ pub fn query_stdout_size() -> Option<TerminalSize> {
         }
     }
 
-    #[cfg(windows)]
-    {
-        use std::ffi::c_void;
-        use std::os::windows::io::AsRawHandle;
-
-        #[repr(C)]
-        struct Coord {
-            x: i16,
-            y: i16,
-        }
-        #[repr(C)]
-        struct SmallRect {
-            left: i16,
-            top: i16,
-            right: i16,
-            bottom: i16,
-        }
-        #[repr(C)]
-        struct ConsoleScreenBufferInfo {
-            size: Coord,
-            cursor_position: Coord,
-            attributes: u16,
-            window: SmallRect,
-            maximum_window_size: Coord,
-        }
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn GetConsoleScreenBufferInfo(
-                h_console_output: *mut c_void,
-                lp_console_screen_buffer_info: *mut ConsoleScreenBufferInfo,
-            ) -> i32;
-        }
-        let handle = std::io::stdout().as_raw_handle();
-        let mut info: ConsoleScreenBufferInfo = unsafe { std::mem::zeroed() };
-        // SAFETY: `handle` is stdout console handle and `info` is valid out-pointer.
-        if unsafe { GetConsoleScreenBufferInfo(handle, &mut info) } != 0 {
-            let cols = (info.window.right - info.window.left + 1).max(1) as u16;
-            let rows = (info.window.bottom - info.window.top + 1).max(1) as u16;
-            return Some(TerminalSize::from_cols_rows(cols, rows));
-        }
-    }
-
     None
 }

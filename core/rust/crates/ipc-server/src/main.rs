@@ -1,4 +1,9 @@
-//! Cuprum daemon binary (`cuprumd`) serving UDS on Linux/WSL2 and Named Pipes on Windows.
+//! Cuprum daemon binary (`cuprumd`) serving Unix Domain Sockets on Linux (including WSL2).
+
+#[cfg(not(target_os = "linux"))]
+compile_error!(
+    "Cuprum builds exclusively for Linux systems (including Linux/WSL2 hosted on Windows)."
+);
 
 use cuprum_core::{CuprumEngine, WorkspaceLayoutConfig};
 use std::path::PathBuf;
@@ -12,7 +17,6 @@ fn resolve_default_workspace_root() -> PathBuf {
             return PathBuf::from(ws);
         }
     }
-    #[cfg(unix)]
     if let Ok(home) = std::env::var("HOME") {
         let marker = PathBuf::from(home).join(".config/cuprum/workspace_root");
         if let Ok(contents) = std::fs::read_to_string(marker) {
@@ -85,49 +89,26 @@ async fn main() {
     let (tx, rx) = tokio::sync::watch::channel(false);
     let tx_ipc = tx.clone();
     tokio::spawn(async move {
-        #[cfg(unix)]
-        {
-            let mut term =
-                tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
-            tokio::select! {
-                _ = tokio::signal::ctrl_c() => {}
-                _ = async {
-                    if let Some(ref mut s) = term {
-                        s.recv().await;
-                    } else {
-                        std::future::pending::<()>().await;
-                    }
-                } => {}
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = tokio::signal::ctrl_c().await;
+        let mut term =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = async {
+                if let Some(ref mut s) = term {
+                    s.recv().await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            } => {}
         }
         let _ = tx.send(true);
     });
 
-    #[cfg(unix)]
+    let sock_path = ipc_server::resolve_default_socket_path();
+    if let Err(err) =
+        ipc_server::serve_unix_socket_with_shutdown(&sock_path, engine, rx, Some(tx_ipc)).await
     {
-        let sock_path = ipc_server::resolve_default_socket_path();
-        if let Err(err) =
-            ipc_server::serve_unix_socket_with_shutdown(&sock_path, engine, rx, Some(tx_ipc)).await
-        {
-            eprintln!("cuprumd server error: {err}");
-            std::process::exit(1);
-        }
-    }
-
-    #[cfg(windows)]
-    {
-        let pipe_name = std::env::var("CUPRUM_WINDOWS_PIPE")
-            .unwrap_or_else(|_| ipc_server::DEFAULT_WINDOWS_PIPE.to_string());
-        if let Err(err) =
-            ipc_server::serve_windows_named_pipe_with_shutdown(&pipe_name, engine, rx, Some(tx_ipc))
-                .await
-        {
-            eprintln!("cuprumd named pipe server error: {err}");
-            std::process::exit(1);
-        }
+        eprintln!("cuprumd server error: {err}");
+        std::process::exit(1);
     }
 }

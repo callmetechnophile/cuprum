@@ -18,7 +18,6 @@ pub use crate::terminal::{TerminalActivationSummary, CUPRUM_ICON_PNG};
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActivationOptions {
     pub explicit_socket: Option<String>,
-    pub explicit_pipe: Option<String>,
     pub no_graphics: bool,
     pub json_output: bool,
 }
@@ -113,18 +112,9 @@ pub fn parse_activate_options(
                 opts.explicit_socket = Some(raw_args[i + 1].clone());
                 i += 2;
             }
-            "--pipe" => {
-                if i + 1 >= raw_args.len() {
-                    return Err(ActivationError::Usage(
-                        "Missing value after `--pipe`".into(),
-                    ));
-                }
-                opts.explicit_pipe = Some(raw_args[i + 1].clone());
-                i += 2;
-            }
             other => {
                 return Err(ActivationError::Usage(format!(
-                    "Unsupported argument `{other}` with `--activate` (expected `--no-graphics`, `--json`, `--socket <path>`, `--pipe <name>`)"
+                    "Unsupported argument `{other}` with `--activate` (expected `--no-graphics`, `--json`, `--socket <path>`)"
                 )));
             }
         }
@@ -236,14 +226,6 @@ fn resolve_state_dir() -> PathBuf {
             return PathBuf::from(t).join("cuprum");
         }
     }
-    if cfg!(windows) {
-        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-            let t = local_app.trim();
-            if !t.is_empty() {
-                return PathBuf::from(t).join("cuprum").join("state");
-            }
-        }
-    }
     if let Ok(home) = std::env::var("HOME") {
         let t = home.trim();
         if !t.is_empty() {
@@ -282,20 +264,10 @@ impl ActivationLockGuard {
                     sd.join("activation.lock")
                 }
             }
-            ClientEndpoint::WindowsNamedPipe(pipe) => {
-                let sd = resolve_state_dir();
-                ensure_private_dir(&sd)?;
-                let sanitized: String = pipe
-                    .chars()
-                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                    .collect();
-                sd.join(format!("activation_{sanitized}.lock"))
-            }
         };
 
         let mut opts = OpenOptions::new();
         opts.create(true).read(true).write(true);
-        #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600);
@@ -307,7 +279,6 @@ impl ActivationLockGuard {
             ))
         })?;
 
-        #[cfg(unix)]
         {
             use std::os::unix::io::AsRawFd;
             let fd = file.as_raw_fd();
@@ -328,105 +299,16 @@ impl ActivationLockGuard {
             }
         }
 
-        #[cfg(windows)]
-        {
-            use std::ffi::c_void;
-            use std::os::windows::io::AsRawHandle;
-
-            const LOCKFILE_EXCLUSIVE_LOCK: u32 = 0x0000_0002;
-            #[repr(C)]
-            struct Overlapped {
-                internal: usize,
-                internal_high: usize,
-                offset: u32,
-                offset_high: u32,
-                h_event: *mut c_void,
-            }
-            #[link(name = "kernel32")]
-            extern "system" {
-                fn LockFileEx(
-                    h_file: *mut c_void,
-                    dw_flags: u32,
-                    dw_reserved: u32,
-                    n_number_of_bytes_to_lock_low: u32,
-                    n_number_of_bytes_to_lock_high: u32,
-                    lp_overlapped: *mut Overlapped,
-                ) -> i32;
-            }
-            let mut ov = Overlapped {
-                internal: 0,
-                internal_high: 0,
-                offset: 0,
-                offset_high: 0,
-                h_event: std::ptr::null_mut(),
-            };
-            // SAFETY: `file` handle is open for read/write and `ov` lives for the call.
-            let ok = unsafe {
-                LockFileEx(
-                    file.as_raw_handle(),
-                    LOCKFILE_EXCLUSIVE_LOCK,
-                    0,
-                    1,
-                    0,
-                    &mut ov,
-                )
-            };
-            if ok == 0 {
-                return Err(ActivationError::LockFailed(format!(
-                    "LockFileEx failed on `{}`: {}",
-                    lock_path.display(),
-                    std::io::Error::last_os_error()
-                )));
-            }
-        }
-
         Ok(Self { file })
     }
 }
 
 impl Drop for ActivationLockGuard {
     fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            use std::os::unix::io::AsRawFd;
-            // SAFETY: `self.file` is open until drop completes.
-            unsafe {
-                let _ = libc::flock(self.file.as_raw_fd(), libc::LOCK_UN);
-            }
-        }
-        #[cfg(windows)]
-        {
-            use std::ffi::c_void;
-            use std::os::windows::io::AsRawHandle;
-            #[repr(C)]
-            struct Overlapped {
-                internal: usize,
-                internal_high: usize,
-                offset: u32,
-                offset_high: u32,
-                h_event: *mut c_void,
-            }
-            #[link(name = "kernel32")]
-            extern "system" {
-                fn UnlockFileEx(
-                    h_file: *mut c_void,
-                    dw_reserved: u32,
-                    n_number_of_bytes_to_unlock_low: u32,
-                    n_number_of_bytes_to_unlock_high: u32,
-                    lp_overlapped: *mut Overlapped,
-                ) -> i32;
-            }
-            let mut ov = Overlapped {
-                internal: 0,
-                internal_high: 0,
-                offset: 0,
-                offset_high: 0,
-                h_event: std::ptr::null_mut(),
-            };
-            // SAFETY: `self.file` handle is valid and was locked via `LockFileEx`.
-            unsafe {
-                let _ = UnlockFileEx(self.file.as_raw_handle(), 0, 1, 0, &mut ov);
-            }
+        use std::os::unix::io::AsRawFd;
+        // SAFETY: `self.file` is open until drop completes.
+        unsafe {
+            let _ = libc::flock(self.file.as_raw_fd(), libc::LOCK_UN);
         }
     }
 }
@@ -435,15 +317,12 @@ fn check_non_root_daemon_policy() -> Result<(), ActivationError> {
     if std::env::var("CUPRUM_ALLOW_ROOT_DAEMON").as_deref() == Ok("1") {
         return Ok(());
     }
-    #[cfg(unix)]
-    {
-        // SAFETY: `geteuid` is always safe to call and cannot fail.
-        let euid = unsafe { libc::geteuid() };
-        if euid == 0 {
-            return Err(ActivationError::PrivilegeError(
-                "Refusing to activate Cuprum as root (uid=0). Run `cuprum --activate` as a regular user to preserve rootless Podman execution.".into(),
-            ));
-        }
+    // SAFETY: `geteuid` is always safe to call and cannot fail.
+    let euid = unsafe { libc::geteuid() };
+    if euid == 0 {
+        return Err(ActivationError::PrivilegeError(
+            "Refusing to activate Cuprum as root (uid=0). Run `cuprum --activate` as a regular user to preserve rootless Podman execution.".into(),
+        ));
     }
     Ok(())
 }
@@ -452,14 +331,6 @@ fn validate_debian_host() -> Result<(), ActivationError> {
     if std::env::var("CUPRUM_ACTIVATE_TEST_ALLOW_NON_DEBIAN").as_deref() == Ok("1") {
         return Ok(());
     }
-    #[cfg(windows)]
-    {
-        Err(ActivationError::HostUnsupported(
-            "cuprum --activate must run inside the authoritative Debian environment (use `launcher\\cuprum.ps1 --activate` to enter WSL2 Debian)."
-                .into(),
-        ))
-    }
-    #[cfg(unix)]
     {
         let lp = environment_engine::discover_linux_platform(None, false, false, false, &[]);
         let distro = lp.os_release.id.trim();
@@ -525,11 +396,7 @@ fn resolve_daemon_binary() -> Result<PathBuf, ActivationError> {
         }
     }
 
-    let exe_name = if cfg!(windows) {
-        "cuprumd.exe"
-    } else {
-        "cuprumd"
-    };
+    let exe_name = "cuprumd";
     if let Ok(cur_exe) = std::env::current_exe() {
         if let Some(parent) = cur_exe.parent() {
             let sibling = parent.join(exe_name);
@@ -604,9 +471,7 @@ fn try_start_systemd_service(endpoint: &ClientEndpoint) -> Option<String> {
     {
         return None;
     }
-    let ClientEndpoint::UnixSocket(sock) = endpoint else {
-        return None;
-    };
+    let ClientEndpoint::UnixSocket(sock) = endpoint;
     if sock != Path::new(ipc_server::DEFAULT_SOCKET_PATH) {
         return None;
     }
@@ -678,44 +543,11 @@ fn spawn_detached_daemon(
             }
             cmd.env("CUPRUM_SOCKET_PATH", sock);
         }
-        ClientEndpoint::WindowsNamedPipe(pipe) => {
-            cmd.env("CUPRUM_WINDOWS_PIPE", pipe);
-        }
     }
 
-    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::ffi::c_void;
-        use std::os::windows::process::CommandExt;
-
-        const STD_INPUT_HANDLE: u32 = (-10i32) as u32;
-        const STD_OUTPUT_HANDLE: u32 = (-11i32) as u32;
-        const STD_ERROR_HANDLE: u32 = (-12i32) as u32;
-        const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn GetStdHandle(n_std_handle: u32) -> *mut c_void;
-            fn SetHandleInformation(h_object: *mut c_void, dw_mask: u32, dw_flags: u32) -> i32;
-        }
-        // Prevent the long-lived daemon (or its grandchildren such as wsl.exe) from inheriting
-        // the caller's stdout/stderr pipes, which would block `Command::output()` after exit.
-        unsafe {
-            for std_id in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-                let h = GetStdHandle(std_id);
-                if !h.is_null() && h != (-1isize as *mut c_void) {
-                    let _ = SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
-                }
-            }
-        }
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
     }
 
     cmd.spawn().map_err(|e| {
@@ -784,15 +616,6 @@ impl SpawnedDaemonGuard {
 impl Drop for SpawnedDaemonGuard {
     fn drop(&mut self) {
         if let Some(mut child) = self.0.take() {
-            #[cfg(windows)]
-            {
-                let pid = child.id().to_string();
-                let _ = Command::new("taskkill")
-                    .args(["/F", "/T", "/PID", &pid])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -806,8 +629,7 @@ pub async fn activate_cuprum(
     validate_debian_host()?;
     let workspace = validate_workspace()?;
 
-    let endpoint =
-        ClientEndpoint::discover(opts.explicit_socket.clone(), opts.explicit_pipe.clone());
+    let endpoint = ClientEndpoint::discover(opts.explicit_socket.clone());
     let _lock = ActivationLockGuard::acquire(&endpoint)?;
 
     let mut already_running = false;
@@ -832,9 +654,8 @@ pub async fn activate_cuprum(
             )));
         }
         Err(_) => {
-            if let ClientEndpoint::UnixSocket(ref sock) = endpoint {
-                stale_socket_recovered = recover_unix_socket_before_spawn(sock)?;
-            }
+            let ClientEndpoint::UnixSocket(ref sock) = endpoint;
+            stale_socket_recovered = recover_unix_socket_before_spawn(sock)?;
 
             if let Some(systemd_mode) = try_start_systemd_service(&endpoint) {
                 startup_method = systemd_mode;
@@ -1023,11 +844,7 @@ pub async fn activate_cuprum(
         .unwrap_or("unknown")
         .to_string();
 
-    let execution_environment = if cfg!(windows) {
-        format!("windows-host ({distro_id})")
-    } else {
-        format!("{distro_id} {distro_ver}")
-    };
+    let execution_environment = format!("{distro_id} {distro_ver}");
 
     let report = ActivationReport {
         activated: true,

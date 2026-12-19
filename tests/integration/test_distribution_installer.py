@@ -664,13 +664,10 @@ def test_cli_standalone_commands_bare_version_status_doctor_update_uninstall(tmp
     env["CUPRUM_SHOW_STARTUP_BANNER"] = "0"
 
     if os.name == "nt":
-        pipe_name = rf"\\.\pipe\cuprum-dist-cli-{uuid.uuid4().hex}"
-        env["CUPRUM_WINDOWS_PIPE"] = pipe_name
-        ep = ["--pipe", pipe_name]
-    else:
-        sock = tmp_path / "cuprum.sock"
-        env["CUPRUM_SOCKET_PATH"] = str(sock)
-        ep = ["--socket", str(sock)]
+        pytest.skip("Cuprum Rust CLI/daemon runs exclusively on Linux (including WSL2)")
+    sock = tmp_path / "cuprum.sock"
+    env["CUPRUM_SOCKET_PATH"] = str(sock)
+    ep = ["--socket", str(sock)]
 
     proc = subprocess.Popen(
         [str(cuprumd)],

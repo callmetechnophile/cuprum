@@ -15,13 +15,13 @@ sys.path.insert(0, str(ROOT_DIR))
 sys.path.insert(0, str(ROOT_DIR / "interfaces" / "python"))
 
 from cuprum_api import DriveAdapter, FileCredentialStore, OAuthTokenBundle  # noqa: E402
-from cuprum_api.ipc import UnixSocketTransport, WindowsNamedPipeTransport  # noqa: E402
+from cuprum_api.ipc import UnixSocketTransport  # noqa: E402
 from interfaces.python.tests.test_drive_sync import MockDriveBackend  # noqa: E402
 
 
 def _locate_bin(name: str) -> Path:
     if os.name == "nt":
-        return ROOT_DIR / "core" / "rust" / "target" / "debug" / f"{name}.exe"
+        pytest.skip("Cuprum Rust binaries run exclusively on Linux (including WSL2)")
     for cand in (
         Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
         Path("/usr/local/bin") / name,
@@ -68,16 +68,10 @@ def test_end_to_end_staged_workflow_and_drive_backup(tmp_path: Path) -> None:
     env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
     env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum_e2e.sqlite")
 
-    if os.name == "nt":
-        endpoint = rf"\\.\pipe\cuprum-e2e-{uuid.uuid4().hex}"
-        env["CUPRUM_WINDOWS_PIPE"] = endpoint
-        flags = ["--pipe", endpoint]
-        transport: Any = WindowsNamedPipeTransport(endpoint)
-    else:
-        endpoint = str(tmp_path / "cuprum_e2e.sock")
-        env["CUPRUM_SOCKET_PATH"] = endpoint
-        flags = ["--socket", endpoint]
-        transport = UnixSocketTransport(endpoint)
+    endpoint = str(tmp_path / "cuprum_e2e.sock")
+    env["CUPRUM_SOCKET_PATH"] = endpoint
+    flags = ["--socket", endpoint]
+    transport = UnixSocketTransport(endpoint)
 
     proc = subprocess.Popen(
         [str(cuprumd_bin)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True

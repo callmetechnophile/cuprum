@@ -28,23 +28,19 @@ from cuprum_api import (  # noqa: E402
     PickerSelectionGrant,
     authorize_folder_via_picker,
 )
-from cuprum_api.ipc import IpcTransportError, UnixSocketTransport, WindowsNamedPipeTransport  # noqa: E402
+from cuprum_api.ipc import IpcTransportError, UnixSocketTransport  # noqa: E402
 from google_drive_v3 import StatefulMockDriveBackend  # noqa: E402
 
 
 def _locate_rust_bin(name: str) -> Path:
     if os.name == "nt":
-        candidates = [
-            ROOT_DIR / "core" / "rust" / "target" / "debug" / f"{name}.exe",
-            ROOT_DIR / "core" / "rust" / "target" / "release" / f"{name}.exe",
-        ]
-    else:
-        candidates = [
-            Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
-            Path("/mnt/d/Electronics/cache/rust-target-linux/debug") / name,
-            Path("/usr/local/bin") / name,
-            ROOT_DIR / "core" / "rust" / "target" / "debug" / name,
-        ]
+        pytest.skip("Cuprum Rust daemon runs exclusively on Linux (including WSL2)")
+    candidates = [
+        Path("/mnt/d/Electronics/cache/rust-target-linux/release") / name,
+        Path("/mnt/d/Electronics/cache/rust-target-linux/debug") / name,
+        Path("/usr/local/bin") / name,
+        ROOT_DIR / "core" / "rust" / "target" / "debug" / name,
+    ]
     for cand in candidates:
         if cand.exists():
             return cand
@@ -57,16 +53,10 @@ def _spawn_cuprumd_ipc(tmp_path: Path, db_path: Path) -> tuple[subprocess.Popen[
     env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
     env["CUPRUM_SQLITE_PATH"] = str(db_path)
     env["CUPRUM_PYTHON"] = sys.executable
-    if os.name == "nt":
-        endpoint = rf"\\.\pipe\cuprum-redesign-{uuid.uuid4().hex}"
-        env["CUPRUM_WINDOWS_PIPE"] = endpoint
-        transport: Any = WindowsNamedPipeTransport(endpoint)
-        cli_flags = ["--pipe", endpoint]
-    else:
-        endpoint = str(tmp_path / f"cuprum_{uuid.uuid4().hex[:8]}.sock")
-        env["CUPRUM_SOCKET_PATH"] = endpoint
-        transport = UnixSocketTransport(endpoint)
-        cli_flags = ["--socket", endpoint]
+    endpoint = str(tmp_path / f"cuprum_{uuid.uuid4().hex[:8]}.sock")
+    env["CUPRUM_SOCKET_PATH"] = endpoint
+    transport: Any = UnixSocketTransport(endpoint)
+    cli_flags = ["--socket", endpoint]
 
     proc = subprocess.Popen(
         [str(cuprumd_bin)],

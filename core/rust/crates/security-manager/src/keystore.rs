@@ -92,59 +92,34 @@ fn mem_key_map() -> &'static MemKeyStoreMap {
 }
 
 pub fn current_os_user_id() -> String {
-    #[cfg(unix)]
-    {
-        if let Ok(uid_raw) = std::fs::read_to_string("/proc/self/status") {
-            for line in uid_raw.lines() {
-                if let Some(rest) = line.strip_prefix("Uid:") {
-                    if let Some(real_uid) = rest.split_whitespace().next() {
-                        return format!("uid:{real_uid}");
-                    }
+    if let Ok(uid_raw) = std::fs::read_to_string("/proc/self/status") {
+        for line in uid_raw.lines() {
+            if let Some(rest) = line.strip_prefix("Uid:") {
+                if let Some(real_uid) = rest.split_whitespace().next() {
+                    return format!("uid:{real_uid}");
                 }
             }
         }
-        let user = std::env::var("USER").unwrap_or_else(|_| "unknown".to_string());
-        format!("unix:{user}")
     }
-    #[cfg(windows)]
-    {
-        let dom = std::env::var("USERDOMAIN").unwrap_or_default();
-        let usr = std::env::var("USERNAME").unwrap_or_else(|_| "unknown".to_string());
-        if dom.is_empty() {
-            format!("win:{usr}")
-        } else {
-            format!("win:{dom}\\{usr}")
-        }
-    }
+    let user = std::env::var("USER").unwrap_or_else(|_| "unknown".to_string());
+    format!("unix:{user}")
 }
 
 pub fn default_key_store_dir() -> PathBuf {
-    #[cfg(windows)]
-    {
-        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-            if !local_app.trim().is_empty() {
-                return PathBuf::from(local_app).join("Cuprum").join("keys");
-            }
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.trim().is_empty() {
+            return PathBuf::from(xdg).join("cuprum").join("keys");
         }
-        std::env::temp_dir().join("Cuprum").join("keys")
     }
-    #[cfg(unix)]
-    {
-        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-            if !xdg.trim().is_empty() {
-                return PathBuf::from(xdg).join("cuprum").join("keys");
-            }
+    if let Ok(home) = std::env::var("HOME") {
+        if !home.trim().is_empty() {
+            return PathBuf::from(home)
+                .join(".config")
+                .join("cuprum")
+                .join("keys");
         }
-        if let Ok(home) = std::env::var("HOME") {
-            if !home.trim().is_empty() {
-                return PathBuf::from(home)
-                    .join(".config")
-                    .join("cuprum")
-                    .join("keys");
-            }
-        }
-        PathBuf::from("/tmp/cuprum-keys")
     }
+    PathBuf::from("/tmp/cuprum-keys")
 }
 
 fn os_user_hash(os_user_id: &str) -> String {
@@ -224,9 +199,6 @@ fn wsl_powershell_path() -> Option<PathBuf> {
 }
 
 fn secret_tool_available() -> bool {
-    if cfg!(windows) {
-        return false;
-    }
     let has_dbus = std::env::var("DBUS_SESSION_BUS_ADDRESS")
         .ok()
         .is_some_and(|v| !v.trim().is_empty());
@@ -242,139 +214,6 @@ fn secret_tool_available() -> bool {
         .is_ok_and(|s| s.success())
 }
 
-#[cfg(windows)]
-fn dpapi_protect(raw: &[u8], entropy: &[u8]) -> Result<Vec<u8>, CryptoError> {
-    use std::ffi::c_void;
-    const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
-
-    #[repr(C)]
-    struct DataBlob {
-        cb_data: u32,
-        pb_data: *mut u8,
-    }
-    #[link(name = "crypt32")]
-    extern "system" {
-        fn CryptProtectData(
-            data_in: *mut DataBlob,
-            data_descr: *const u16,
-            optional_entropy: *mut DataBlob,
-            reserved: *mut c_void,
-            prompt_struct: *mut c_void,
-            flags: u32,
-            data_out: *mut DataBlob,
-        ) -> i32;
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
-    }
-
-    let mut in_buf = raw.to_vec();
-    let mut in_blob = DataBlob {
-        cb_data: in_buf.len() as u32,
-        pb_data: in_buf.as_mut_ptr(),
-    };
-    let mut ent_buf = entropy.to_vec();
-    let mut ent_blob = DataBlob {
-        cb_data: ent_buf.len() as u32,
-        pb_data: ent_buf.as_mut_ptr(),
-    };
-    let mut out_blob = DataBlob {
-        cb_data: 0,
-        pb_data: std::ptr::null_mut(),
-    };
-    // UTF-16 "cuprum\0"
-    let descr: [u16; 7] = [0x63, 0x75, 0x70, 0x72, 0x75, 0x6d, 0];
-    let ok = unsafe {
-        CryptProtectData(
-            &mut in_blob,
-            descr.as_ptr(),
-            &mut ent_blob,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut out_blob,
-        )
-    };
-    if ok == 0 || out_blob.pb_data.is_null() {
-        return Err(CryptoError::CredentialStoreUnavailable(
-            "Windows DPAPI CryptProtectData failed".into(),
-        ));
-    }
-    let slice = unsafe { std::slice::from_raw_parts(out_blob.pb_data, out_blob.cb_data as usize) };
-    let protected = slice.to_vec();
-    unsafe {
-        LocalFree(out_blob.pb_data.cast::<c_void>());
-    }
-    Ok(protected)
-}
-
-#[cfg(windows)]
-fn dpapi_unprotect(cipher: &[u8], entropy: &[u8]) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
-    use std::ffi::c_void;
-    const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
-
-    #[repr(C)]
-    struct DataBlob {
-        cb_data: u32,
-        pb_data: *mut u8,
-    }
-    #[link(name = "crypt32")]
-    extern "system" {
-        fn CryptUnprotectData(
-            data_in: *mut DataBlob,
-            data_descr_out: *mut *mut u16,
-            optional_entropy: *mut DataBlob,
-            reserved: *mut c_void,
-            prompt_struct: *mut c_void,
-            flags: u32,
-            data_out: *mut DataBlob,
-        ) -> i32;
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn LocalFree(h_mem: *mut c_void) -> *mut c_void;
-    }
-
-    let mut in_buf = cipher.to_vec();
-    let mut in_blob = DataBlob {
-        cb_data: in_buf.len() as u32,
-        pb_data: in_buf.as_mut_ptr(),
-    };
-    let mut ent_buf = entropy.to_vec();
-    let mut ent_blob = DataBlob {
-        cb_data: ent_buf.len() as u32,
-        pb_data: ent_buf.as_mut_ptr(),
-    };
-    let mut out_blob = DataBlob {
-        cb_data: 0,
-        pb_data: std::ptr::null_mut(),
-    };
-    let ok = unsafe {
-        CryptUnprotectData(
-            &mut in_blob,
-            std::ptr::null_mut(),
-            &mut ent_blob,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            CRYPTPROTECT_UI_FORBIDDEN,
-            &mut out_blob,
-        )
-    };
-    if ok == 0 || out_blob.pb_data.is_null() {
-        return Err(CryptoError::DecryptionFailed(
-            "Windows DPAPI CryptUnprotectData failed (wrong OS user, wrong machine, or corrupted key)".into(),
-        ));
-    }
-    let slice = unsafe { std::slice::from_raw_parts(out_blob.pb_data, out_blob.cb_data as usize) };
-    let plain = Zeroizing::new(slice.to_vec());
-    unsafe {
-        LocalFree(out_blob.pb_data.cast::<c_void>());
-    }
-    Ok(plain)
-}
-
-#[cfg(unix)]
 fn dpapi_protect_wsl(ps_bin: &Path, raw: &[u8], entropy: &[u8]) -> Result<Vec<u8>, CryptoError> {
     let script = concat!(
         "Add-Type -AssemblyName System.Security; ",
@@ -414,7 +253,6 @@ fn dpapi_protect_wsl(ps_bin: &Path, raw: &[u8], entropy: &[u8]) -> Result<Vec<u8
         .map_err(|e| CryptoError::CredentialStoreUnavailable(format!("invalid DPAPI output: {e}")))
 }
 
-#[cfg(unix)]
 fn dpapi_unprotect_wsl(
     ps_bin: &Path,
     cipher: &[u8],
@@ -502,9 +340,7 @@ impl MasterKeyStore {
             KeystorePolicy::Auto {
                 allow_explicit_file_fallback,
             } => {
-                if cfg!(windows) {
-                    KeystoreBackendKind::WindowsDpapi
-                } else if wsl_powershell_path().is_some() {
+                if wsl_powershell_path().is_some() {
                     KeystoreBackendKind::Wsl2WindowsDpapiBridge
                 } else if secret_tool_available() {
                     KeystoreBackendKind::LinuxSecretService
@@ -625,42 +461,17 @@ impl MasterKeyStore {
                     );
                 Ok(backend)
             }
-            KeystoreBackendKind::WindowsDpapi => {
-                #[cfg(windows)]
-                {
-                    let ent = dpapi_entropy(&self.os_user_id, key_reference);
-                    let wrapped = dpapi_protect(&payload_bytes, &ent)?;
-                    atomic_write_restricted(
-                        &self.key_file_path(key_reference, "dpapi.bin"),
-                        &wrapped,
-                    )?;
-                    Ok(backend)
-                }
-                #[cfg(not(windows))]
-                {
-                    Err(CryptoError::CredentialStoreUnavailable(
-                        "not Windows".into(),
-                    ))
-                }
-            }
+            KeystoreBackendKind::WindowsDpapi => Err(CryptoError::CredentialStoreUnavailable(
+                "Native Windows DPAPI is unsupported; Cuprum runs exclusively on Linux/WSL2".into(),
+            )),
             KeystoreBackendKind::Wsl2WindowsDpapiBridge => {
-                #[cfg(unix)]
-                {
-                    let ps = wsl_powershell_path().ok_or_else(|| {
-                        CryptoError::CredentialStoreUnavailable("powershell.exe missing".into())
-                    })?;
-                    let ent = dpapi_entropy(&self.os_user_id, key_reference);
-                    let wrapped = dpapi_protect_wsl(&ps, &payload_bytes, &ent)?;
-                    atomic_write_restricted(
-                        &self.key_file_path(key_reference, "dpapi.bin"),
-                        &wrapped,
-                    )?;
-                    Ok(backend)
-                }
-                #[cfg(not(unix))]
-                {
-                    Err(CryptoError::CredentialStoreUnavailable("not unix".into()))
-                }
+                let ps = wsl_powershell_path().ok_or_else(|| {
+                    CryptoError::CredentialStoreUnavailable("powershell.exe missing".into())
+                })?;
+                let ent = dpapi_entropy(&self.os_user_id, key_reference);
+                let wrapped = dpapi_protect_wsl(&ps, &payload_bytes, &ent)?;
+                atomic_write_restricted(&self.key_file_path(key_reference, "dpapi.bin"), &wrapped)?;
+                Ok(backend)
             }
             KeystoreBackendKind::LinuxSecretService => {
                 let mut child = Command::new("secret-tool")
@@ -763,45 +574,23 @@ impl MasterKeyStore {
 
         let plain_bytes: Zeroizing<Vec<u8>> = match backend {
             KeystoreBackendKind::WindowsDpapi => {
-                #[cfg(windows)]
-                {
-                    let p = self.key_file_path(key_reference, "dpapi.bin");
-                    if !p.exists() {
-                        return Err(CryptoError::MasterKeyNotFound(key_reference.to_string()));
-                    }
-                    let cipher = std::fs::read(&p).map_err(|e| {
-                        CryptoError::MasterKeyNotFound(format!("{key_reference}: {e}"))
-                    })?;
-                    let ent = dpapi_entropy(&self.os_user_id, key_reference);
-                    dpapi_unprotect(&cipher, &ent)?
-                }
-                #[cfg(not(windows))]
-                {
-                    return Err(CryptoError::CredentialStoreUnavailable(
-                        "not Windows".into(),
-                    ));
-                }
+                return Err(CryptoError::CredentialStoreUnavailable(
+                    "Native Windows DPAPI is unsupported; Cuprum runs exclusively on Linux/WSL2"
+                        .into(),
+                ));
             }
             KeystoreBackendKind::Wsl2WindowsDpapiBridge => {
-                #[cfg(unix)]
-                {
-                    let p = self.key_file_path(key_reference, "dpapi.bin");
-                    if !p.exists() {
-                        return Err(CryptoError::MasterKeyNotFound(key_reference.to_string()));
-                    }
-                    let cipher = std::fs::read(&p).map_err(|e| {
-                        CryptoError::MasterKeyNotFound(format!("{key_reference}: {e}"))
-                    })?;
-                    let ps = wsl_powershell_path().ok_or_else(|| {
-                        CryptoError::CredentialStoreUnavailable("powershell.exe missing".into())
-                    })?;
-                    let ent = dpapi_entropy(&self.os_user_id, key_reference);
-                    dpapi_unprotect_wsl(&ps, &cipher, &ent)?
+                let p = self.key_file_path(key_reference, "dpapi.bin");
+                if !p.exists() {
+                    return Err(CryptoError::MasterKeyNotFound(key_reference.to_string()));
                 }
-                #[cfg(not(unix))]
-                {
-                    return Err(CryptoError::CredentialStoreUnavailable("not unix".into()));
-                }
+                let cipher = std::fs::read(&p)
+                    .map_err(|e| CryptoError::MasterKeyNotFound(format!("{key_reference}: {e}")))?;
+                let ps = wsl_powershell_path().ok_or_else(|| {
+                    CryptoError::CredentialStoreUnavailable("powershell.exe missing".into())
+                })?;
+                let ent = dpapi_entropy(&self.os_user_id, key_reference);
+                dpapi_unprotect_wsl(&ps, &cipher, &ent)?
             }
             KeystoreBackendKind::LinuxSecretService => {
                 let out = Command::new("secret-tool")

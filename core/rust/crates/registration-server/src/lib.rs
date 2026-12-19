@@ -255,27 +255,13 @@ pub fn open_system_browser(url: &str) -> Result<(), String> {
     {
         return Err("Refusing to open non-loopback or unsafe registration URL".into());
     }
-    #[cfg(windows)]
-    {
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "start", "", url])
-            .status()
-            .map_err(|e| format!("Failed to launch browser: {e}"))?;
-        if status.success() {
+    for bin in ["wslview", "xdg-open"] {
+        if let Ok(mut child) = std::process::Command::new(bin).arg(url).spawn() {
+            let _ = child.try_wait();
             return Ok(());
         }
-        Err("Windows browser launcher returned non-zero status".into())
     }
-    #[cfg(unix)]
-    {
-        for bin in ["wslview", "xdg-open"] {
-            if let Ok(mut child) = std::process::Command::new(bin).arg(url).spawn() {
-                let _ = child.try_wait();
-                return Ok(());
-            }
-        }
-        Err("Neither `wslview` nor `xdg-open` available to open browser automatically.".into())
-    }
+    Err("Neither `wslview` nor `xdg-open` available to open browser automatically.".into())
 }
 
 pub async fn run_registration_server(

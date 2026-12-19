@@ -147,7 +147,7 @@ jobs:
           PY
 
   windows-bootstrap-tests:
-    name: Windows 11 Bootstrapper, PowerShell AST & Named Pipe Tests
+    name: Windows WSL2 Bootstrapper & PowerShell AST
     runs-on: windows-latest
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -167,14 +167,10 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core/rust
       - name: Parse PowerShell scripts cleanly (zero syntax errors)
         shell: pwsh
         run: |
-          $files = Get-ChildItem -Path installer, distribution -Filter *.ps1 -Recurse
+          $files = Get-ChildItem -Path installer, distribution, launcher -Filter *.ps1 -Recurse
           foreach ($f in $files) {
             $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errors)
@@ -183,10 +179,6 @@ jobs:
             }
           }
           Write-Host "Parsed $($files.Count) PowerShell files cleanly."
-      - name: Build and test Rust workspace on Windows
-        run: |
-          cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
-          cargo build --locked --manifest-path core/rust/Cargo.toml --workspace
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -195,8 +187,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pytest jsonschema PyYAML cryptography
           python -m pip install -e interfaces/python
-      - name: Run Windows installer, security & Python tests
-        run: python -m pytest -ra tests interfaces/python/tests
+      - name: Run Windows WSL2 bootstrapper & launcher checks
+        run: python -m pytest -ra tests/integration/test_windows_admin_installer.py tests/integration/test_distribution_installer.py
 
   linux-distro-matrix:
     name: Multi-Distro Real Platform & Installer Matrix (${{ matrix.distro }})

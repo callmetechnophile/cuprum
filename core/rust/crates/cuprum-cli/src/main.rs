@@ -1,4 +1,9 @@
-//! Authoritative Cuprum CLI binary entrypoint.
+//! Authoritative Cuprum CLI binary entrypoint (Linux-only).
+
+#[cfg(not(target_os = "linux"))]
+compile_error!(
+    "Cuprum builds exclusively for Linux systems (including Linux/WSL2 hosted on Windows)."
+);
 
 use cuprum_cli::activation::{
     activate_cuprum_with_terminal, parse_activate_options, render_activation_output_with_detection,
@@ -113,14 +118,7 @@ async fn main() {
                             None
                         }
                     });
-                    let pipe = args.windows(2).find_map(|w| {
-                        if w[0] == "--pipe" {
-                            Some(w[1].clone())
-                        } else {
-                            None
-                        }
-                    });
-                    let endpoint = cuprum_cli::ClientEndpoint::discover(sock, pipe);
+                    let endpoint = cuprum_cli::ClientEndpoint::discover(sock);
                     if let Ok(Ok(notif)) = tokio::time::timeout(
                         std::time::Duration::from_millis(250),
                         endpoint.call("startup_notifications", serde_json::json!({})),

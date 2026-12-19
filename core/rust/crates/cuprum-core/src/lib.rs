@@ -1,5 +1,10 @@
 //! Authoritative Cuprum core engine composing registry, policy, execution, storage, Drive, and scheduling.
 
+#[cfg(not(target_os = "linux"))]
+compile_error!(
+    "Cuprum builds exclusively for Linux systems (including Linux/WSL2 hosted on Windows)."
+);
+
 pub mod admin_config;
 pub mod backup;
 pub mod config;
@@ -142,15 +147,7 @@ fn find_wsl_vhdx_bytes(layout: &WorkspaceLayoutConfig) -> u64 {
     if let Some(wsl) = &layout.wsl_storage_root {
         roots.push(wsl.clone());
     }
-    if cfg!(windows) {
-        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-            roots.push(PathBuf::from(&local_app).join("wsl"));
-            roots.push(PathBuf::from(&local_app).join("Packages"));
-        }
-        roots.push(PathBuf::from(r"D:\Electronics\wsl"));
-    } else {
-        roots.push(PathBuf::from("/mnt/d/Electronics/wsl"));
-    }
+    roots.push(PathBuf::from("/mnt/d/Electronics/wsl"));
     let mut total = 0u64;
     for root in roots {
         if !root.exists() {
@@ -1124,13 +1121,6 @@ impl CuprumEngine {
             name: "architecture_preflight".to_string(),
             status: if arch_rep.architecture_consistent {
                 "PASS"
-            } else if cfg!(windows)
-                && matches!(
-                    arch_rep.execution.os.as_str(),
-                    "linux-unavailable" | "debian-unavailable"
-                )
-            {
-                "WARNING"
             } else {
                 "FAIL"
             }
@@ -1153,20 +1143,10 @@ impl CuprumEngine {
         });
 
         let lp = &host.linux_platform;
-        let platform_status = if !cfg!(windows) {
-            match lp.tier {
-                environment_engine::PlatformSupportTier::Tier1Tested
-                | environment_engine::PlatformSupportTier::Tier2CapabilityCompatible => "PASS",
-                environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked => "FAIL",
-            }
-        } else if host.wsl.preferred_distro.is_some()
-            && lp.tier != environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked
-        {
-            "PASS"
-        } else if host.wsl.preferred_distro.is_some() {
-            "WARNING"
-        } else {
-            "FAIL"
+        let platform_status = match lp.tier {
+            environment_engine::PlatformSupportTier::Tier1Tested
+            | environment_engine::PlatformSupportTier::Tier2CapabilityCompatible => "PASS",
+            environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked => "FAIL",
         };
         checks.push(PreflightCheckItem {
             name: "linux_execution_platform".to_string(),
@@ -1188,8 +1168,6 @@ impl CuprumEngine {
             name: "rootless_podman_buildah_skopeo".to_string(),
             status: if podman_health.healthy {
                 "PASS"
-            } else if cfg!(windows) {
-                "WARNING"
             } else {
                 "FAIL"
             }
@@ -1207,13 +1185,7 @@ impl CuprumEngine {
         });
 
         let venv_py = Path::new("/opt/cuprum/venv/bin/python");
-        let (venv_status, venv_detail) = if cfg!(windows) {
-            let py_ok = host.python_interpreters.iter().any(|p| p.executable_works);
-            (
-                if py_ok { "PASS" } else { "WARNING" }.to_string(),
-                "Python runtime executes inside Debian WSL2 /opt/cuprum/venv".to_string(),
-            )
-        } else if !venv_py.exists() {
+        let (venv_status, venv_detail) = if !venv_py.exists() {
             (
                 "FAIL".to_string(),
                 "/opt/cuprum/venv/bin/python present=false".to_string(),
@@ -3017,7 +2989,7 @@ impl CuprumEngine {
             "version": env!("CARGO_PKG_VERSION"),
             "protocol_version": "1.0",
             "schema_version": self.migration_report.current_version,
-            "platform": if cfg!(unix) { host.distro_id.as_str() } else { "windows-host" },
+            "platform": host.distro_id.as_str(),
             "distro_family": host.distro_family,
             "libc_kind": host.libc_kind,
             "support_tier": host.support_tier,

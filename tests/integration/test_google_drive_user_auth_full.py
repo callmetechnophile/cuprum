@@ -34,7 +34,7 @@ from cuprum_api import (  # noqa: E402
     PickerSelectionGrant,
 )
 from cuprum_api.authentication import AuthenticationError, TokenExpiredError  # noqa: E402
-from cuprum_api.ipc import IpcTransportError, UnixSocketTransport, WindowsNamedPipeTransport  # noqa: E402
+from cuprum_api.ipc import IpcTransportError, UnixSocketTransport  # noqa: E402
 from google_drive_v3 import LocalGooglePickerFlow, StatefulMockDriveBackend  # noqa: E402
 
 
@@ -219,90 +219,52 @@ def test_trashed_folder_existing_cuprum_reuse_and_opt_in_project_sync(tmp_path: 
     assert conn.config.sync_results is False
 
 
-def _spawn_cuprumd_for_drive_test(db_path: Path) -> tuple[subprocess.Popen[str], str]:
-    cuprumd_bin = ROOT_DIR / "core" / "rust" / "target" / "debug" / ("cuprumd.exe" if os.name == "nt" else "cuprumd")
+def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_path: Path) -> None:
+    if os.name == "nt":
+        pytest.skip("Cuprum Rust daemon runs exclusively on Linux (including WSL2)")
+    cuprumd_bin = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd"
+    target_dir = os.environ.get("CARGO_TARGET_DIR")
+    cands = [
+        cuprumd_bin,
+        ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
+        Path("/usr/local/bin/cuprumd"),
+    ]
+    if target_dir:
+        cands.insert(0, Path(target_dir) / "debug" / "cuprumd")
+    which = shutil.which("cuprumd")
+    if which:
+        cands.append(Path(which))
+    found = next((p for p in cands if p.exists()), None)
+    if found is None:
+        pytest.skip("Linux cuprumd binary not present")
+    cuprumd_bin = found
+
+    db_path = tmp_path / "cuprum_drive_test.db"
     env = os.environ.copy()
     env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
     env["CUPRUM_SQLITE_PATH"] = str(db_path)
-    pipe_or_sock = (
-        rf"\\.\pipe\cuprum-drive-test-{uuid.uuid4().hex}"
-        if os.name == "nt"
-        else str(db_path.parent / "cuprum.sock")
-    )
-    if os.name == "nt":
-        env["CUPRUM_WINDOWS_PIPE"] = pipe_or_sock
-    else:
-        env["CUPRUM_SOCKET_PATH"] = pipe_or_sock
+    endpoint = str(tmp_path / "cuprum_drive_test.sock")
+    env["CUPRUM_SOCKET_PATH"] = endpoint
     proc = subprocess.Popen(
-        [str(cuprumd_bin)],
-        cwd=str(ROOT_DIR),
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
+        [str(cuprumd_bin)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
-    assert proc.stdout is not None
-    line = proc.stdout.readline()
-    if "listening on" not in line:
-        proc.kill()
-        raise RuntimeError(f"cuprumd failed: {line!r}")
-    return proc, pipe_or_sock
-
-
-def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_path: Path) -> None:
-    cuprumd_bin = ROOT_DIR / "core" / "rust" / "target" / "debug" / ("cuprumd.exe" if os.name == "nt" else "cuprumd")
-    if os.name == "nt" and not cuprumd_bin.exists():
-        pytest.fail(f"Missing {cuprumd_bin}")
-    if os.name != "nt":
-        target_dir = os.environ.get("CARGO_TARGET_DIR")
-        cands = [
-            cuprumd_bin,
-            ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
-            Path("/usr/local/bin/cuprumd"),
-        ]
-        if target_dir:
-            cands.insert(0, Path(target_dir) / "debug" / "cuprumd")
-        which = shutil.which("cuprumd")
-        if which:
-            cands.append(Path(which))
-        found = next((p for p in cands if p.exists()), None)
-        if found is None:
-            pytest.skip("Linux cuprumd binary not present")
-        cuprumd_bin = found
-
-    db_path = tmp_path / "cuprum_drive_test.db"
-    proc, endpoint = _spawn_cuprumd_for_drive_test(db_path) if os.name == "nt" else (None, "")
-    if os.name != "nt":
-        env = os.environ.copy()
-        env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
-        env["CUPRUM_SQLITE_PATH"] = str(db_path)
-        endpoint = str(tmp_path / "cuprum_drive_test.sock")
-        env["CUPRUM_SOCKET_PATH"] = endpoint
-        proc = subprocess.Popen(
-            [str(cuprumd_bin)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-        )
-        assert proc.stdout is not None and "listening on" in proc.stdout.readline()
+    assert proc.stdout is not None and "listening on" in proc.stdout.readline()
 
     try:
         backend = StatefulMockDriveBackend(default_user_email="alice@example.com")
         backend.add_folder("fld_alice_drive_9", "Work", owner_email="alice@example.com")
         cred_store = WindowsDpapiCredentialStore(tmp_path / "creds", allow_linux_file_fallback=True)
-        transport: Any = (
-            WindowsNamedPipeTransport(endpoint) if os.name == "nt" else UnixSocketTransport(endpoint)
-        )
-        if os.name == "nt":
-            cuprum_bin = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum.exe"
-        else:
-            cuprum_cands = [
-                cuprumd_bin.parent / "cuprum",
-                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum",
-                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprum"),
-                Path("/usr/local/bin/cuprum"),
-            ]
-            which_cli = shutil.which("cuprum")
-            if which_cli:
-                cuprum_cands.append(Path(which_cli))
-            cuprum_bin = next(p for p in cuprum_cands if p.exists())
+        transport = UnixSocketTransport(endpoint)
+        cuprum_cands = [
+            cuprumd_bin.parent / "cuprum",
+            ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprum",
+            Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprum"),
+            Path("/usr/local/bin/cuprum"),
+        ]
+        which_cli = shutil.which("cuprum")
+        if which_cli:
+            cuprum_cands.append(Path(which_cli))
+        cuprum_bin = next(p for p in cuprum_cands if p.exists())
         adapter = DriveAdapter(
             backend=backend,
             credential_store=cred_store,
@@ -491,7 +453,7 @@ def test_real_rust_12_rpc_drive_workflow_conflicts_and_cross_user_isolation(tmp_
             adapter.connect_folder(folder_url)
 
         # 6. Rust CLI `cuprum drive status` works & never exposes tokens
-        ep_flag = ["--pipe", endpoint] if os.name == "nt" else ["--socket", endpoint]
+        ep_flag = ["--socket", endpoint]
         cli_out = subprocess.run(
             [str(cuprum_bin), *ep_flag, "drive", "status"], capture_output=True, text=True, check=False
         )

@@ -1,5 +1,10 @@
 //! Authoritative Cuprum Rust CLI library driving `cuprumd` over UDS (Debian) or Named Pipe (Windows).
 
+#[cfg(not(target_os = "linux"))]
+compile_error!(
+    "Cuprum builds exclusively for Linux systems (including Linux/WSL2 hosted on Windows)."
+);
+
 pub mod activation;
 pub mod terminal;
 
@@ -28,33 +33,19 @@ pub enum CliError {
 #[derive(Debug, Clone)]
 pub enum ClientEndpoint {
     UnixSocket(PathBuf),
-    WindowsNamedPipe(String),
 }
 
 impl ClientEndpoint {
-    pub fn discover(explicit_socket: Option<String>, explicit_pipe: Option<String>) -> Self {
+    pub fn discover(explicit_socket: Option<String>) -> Self {
         if let Some(s) = explicit_socket {
             return Self::UnixSocket(PathBuf::from(s));
         }
-        if let Some(p) = explicit_pipe {
-            return Self::WindowsNamedPipe(p);
-        }
-        #[cfg(unix)]
-        {
-            Self::UnixSocket(ipc_server::resolve_default_socket_path())
-        }
-        #[cfg(windows)]
-        {
-            let pipe = std::env::var("CUPRUM_WINDOWS_PIPE")
-                .unwrap_or_else(|_| ipc_server::DEFAULT_WINDOWS_PIPE.to_string());
-            Self::WindowsNamedPipe(pipe)
-        }
+        Self::UnixSocket(ipc_server::resolve_default_socket_path())
     }
 
     pub fn endpoint_string(&self) -> String {
         match self {
             Self::UnixSocket(path) => path.display().to_string(),
-            Self::WindowsNamedPipe(pipe) => pipe.clone(),
         }
     }
 
@@ -65,7 +56,6 @@ impl ClientEndpoint {
             .unwrap_or_else(|| {
                 let is_default = match self {
                     Self::UnixSocket(p) => p == ipc_server::resolve_default_socket_path().as_path(),
-                    Self::WindowsNamedPipe(n) => n == ipc_server::DEFAULT_WINDOWS_PIPE,
                 };
                 if is_default {
                     2500
@@ -97,7 +87,6 @@ impl ClientEndpoint {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(wait_ms);
 
         let raw_line = match self {
-            #[cfg(unix)]
             Self::UnixSocket(path) => {
                 use tokio::net::UnixStream;
                 let mut stream = loop {
@@ -127,43 +116,6 @@ impl ClientEndpoint {
                 let mut line = String::new();
                 reader.read_line(&mut line).await?;
                 line
-            }
-            #[cfg(not(unix))]
-            Self::UnixSocket(path) => {
-                return Err(CliError::IpcConnection(format!(
-                    "Unix sockets are unavailable on Windows host for `{}`",
-                    path.display()
-                )));
-            }
-            #[cfg(windows)]
-            Self::WindowsNamedPipe(pipe) => {
-                use tokio::net::windows::named_pipe::ClientOptions;
-                let mut client = loop {
-                    match ClientOptions::new().open(pipe) {
-                        Ok(c) => break c,
-                        Err(e) => {
-                            if std::time::Instant::now() < deadline {
-                                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-                                continue;
-                            }
-                            return Err(CliError::IpcConnection(format!(
-                                "Failed opening Windows named pipe `{pipe}`: {e}"
-                            )));
-                        }
-                    }
-                };
-                client.write_all(encoded.as_bytes()).await?;
-                client.flush().await?;
-                let mut reader = TokioBufReader::new(client);
-                let mut line = String::new();
-                reader.read_line(&mut line).await?;
-                line
-            }
-            #[cfg(not(windows))]
-            Self::WindowsNamedPipe(pipe) => {
-                return Err(CliError::IpcConnection(format!(
-                    "Windows named pipes unavailable on Unix for `{pipe}`"
-                )));
             }
         };
 
@@ -433,8 +385,8 @@ pub fn prompt_batch_update_confirmation<R: BufRead, W: Write>(
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
-  cuprum [--socket <path> | --pipe <name>] --activate [--no-graphics] [--json]
-  cuprum [--socket <path> | --pipe <name>] <command> [args...]
+  cuprum [--socket <path>] --activate [--no-graphics] [--json]
+  cuprum [--socket <path>] <command> [args...]
 
 Commands:
   cuprum                          Show workstation status & pending notifications
@@ -490,15 +442,10 @@ pub async fn run_cli(
 ) -> Result<Value, CliError> {
     let mut i = 0usize;
     let mut sock_opt = None;
-    let mut pipe_opt = None;
     while i < raw_args.len() {
         match raw_args[i].as_str() {
             "--socket" if i + 1 < raw_args.len() => {
                 sock_opt = Some(raw_args[i + 1].clone());
-                i += 2;
-            }
-            "--pipe" if i + 1 < raw_args.len() => {
-                pipe_opt = Some(raw_args[i + 1].clone());
                 i += 2;
             }
             "--help" | "-h" => {
@@ -519,8 +466,7 @@ pub async fn run_cli(
         return Ok(serde_json::to_value(rep)?);
     }
 
-    let endpoint =
-        explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt, pipe_opt));
+    let endpoint = explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt));
     let rest = &raw_args[i..];
     if rest.is_empty() {
         return endpoint.call("app_status", json!({})).await;
@@ -652,16 +598,12 @@ pub async fn run_cli(
                     .map(|w| serde_json::to_value(w).unwrap_or_default())
                     .unwrap_or_else(|e| json!({ "found": false, "valid": false, "error": e.to_string() }));
                 let lp = &host.linux_platform;
-                let plat_status = if !cfg!(windows) {
-                    if lp.tier == environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked {
-                        "FAIL"
-                    } else {
-                        "PASS"
-                    }
-                } else if host.wsl.preferred_distro.is_some() {
-                    "WARNING"
-                } else {
+                let plat_status = if lp.tier
+                    == environment_engine::PlatformSupportTier::Tier3UnsupportedOrBlocked
+                {
                     "FAIL"
+                } else {
+                    "PASS"
                 };
                 let checks = vec![
                     json!({
@@ -674,7 +616,7 @@ pub async fn run_cli(
                     }),
                     json!({
                         "name": "rootless_podman_buildah_skopeo",
-                        "status": if host.podman_available && host.buildah_available && host.skopeo_available { "PASS" } else if cfg!(windows) { "WARNING" } else { "FAIL" },
+                        "status": if host.podman_available && host.buildah_available && host.skopeo_available { "PASS" } else { "FAIL" },
                         "detail": format!("podman={} buildah={} skopeo={}", host.podman_available, host.buildah_available, host.skopeo_available),
                     }),
                 ];
@@ -698,7 +640,7 @@ pub async fn run_cli(
                     Ok(json!({
                         "target": target.unwrap_or_else(|| "common".to_string()),
                         "daemon_connected": false,
-                        "overall_status": if podman_ok || cfg!(windows) { "WARNING" } else { "FAIL" },
+                        "overall_status": if podman_ok { "WARNING" } else { "FAIL" },
                         "host": host,
                         "checks": [
                             { "name": "cuprumd_ipc", "status": "WARNING", "detail": "cuprumd daemon offline; start cuprumd for full registry and pod conflict preflight." }
@@ -1890,19 +1832,6 @@ mod tests {
         ));
         let (tx, rx) = tokio::sync::watch::channel(false);
 
-        #[cfg(windows)]
-        let endpoint = {
-            let pipe = format!(r"\\.\pipe\cuprum-cli-test-{}", Uuid::new_v4());
-            let pipe_clone = pipe.clone();
-            let eng = Arc::clone(&engine);
-            tokio::spawn(async move {
-                let _ = ipc_server::serve_windows_named_pipe(&pipe_clone, eng, rx).await;
-            });
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            ClientEndpoint::WindowsNamedPipe(pipe)
-        };
-
-        #[cfg(unix)]
         let endpoint = {
             let sock = tmp.join("cli.sock");
             let sock_clone = sock.clone();
@@ -2148,18 +2077,6 @@ mod tests {
 
         let engine = Arc::new(Mutex::new(engine_val));
         let (tx, rx) = tokio::sync::watch::channel(false);
-        #[cfg(windows)]
-        let endpoint = {
-            let pipe = format!(r"\\.\pipe\cuprum-cli-admin-{}", Uuid::new_v4());
-            let pipe_clone = pipe.clone();
-            let eng_clone = Arc::clone(&engine);
-            tokio::spawn(async move {
-                let _ = ipc_server::serve_windows_named_pipe(&pipe_clone, eng_clone, rx).await;
-            });
-            tokio::time::sleep(std::time::Duration::from_millis(80)).await;
-            ClientEndpoint::WindowsNamedPipe(pipe)
-        };
-        #[cfg(unix)]
         let endpoint = {
             let sock = tmp.join("cuprum.sock");
             let sock_clone = sock.clone();

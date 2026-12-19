@@ -334,11 +334,10 @@ mod tests {
             &tmp,
             current_os_user_id(),
             KeystorePolicy::Auto {
-                allow_explicit_file_fallback: !cfg!(windows)
-                    && !std::path::Path::new(
-                        "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
-                    )
-                    .exists(),
+                allow_explicit_file_fallback: !std::path::Path::new(
+                    "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+                )
+                .exists(),
             },
         );
         let enc = store

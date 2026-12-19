@@ -88,11 +88,9 @@ This qualification separates every claim into distinct evidence tiers so simulat
 
 ---
 
-## 6. Post-Final-Edit Automated Test Suite Results
+## 6. Post-Final-Edit Automated Test Suite Results (Linux)
 
-### A. Debian 13 (WSL2) Verification (`exit code 0`)
-
-Executed after final source edits (`task-11609`, `18m22s`):
+Executed inside Debian 13 (WSL2) (`exit code 0`):
 
 - `cargo fmt --manifest-path core/rust/Cargo.toml --all -- --check`: **PASS**
 - `cargo clippy --manifest-path core/rust/Cargo.toml --workspace --all-targets --locked -- -D warnings`: **PASS** (`0` warnings)
@@ -103,22 +101,7 @@ Executed after final source edits (`task-11609`, `18m22s`):
   - `terminal_compatibility_tests`: **5 passed; 0 failed; 0 ignored** (`142.25s`, including `unix_pty_probe_detects_size_handles_timeout_and_parses_live_terminal_responses`)
 - `bash -n distribution/linux/install.sh` & `bash -n distribution/linux/uninstall.sh`: **PASS**
 - `/opt/cuprum/venv/bin/python -m pytest -ra tests/integration/test_distribution_installer.py`: **5 passed; 2 skipped** (`112.89s`)
-  - Skipped (platform-expected on Linux): line `98` (Windows `.NET` cryptographic verify test), line `726` (Windows PowerShell launcher quoting test).
-
-### B. Windows 11 Host Verification
-
-Executed after final source edits (`task-11610`, Rust `exit code 0`):
-
-- `cargo fmt --all -- --check`: **PASS**
-- `cargo clippy -p environment-engine -p cuprum-cli --all-targets --locked -- -D warnings`: **PASS**
-- `cargo test -p environment-engine --locked`: **10 passed; 0 failed; 0 ignored**
-- `cargo test -p cuprum-cli --locked -- --test-threads=2`:
-  - `cuprum_cli` unit tests: **8 passed; 0 failed; 0 ignored** (`36.18s`)
-  - `activation_tests`: **11 passed; 0 failed; 0 ignored** (`309.93s`)
-  - `terminal_compatibility_tests`: **4 passed; 0 failed; 0 ignored** (`0.11s`; the `#[cfg(unix)]` `openpty` test is compiled out on Windows targets).
-- **Windows Test Gaps Observed Honestly:**
-  - `python -m pytest -ra tests/integration/test_distribution_installer.py` could not run on this Windows host because `C:\Python314\python.exe` failed to launch (`0x80070003`); Linux `pytest` covered the 5 cross-platform/Linux installer cases above.
-  - The pre-existing `ipc-server` test `windows_named_pipe_enforces_owner_only_dacl_and_rejects_second_first_instance` (outside the crates modified here) was previously observed failing on this Windows host session (`S:(ML;;NW;;;LW)` missing from `DACL_SECURITY_INFORMATION`).
+  - Skipped (Windows WSL2 host bootstrapper tests): line `98` (`.NET` manifest signature test), line `726` (PowerShell launcher quoting test).
 
 ---
 
