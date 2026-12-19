@@ -44,7 +44,7 @@ Before provisioning or running containerized tools, `evaluate_linux_platform` va
 | Tier | Criteria | Current Evidence Classification |
 |---|---|---|
 | **Tier 1 (Tested)** | Full Rust + Python + rootless Podman + Containerfile suite executed and passed on this `(distro, version, arch)` tuple | Debian 13 (`amd64`, native & WSL2) |
-| **Tier 2 (Capability-Compatible)** | Supported Linux family (`Ubuntu`, `Mint`, `Fedora`, `RHEL`/`Rocky`/`Alma`/`CentOS`, `Arch`/`Manjaro`, `openSUSE`, `Alpine`, `Gentoo`, `Raspberry Pi OS`), validated package manager + kernel userns/overlayfs/cgroups | Matrix-tested detection/adapters (5 OCI distros executed locally in rootless Podman: Debian, Ubuntu, Fedora, Rocky 9 Minimal, Alpine 3.21; Arch & openSUSE Leap configured for CI); full native VM/ARM64 hardware verification requires dedicated runners |
+| **Tier 2 (Capability-Compatible)** | Supported Linux family (`Ubuntu`, `Mint`, `Fedora`, `RHEL`/`Rocky`/`Alma`/`CentOS`, `Arch`/`Manjaro`, `Alpine`, `Gentoo`, `Raspberry Pi OS`), validated package manager + kernel userns/overlayfs/cgroups | Matrix-tested detection/adapters (5 OCI distros executed locally in rootless Podman: Debian, Ubuntu, Fedora, Rocky 9 Minimal, Alpine 3.21; Arch configured for CI); full native VM/ARM64 hardware verification requires dedicated runners |
 | **Tier 3 (Unsupported / Blocked)** | Android, ChromeOS, unvalidated embedded Linux, or missing mandatory kernel capabilities (`user_namespaces` disabled, no `fuse-overlayfs`/overlay, unknown arch) | Rejected fail-closed with explicit capability remediation guidance |
 
 ---
@@ -55,7 +55,6 @@ Cuprum isolates host package installation strictly to shared runtime prerequisit
 - **Debian / Ubuntu / Mint / Pop!_OS / Raspberry Pi OS:** `AptAdapter` (`apt-get`, `dpkg-query`)
 - **Fedora / RHEL / Rocky / AlmaLinux / CentOS Stream:** `DnfAdapter` (auto-probing `dnf5`, `dnf`, `microdnf`, `yum` + `rpm`)
 - **Arch Linux / Manjaro / EndeavourOS:** `PacmanAdapter` (`pacman`)
-- **openSUSE / SLES:** `ZypperAdapter` (`zypper`, `rpm`)
 - **Alpine Linux (`musl`):** `ApkAdapter` (`apk`)
 - **Void Linux:** `XbpsAdapter` (`xbps-install`, `xbps-query`)
 - **Gentoo:** `EmergeAdapter` (`emerge`)
@@ -80,5 +79,5 @@ Rules enforced in `pkg_adapter.rs`:
 ## 7. Multi-Distro Provisioning, Windows WSL2 & Backup Recovery
 
 - **Linux Installer (`distribution/linux/install.sh` & `installer/provision-linux.sh`):** Auto-detects `/etc/os-release`, blocks Android/ChromeOS, checks kernel capabilities, provisions runtime dependencies through the host package manager, configures `/opt/cuprum/venv` cleanly, and skips `systemd` enablement safely when PID 1 is non-systemd.
-- **Windows 11 + WSL2 (`installer/windows/WslProvisioner.ps1`, `distribution/windows/install.ps1`):** Non-destructively detects and reuses any compatible WSL2 Linux distro (`Debian`, `Ubuntu`, `Fedora`, `Rocky`, `AlmaLinux`, `Arch`, `openSUSE`, `Alpine`), without overwriting user distributions.
+- **Windows 11 + WSL2 (`installer/windows/WslProvisioner.ps1`, `distribution/windows/install.ps1`):** Non-destructively detects and reuses any compatible WSL2 Linux distro (`Debian`, `Ubuntu`, `Fedora`, `Rocky`, `AlmaLinux`, `Arch`, `Alpine`), without overwriting user distributions.
 - **SQLite v10 (`cuprum-core/src/migrations.rs` & `tool-library/src/registry.rs`):** Persists `host_distro_id`, `host_distro_family`, `host_libc`, `host_support_tier`, `container_base_distro`, immutable `image_id` / `manifest_digest`, `verified_version_output`, `verification_status_json`, `reconcile_needed`, `sessions.os_release`, and non-destructive legacy `installed_tools` consolidation with pre-migration backups before schema upgrades.

@@ -52,7 +52,7 @@ pub use pkg_adapter::{
     host_prerequisite_packages, parse_package_version_output, select_adapter_for_platform,
     select_adapters_for_platform, ApkAdapter, AptAdapter, DnfAdapter, EmergeAdapter,
     PackageActionPlan, PackageActionResult, PackageManagerAdapter, PackageManagerError,
-    PacmanAdapter, XbpsAdapter, ZypperAdapter,
+    PacmanAdapter, XbpsAdapter,
 };
 pub use projects::{
     associate_project_tool, create_project, get_project, list_projects, ProjectError, ProjectRecord,

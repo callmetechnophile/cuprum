@@ -13,10 +13,10 @@ Cuprum operates as a **distribution-agnostic Linux control plane** executing iso
 
 ## Non-Destructive Provisioning Rules
 
-1. Never overwrite an existing compatible Linux WSL2 distribution (`Debian`, `Ubuntu`, `Fedora`, `RockyLinux`, `AlmaLinux`, `Arch`, `openSUSE`, `Alpine`).
+1. Never overwrite an existing compatible Linux WSL2 distribution (`Debian`, `Ubuntu`, `Fedora`, `RockyLinux`, `AlmaLinux`, `Arch`, `Alpine`).
 2. Never import a `.iso` directly into WSL2; validate rootfs archives (`.tar`, `.tar.gz`, `.tar.xz`, `.wsl`).
 3. Detect native Linux (`/proc/version` lacking `microsoft` and empty `WSL_DISTRO_NAME`) to skip `/etc/wsl.conf` edits and PowerShell bridges.
-4. Detect host OS & package manager via `/etc/os-release` and `HostPlatform` (`apt`, `dnf`/`dnf5`/`microdnf`, `pacman`, `zypper`, `apk`, `xbps`, `emerge`, `nix`) and install shared host runtime prerequisites (`podman`, `buildah`, `skopeo`, `uidmap`/`shadow`, `slirp4netns`, `fuse-overlayfs`, `sqlite3`, `python3` venv + optional `cuprumd.service`) cleanly.
+4. Detect host OS & package manager via `/etc/os-release` and `HostPlatform` (`apt`, `dnf`/`dnf5`/`microdnf`, `pacman`, `apk`, `xbps`, `emerge`, `nix`) and install shared host runtime prerequisites (`podman`, `buildah`, `skopeo`, `uidmap`/`shadow`, `slirp4netns`, `fuse-overlayfs`, `sqlite3`, `python3` venv + optional `cuprumd.service`) cleanly.
 5. Treat systemd as optional when PID 1 is `openrc`, `runit`, `s6`, `sysvinit`, or a minimal container/WSL init.
 
 ## 3. Linux & WSL2 Bootstrap Flow

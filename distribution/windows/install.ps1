@@ -258,11 +258,11 @@ try {
         }
     }
 
-    # 3. Check & reuse existing compatible Linux WSL2 distribution without overwriting (Debian/Ubuntu/Fedora/Rocky/Alma/Arch/openSUSE/Alpine)
+    # 3. Check & reuse existing compatible Linux WSL2 distribution without overwriting (Debian/Ubuntu/Fedora/Rocky/Alma/Arch/Alpine)
     $distros = Get-RegisteredWslDistros
     $compatible = $distros | Where-Object { $_.Name -eq $DistroName -and $_.Version -eq 2 } | Select-Object -First 1
     if (-not $compatible) {
-        $compatible = $distros | Where-Object { $_.Name -match "^(Debian|Ubuntu|Fedora|Rocky|AlmaLinux|Arch|openSUSE|Alpine)" -and $_.Version -eq 2 } | Select-Object -First 1
+        $compatible = $distros | Where-Object { $_.Name -match "^(Debian|Ubuntu|Fedora|Rocky|AlmaLinux|Arch|Alpine)" -and $_.Version -eq 2 } | Select-Object -First 1
     }
 
     if ($compatible) {

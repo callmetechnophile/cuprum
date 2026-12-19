@@ -12,7 +12,6 @@ pub enum LinuxDistroFamily {
     DebianLike,
     RhelFedora,
     ArchLike,
-    SuseLike,
     AlpineMusl,
     Gentoo,
     RaspberryPiOs,
@@ -26,7 +25,6 @@ pub enum PackageManagerKind {
     Apt,
     Dnf,
     Pacman,
-    Zypper,
     Apk,
     Emerge,
     Xbps,
@@ -428,15 +426,6 @@ pub fn classify_distro_family(
     {
         return LinuxDistroFamily::ArchLike;
     }
-    if id.starts_with("opensuse")
-        || matches!(id, "sles" | "sled" | "suse")
-        || os
-            .id_like
-            .iter()
-            .any(|l| l.contains("suse") || l == "opensuse")
-    {
-        return LinuxDistroFamily::SuseLike;
-    }
     if id == "alpine" || id == "postmarketos" || os.id_like.iter().any(|l| l == "alpine") {
         return LinuxDistroFamily::AlpineMusl;
     }
@@ -473,11 +462,6 @@ pub fn select_verified_package_managers(
                 found.push(PackageManagerKind::Pacman);
             }
         }
-        LinuxDistroFamily::SuseLike => {
-            if bins.contains("zypper") {
-                found.push(PackageManagerKind::Zypper);
-            }
-        }
         LinuxDistroFamily::AlpineMusl => {
             if bins.contains("apk") {
                 found.push(PackageManagerKind::Apk);
@@ -497,8 +481,6 @@ pub fn select_verified_package_managers(
                 found.push(PackageManagerKind::Dnf);
             } else if bins.contains("pacman") {
                 found.push(PackageManagerKind::Pacman);
-            } else if bins.contains("zypper") {
-                found.push(PackageManagerKind::Zypper);
             } else if bins.contains("apk") {
                 found.push(PackageManagerKind::Apk);
             }
@@ -914,9 +896,6 @@ pub fn evaluate_linux_platform(raw: &RawLinuxPlatformProbe) -> LinuxPlatformRepo
                 PackageManagerKind::Pacman => {
                     "Install Podman stack: sudo pacman -S --needed podman buildah skopeo fuse-overlayfs shadow".to_string()
                 }
-                PackageManagerKind::Zypper => {
-                    "Install Podman stack: sudo zypper install -y podman buildah skopeo fuse-overlayfs shadow".to_string()
-                }
                 PackageManagerKind::Apk => {
                     "Install Podman stack: sudo apk add podman buildah skopeo fuse-overlayfs shadow-uidmap".to_string()
                 }
@@ -1097,7 +1076,6 @@ pub fn pkg_mgr_label(pm: PackageManagerKind) -> &'static str {
         PackageManagerKind::Apt => "apt",
         PackageManagerKind::Dnf => "dnf",
         PackageManagerKind::Pacman => "pacman",
-        PackageManagerKind::Zypper => "zypper",
         PackageManagerKind::Apk => "apk",
         PackageManagerKind::Emerge => "emerge",
         PackageManagerKind::Xbps => "xbps",
@@ -1282,7 +1260,7 @@ fn detect_package_arch_local(family: LinuxDistroFamily, machine_arch: &str) -> O
         LinuxDistroFamily::DebianLike | LinuxDistroFamily::RaspberryPiOs => {
             super::probe_command_version("dpkg", &["--print-architecture"])
         }
-        LinuxDistroFamily::RhelFedora | LinuxDistroFamily::SuseLike => {
+        LinuxDistroFamily::RhelFedora => {
             super::probe_command_version("rpm", &["--eval", "%{_arch}"])
         }
         LinuxDistroFamily::AlpineMusl => super::probe_command_version("apk", &["--print-arch"]),
@@ -1312,7 +1290,7 @@ pub fn discover_linux_platform(
                     "-c",
                     concat!(
                         "cat /etc/os-release 2>/dev/null; echo '__CUPRUM_SEP__'; ",
-                        "for b in apt-get dpkg-query apt-cache dnf dnf5 microdnf yum pacman zypper apk emerge equery qlist xbps-install xbps-query nix podman buildah skopeo fuse-overlayfs; do command -v \"$b\" >/dev/null 2>&1 && echo \"$b\"; done; ",
+                        "for b in apt-get dpkg-query apt-cache dnf dnf5 microdnf yum pacman apk emerge equery qlist xbps-install xbps-query nix podman buildah skopeo fuse-overlayfs; do command -v \"$b\" >/dev/null 2>&1 && echo \"$b\"; done; ",
                         "echo '__CUPRUM_SEP__'; ",
                         "U_NAME=$(id -un 2>/dev/null); U_ID=$(id -u 2>/dev/null); ",
                         "SUBU=$(awk -F: -v u=\"$U_NAME\" -v i=\"$U_ID\" '($1==u || $1==i) && ($3+0)>0 {print \"1\"; exit}' /etc/subuid 2>/dev/null); ",
@@ -1521,7 +1499,6 @@ pub fn discover_linux_platform(
         "microdnf",
         "yum",
         "pacman",
-        "zypper",
         "apk",
         "emerge",
         "equery",
@@ -1772,12 +1749,6 @@ mod tests {
                 LinuxDistroFamily::ArchLike,
                 &["pacman"],
                 PackageManagerKind::Pacman,
-            ),
-            (
-                "ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n",
-                LinuxDistroFamily::SuseLike,
-                &["zypper"],
-                PackageManagerKind::Zypper,
             ),
             (
                 "ID=alpine\nVERSION_ID=3.21.0\n",

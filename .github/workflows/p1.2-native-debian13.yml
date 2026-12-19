@@ -1,0 +1,52 @@
+name: P1.2 Native Debian 13 Real-Host Qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      execute_install:
+        description: "Run the full installer on the dedicated disposable Debian 13 runner"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cuprum-p12-native-debian13
+  cancel-in-progress: false
+
+jobs:
+  native-debian13:
+    if: ${{ vars.CUPRUM_P12_RUNNER_ENABLED == 'true' }}
+    runs-on: [self-hosted, linux, x64, debian-13, cuprum-p12]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify dedicated runner and toolchain
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          test "$ID" = debian
+          test "$VERSION_ID" = 13
+          test "$(uname -m)" = x86_64
+          test "$(id -u)" -ne 0
+          test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
+          command -v cargo
+          command -v podman
+          command -v buildah
+          command -v skopeo
+          systemctl is-system-running
+      - name: Run P1.2 read-only preflight
+        run: bash scripts/qualify-p1.2-debian13.sh
+      - name: Run signed fresh-install qualification (explicit opt-in)
+        if: ${{ inputs.execute_install }}
+        run: bash scripts/qualify-p1.2-debian13.sh --execute-install
+      - name: Upload P1.2 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuprum-p1.2-debian13-evidence
+          path: ~/cuprum-p12-evidence/
+          if-no-files-found: warn
+          retention-days: 30

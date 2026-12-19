@@ -46,16 +46,10 @@ elif command -v dnf >/dev/null 2>&1; then
   PKG_MGR="dnf"
 elif command -v pacman >/dev/null 2>&1; then
   PKG_MGR="pacman"
-elif command -v zypper >/dev/null 2>&1; then
-  PKG_MGR="zypper"
-elif command -v apk >/dev/null 2>&1; then
-  PKG_MGR="apk"
-elif command -v emerge >/dev/null 2>&1; then
-  PKG_MGR="emerge"
 fi
 
 if [[ -z "${PKG_MGR}" ]]; then
-  echo "ERROR: No verified supported host package manager found for '${PRETTY_NAME:-$DISTRO_ID}' (expected apt-get, dnf, pacman, zypper, apk, or emerge)." >&2
+  echo "ERROR: No verified supported host package manager found for '${PRETTY_NAME:-$DISTRO_ID}' (expected apt-get, dnf, pacman, apk, or emerge)." >&2
   exit 12
 fi
 
@@ -83,10 +77,6 @@ case "${PKG_MGR}" in
   pacman)
     run_priv pacman -Sy --noconfirm --needed \
       podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite python python-pip git curl ca-certificates openssl
-    ;;
-  zypper)
-    run_priv zypper --non-interactive install --no-recommends \
-      podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite3 python3 python3-pip git curl ca-certificates openssl
     ;;
   apk)
     run_priv apk add --no-cache \

@@ -211,7 +211,6 @@ jobs:
           - quay.io/rockylinux/rockylinux:9-minimal
           - alpine:3.21
           - archlinux:latest
-          - opensuse/leap:15.6
     container:
       image: ${{ matrix.distro }}
     steps:
@@ -239,9 +238,6 @@ jobs:
             apk add --no-cache bash git openssl curl ca-certificates tar gzip gawk build-base sqlite-dev python3 findutils
           elif command -v pacman >/dev/null 2>&1; then
             pacman -Sy --noconfirm --needed bash git openssl curl ca-certificates tar gzip gawk gcc pkgconf sqlite rust python findutils
-          elif command -v zypper >/dev/null 2>&1; then
-            zypper --gpg-auto-import-keys refresh
-            zypper --gpg-auto-import-keys --non-interactive install --allow-downgrade --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 sqlite3-devel python3 findutils
           fi
       - name: Checkout repository (SHA-256 compatible)
         shell: bash
@@ -303,12 +299,6 @@ jobs:
           elif command -v pacman >/dev/null 2>&1; then
             pacman -Q bash
             pacman -Si bash
-          elif command -v zypper >/dev/null 2>&1; then
-            rpm -q bash
-            zypper --non-interactive info bash
-          elif command -v apk >/dev/null 2>&1; then
-            apk info bash
-            apk info -a bash
           fi
           cargo build --locked --manifest-path core/rust/Cargo.toml -p cuprum-cli --bin cuprum -p ipc-server --bin cuprumd
           mkdir -p /tmp/cuprum-matrix-rel /tmp/cuprum-matrix-ws

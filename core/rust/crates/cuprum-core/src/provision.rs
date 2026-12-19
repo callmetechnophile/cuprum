@@ -119,7 +119,7 @@ pub fn inspect_linux_provision_status(
                         }
                         parts.join("; ")
                     }
-                    PackageManagerKind::Dnf | PackageManagerKind::Zypper => {
+                    PackageManagerKind::Dnf => {
                         prereq_names
                             .iter()
                             .map(|p| format!("rpm -q -- {p} >/dev/null 2>&1 && echo 'OK:{p}' || echo 'MISS:{p}'"))
@@ -196,7 +196,7 @@ pub fn inspect_linux_provision_status(
     let storage_conf_preview =
         ContainerManager::render_storage_conf(repo_root, &layout.workspace_root)?;
     let mut notes = vec![
-        "Rust orchestrates Linux/WSL2 provisioning non-destructively across Debian, Ubuntu, Fedora, RHEL/Rocky/AlmaLinux, Arch, openSUSE, Alpine, and Gentoo; existing WSL distros are never overwritten.".to_string(),
+        "Rust orchestrates Linux/WSL2 provisioning non-destructively across Debian, Ubuntu, Fedora, RHEL/Rocky/AlmaLinux, Arch, Alpine, and Gentoo; existing WSL distros are never overwritten.".to_string(),
         "Direct ISO import into WSL2 is blocked; only verified Linux rootfs tarballs/WSL bundles are permitted.".to_string(),
         "Host package managers install only Cuprum runtime prerequisites; engineering tools execute inside per-tool OCI images.".to_string(),
     ];
@@ -527,7 +527,6 @@ mod tests {
             PackageManagerKind::Apt,
             PackageManagerKind::Dnf,
             PackageManagerKind::Pacman,
-            PackageManagerKind::Zypper,
             PackageManagerKind::Apk,
             PackageManagerKind::Emerge,
             PackageManagerKind::Xbps,

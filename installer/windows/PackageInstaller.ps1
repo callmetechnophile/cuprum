@@ -64,9 +64,6 @@ elif command -v dnf >/dev/null 2>&1; then
 elif command -v pacman >/dev/null 2>&1; then
   pacman -Sy --noconfirm --needed podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite python python-pip git curl ca-certificates
   echo "PKG_INSTALLED:pacman-foundation:verified"
-elif command -v zypper >/dev/null 2>&1; then
-  zypper --non-interactive install --no-recommends podman buildah skopeo shadow passt slirp4netns fuse-overlayfs sqlite3 python3 python3-pip git curl ca-certificates
-  echo "PKG_INSTALLED:zypper-foundation:verified"
 elif command -v apk >/dev/null 2>&1; then
   apk add --no-cache podman buildah skopeo shadow shadow-uidmap slirp4netns fuse-overlayfs sqlite python3 py3-pip git curl ca-certificates
   echo "PKG_INSTALLED:apk-foundation:verified"

@@ -1022,7 +1022,7 @@ pub fn probe_live_architecture() -> RawArchitectureProbe {
         super::LinuxDistroFamily::DebianLike | super::LinuxDistroFamily::RaspberryPiOs => {
             super::probe_command_version("dpkg", &["--print-architecture"])
         }
-        super::LinuxDistroFamily::RhelFedora | super::LinuxDistroFamily::SuseLike => {
+        super::LinuxDistroFamily::RhelFedora => {
             super::probe_command_version("rpm", &["--eval", "%{_arch}"])
         }
         super::LinuxDistroFamily::AlpineMusl => {

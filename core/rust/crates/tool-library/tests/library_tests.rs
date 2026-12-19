@@ -1008,7 +1008,6 @@ fn non_debian_hosts_and_musl_libc_constraints_follow_stage0_01_rules() {
         "Ubuntu 24.04.1 LTS",
         "Arch Linux",
         "Rocky Linux 9.5",
-        "openSUSE Tumbleweed",
     ] {
         let host = HostTargetSpec::simulated_capable(release, "amd64");
         let compat = assess_tool_compatibility(yosys, &host, None, None);
@@ -1336,14 +1335,6 @@ fn p0_b_eliminates_fabricated_linux_defaults_across_distros_and_unprobed_hosts()
             "arch",
             "ID=arch\nPRETTY_NAME=\"Arch Linux\"",
             "pacman",
-            "glibc",
-            false,
-            "tier2_capability_compatible",
-        ),
-        (
-            "opensuse-leap",
-            "ID=opensuse-leap\nVERSION_ID=\"15.6\"\nPRETTY_NAME=\"openSUSE Leap 15.6\"",
-            "zypper",
             "glibc",
             false,
             "tier2_capability_compatible",

@@ -23,7 +23,6 @@
   - `AptAdapter` (Debian, Ubuntu, Linux Mint, Raspberry Pi OS)
   - `DnfAdapter` (Fedora, RHEL, Rocky Linux, AlmaLinux, CentOS Stream)
   - `PacmanAdapter` (Arch Linux, Manjaro)
-  - `ZypperAdapter` (openSUSE Leap/Tumbleweed)
   - `ApkAdapter` (Alpine Linux)
   - `EmergeAdapter` (Gentoo)
   Each adapter validates both distribution family metadata AND executable presence before executing or planning host prerequisite installation.
@@ -43,14 +42,14 @@
   - `required_kernel_capabilities` (`user_namespaces`, `overlayfs`, `usb_passthrough`, `gui_display`, `gpu_compute`)
 - Task 3.2: Audit and diversify `environments/` OCI Containerfiles where upstream justifies non-Debian bases (while preserving passing digest-pinned Debian/Micromamba containers where verified and enforcing glibc vs. musl checks, zero `pip`/`npm`, and `-march=native`-free portable flags). Update `build_registry_data.py`, `export_tool_catalog.py`, `generate_installation_docs.py`, and `validate_registry.py`.
 - Task 3.3: Extend `tool-library/src/{tool_metadata.rs,compatibility.rs,installation_resolver.rs,registry.rs,update_discovery.rs}`, `execution-policy`, and `cuprum-core/src/migrations.rs` (SQLite schema **v9**):
-  - `HostTargetSpec` holds canonical architecture, distro ID/family, libc, kernel capabilities, and platform tier; `assess_tool_compatibility` evaluates actual host kernel/container capability + tool container base + libc + Stage 0 architecture rather than blocking Fedora/Ubuntu/Arch/openSUSE/Alpine hosts for missing Debian.
+  - `HostTargetSpec` holds canonical architecture, distro ID/family, libc, kernel capabilities, and platform tier; `assess_tool_compatibility` evaluates actual host kernel/container capability + tool container base + libc + Stage 0 architecture rather than blocking Fedora/Ubuntu/Arch/Alpine hosts for missing Debian.
   - SQLite v9 persists `host_distro_id`, `host_distro_family`, `host_libc`, `host_support_tier`, and `container_base_distro` in `tool_installations`.
 
 ## Phase 4: Distribution-Agnostic Linux Installer, Windows WSL2 Provisioner & Manifests
 
-- Task 4.1: Update `dependencies/common-packages.yaml` to map Cuprum runtime prerequisites across `apt`, `dnf`, `pacman`, `zypper`, `apk`, and `emerge`.
+- Task 4.1: Update `dependencies/common-packages.yaml` to map Cuprum runtime prerequisites across `apt`, `dnf`, `pacman`, `apk`, and `emerge`.
 - Task 4.2: Update `distribution/linux/{install.sh,update.sh,uninstall.sh}`, `distribution/common/{release-manifest.schema.json,release-manifest.template.json,package-release.sh}`, and `installer/provision-linux.sh` (keeping `installer/provision-debian13.sh` as compatibility delegator) to support `/etc/os-release` detection across all target Linux families, preflight kernel checks, distro-specific package installation, optional systemd (OpenRC/cron fallback when PID 1 != systemd), and clean Android/ChromeOS rejection.
-- Task 4.3: Update `installer/windows/{Install-Cuprum.ps1,WslProvisioner.ps1,DependencyResolver.ps1,PackageInstaller.ps1,Preflight.ps1}` to detect and reuse any compatible WSL2 distro non-destructively (Debian, Ubuntu, Fedora, Rocky/Alma, Arch, openSUSE, Alpine) and provision prerequisites using that distro's native package manager.
+- Task 4.3: Update `installer/windows/{Install-Cuprum.ps1,WslProvisioner.ps1,DependencyResolver.ps1,PackageInstaller.ps1,Preflight.ps1}` to detect and reuse any compatible WSL2 distro non-destructively (Debian, Ubuntu, Fedora, Rocky/Alma, Arch, Alpine) and provision prerequisites using that distro's native package manager.
 
 ## Phase 5: Multi-Distro Documentation & Track Updates
 
@@ -60,7 +59,7 @@
 ## Phase 6: Distribution & Architecture Verification Matrix
 
 - Task 6.1: Add unit & integration tests across Rust (`environment-engine`, `cuprum-core`, `tool-library`, `container-manager`) and Python (`tests/` + `interfaces/python/tests/`) covering:
-  - `/etc/os-release` parsing & family mapping for Debian, Ubuntu, Mint, Fedora, RHEL, Rocky, Alma, CentOS Stream, Arch, Manjaro, openSUSE, Alpine, Gentoo, Raspberry Pi OS, plus Android/ChromeOS rejection.
+  - `/etc/os-release` parsing & family mapping for Debian, Ubuntu, Mint, Fedora, RHEL, Rocky, Alma, CentOS Stream, Arch, Manjaro, Alpine, Gentoo, Raspberry Pi OS, plus Android/ChromeOS rejection.
   - glibc vs. musl detection, musl container rejection for glibc-only binaries, kernel capability failures (missing userns / subuid / overlayfs / cgroups), Tier 1 vs. Tier 2 vs. Tier 3 assignment, and non-systemd init fallback.
   - All 6 `PackageManagerAdapter` planning/detection tests + rootless Podman/Buildah/Skopeo checks without Docker fallback.
   - Tool-specific OCI selection, SQLite v9 migration/persistence, and distribution installer (`install.sh` + `WslProvisioner.ps1`) multi-distro tests.

@@ -117,8 +117,6 @@ fn classify_release_label(raw: &str) -> (&'static str, &'static str, &'static st
         ("ubuntu", "debian", "glibc", "apt")
     } else if lower.contains("arch") || lower.contains("manjaro") {
         ("arch", "arch", "glibc", "pacman")
-    } else if lower.contains("suse") {
-        ("opensuse", "suse", "glibc", "zypper")
     } else if lower.contains("rocky")
         || lower.contains("alma")
         || lower.contains("rhel")
