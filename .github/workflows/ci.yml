@@ -25,20 +25,23 @@ jobs:
     name: Rust Fmt, Clippy & Security Audit
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init .
+          git init --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
-            fetch --no-tags --depth=1 origin "+refs/heads/*:refs/remotes/origin/*"
-          git checkout --detach --force "${GITHUB_SHA}"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -69,20 +72,23 @@ jobs:
             ca-certificates curl git openssl python3 python3-venv python3-dev \
             build-essential pkg-config libssl-dev libsqlite3-dev sqlite3 \
             podman buildah skopeo fuse-overlayfs uidmap dbus-user-session
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init .
+          git init --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
-            fetch --no-tags --depth=1 origin "+refs/heads/*:refs/remotes/origin/*"
-          git checkout --detach --force "${GITHUB_SHA}"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
       - name: Install Rust toolchain (minimal)
         run: |
           curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
@@ -144,20 +150,23 @@ jobs:
     name: Windows 11 Bootstrapper, PowerShell AST & Named Pipe Tests
     runs-on: windows-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init .
+          git init --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
-            fetch --no-tags --depth=1 origin "+refs/heads/*:refs/remotes/origin/*"
-          git checkout --detach --force "${GITHUB_SHA}"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -231,22 +240,26 @@ jobs:
           elif command -v pacman >/dev/null 2>&1; then
             pacman -Sy --noconfirm --needed bash git openssl curl ca-certificates tar gzip gawk gcc pkgconf sqlite rust python findutils
           elif command -v zypper >/dev/null 2>&1; then
-            zypper --gpg-auto-import-keys --non-interactive install --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 sqlite3-devel python3 findutils
+            zypper --gpg-auto-import-keys refresh
+            zypper --gpg-auto-import-keys --non-interactive install --allow-downgrade --no-recommends bash git openssl curl ca-certificates tar gzip gawk gcc pkg-config sqlite3 sqlite3-devel python3 findutils
           fi
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init .
+          git init --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
-            fetch --no-tags --depth=1 origin "+refs/heads/*:refs/remotes/origin/*"
-          git checkout --detach --force "${GITHUB_SHA}"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
       - name: Ensure up-to-date Rust toolchain (rustup if absent or Alpine musl)
         shell: bash
         run: |
@@ -358,20 +371,23 @@ jobs:
             runner: ubuntu-24.04-arm
             execution_mode: native
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init .
+          git init --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
-            fetch --no-tags --depth=1 origin "+refs/heads/*:refs/remotes/origin/*"
-          git checkout --detach --force "${GITHUB_SHA}"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
       - uses: dtolnay/rust-toolchain@stable
       - name: Verify native architecture preflight (mode=${{ matrix.execution_mode }})
         run: |
@@ -420,20 +436,23 @@ jobs:
     name: P1.1 Cuprum-Managed RTL Workload (Simulation, Lint, Synthesis, Formal)
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init .
+          git init --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
-            fetch --no-tags --depth=1 origin "+refs/heads/*:refs/remotes/origin/*"
-          git checkout --detach --force "${GITHUB_SHA}"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
       - name: Install rootless Podman and Buildah
         run: |
           sudo apt-get update
@@ -505,20 +524,23 @@ jobs:
     name: Rootless Podman Transaction + Representative Tool Runtime Smoke
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (SHA-256 compatible)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           rm -rf .git
-          git init .
+          git init --object-format=sha256 .
           git config --global --add safe.directory "$PWD"
           git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
           B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
-            fetch --no-tags --depth=1 origin "+refs/heads/*:refs/remotes/origin/*"
-          git checkout --detach --force "${GITHUB_SHA}"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
       - name: Install rootless container toolchain
         run: |
           sudo apt-get update

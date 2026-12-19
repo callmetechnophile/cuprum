@@ -1,10 +1,37 @@
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::Once;
+use std::sync::{Once, OnceLock};
 use uuid::Uuid;
 
 static BUILD_CUPRUMD_ONCE: Once = Once::new();
+static HOST_ROOTLESS_PODMAN_HEALTHY: OnceLock<bool> = OnceLock::new();
+
+fn is_running_as_root() -> bool {
+    #[cfg(unix)]
+    {
+        if let Ok(raw) = std::fs::read_to_string("/proc/self/status") {
+            for line in raw.lines() {
+                if let Some(rest) = line.strip_prefix("Uid:") {
+                    if let Some(eff) = rest.split_whitespace().nth(1) {
+                        return eff == "0";
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn rootless_podman_healthy_on_host() -> bool {
+    *HOST_ROOTLESS_PODMAN_HEALTHY.get_or_init(|| {
+        if cfg!(unix) {
+            cuprum_core::provision::check_rootless_podman_health().healthy
+        } else {
+            false
+        }
+    })
+}
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -108,9 +135,16 @@ impl TestHarness {
             .env("CUPRUM_SQLITE_PATH", &self.sqlite_path)
             .env("CUPRUM_DAEMON_BIN", cuprumd_bin())
             .env("CUPRUM_DISABLE_SYSTEMD", "1")
+            .env("CUPRUM_ACTIVATE_TIMEOUT_MS", "60000")
             .env("CUPRUM_ACTIVATE_TEST_ALLOW_NON_DEBIAN", "1")
             .env("CUPRUM_SKIP_FIRST_RUN_WEB", "1")
             .env("CUPRUM_DISABLE_KITTY_GRAPHICS", "1");
+        if is_running_as_root() {
+            cmd.env("CUPRUM_ALLOW_ROOT_DAEMON", "1");
+        }
+        if cfg!(unix) && !rootless_podman_healthy_on_host() {
+            cmd.env("CUPRUM_ACTIVATE_TEST_ALLOW_DEGRADED_PODMAN", "1");
+        }
         if self.endpoint_flag == "--socket" {
             cmd.env("CUPRUM_SOCKET_PATH", &self.endpoint_val);
         } else {
@@ -159,6 +193,7 @@ fn host_supports_debian_and_podman() -> bool {
             .eq_ignore_ascii_case("debian")
         && host.podman_available
         && host.buildah_available
+        && rootless_podman_healthy_on_host()
 }
 
 #[test]
@@ -401,7 +436,8 @@ fn t09_activation_fails_when_rootless_podman_unavailable() {
 
     // Remove podman/buildah/skopeo from PATH so doctor genuinely detects runtime unavailable.
     let mut cmd = h.base_cmd();
-    cmd.env("PATH", &empty_bin)
+    cmd.env_remove("CUPRUM_ACTIVATE_TEST_ALLOW_DEGRADED_PODMAN")
+        .env("PATH", &empty_bin)
         .args([&h.endpoint_flag, &h.endpoint_val, "--activate"]);
     let out = cmd.output().unwrap();
     assert!(
@@ -413,6 +449,20 @@ fn t09_activation_fails_when_rootless_podman_unavailable() {
         err.contains("Podman") || err.contains("Rootless"),
         "expected Podman failure diagnostic, got: {err}"
     );
+    if is_running_as_root() {
+        let mut root_cmd = h.base_cmd();
+        root_cmd.env_remove("CUPRUM_ALLOW_ROOT_DAEMON").args([
+            &h.endpoint_flag,
+            &h.endpoint_val,
+            "--activate",
+        ]);
+        let root_out = root_cmd.output().unwrap();
+        assert!(
+            !root_out.status.success(),
+            "uid=0 without override must fail"
+        );
+        assert!(String::from_utf8_lossy(&root_out.stderr).contains("root (uid=0)"));
+    }
     assert!(
         !Path::new(&h.endpoint_val).exists()
             || h.run(&["status"]).status.success()
