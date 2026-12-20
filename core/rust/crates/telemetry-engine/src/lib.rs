@@ -80,7 +80,7 @@ impl ExecutionStage {
         }
     }
 
-    pub fn from_str(raw: &str) -> Self {
+    pub fn from_wire_str(raw: &str) -> Self {
         match raw {
             "submitted" => Self::Submitted,
             "dependency_resolution" => Self::DependencyResolution,
@@ -176,7 +176,7 @@ mod tests {
             ExecutionStage::Failure,
         ];
         for st in stages {
-            assert_eq!(ExecutionStage::from_str(st.as_str()), st);
+            assert_eq!(ExecutionStage::from_wire_str(st.as_str()), st);
         }
     }
 }

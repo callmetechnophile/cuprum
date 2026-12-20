@@ -1862,7 +1862,7 @@ pub fn find_installed_reverse_dependents(
                     if let Ok(resolved) = resolve_tool_dependencies(
                         catalog,
                         None,
-                        &[rec.tool_id.clone()],
+                        std::slice::from_ref(&rec.tool_id),
                         &HashMap::new(),
                     ) {
                         depends = resolved

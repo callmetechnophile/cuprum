@@ -864,6 +864,16 @@ simple_linux_pm_adapter!(
     remove_args: ["-y"]
 );
 
+simple_linux_pm_adapter!(
+    NixAdapter, PackageManagerKind::Nix, "nix-env",
+    is_installed: |pkg| "nix-env", ["-q", pkg],
+    avail_ver: |pkg| "nix-env", ["-qaP", pkg],
+    refresh_args: ["-u"],
+    install_args: ["-iA"],
+    upgrade_args: ["-u"],
+    remove_args: ["-e"]
+);
+
 pub fn select_adapters_for_platform(
     platform: &LinuxPlatformReport,
     cache_root: &std::path::Path,
@@ -905,6 +915,7 @@ pub fn select_adapters_for_platform(
             (LinuxDistroFamily::OtherLinux, PackageManagerKind::Xbps) => {
                 Some(Box::new(XbpsAdapter))
             }
+            (_, PackageManagerKind::Nix) => Some(Box::new(NixAdapter)),
             _ => None,
         };
         if let Some(a) = adapter {
@@ -1175,7 +1186,7 @@ mod tests {
             Some("app-containers/podman-5.4.1")
         );
 
-        // 4. All privilege-gated operations fail closed when authorized=false & Nix/Unknown rejected
+        // 4. All privilege-gated operations fail closed when authorized=false & Unknown rejected
         let cache = PathBuf::from("/tmp/cuprum-pm-test");
         let adapters: Vec<Box<dyn PackageManagerAdapter>> = vec![
             Box::new(AptAdapter {
@@ -1186,6 +1197,7 @@ mod tests {
             Box::new(ApkAdapter),
             Box::new(EmergeAdapter),
             Box::new(XbpsAdapter),
+            Box::new(NixAdapter),
         ];
         for ad in &adapters {
             assert!(matches!(
@@ -1228,8 +1240,31 @@ mod tests {
             kernel: fake_kernel(),
             tier1_tested_matrix: default_tier1_tested_matrix(),
         });
+        let nix_ad = select_adapter_for_platform(&nix_plat, &cache, false)
+            .expect("NixAdapter should be selected on NixOS");
+        assert_eq!(nix_ad.kind(), PackageManagerKind::Nix);
+
+        let unknown_plat = evaluate_linux_platform(&RawLinuxPlatformProbe {
+            host_kind: "native_linux".into(),
+            is_wsl2: false,
+            wsl_distro_name: None,
+            os_release_raw: "ID=slackware\n".into(),
+            android_or_chromeos_marker: None,
+            machine_arch: "x86_64".into(),
+            package_arch: None,
+            cpu_capabilities: Vec::new(),
+            available_package_bins: vec!["slackpkg".into()],
+            libc: LibcInfo {
+                kind: "glibc".into(),
+                version: None,
+                detection_method: "test".into(),
+            },
+            init_system: InitSystemKind::Systemd,
+            kernel: fake_kernel(),
+            tier1_tested_matrix: default_tier1_tested_matrix(),
+        });
         assert!(matches!(
-            select_adapter_for_platform(&nix_plat, &cache, false),
+            select_adapter_for_platform(&unknown_plat, &cache, false),
             Err(PackageManagerError::UnsupportedForDistribution(_, _))
         ));
     }

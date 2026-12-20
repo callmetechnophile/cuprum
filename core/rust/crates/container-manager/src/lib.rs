@@ -885,6 +885,10 @@ impl ContainerManager {
                 args.push("/dev/dxg".to_string());
                 args.push("-v".to_string());
                 args.push("/usr/lib/wsl/lib:/usr/lib/wsl/lib:ro".to_string());
+                if Path::new("/usr/lib/wsl/drivers").exists() {
+                    args.push("-v".to_string());
+                    args.push("/usr/lib/wsl/drivers:/usr/lib/wsl/drivers:ro".to_string());
+                }
                 args.push("-e".to_string());
                 args.push("LD_LIBRARY_PATH=/usr/lib/wsl/lib".to_string());
             } else if Path::new("/dev/nvidia0").exists() {
