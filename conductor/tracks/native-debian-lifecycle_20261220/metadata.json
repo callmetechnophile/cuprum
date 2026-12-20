@@ -1,0 +1,8 @@
+{
+  "track_id": "native-debian-lifecycle_20261220",
+  "title": "Cuprum Native Debian Host Lifecycle Qualification (Install, Activation, Workloads, Reboot, Crash/SQLite Recovery, Upgrade/Rollback, Uninstall)",
+  "status": "completed",
+  "branch": "qualification/native-debian-lifecycle",
+  "created": "2026-12-20",
+  "updated": "2026-12-20"
+}

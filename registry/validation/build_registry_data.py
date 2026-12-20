@@ -826,7 +826,7 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               install_cmd="buildah bud --network=host -f environments/embedded/tools/freertos.Containerfile -t localhost/cuprum-tool-freertos:latest environments/embedded/tools",
               update_cmd="buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/embedded/tools/freertos.Containerfile -t localhost/cuprum-tool-freertos:latest environments/embedded/tools",
               uninstall_cmd="podman rmi localhost/cuprum-tool-freertos:latest",
-              entrypoint=None, verify_cmd="test -f /opt/freertos/FreeRTOS-Kernel/include/FreeRTOS.h", deps=["git", "cmake"],
+              entrypoint=None, verify_cmd="test -f /opt/freertos/FreeRTOS-Kernel/include/FreeRTOS.h && grep -m1 '#define tskKERNEL_VERSION_NUMBER' /opt/freertos/FreeRTOS-Kernel/include/task.h", deps=["git", "cmake"],
               verif_status="verified", latest_stable="V11.3.3",
               verif_notes="Live verified in Debian 13 rootless Podman via FreeRTOS/FreeRTOS-Kernel V11.3.3 archive."),
             t("platformio_core", "PlatformIO Core", "Embedded Build CLI", "Cross-platform CLI build system, library manager, and test runner for embedded firmware.", "cuprum-embedded",

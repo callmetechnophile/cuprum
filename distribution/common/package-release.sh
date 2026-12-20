@@ -117,6 +117,7 @@ Environment=CUPRUM_REGISTRY_PATH=__WORKSPACE_ROOT__/registry/data/electronics-to
 Environment=CUPRUM_SQLITE_PATH=__WORKSPACE_ROOT__/registry/cuprum.sqlite
 Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
 ExecStart=__BIN_DIR__/cuprumd
+ExecStartPost=/bin/sh -c 'i=0; while [ ! -S /run/cuprum/cuprum.sock ] && [ $i -lt 60 ]; do sleep 0.25; i=$((i+1)); done; test -S /run/cuprum/cuprum.sock'
 Restart=on-failure
 RestartSec=2
 

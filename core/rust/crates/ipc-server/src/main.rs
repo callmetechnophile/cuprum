@@ -77,6 +77,48 @@ async fn main() {
         }
     };
 
+    // Prevent split-brain `cuprumd` instances from concurrently mutating the same SQLite directory.
+    let _db_dir_lock = if let Some(ref db_file) = db_path {
+        let lock_dir = db_file
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(ws_root.as_path())
+            .to_path_buf();
+        let _ = std::fs::create_dir_all(&lock_dir);
+        let lock_path = lock_dir.join("cuprumd.db.lock");
+        match std::fs::OpenOptions::new()
+            .create(true)
+            .read(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)
+        {
+            Ok(file) => {
+                use std::os::unix::io::AsRawFd;
+                // SAFETY: `file` owns an open descriptor valid for the duration of `main`.
+                let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+                if rc != 0 {
+                    let err = std::io::Error::last_os_error();
+                    eprintln!(
+                        "cuprumd refused to start: SQLite directory `{}` is already locked by another active daemon ({err}).",
+                        lock_dir.display()
+                    );
+                    std::process::exit(1);
+                }
+                Some(file)
+            }
+            Err(err) => {
+                eprintln!(
+                    "cuprumd failed acquiring database directory lock `{}`: {err}",
+                    lock_path.display()
+                );
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
+    };
+
     let engine =
         match CuprumEngine::open(&manifest_path, db_path.as_deref(), StorageUsage::default()) {
             Ok(e) => Arc::new(Mutex::new(e)),

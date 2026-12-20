@@ -230,10 +230,26 @@ impl DriveControlStore {
                         let _ = std::fs::create_dir_all(parent);
                     }
                 }
-                Connection::open(path)?
+                let had_data = path.metadata().map(|m| m.len() > 0).unwrap_or(false);
+                let c = Connection::open(path)?;
+                if had_data {
+                    let status: String = c.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+                    if !status.eq_ignore_ascii_case("ok") {
+                        return Err(DriveControlError::PolicyViolation(format!(
+                            "Drive SQLite integrity check failed: {status}"
+                        )));
+                    }
+                }
+                c
             }
             None => Connection::open_in_memory()?,
         };
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;",
+        )?;
         let mut store = Self {
             conn,
             os_user_id: os_user_id.trim().to_string(),

@@ -901,3 +901,167 @@ def test_linux_uninstall_cleans_runtime_and_shell_integration_before_clean_reins
     assert (bin_dir / "cuprum").exists()
     assert (ws / "config" / "installation.yaml").exists()
     assert (ws / "projects" / "sim.cir").exists()
+    assert profile_script.exists()
+
+
+def _build_signed_test_bundle(
+    work_dir: Path,
+    rel_dir: Path,
+    priv_key: Path,
+    pub_cert: Path,
+    version: str = "0.1.0",
+    cuprum_exit: int = 0,
+) -> None:
+    rel_dir.mkdir(parents=True, exist_ok=True)
+    fake_bin = work_dir / f"fake_bins_{version}"
+    fake_bin.mkdir(parents=True, exist_ok=True)
+    (fake_bin / "cuprum").write_text(f"#!/usr/bin/env bash\nexit {cuprum_exit}\n", encoding="utf-8")
+    (fake_bin / "cuprumd").write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    (fake_bin / "cuprum").chmod(0o755)
+    (fake_bin / "cuprumd").chmod(0o755)
+    if not priv_key.exists():
+        subprocess.run(
+            [
+                "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", str(priv_key), "-out", str(pub_cert),
+                "-days", "1", "-subj", "/CN=Cuprum-Qual-Test",
+            ],
+            check=True,
+            capture_output=True,
+        )
+    arch_flag = "--arm64-bin-dir" if _host_arch() == "arm64" else "--amd64-bin-dir"
+    subprocess.run(
+        [
+            "bash", str(DIST_DIR / "common" / "package-release.sh"),
+            "--version", version,
+            arch_flag, str(fake_bin),
+            "--out-dir", str(rel_dir),
+            "--signing-key", str(priv_key),
+            "--cert", str(pub_cert),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell uninstall/reinstall checks require Linux/bash")
+def test_safe_uninstall_preserves_user_secrets_env(tmp_path: Path):
+    """F-01 regression test: safe uninstall must preserve ~/.config/cuprum/secrets.env."""
+    rel_dir = tmp_path / "rel"
+    home_dir = tmp_path / "home"
+    ws = tmp_path / "ws"
+    bin_dir = tmp_path / "bin"
+    sysd_dir = tmp_path / "systemd"
+    os_rel = tmp_path / "os-release"
+    os_rel.write_text('ID=debian\nPRETTY_NAME="Debian 13"\nVERSION_ID="13"\n', encoding="utf-8")
+    priv_key = tmp_path / "key.pem"
+    pub_cert = tmp_path / "cert.pem"
+    _build_signed_test_bundle(tmp_path, rel_dir, priv_key, pub_cert, version="0.1.0")
+
+    cfg_dir = home_dir / ".config" / "cuprum"
+    cfg_dir.mkdir(parents=True)
+    secrets = cfg_dir / "secrets.env"
+    secrets.write_text("CUPRUM_TEST_MASTER=keep_me\n", encoding="utf-8")
+
+    env = {
+        **os.environ,
+        "HOME": str(home_dir),
+        "CUPRUM_OS_RELEASE_PATH": str(os_rel),
+        "CUPRUM_IGNORE_DISK_MIN": "1",
+    }
+    inst = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "install.sh"),
+            "--workspace", str(ws),
+            "--release-dir", str(rel_dir),
+            "--cert", str(pub_cert),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-packages", "--skip-systemd", "--skip-doctor", "--non-interactive",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert inst.returncode == 0, inst.stderr
+    assert (cfg_dir / "workspace_root").exists()
+
+    uninst = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "uninstall.sh"),
+            "--workspace", str(ws),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-systemd",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert uninst.returncode == 0, uninst.stderr
+    assert secrets.exists()
+    assert secrets.read_text(encoding="utf-8") == "CUPRUM_TEST_MASTER=keep_me\n"
+    assert not (cfg_dir / "workspace_root").exists()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell uninstall/reinstall checks require Linux/bash")
+def test_failed_upgrade_rolls_back_previous_binaries_and_config(tmp_path: Path):
+    """F-04 regression test: failed upgrade must restore v1 binaries and installation.yaml."""
+    rel_v1 = tmp_path / "rel_v1"
+    rel_v2 = tmp_path / "rel_v2"
+    home_dir = tmp_path / "home"
+    ws = tmp_path / "ws"
+    bin_dir = tmp_path / "bin"
+    sysd_dir = tmp_path / "systemd"
+    os_rel = tmp_path / "os-release"
+    os_rel.write_text('ID=debian\nPRETTY_NAME="Debian 13"\nVERSION_ID="13"\n', encoding="utf-8")
+    priv_key = tmp_path / "key.pem"
+    pub_cert = tmp_path / "cert.pem"
+
+    _build_signed_test_bundle(tmp_path, rel_v1, priv_key, pub_cert, version="1.0.0", cuprum_exit=0)
+    _build_signed_test_bundle(tmp_path, rel_v2, priv_key, pub_cert, version="2.0.0", cuprum_exit=44)
+
+    env = {
+        **os.environ,
+        "HOME": str(home_dir),
+        "CUPRUM_OS_RELEASE_PATH": str(os_rel),
+        "CUPRUM_IGNORE_DISK_MIN": "1",
+    }
+    inst1 = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "install.sh"),
+            "--workspace", str(ws),
+            "--release-dir", str(rel_v1),
+            "--cert", str(pub_cert),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-packages", "--skip-systemd", "--skip-doctor", "--non-interactive",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert inst1.returncode == 0, inst1.stderr
+    v1_sha = hashlib.sha256((bin_dir / "cuprum").read_bytes()).hexdigest()
+
+    inst2 = subprocess.run(
+        [
+            "bash", str(DIST_DIR / "linux" / "install.sh"),
+            "--workspace", str(ws),
+            "--release-dir", str(rel_v2),
+            "--cert", str(pub_cert),
+            "--bin-dir", str(bin_dir),
+            "--systemd-dir", str(sysd_dir),
+            "--skip-packages", "--skip-systemd", "--repair", "--non-interactive",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert inst2.returncode != 0
+    assert hashlib.sha256((bin_dir / "cuprum").read_bytes()).hexdigest() == v1_sha
+    assert 'version: "1.0.0"' in (ws / "config" / "installation.yaml").read_text(encoding="utf-8")
