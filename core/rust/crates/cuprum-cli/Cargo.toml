@@ -17,6 +17,7 @@ registry-engine = { path = "../registry-engine" }
 resolver-engine = { path = "../resolver-engine" }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 storage-manager = { path = "../storage-manager" }
 thiserror.workspace = true
 tokio.workspace = true
