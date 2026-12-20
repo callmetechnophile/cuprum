@@ -549,6 +549,10 @@ fn unix_pty_probe_detects_size_handles_timeout_and_parses_live_terminal_response
             .stdin(slave_in)
             .stdout(slave_out)
             .stderr(slave_err);
+        // CI containers (`debian:trixie-slim`) run as uid=0; opt into the explicit root test flag.
+        if unsafe { libc::geteuid() } == 0 {
+            cmd.env("CUPRUM_ALLOW_ROOT_DAEMON", "1");
+        }
         for (k, v) in term_env {
             cmd.env(k, v);
         }
