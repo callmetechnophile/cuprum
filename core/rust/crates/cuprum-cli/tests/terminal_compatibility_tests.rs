@@ -27,7 +27,7 @@ fn sample_report() -> ActivationReport {
         workspace_source: "CUPRUM_HOME".to_string(),
         execution_environment: "debian 13".to_string(),
         host_architecture: "amd64".to_string(),
-        tools_loaded: 138,
+        tools_loaded: 137,
         schema_version: 11,
         podman_available: true,
         buildah_available: true,

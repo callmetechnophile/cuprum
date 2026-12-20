@@ -62,7 +62,7 @@ mod tests {
             TelemetryLevel::Info,
             "registry",
             "Loaded catalog",
-            serde_json::json!({"count": 138}),
+            serde_json::json!({"count": 137}),
         );
         assert_eq!(log.events().len(), 1);
         assert_eq!(log.events()[0].component, "registry");

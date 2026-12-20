@@ -29,7 +29,7 @@ pub enum InstallError {
     Failed(String, String),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ToolInstallationRecord {
     pub tool_id: String,
     pub installed_version: Option<String>,
@@ -46,6 +46,38 @@ pub struct ToolInstallationRecord {
     pub target_architecture: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed_edition: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package_architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build_target_triple: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_distro_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_distro_family: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_libc: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_support_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub container_base_distro: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_digest: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verified_version_output: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_status_json: Option<String>,
+    #[serde(default)]
+    pub reconcile_needed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,7 +101,11 @@ pub fn get_tool_installation(
         "
         SELECT tool_id, installed_version, approved_version, container_image, image_digest,
                dependencies_json, installation_source, install_state, update_state,
-               project_associations_json, verified_at, target_architecture, image_architecture
+               project_associations_json, verified_at, target_architecture, image_architecture,
+               installed_edition, host_architecture, execution_architecture, package_architecture,
+               build_target_triple, host_distro_id, host_distro_family, host_libc,
+               host_support_tier, container_base_distro, image_id, manifest_digest,
+               verified_version_output, verification_status_json, reconcile_needed, updated_at
         FROM tool_installations WHERE tool_id = ?1
         ",
         params![tool_id],
@@ -90,6 +126,22 @@ pub fn get_tool_installation(
                 verified_at: r.get(10)?,
                 target_architecture: r.get(11).ok().flatten(),
                 image_architecture: r.get(12).ok().flatten(),
+                installed_edition: r.get(13).ok().flatten(),
+                host_architecture: r.get(14).ok().flatten(),
+                execution_architecture: r.get(15).ok().flatten(),
+                package_architecture: r.get(16).ok().flatten(),
+                build_target_triple: r.get(17).ok().flatten(),
+                host_distro_id: r.get(18).ok().flatten(),
+                host_distro_family: r.get(19).ok().flatten(),
+                host_libc: r.get(20).ok().flatten(),
+                host_support_tier: r.get(21).ok().flatten(),
+                container_base_distro: r.get(22).ok().flatten(),
+                image_id: r.get(23).ok().flatten(),
+                manifest_digest: r.get(24).ok().flatten(),
+                verified_version_output: r.get(25).ok().flatten(),
+                verification_status_json: r.get(26).ok().flatten(),
+                reconcile_needed: r.get::<_, i64>(27).unwrap_or(0) != 0,
+                updated_at: r.get(28).ok().flatten(),
             })
         },
     )
@@ -101,13 +153,25 @@ pub fn save_tool_installation(
     conn: &Connection,
     rec: &ToolInstallationRecord,
 ) -> Result<(), InstallError> {
+    let updated_at = rec
+        .updated_at
+        .clone()
+        .unwrap_or_else(|| Timestamp::now().to_string());
     conn.execute(
         "
         INSERT INTO tool_installations (
             tool_id, installed_version, approved_version, container_image, image_digest,
             dependencies_json, installation_source, install_state, update_state,
-            project_associations_json, verified_at, target_architecture, image_architecture
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+            project_associations_json, verified_at, target_architecture, image_architecture,
+            installed_edition, host_architecture, execution_architecture, package_architecture,
+            build_target_triple, host_distro_id, host_distro_family, host_libc,
+            host_support_tier, container_base_distro, image_id, manifest_digest,
+            verified_version_output, verification_status_json, reconcile_needed, updated_at
+        ) VALUES (
+            ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+            ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25,
+            ?26, ?27, ?28, ?29
+        )
         ON CONFLICT(tool_id) DO UPDATE SET
             installed_version = excluded.installed_version,
             approved_version = excluded.approved_version,
@@ -120,7 +184,23 @@ pub fn save_tool_installation(
             project_associations_json = excluded.project_associations_json,
             verified_at = excluded.verified_at,
             target_architecture = COALESCE(excluded.target_architecture, tool_installations.target_architecture),
-            image_architecture = COALESCE(excluded.image_architecture, tool_installations.image_architecture)
+            image_architecture = COALESCE(excluded.image_architecture, tool_installations.image_architecture),
+            installed_edition = COALESCE(excluded.installed_edition, tool_installations.installed_edition),
+            host_architecture = COALESCE(excluded.host_architecture, tool_installations.host_architecture),
+            execution_architecture = COALESCE(excluded.execution_architecture, tool_installations.execution_architecture),
+            package_architecture = COALESCE(excluded.package_architecture, tool_installations.package_architecture),
+            build_target_triple = COALESCE(excluded.build_target_triple, tool_installations.build_target_triple),
+            host_distro_id = COALESCE(excluded.host_distro_id, tool_installations.host_distro_id),
+            host_distro_family = COALESCE(excluded.host_distro_family, tool_installations.host_distro_family),
+            host_libc = COALESCE(excluded.host_libc, tool_installations.host_libc),
+            host_support_tier = COALESCE(excluded.host_support_tier, tool_installations.host_support_tier),
+            container_base_distro = COALESCE(excluded.container_base_distro, tool_installations.container_base_distro),
+            image_id = COALESCE(excluded.image_id, tool_installations.image_id),
+            manifest_digest = COALESCE(excluded.manifest_digest, tool_installations.manifest_digest),
+            verified_version_output = COALESCE(excluded.verified_version_output, tool_installations.verified_version_output),
+            verification_status_json = COALESCE(excluded.verification_status_json, tool_installations.verification_status_json),
+            reconcile_needed = excluded.reconcile_needed,
+            updated_at = excluded.updated_at
         ",
         params![
             rec.tool_id,
@@ -136,6 +216,22 @@ pub fn save_tool_installation(
             rec.verified_at,
             rec.target_architecture,
             rec.image_architecture,
+            rec.installed_edition,
+            rec.host_architecture,
+            rec.execution_architecture,
+            rec.package_architecture,
+            rec.build_target_triple,
+            rec.host_distro_id,
+            rec.host_distro_family,
+            rec.host_libc,
+            rec.host_support_tier,
+            rec.container_base_distro,
+            rec.image_id,
+            rec.manifest_digest,
+            rec.verified_version_output,
+            rec.verification_status_json,
+            i64::from(rec.reconcile_needed),
+            updated_at,
         ],
     )?;
     Ok(())
@@ -500,8 +596,7 @@ mod tests {
             update_state: "up_to_date".to_string(),
             project_associations: vec![],
             verified_at: Some(Timestamp::now().to_string()),
-            target_architecture: None,
-            image_architecture: None,
+            ..Default::default()
         };
         save_tool_installation(&conn, &rec).expect("save");
         let imgs_with_digest = vec![LocalImageInfo {
@@ -563,8 +658,7 @@ mod tests {
             update_state: "up_to_date".to_string(),
             project_associations: vec![],
             verified_at: Some(Timestamp::now().to_string()),
-            target_architecture: None,
-            image_architecture: None,
+            ..Default::default()
         };
         save_tool_installation(&conn, &rec).expect("save");
         let host_canonical = environment_engine::CanonicalArch::parse(std::env::consts::ARCH)
@@ -584,5 +678,53 @@ mod tests {
         let explicit_mismatch =
             inspect_tool_readiness(&conn, &reg, "ngspice", &imgs, Some("99.9")).expect("mismatch");
         assert_eq!(explicit_mismatch.action, "update_required");
+    }
+
+    #[test]
+    fn v11_tool_installation_record_round_trips_all_columns() {
+        let conn = Connection::open_in_memory().expect("sqlite");
+        apply_migrations(&conn, None, None).expect("schema");
+        let rec = ToolInstallationRecord {
+            tool_id: "ovito".to_string(),
+            installed_version: Some("3.11.0".to_string()),
+            approved_version: Some("3.11.0".to_string()),
+            container_image: "localhost/cuprum-tool-ovito:latest".to_string(),
+            image_digest: Some("sha256:112233".to_string()),
+            dependencies: vec!["ovito".to_string()],
+            installation_source: Some("archive".to_string()),
+            install_state: "installed".to_string(),
+            update_state: "up_to_date".to_string(),
+            project_associations: vec!["proj-1".to_string()],
+            verified_at: Some(Timestamp::now().to_string()),
+            target_architecture: Some("amd64".to_string()),
+            image_architecture: Some("amd64".to_string()),
+            installed_edition: Some("basic".to_string()),
+            host_architecture: Some("amd64".to_string()),
+            execution_architecture: Some("amd64".to_string()),
+            package_architecture: Some("amd64".to_string()),
+            build_target_triple: Some("x86_64-unknown-linux-gnu".to_string()),
+            host_distro_id: Some("debian".to_string()),
+            host_distro_family: Some("debianlike".to_string()),
+            host_libc: Some("glibc".to_string()),
+            host_support_tier: Some("tier1_tested".to_string()),
+            container_base_distro: Some("debian:trixie-slim".to_string()),
+            image_id: Some("sha256:imgid123".to_string()),
+            manifest_digest: Some("sha256:man123".to_string()),
+            verified_version_output: Some("ovito 3.11.0".to_string()),
+            verification_status_json: Some("{\"install\":\"verified\"}".to_string()),
+            reconcile_needed: false,
+            updated_at: Some("2026-12-20T00:00:00Z".to_string()),
+        };
+        save_tool_installation(&conn, &rec).expect("save v11");
+        let loaded = get_tool_installation(&conn, "ovito").unwrap().unwrap();
+        assert_eq!(loaded.installed_edition.as_deref(), Some("basic"));
+        assert_eq!(loaded.image_id.as_deref(), Some("sha256:imgid123"));
+        assert_eq!(loaded.manifest_digest.as_deref(), Some("sha256:man123"));
+        assert_eq!(
+            loaded.verified_version_output.as_deref(),
+            Some("ovito 3.11.0")
+        );
+        assert_eq!(loaded.host_distro_id.as_deref(), Some("debian"));
+        assert!(!loaded.reconcile_needed);
     }
 }

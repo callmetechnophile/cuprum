@@ -275,6 +275,8 @@ pub fn is_permitted_external_operation(service: &str, operation: &str) -> bool {
                 | "initialize_folder"
                 | "sync_bidirectional"
                 | "list_files"
+                | "upload_admin_config"
+                | "download_admin_config"
         ),
         "google_colab" => matches!(
             operation,

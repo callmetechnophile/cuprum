@@ -3557,8 +3557,7 @@ mod tests {
             update_state: "up_to_date".to_string(),
             project_associations: vec![],
             verified_at: Some(jiff::Timestamp::now().to_string()),
-            target_architecture: None,
-            image_architecture: None,
+            ..Default::default()
         };
         save_tool_installation(&engine.state_conn, &rec).expect("save install rec");
         let host_canonical = environment_engine::CanonicalArch::parse(std::env::consts::ARCH)

@@ -546,12 +546,47 @@ fn load_matrix_index(repo_root: &Path) -> HashMap<String, MatrixEntry> {
         .collect()
 }
 
+fn absent_distro_packages(
+    distro_id: Option<&str>,
+    distro_version: Option<&str>,
+) -> &'static [&'static str] {
+    match (
+        distro_id.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
+        distro_version.map(str::trim),
+    ) {
+        (Some("debian"), Some("13")) | (Some("debian"), None) | (None, _) => {
+            &["elmerfem-csc", "magic", "openems"]
+        }
+        (Some("ubuntu"), _) => &["elmerfem-csc", "magic", "openems"],
+        _ => &[],
+    }
+}
+
 /// Resolves pod-level or explicit-subset dependencies, APT/Python packages, and dependency conflicts.
 pub fn resolve_pod_dependencies(
     store: &RegistryStore,
     repo_root: &Path,
     pod_name_or_category: &str,
     requested_tool_ids: Option<&[String]>,
+) -> Result<PodResolutionPlan, ResolverError> {
+    resolve_pod_dependencies_for_platform(
+        store,
+        repo_root,
+        pod_name_or_category,
+        requested_tool_ids,
+        None,
+        None,
+    )
+}
+
+/// Distribution-parameterized pod dependency resolver.
+pub fn resolve_pod_dependencies_for_platform(
+    store: &RegistryStore,
+    repo_root: &Path,
+    pod_name_or_category: &str,
+    requested_tool_ids: Option<&[String]>,
+    distro_id: Option<&str>,
+    distro_version: Option<&str>,
 ) -> Result<PodResolutionPlan, ResolverError> {
     let target_pod = normalize_pod_image_name(pod_name_or_category);
     let mut warnings = Vec::new();
@@ -606,7 +641,7 @@ pub fn resolve_pod_dependencies(
     let matrix = load_matrix_index(repo_root);
     let lock_pins = load_python_lock_pins(repo_root)?;
     let conflict_rules = load_conflict_catalog(repo_root)?;
-    let absent_trixie_apt = ["elmerfem-csc", "magic", "openems"];
+    let absent_distro_apt = absent_distro_packages(distro_id, distro_version);
     let mut pod_apt = BTreeSet::new();
     let mut pod_py = BTreeSet::new();
     let mut pinned_py = BTreeSet::new();
@@ -634,7 +669,7 @@ pub fn resolve_pod_dependencies(
                 if token.is_empty() || token.starts_with("none") || token.contains(' ') {
                     continue;
                 }
-                if absent_trixie_apt.contains(&token) {
+                if absent_distro_apt.contains(&token) {
                     missing_apt.insert(token.to_string());
                 } else {
                     pod_apt.insert(token.to_string());

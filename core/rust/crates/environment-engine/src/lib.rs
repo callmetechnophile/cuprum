@@ -6,8 +6,10 @@ compile_error!(
 );
 
 pub mod architecture;
+pub mod hardware;
 pub mod linux_platform;
 pub use architecture::*;
+pub use hardware::*;
 pub use linux_platform::*;
 
 use serde::{Deserialize, Serialize};
@@ -326,6 +328,25 @@ pub fn discover_environment_for_paths(
         runtime_compatibility.push("usb_bus".to_string());
     } else {
         runtime_compatibility.push("usb_unavailable".to_string());
+    }
+    if Path::new("/dev/dri/renderD128").exists() || Path::new("/dev/dxg").exists() {
+        runtime_compatibility.push("dri_gpu".to_string());
+    }
+    if Path::new("/dev/kfd").exists() {
+        runtime_compatibility.push("local_rocm".to_string());
+    }
+    let hw_inv = crate::hardware::discover_hardware_inventory();
+    if !hw_inv.serial_devices.is_empty() {
+        runtime_compatibility.push("serial_port".to_string());
+    }
+    if !hw_inv.video_devices.is_empty() {
+        runtime_compatibility.push("video_device".to_string());
+    }
+    if hw_inv.compute_runtimes.vulkan {
+        runtime_compatibility.push("local_vulkan".to_string());
+    }
+    if hw_inv.compute_runtimes.opencl {
+        runtime_compatibility.push("local_opencl".to_string());
     }
     if std::fs::read_link("/proc/self/ns/net").is_ok() {
         runtime_compatibility.push("local_netns".to_string());

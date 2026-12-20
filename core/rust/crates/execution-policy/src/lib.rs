@@ -238,21 +238,58 @@ fn evaluate_local(
         };
     }
 
-    if !tool.container.hardware_access.is_empty()
-        && local_env
-            .runtime_compatibility
-            .iter()
-            .any(|s| s == "usb_unavailable")
-    {
-        return EnvironmentOption {
-            environment: ExecutionEnvironment::Local,
-            compatible: false,
-            reason: format!(
-                "Tool `{}` requires hardware device passthrough ({}) which is unavailable on this host/WSL2 kernel.",
-                tool.tool_id,
-                tool.container.hardware_access.join(", ")
-            ),
-        };
+    if !tool.container.hardware_access.is_empty() {
+        for req in &tool.container.hardware_access {
+            let lower = req.trim().to_ascii_lowercase();
+            let needs_usb = matches!(lower.as_str(), "usb" | "jtag" | "swd" | "fpga" | "sdr");
+            let needs_serial = lower == "serial";
+            if needs_usb
+                && local_env
+                    .runtime_compatibility
+                    .iter()
+                    .any(|s| s == "usb_unavailable")
+            {
+                return EnvironmentOption {
+                    environment: ExecutionEnvironment::Local,
+                    compatible: false,
+                    reason: format!(
+                        "Tool `{}` requires USB/probe passthrough ({}) which is unavailable on this host/WSL2 kernel.",
+                        tool.tool_id,
+                        tool.container.hardware_access.join(", ")
+                    ),
+                };
+            }
+            if needs_serial
+                && !local_env
+                    .runtime_compatibility
+                    .iter()
+                    .any(|s| s == "serial_port" || s == "usb_bus")
+            {
+                return EnvironmentOption {
+                    environment: ExecutionEnvironment::Local,
+                    compatible: false,
+                    reason: format!(
+                        "Tool `{}` requires serial device passthrough, and no serial or USB bus was detected.",
+                        tool.tool_id
+                    ),
+                };
+            }
+            if lower == "network"
+                && local_env
+                    .runtime_compatibility
+                    .iter()
+                    .any(|s| s == "netns_unavailable")
+            {
+                return EnvironmentOption {
+                    environment: ExecutionEnvironment::Local,
+                    compatible: false,
+                    reason: format!(
+                        "Tool `{}` requires network capability, which is unavailable without network namespaces.",
+                        tool.tool_id
+                    ),
+                };
+            }
+        }
     }
 
     if local_env
