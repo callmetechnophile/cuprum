@@ -2,7 +2,9 @@
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use sha2::{Digest, Sha256};
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -48,6 +50,69 @@ impl ExecutionProvenance {
         std::fs::write(path, content)?;
         Ok(())
     }
+}
+
+pub fn compute_file_sha256(path: &Path) -> Result<String, ResultError> {
+    let mut f = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    Ok(hex)
+}
+
+pub fn collect_directory_artifacts(
+    root: &Path,
+    max_files: usize,
+) -> Result<(Vec<ArtifactRecord>, u64), ResultError> {
+    let mut artifacts = Vec::new();
+    let mut total_bytes = 0u64;
+    if !root.exists() {
+        return Ok((artifacts, 0));
+    }
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut sorted: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        sorted.sort();
+        for p in sorted {
+            if artifacts.len() >= max_files {
+                break;
+            }
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.is_file() {
+                let size_bytes = p.metadata().map(|m| m.len()).unwrap_or(0);
+                let sha256 = compute_file_sha256(&p).ok();
+                let rel = p
+                    .strip_prefix(root)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                total_bytes = total_bytes.saturating_add(size_bytes);
+                artifacts.push(ArtifactRecord {
+                    name: rel,
+                    path: p,
+                    size_bytes,
+                    sha256,
+                });
+            }
+        }
+    }
+    Ok((artifacts, total_bytes))
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 11;
+pub const CURRENT_SCHEMA_VERSION: i64 = 12;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -521,6 +521,60 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(11);
+    }
+
+    if prev < 12 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS execution_traces (
+                trace_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id TEXT NOT NULL,
+                execution_id TEXT NOT NULL,
+                stage TEXT NOT NULL,
+                status TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                duration_ms INTEGER,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_execution_traces_job ON execution_traces(job_id, trace_id);
+
+            CREATE TABLE IF NOT EXISTS execution_logs (
+                log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                job_id TEXT NOT NULL,
+                execution_id TEXT NOT NULL,
+                tool_id TEXT NOT NULL,
+                level TEXT NOT NULL,
+                stream TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_execution_logs_job ON execution_logs(job_id, log_id);
+
+            CREATE TABLE IF NOT EXISTS execution_metrics (
+                execution_id TEXT PRIMARY KEY,
+                job_id TEXT NOT NULL,
+                tool_id TEXT NOT NULL,
+                queue_wait_ms INTEGER,
+                run_duration_ms INTEGER,
+                peak_ram_mb INTEGER,
+                stdout_bytes INTEGER NOT NULL DEFAULT 0,
+                stderr_bytes INTEGER NOT NULL DEFAULT 0,
+                artifact_bytes INTEGER NOT NULL DEFAULT 0,
+                artifact_count INTEGER NOT NULL DEFAULT 0,
+                exit_code INTEGER NOT NULL,
+                measured INTEGER NOT NULL DEFAULT 1,
+                recorded_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_execution_metrics_job ON execution_metrics(job_id);
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (12, 'P1.7 execution traces, redacted structured logs, and measured metrics tables', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(12);
     }
 
     Ok(MigrationReport {

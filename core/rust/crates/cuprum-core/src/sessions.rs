@@ -298,3 +298,303 @@ pub fn get_provenance(
     .optional()
     .map_err(SessionError::from)
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersistentTraceRecord {
+    pub trace_id: i64,
+    pub job_id: String,
+    pub execution_id: String,
+    pub stage: String,
+    pub status: String,
+    pub detail: String,
+    pub duration_ms: Option<u64>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PersistentExecutionLog {
+    pub log_id: i64,
+    pub job_id: String,
+    pub execution_id: String,
+    pub tool_id: String,
+    pub level: String,
+    pub stream: String,
+    pub message: String,
+    pub created_at: String,
+}
+
+pub fn ensure_observability_tables(conn: &Connection) -> Result<(), SessionError> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS execution_traces (
+            trace_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id TEXT NOT NULL,
+            execution_id TEXT NOT NULL,
+            stage TEXT NOT NULL,
+            status TEXT NOT NULL,
+            detail TEXT NOT NULL,
+            duration_ms INTEGER,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_execution_traces_job ON execution_traces(job_id, trace_id);
+        CREATE TABLE IF NOT EXISTS execution_logs (
+            log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id TEXT NOT NULL,
+            execution_id TEXT NOT NULL,
+            tool_id TEXT NOT NULL,
+            level TEXT NOT NULL,
+            stream TEXT NOT NULL,
+            message TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_execution_logs_job ON execution_logs(job_id, log_id);
+        CREATE TABLE IF NOT EXISTS execution_metrics (
+            execution_id TEXT PRIMARY KEY,
+            job_id TEXT NOT NULL,
+            tool_id TEXT NOT NULL,
+            queue_wait_ms INTEGER,
+            run_duration_ms INTEGER,
+            peak_ram_mb INTEGER,
+            stdout_bytes INTEGER NOT NULL DEFAULT 0,
+            stderr_bytes INTEGER NOT NULL DEFAULT 0,
+            artifact_bytes INTEGER NOT NULL DEFAULT 0,
+            artifact_count INTEGER NOT NULL DEFAULT 0,
+            exit_code INTEGER NOT NULL,
+            measured INTEGER NOT NULL DEFAULT 1,
+            recorded_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_execution_metrics_job ON execution_metrics(job_id);
+        ",
+    )?;
+    Ok(())
+}
+
+pub fn record_execution_trace(
+    conn: &Connection,
+    job_id: &str,
+    execution_id: &str,
+    stage: telemetry_engine::ExecutionStage,
+    status: &str,
+    detail: &str,
+    duration_ms: Option<u64>,
+) -> Result<(), SessionError> {
+    let redacted = redact_secrets(detail);
+    let now = Timestamp::now().to_string();
+    conn.execute(
+        "INSERT INTO execution_traces (job_id, execution_id, stage, status, detail, duration_ms, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![
+            job_id,
+            execution_id,
+            stage.as_str(),
+            status,
+            redacted,
+            duration_ms.map(|d| d as i64),
+            now,
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn record_execution_log(
+    conn: &Connection,
+    job_id: &str,
+    execution_id: &str,
+    tool_id: &str,
+    level: &str,
+    stream: &str,
+    raw_message: &str,
+) -> Result<(), SessionError> {
+    let redacted = redact_secrets(raw_message);
+    let now = Timestamp::now().to_string();
+    conn.execute(
+        "INSERT INTO execution_logs (job_id, execution_id, tool_id, level, stream, message, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![job_id, execution_id, tool_id, level, stream, redacted, now],
+    )?;
+    Ok(())
+}
+
+pub fn record_execution_metrics(
+    conn: &Connection,
+    sample: &telemetry_engine::ExecutionMetricsSample,
+) -> Result<(), SessionError> {
+    conn.execute(
+        "INSERT OR REPLACE INTO execution_metrics (
+            execution_id, job_id, tool_id, queue_wait_ms, run_duration_ms, peak_ram_mb,
+            stdout_bytes, stderr_bytes, artifact_bytes, artifact_count, exit_code, measured, recorded_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![
+            sample.execution_id,
+            sample.job_id,
+            sample.tool_id,
+            sample.queue_wait_ms.map(|v| v as i64),
+            sample.run_duration_ms.map(|v| v as i64),
+            sample.peak_ram_mb.map(|v| v as i64),
+            sample.stdout_bytes as i64,
+            sample.stderr_bytes as i64,
+            sample.artifact_bytes as i64,
+            sample.artifact_count as i64,
+            sample.exit_code,
+            if sample.measured { 1_i64 } else { 0_i64 },
+            sample.recorded_at,
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn list_job_traces(
+    conn: &Connection,
+    job_id: &str,
+) -> Result<Vec<PersistentTraceRecord>, SessionError> {
+    let mut stmt = conn.prepare(
+        "SELECT trace_id, job_id, execution_id, stage, status, detail, duration_ms, created_at
+         FROM execution_traces
+         WHERE job_id = ?1
+         ORDER BY trace_id ASC",
+    )?;
+    let rows = stmt.query_map(params![job_id], |r| {
+        let dur: Option<i64> = r.get(6)?;
+        Ok(PersistentTraceRecord {
+            trace_id: r.get(0)?,
+            job_id: r.get(1)?,
+            execution_id: r.get(2)?,
+            stage: r.get(3)?,
+            status: r.get(4)?,
+            detail: r.get(5)?,
+            duration_ms: dur.map(|d| d.max(0) as u64),
+            created_at: r.get(7)?,
+        })
+    })?;
+    Ok(rows.filter_map(Result::ok).collect())
+}
+
+pub fn list_job_logs(
+    conn: &Connection,
+    job_id: &str,
+    limit: usize,
+) -> Result<Vec<PersistentExecutionLog>, SessionError> {
+    let mut stmt = conn.prepare(
+        "SELECT log_id, job_id, execution_id, tool_id, level, stream, message, created_at
+         FROM execution_logs
+         WHERE job_id = ?1
+         ORDER BY log_id ASC
+         LIMIT ?2",
+    )?;
+    let rows = stmt.query_map(params![job_id, limit as i64], |r| {
+        Ok(PersistentExecutionLog {
+            log_id: r.get(0)?,
+            job_id: r.get(1)?,
+            execution_id: r.get(2)?,
+            tool_id: r.get(3)?,
+            level: r.get(4)?,
+            stream: r.get(5)?,
+            message: r.get(6)?,
+            created_at: r.get(7)?,
+        })
+    })?;
+    Ok(rows.filter_map(Result::ok).collect())
+}
+
+pub fn get_job_metrics(
+    conn: &Connection,
+    job_id: &str,
+) -> Result<Vec<telemetry_engine::ExecutionMetricsSample>, SessionError> {
+    let mut stmt = conn.prepare(
+        "SELECT job_id, execution_id, tool_id, queue_wait_ms, run_duration_ms, peak_ram_mb,
+                stdout_bytes, stderr_bytes, artifact_bytes, artifact_count, exit_code, measured, recorded_at
+         FROM execution_metrics
+         WHERE job_id = ?1
+         ORDER BY recorded_at ASC",
+    )?;
+    let rows = stmt.query_map(params![job_id], |r| {
+        let qw: Option<i64> = r.get(3)?;
+        let rd: Option<i64> = r.get(4)?;
+        let pr: Option<i64> = r.get(5)?;
+        let meas: i64 = r.get(11)?;
+        Ok(telemetry_engine::ExecutionMetricsSample {
+            job_id: r.get(0)?,
+            execution_id: r.get(1)?,
+            tool_id: r.get(2)?,
+            queue_wait_ms: qw.map(|v| v.max(0) as u64),
+            run_duration_ms: rd.map(|v| v.max(0) as u64),
+            peak_ram_mb: pr.map(|v| v.max(0) as u64),
+            stdout_bytes: r.get::<_, i64>(6)?.max(0) as u64,
+            stderr_bytes: r.get::<_, i64>(7)?.max(0) as u64,
+            artifact_bytes: r.get::<_, i64>(8)?.max(0) as u64,
+            artifact_count: r.get::<_, i64>(9)?.max(0) as usize,
+            exit_code: r.get(10)?,
+            measured: meas != 0,
+            recorded_at: r.get(12)?,
+        })
+    })?;
+    Ok(rows.filter_map(Result::ok).collect())
+}
+
+pub fn summarize_and_prune_observability(
+    conn: &Connection,
+    max_logs: usize,
+    max_traces: usize,
+) -> Result<telemetry_engine::ObservabilitySummary, SessionError> {
+    if max_logs > 0 {
+        let _ = conn.execute(
+            "DELETE FROM execution_logs
+             WHERE log_id NOT IN (
+                SELECT log_id FROM execution_logs ORDER BY log_id DESC LIMIT ?1
+             )",
+            params![max_logs as i64],
+        );
+    }
+    if max_traces > 0 {
+        let _ = conn.execute(
+            "DELETE FROM execution_traces
+             WHERE trace_id NOT IN (
+                SELECT trace_id FROM execution_traces ORDER BY trace_id DESC LIMIT ?1
+             )",
+            params![max_traces as i64],
+        );
+    }
+    let total_traces = conn
+        .query_row("SELECT COUNT(*) FROM execution_traces", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap_or(0)
+        .max(0) as usize;
+    let total_logs = conn
+        .query_row("SELECT COUNT(*) FROM execution_logs", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap_or(0)
+        .max(0) as usize;
+    let total_metrics = conn
+        .query_row("SELECT COUNT(*) FROM execution_metrics", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap_or(0)
+        .max(0) as usize;
+    let succeeded_runs = conn
+        .query_row(
+            "SELECT COUNT(*) FROM execution_metrics WHERE exit_code = 0",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        .max(0) as usize;
+    let failed_runs = conn
+        .query_row(
+            "SELECT COUNT(*) FROM execution_metrics WHERE exit_code != 0",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .unwrap_or(0)
+        .max(0) as usize;
+    Ok(telemetry_engine::ObservabilitySummary {
+        total_traces,
+        total_logs,
+        total_metrics,
+        succeeded_runs,
+        failed_runs,
+        retention_max_logs: max_logs,
+        retention_max_traces: max_traces,
+    })
+}

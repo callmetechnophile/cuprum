@@ -69,9 +69,12 @@ pub use provision::{
     LinuxProvisionStatus, ProvisionError, RootlessPodmanHealth,
 };
 pub use sessions::{
-    get_provenance as get_sqlite_provenance, get_session, list_session_events,
-    mark_session_clean_shutdown, record_activity_event, save_provenance as save_sqlite_provenance,
-    ActivityEventRecord, PersistentExecutionProvenance, SessionError, SessionRecord,
+    ensure_observability_tables, get_job_metrics, get_provenance as get_sqlite_provenance,
+    get_session, list_job_logs, list_job_traces, list_session_events, mark_session_clean_shutdown,
+    record_activity_event, record_execution_log, record_execution_metrics, record_execution_trace,
+    save_provenance as save_sqlite_provenance, summarize_and_prune_observability,
+    ActivityEventRecord, PersistentExecutionLog, PersistentExecutionProvenance,
+    PersistentTraceRecord, SessionError, SessionRecord,
 };
 
 use colab_manager::ColabCapabilities;
@@ -94,9 +97,9 @@ use resolver_engine::{
 };
 pub use resolver_engine::{ConflictFinding as PodConflictFinding, PodResolutionPlan as PodPlan};
 use result_manager::ExecutionProvenance;
-use scheduler_engine::{
-    validate_hybrid_workflow, HybridWorkflowGraph, JobState, ScheduledJob, SchedulerEngine,
-    SchedulerError,
+pub use scheduler_engine::{
+    validate_hybrid_workflow, HybridWorkflowGraph, JobResourceRequest, JobState, JobSubmission,
+    QueueStatusSummary, ResourceCapacity, ScheduledJob, SchedulerEngine, SchedulerError,
 };
 use security_manager::{MasterKeyStore, SecurityError};
 use serde::{Deserialize, Serialize};
@@ -106,6 +109,7 @@ use std::time::Duration;
 use storage_manager::{
     CleanupOutcome, CleanupPreview, StorageBudgetReport, StorageError, StorageManager, StorageUsage,
 };
+pub use telemetry_engine::{ExecutionMetricsSample, ExecutionStage, ObservabilitySummary};
 use telemetry_engine::{TelemetryLevel, TelemetryLog};
 
 pub use storage_manager::{
@@ -447,6 +451,7 @@ impl CuprumEngine {
             state_db_path.as_deref(),
             backup_dir_for_migration.as_deref(),
         )?;
+        sessions::ensure_observability_tables(&state_conn)?;
         let _migrated_legacy_tools =
             migrate_legacy_installed_tools_from_registry(&state_conn, &registry)?;
         let mut layout = match WorkspaceLayoutConfig::load_from_sqlite(&state_conn)? {
@@ -1693,6 +1698,220 @@ impl CuprumEngine {
         self.scheduler.list_jobs()
     }
 
+    pub fn host_resource_capacity(&self) -> ResourceCapacity {
+        let env = discover_local_environment();
+        let hw = environment_engine::discover_hardware_inventory();
+        ResourceCapacity {
+            max_cpu_cores: env.logical_cpu_cores.max(1) as f64,
+            max_memory_mb: env.total_ram_mb.unwrap_or(4096).max(2048),
+            gpu_slots: hw.gpus.len(),
+            max_concurrent_jobs: env.logical_cpu_cores.clamp(1, 4),
+        }
+    }
+
+    pub fn submit_queued_job(&mut self, sub: JobSubmission) -> Result<ScheduledJob, CoreError> {
+        let _ = self.registry.get_tool(&sub.tool_id)?;
+        let budget = self.storage.evaluate();
+        if !budget.staging_allowed {
+            return Err(CoreError::Storage(StorageError::BudgetExceeded {
+                used_bytes: budget.used_cache_bytes,
+                requested_bytes: 0,
+                limit_bytes: budget.budget_bytes,
+            }));
+        }
+        let job = self.scheduler.submit_job(sub)?;
+        let exec_id = job
+            .execution_id
+            .clone()
+            .unwrap_or_else(|| format!("sub-{}", job.job_id));
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &job.job_id.to_string(),
+            &exec_id,
+            ExecutionStage::Submitted,
+            "ok",
+            &format!(
+                "Submitted `{}` with priority={} max_retries={} idempotent={}",
+                job.tool_id, job.priority, job.max_retries, job.idempotent
+            ),
+            None,
+        );
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "scheduler-engine",
+            "job_submitted",
+            &format!(
+                "Submitted queued job `{}` for `{}`",
+                job.job_id, job.tool_id
+            ),
+            &serde_json::json!({
+                "job_id": job.job_id.to_string(),
+                "tool_id": job.tool_id,
+                "priority": job.priority,
+            }),
+        );
+        Ok(job)
+    }
+
+    pub fn dequeue_next_ready_job(&mut self) -> Result<Option<ScheduledJob>, CoreError> {
+        let cap = self.host_resource_capacity();
+        Ok(self.scheduler.dequeue_next_ready_job(&cap)?)
+    }
+
+    pub fn retry_queued_job(
+        &mut self,
+        job_id: Uuid,
+        confirmed_non_idempotent: bool,
+        auto_retry: bool,
+    ) -> Result<ScheduledJob, CoreError> {
+        let job = self
+            .scheduler
+            .retry_job(job_id, confirmed_non_idempotent, auto_retry)?;
+        let exec_id = job
+            .execution_id
+            .clone()
+            .unwrap_or_else(|| format!("retry-{}-{}", job.job_id, job.retry_count));
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &job.job_id.to_string(),
+            &exec_id,
+            ExecutionStage::Submitted,
+            "requeued",
+            &format!("Re-queued `{}` (retry #{})", job.tool_id, job.retry_count),
+            None,
+        );
+        Ok(job)
+    }
+
+    pub fn fail_queued_job(&mut self, job_id: Uuid, reason: &str) -> Result<(), CoreError> {
+        let exec_id = self
+            .scheduler
+            .get_job(job_id)
+            .ok()
+            .and_then(|j| j.execution_id.clone())
+            .unwrap_or_else(|| job_id.to_string());
+        let tool_id = self
+            .scheduler
+            .get_job(job_id)
+            .map(|j| j.tool_id.clone())
+            .unwrap_or_else(|_| "unknown".to_string());
+        let _ = self.scheduler.fail_job(job_id, reason);
+        let _ = record_execution_log(
+            &self.state_conn,
+            &job_id.to_string(),
+            &exec_id,
+            &tool_id,
+            "error",
+            "scheduler",
+            reason,
+        );
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &job_id.to_string(),
+            &exec_id,
+            ExecutionStage::Failure,
+            "failed",
+            reason,
+            None,
+        );
+        Ok(())
+    }
+
+    pub fn queue_status(&self) -> QueueStatusSummary {
+        self.scheduler.queue_status()
+    }
+
+    pub fn observability_summary(&self) -> Result<ObservabilitySummary, CoreError> {
+        Ok(summarize_and_prune_observability(
+            &self.state_conn,
+            50_000,
+            50_000,
+        )?)
+    }
+
+    pub fn inspect_job_details(&self, job_id: Uuid) -> Result<serde_json::Value, CoreError> {
+        let job = self.scheduler.get_job(job_id)?.clone();
+        let jstr = job_id.to_string();
+        let traces = list_job_traces(&self.state_conn, &jstr).unwrap_or_default();
+        let logs = list_job_logs(&self.state_conn, &jstr, 500).unwrap_or_default();
+        let metrics = get_job_metrics(&self.state_conn, &jstr).unwrap_or_default();
+        let provenance = get_sqlite_provenance(&self.state_conn, &jstr)
+            .ok()
+            .flatten();
+        Ok(serde_json::json!({
+            "job": job,
+            "traces": traces,
+            "logs_count": logs.len(),
+            "metrics": metrics,
+            "provenance": provenance,
+        }))
+    }
+
+    pub fn get_job_logs_and_traces(
+        &self,
+        job_id: Uuid,
+        limit: usize,
+    ) -> Result<serde_json::Value, CoreError> {
+        let job = self.scheduler.get_job(job_id)?.clone();
+        let jstr = job_id.to_string();
+        let logs = list_job_logs(&self.state_conn, &jstr, limit.clamp(1, 2000)).unwrap_or_default();
+        let traces = list_job_traces(&self.state_conn, &jstr).unwrap_or_default();
+        let metrics = get_job_metrics(&self.state_conn, &jstr).unwrap_or_default();
+        Ok(serde_json::json!({
+            "job_id": jstr,
+            "tool_id": job.tool_id,
+            "state": job.state,
+            "execution_id": job.execution_id,
+            "logs": logs,
+            "traces": traces,
+            "metrics": metrics,
+        }))
+    }
+
+    pub fn prepare_queued_podman_job(
+        &mut self,
+        job_id: Uuid,
+    ) -> Result<
+        (
+            ToolRecord,
+            container_manager::ContainerInvocationPlan,
+            ExecutionEnvironment,
+            String,
+            Vec<String>,
+            bool,
+            Duration,
+        ),
+        CoreError,
+    > {
+        let job = self.scheduler.get_job(job_id)?.clone();
+        let proj_dir = job
+            .project_path
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| self.layout.projects_root.display().to_string());
+        let cmd = if job.command.is_empty() {
+            vec!["true".to_string()]
+        } else {
+            job.command.clone()
+        };
+        let limits = ResourceLimits {
+            cpu_cores: job.resource_request.cpu_cores.unwrap_or(2.0).max(0.5),
+            memory_mb: job.resource_request.memory_mb.unwrap_or(2048).max(256),
+        };
+        let hw_allow = job.resource_request.allow_hardware_access;
+        let timeout = Duration::from_secs(
+            job.resource_request
+                .timeout_secs
+                .unwrap_or(300)
+                .clamp(5, 3600),
+        );
+        let (tool, plan, env) =
+            self.prepare_local_podman_job(job_id, &proj_dir, &cmd, &limits, hw_allow)?;
+        Ok((tool, plan, env, proj_dir, cmd, hw_allow, timeout))
+    }
+
     pub fn prepare_local_podman_job(
         &mut self,
         job_id: Uuid,
@@ -1748,12 +1967,38 @@ impl CuprumEngine {
                 reason: e.to_string(),
             })
         })?;
+        let exec_id = job
+            .execution_id
+            .clone()
+            .unwrap_or_else(|| job_id.to_string());
+        let jid_str = job_id.to_string();
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &jid_str,
+            &exec_id,
+            ExecutionStage::ArchitecturePreflight,
+            "ok",
+            &format!(
+                "Validated architecture target `{}`",
+                target_arch.canonical_id()
+            ),
+            None,
+        );
         let _ = resolver_engine::resolve_dependencies_for_arch(
             &self.registry,
             std::slice::from_ref(&tool.tool_id),
             Some(&target_arch),
             &HashMap::new(),
         )?;
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &jid_str,
+            &exec_id,
+            ExecutionStage::DependencyResolution,
+            "ok",
+            &format!("Resolved dependencies for `{}`", tool.tool_id),
+            None,
+        );
         let expected_img_ref = format!("localhost/{}:latest", tool.container.category_image);
         if let Ok((img_os, img_arch)) = self.containers.inspect_image_platform(&expected_img_ref) {
             environment_engine::ArchitecturePreflightGate::check_image_platform(
@@ -1802,10 +2047,28 @@ impl CuprumEngine {
             plan.args
                 .splice(2..2, ["--name".to_string(), container_name.clone()]);
         }
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &jid_str,
+            &exec_id,
+            ExecutionStage::Provisioning,
+            "ok",
+            &format!("Prepared container image `{installed_img}`"),
+            None,
+        );
         if let Ok(mut cguard) = self.shared_active_containers.lock() {
             cguard.insert(job_id, container_name);
         }
         self.scheduler.start_job(job_id)?;
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &jid_str,
+            &exec_id,
+            ExecutionStage::ContainerStart,
+            "ok",
+            &format!("Started rootless Podman execution for `{}`", tool.tool_id),
+            None,
+        );
         Ok((tool, plan, job.environment))
     }
 
@@ -1853,6 +2116,110 @@ impl CuprumEngine {
             .map(|j| j.os_user_id.clone())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(current_rust_os_user_id);
+        let job_snap = self.scheduler.get_job(job_id).ok().cloned();
+        let exec_id = job_snap
+            .as_ref()
+            .and_then(|j| j.execution_id.clone())
+            .unwrap_or_else(|| job_id.to_string());
+        let jid_str = job_id.to_string();
+        for line in res.stdout.lines().take(200) {
+            if !line.trim().is_empty() {
+                let _ = record_execution_log(
+                    &self.state_conn,
+                    &jid_str,
+                    &exec_id,
+                    &tool.tool_id,
+                    "info",
+                    "stdout",
+                    line,
+                );
+            }
+        }
+        for line in res.stderr.lines().take(200) {
+            if !line.trim().is_empty() {
+                let _ = record_execution_log(
+                    &self.state_conn,
+                    &jid_str,
+                    &exec_id,
+                    &tool.tool_id,
+                    "error",
+                    "stderr",
+                    line,
+                );
+            }
+        }
+        let (collected_artifacts, artifact_bytes) =
+            result_manager::collect_directory_artifacts(Path::new(project_host_dir), 256)
+                .unwrap_or_default();
+        let artifact_paths: Vec<String> = collected_artifacts
+            .iter()
+            .map(|a| a.path.display().to_string())
+            .collect();
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &jid_str,
+            &exec_id,
+            ExecutionStage::ArtifactCollection,
+            "ok",
+            &format!(
+                "Collected {} output artifact(s) ({} bytes) with SHA-256 checksums",
+                collected_artifacts.len(),
+                artifact_bytes
+            ),
+            Some(res.duration_ms as u64),
+        );
+        let failure_msg = if res.exit_code == 0 {
+            None
+        } else {
+            Some(format!("Podman exit code {}", res.exit_code))
+        };
+        let _ = self.scheduler.attach_artifacts_and_failure(
+            job_id,
+            artifact_paths,
+            failure_msg.clone(),
+        );
+        let now_ts = jiff::Timestamp::now();
+        let queue_wait_ms = job_snap.as_ref().and_then(|j| {
+            j.started_at
+                .and_then(|st| st.duration_since(j.created_at).as_millis().try_into().ok())
+        });
+        let sample = ExecutionMetricsSample {
+            job_id: jid_str.clone(),
+            execution_id: exec_id.clone(),
+            tool_id: tool.tool_id.clone(),
+            queue_wait_ms,
+            run_duration_ms: Some(res.duration_ms as u64),
+            peak_ram_mb: None,
+            stdout_bytes: res.stdout.len() as u64,
+            stderr_bytes: res.stderr.len() as u64,
+            artifact_bytes,
+            artifact_count: collected_artifacts.len(),
+            exit_code: res.exit_code,
+            measured: true,
+            recorded_at: now_ts.to_string(),
+        };
+        let _ = record_execution_metrics(&self.state_conn, &sample);
+        let _ = record_execution_trace(
+            &self.state_conn,
+            &jid_str,
+            &exec_id,
+            if res.exit_code == 0 {
+                ExecutionStage::Completion
+            } else {
+                ExecutionStage::Failure
+            },
+            if res.exit_code == 0 {
+                "completed"
+            } else {
+                "failed"
+            },
+            &format!(
+                "Completed in {}ms with exit_code={}",
+                res.duration_ms, res.exit_code
+            ),
+            Some(res.duration_ms as u64),
+        );
+        let _ = summarize_and_prune_observability(&self.state_conn, 50_000, 50_000);
         let installed_rec = get_tool_installation(&self.state_conn, &tool.tool_id)
             .ok()
             .flatten();
@@ -1874,14 +2241,27 @@ impl CuprumEngine {
                 "command": command,
                 "explicit_privilege_grant": explicit_privilege_grant,
                 "timeout_secs": timeout.as_secs(),
+                "execution_id": exec_id,
             }),
             hardware: serde_json::to_value(discover_local_environment())
                 .unwrap_or(serde_json::Value::Null),
             inputs: serde_json::json!({ "project_host_dir": project_host_dir }),
-            outputs: serde_json::json!({ "stdout_bytes": res.stdout.len(), "stderr_bytes": res.stderr.len() }),
+            outputs: serde_json::json!({
+                "stdout_bytes": res.stdout.len(),
+                "stderr_bytes": res.stderr.len(),
+                "artifact_bytes": artifact_bytes,
+                "artifacts": collected_artifacts,
+            }),
             exit_code: res.exit_code,
             completed_at: jiff::Timestamp::now().to_string(),
         };
+        if res.exit_code != 0 {
+            if let Some(j) = self.scheduler.get_job(job_id).ok().cloned() {
+                if j.idempotent && j.retry_count < j.max_retries {
+                    let _ = self.scheduler.retry_job(job_id, false, true);
+                }
+            }
+        }
         save_sqlite_provenance(&self.state_conn, &persistent)?;
         let _ = record_activity_event(
             &self.state_conn,
@@ -3019,6 +3399,8 @@ impl CuprumEngine {
             "podman_available": host.podman_available,
             "buildah_available": host.buildah_available,
             "storage_budget": self.storage_status(),
+            "queue_status": self.queue_status(),
+            "observability": self.observability_summary().ok(),
             "tool_discovery_schedule": schedule,
             "tool_update_notifications": notifications,
         })
@@ -4243,6 +4625,89 @@ mod tests {
         assert_eq!(ngspice.installed_version.as_deref(), Some("44.2"));
         assert_eq!(ngspice.install_state, "reconcile_needed");
         assert!(ngspice.reconcile_needed);
+        assert!(engine.migration_report.applied_versions.contains(&12));
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn p1_7_observability_redacts_secrets_hashes_artifacts_and_prunes_safely() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-obs-{}", Uuid::new_v4()));
+        let proj = tmp.join("project_outputs");
+        std::fs::create_dir_all(&proj).unwrap();
+        let art = proj.join("sim.vcd");
+        std::fs::write(&art, b"$timescale 1ns $end\n").unwrap();
+        let reg_db = tmp.join("cuprum.sqlite");
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+
+        let mut engine =
+            CuprumEngine::open(&reg_path, Some(&reg_db), StorageUsage::default()).unwrap();
+        let job = engine
+            .submit_queued_job(JobSubmission {
+                tool_id: "iverilog".into(),
+                os_user_id: "u1".into(),
+                environment: ExecutionEnvironment::Local,
+                priority: 5,
+                depends_on: vec![],
+                project_path: Some(proj.display().to_string()),
+                command: vec!["iverilog".into(), "-V".into()],
+                resource_request: JobResourceRequest::default(),
+                max_retries: 1,
+                idempotent: true,
+            })
+            .unwrap();
+        let jid = job.job_id.to_string();
+        record_execution_log(
+            &engine.state_conn,
+            &jid,
+            "exec-1",
+            "iverilog",
+            "info",
+            "stdout",
+            "token Bearer ya29.SECRETTOKEN12345 and key AIzaSyFAKEKEY9876543210000000",
+        )
+        .unwrap();
+        record_execution_log(
+            &engine.state_conn,
+            &jid,
+            "exec-1",
+            "iverilog",
+            "info",
+            "stdout",
+            "second line clean output",
+        )
+        .unwrap();
+
+        let (collected, total_bytes) =
+            result_manager::collect_directory_artifacts(&proj, 32).unwrap();
+        assert_eq!(collected.len(), 1);
+        assert!(collected[0]
+            .sha256
+            .as_deref()
+            .is_some_and(|h| h.len() == 64));
+        assert_eq!(total_bytes, b"$timescale 1ns $end\n".len() as u64);
+
+        let logs_val = engine.get_job_logs_and_traces(job.job_id, 50).unwrap();
+        let logs = logs_val["logs"].as_array().unwrap();
+        assert!(!logs.is_empty());
+        let first_msg = logs[0]["message"].as_str().unwrap();
+        assert!(!first_msg.contains("SECRETTOKEN"), "{first_msg}");
+        assert!(!first_msg.contains("AIzaSy"), "{first_msg}");
+
+        // Prune logs down to 1 -> must NOT touch user output file on disk
+        let pruned = summarize_and_prune_observability(&engine.state_conn, 1, 1).unwrap();
+        assert_eq!(pruned.total_logs, 1);
+        assert!(
+            art.exists(),
+            "user output artifact must never be deleted by retention pruning"
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

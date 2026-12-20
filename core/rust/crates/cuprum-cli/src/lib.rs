@@ -1068,6 +1068,83 @@ pub async fn run_cli(
             let jid = args.first().ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
             endpoint.call("cancel_job", json!({ "job_id": jid })).await
         }
+        "jobs" => match args.first().map(String::as_str) {
+            None | Some("list") => endpoint.call("list_jobs", json!({})).await,
+            Some("queue") => endpoint.call("queue_status", json!({})).await,
+            Some("inspect") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                endpoint.call("inspect_job", json!({ "job_id": jid })).await
+            }
+            Some("logs") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                let limit = flag_value(args, "--limit")
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(200);
+                endpoint
+                    .call("job_logs", json!({ "job_id": jid, "limit": limit }))
+                    .await
+            }
+            Some("cancel") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                endpoint.call("cancel_job", json!({ "job_id": jid })).await
+            }
+            Some("retry") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                endpoint
+                    .call(
+                        "retry_job",
+                        json!({
+                            "job_id": jid,
+                            "confirmed_non_idempotent": has_flag(args, "--confirm-non-idempotent"),
+                        }),
+                    )
+                    .await
+            }
+            Some("submit") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool_id>".into()))?;
+                let sep_pos = args.iter().position(|a| a == "--");
+                let flag_slice = sep_pos.map(|idx| &args[..idx]).unwrap_or(args);
+                let cmd: Vec<String> = match sep_pos {
+                    Some(idx) => args[idx + 1..].to_vec(),
+                    None => Vec::new(),
+                };
+                if cmd.is_empty() {
+                    return Err(CliError::Usage(
+                        "Usage: cuprum jobs submit <tool_id> [--project <dir>] [--priority <n>] [--depends-on <id1,id2>] [--cpu <n>] [--memory-mb <mb>] [--gpu] [--max-retries <n>] [--idempotent] -- <command...>".into(),
+                    ));
+                }
+                let deps: Vec<String> = flag_value(flag_slice, "--depends-on")
+                    .map(|s| {
+                        s.split(',')
+                            .map(str::trim)
+                            .filter(|x| !x.is_empty())
+                            .map(ToString::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                endpoint
+                    .call(
+                        "submit_job",
+                        json!({
+                            "tool_id": tid,
+                            "project_path": flag_value(flag_slice, "--project"),
+                            "priority": flag_value(flag_slice, "--priority").and_then(|s| s.parse::<i64>().ok()).unwrap_or(0),
+                            "depends_on": deps,
+                            "cpu_cores": flag_value(flag_slice, "--cpu").and_then(|s| s.parse::<f64>().ok()),
+                            "memory_mb": flag_value(flag_slice, "--memory-mb").and_then(|s| s.parse::<u64>().ok()),
+                            "gpu_required": has_flag(flag_slice, "--gpu"),
+                            "allow_hardware_access": has_flag(flag_slice, "--allow-hardware") || has_flag(flag_slice, "--gpu"),
+                            "max_retries": flag_value(flag_slice, "--max-retries").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0),
+                            "idempotent": has_flag(flag_slice, "--idempotent"),
+                            "command": cmd,
+                        }),
+                    )
+                    .await
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum jobs <list|submit|inspect|cancel|retry|logs|queue>".into(),
+            )),
+        },
         "config" => match args.first().map(String::as_str) {
             Some("get") => endpoint.call("config_get", json!({})).await,
             Some("show") => endpoint.call("config_show", json!({})).await,
@@ -2294,5 +2371,122 @@ mod tests {
         )
         .unwrap();
         assert!(confirmed_yes);
+    }
+
+    #[tokio::test]
+    async fn p1_6_p1_7_cli_jobs_submit_queue_inspect_logs_and_cancel_over_ipc() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-cli-jobs-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("cuprum.sqlite");
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+
+        let engine_val =
+            CuprumEngine::open(&reg_path, Some(&db_path), StorageUsage::default()).unwrap();
+        let engine = Arc::new(Mutex::new(engine_val));
+        let (tx, rx) = tokio::sync::watch::channel(false);
+        let sock = tmp.join("jobs.sock");
+        let sock_srv = sock.clone();
+        let eng_srv = Arc::clone(&engine);
+        let srv_handle = tokio::spawn(async move {
+            let _ = ipc_server::serve_unix_socket_with_shutdown(&sock_srv, eng_srv, rx, None).await;
+        });
+        for _ in 0..40 {
+            if sock.exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let endpoint = ClientEndpoint::UnixSocket(sock);
+
+        // Submit an empty-command blocked child by first testing `process_request_json` via CLI `jobs submit`
+        // Use a harmless nonexistent tool fails cleanly, while submitting a real queued job with `-- echo ok` works:
+        let bad = run_cli(
+            &[
+                "jobs".into(),
+                "submit".into(),
+                "nonexistent_tool_xyz".into(),
+                "--".into(),
+                "echo".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await;
+        assert!(bad.is_err());
+
+        let q = run_cli(&["jobs".into(), "queue".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
+        assert!(q["queue"]["queued_count"].as_u64().is_some());
+        assert!(q["capacity"]["max_cpu_cores"].as_f64().unwrap_or(0.0) >= 1.0);
+
+        let dep = endpoint
+            .call(
+                "submit_job",
+                json!({
+                    "tool_id": "iverilog",
+                    "priority": 5,
+                    "max_retries": 1,
+                    "idempotent": true,
+                    "command": [],
+                }),
+            )
+            .await
+            .unwrap();
+        let dep_id = dep["job_id"].as_str().unwrap().to_string();
+        let child = run_cli(
+            &[
+                "jobs".into(),
+                "submit".into(),
+                "yosys".into(),
+                "--priority".into(),
+                "10".into(),
+                "--depends-on".into(),
+                dep_id.to_string(),
+                "--idempotent".into(),
+                "--".into(),
+                "yosys".into(),
+                "-V".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        let child_id = child["job_id"].as_str().unwrap().to_string();
+
+        let insp = run_cli(
+            &["jobs".into(), "inspect".into(), child_id.clone()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(insp["job"]["priority"], 10);
+        assert!(!insp["traces"].as_array().unwrap().is_empty());
+
+        let logs = run_cli(
+            &["jobs".into(), "logs".into(), child_id.clone()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(logs["tool_id"], "yosys");
+
+        let cancelled = run_cli(
+            &["jobs".into(), "cancel".into(), child_id.clone()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cancelled["state"], "cancelled");
+
+        let _ = tx.send(true);
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), srv_handle).await;
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

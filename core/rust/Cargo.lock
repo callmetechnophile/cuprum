@@ -731,6 +731,7 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
 ]
 
@@ -833,6 +834,7 @@ dependencies = [
  "jiff",
  "rusqlite",
  "serde",
+ "serde_json",
  "thiserror",
  "uuid",
 ]

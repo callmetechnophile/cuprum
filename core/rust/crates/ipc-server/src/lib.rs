@@ -214,7 +214,9 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         | "library_tool_rollback"
         | "update_tool"
         | "update_check"
-        | "start_job" => base.max(Duration::from_secs(600)),
+        | "start_job"
+        | "submit_job"
+        | "retry_job" => base.max(Duration::from_secs(600)),
         "backup_create"
         | "restore_archive"
         | "adapter_external_op"
@@ -231,6 +233,10 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         | "startup_notifications"
         | "library_list"
         | "library_inspect"
+        | "inspect_job"
+        | "job_logs"
+        | "queue_status"
+        | "observability_summary"
         | "doctor"
         | "architecture"
         | "architecture_report"
@@ -1766,6 +1772,150 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "submit_job" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let env = match req
+                .payload
+                .get("environment")
+                .and_then(|v| v.as_str())
+                .unwrap_or("local")
+            {
+                "colab_cpu" => execution_policy::ExecutionEnvironment::ColabCpu,
+                "colab_gpu" => execution_policy::ExecutionEnvironment::ColabGpu,
+                "colab_tpu" => execution_policy::ExecutionEnvironment::ColabTpu,
+                "hybrid" => execution_policy::ExecutionEnvironment::Hybrid,
+                _ => execution_policy::ExecutionEnvironment::Local,
+            };
+            let depends_on: Vec<Uuid> = req
+                .payload
+                .get("depends_on")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| x.as_str().and_then(|s| Uuid::parse_str(s).ok()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let command: Vec<String> = req
+                .payload
+                .get("command")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let required_devices: Vec<String> = req
+                .payload
+                .get("required_devices")
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
+                .unwrap_or_default();
+            let sub = cuprum_core::JobSubmission {
+                tool_id: tool_id.to_string(),
+                os_user_id: security_manager::current_os_user_id(),
+                environment: env,
+                priority: req
+                    .payload
+                    .get("priority")
+                    .and_then(|v| v.as_i64())
+                    .unwrap_or(0)
+                    .clamp(i32::MIN as i64, i32::MAX as i64) as i32,
+                depends_on,
+                project_path: req
+                    .payload
+                    .get("project_path")
+                    .and_then(|v| v.as_str())
+                    .map(ToString::to_string),
+                command,
+                resource_request: cuprum_core::JobResourceRequest {
+                    cpu_cores: req.payload.get("cpu_cores").and_then(|v| v.as_f64()),
+                    memory_mb: req.payload.get("memory_mb").and_then(|v| v.as_u64()),
+                    gpu_required: req
+                        .payload
+                        .get("gpu_required")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    required_devices,
+                    allow_hardware_access: req
+                        .payload
+                        .get("allow_hardware_access")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    timeout_secs: req.payload.get("timeout_secs").and_then(|v| v.as_u64()),
+                },
+                max_retries: req
+                    .payload
+                    .get("max_retries")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0) as u32,
+                idempotent: req
+                    .payload
+                    .get("idempotent")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false),
+            };
+            match guard.submit_queued_job(sub) {
+                Ok(job) => {
+                    IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "retry_job" => {
+            let job_id = match parse_uuid_field(&req.payload, "job_id") {
+                Ok(id) => id,
+                Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
+            };
+            let confirmed_non_idempotent = req
+                .payload
+                .get("confirmed_non_idempotent")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.retry_queued_job(job_id, confirmed_non_idempotent, false) {
+                Ok(job) => {
+                    IpcResponse::success(req_id, serde_json::to_value(job).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "inspect_job" => {
+            let job_id = match parse_uuid_field(&req.payload, "job_id") {
+                Ok(id) => id,
+                Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
+            };
+            match guard.inspect_job_details(job_id) {
+                Ok(val) => IpcResponse::success(req_id, val),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "job_logs" => {
+            let job_id = match parse_uuid_field(&req.payload, "job_id") {
+                Ok(id) => id,
+                Err(msg) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", msg),
+            };
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(200) as usize;
+            match guard.get_job_logs_and_traces(job_id, limit) {
+                Ok(val) => IpcResponse::success(req_id, val),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "queue_status" => {
+            let summary = guard.queue_status();
+            let capacity = guard.host_resource_capacity();
+            IpcResponse::success(
+                req_id,
+                serde_json::json!({
+                    "queue": summary,
+                    "capacity": capacity,
+                }),
+            )
+        }
+        "observability_summary" => match guard.observability_summary() {
+            Ok(sum) => IpcResponse::success(req_id, serde_json::to_value(sum).unwrap_or_default()),
+            Err(e) => map_core_error(req_id, e),
+        },
         "record_provenance" => {
             let job_id = match parse_uuid_field(&req.payload, "job_id") {
                 Ok(id) => id,
@@ -2573,6 +2723,8 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                     "workspace": ws_val,
                     "architecture": host.architecture_report.clone(),
                     "linux_platform": host.linux_platform.clone(),
+                    "queue_status": guard.queue_status(),
+                    "observability": guard.observability_summary().ok(),
                     "host": host,
                 }),
             )
@@ -3691,14 +3843,44 @@ pub async fn serve_unix_socket_with_shutdown(
         let _ = std::fs::remove_file(&pid_path);
     }
 
-    // Restrict the socket inode at creation time. The daemon has not started accepting clients
-    // yet, and restoring umask immediately avoids leaving a process-wide permission change.
+    // Restrict the socket inode inside an owner-only (0700) private staging directory
+    // and move it into place atomically with 0600 permissions, avoiding process-wide umask
+    // mutations that race with directory creation on other threads.
     #[cfg(unix)]
     let listener = {
-        let previous_mask = unsafe { libc::umask(0o177) };
-        let bind_result = UnixListener::bind(socket_path);
-        unsafe { libc::umask(previous_mask) };
-        bind_result?
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static STAGE_SEQ: AtomicU64 = AtomicU64::new(1);
+        let parent_dir = socket_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let seq = STAGE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let staging_dir = parent_dir.join(format!(".k{seq:x}"));
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&staging_dir)?;
+        let staged_sock = staging_dir.join("s");
+        let bind_result = UnixListener::bind(&staged_sock);
+        let res = match bind_result {
+            Ok(l) => {
+                if let Err(e) =
+                    std::fs::set_permissions(&staged_sock, std::fs::Permissions::from_mode(0o600))
+                {
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    return Err(IpcError::Io(e));
+                }
+                if let Err(e) = std::fs::rename(&staged_sock, socket_path) {
+                    let _ = std::fs::remove_dir_all(&staging_dir);
+                    return Err(IpcError::Io(e));
+                }
+                Ok(l)
+            }
+            Err(e) => Err(e),
+        };
+        let _ = std::fs::remove_dir_all(&staging_dir);
+        res?
     };
     {
         use std::os::unix::fs::PermissionsExt;
@@ -3714,6 +3896,96 @@ pub async fn serve_unix_socket_with_shutdown(
         use std::io::Write;
         let _ = std::io::stdout().flush();
     }
+
+    // Spawn persistent background queue dispatcher inside cuprumd (executes jobs with non-empty commands
+    // without holding the engine mutex across container execution).
+    let dispatch_engine = Arc::clone(&engine);
+    let mut dispatch_shutdown = shutdown_rx.clone();
+    let dispatcher_handle = tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_millis(250));
+        loop {
+            tokio::select! {
+                _ = dispatch_shutdown.changed() => {
+                    if *dispatch_shutdown.borrow() {
+                        break;
+                    }
+                }
+                _ = tick.tick() => {
+                    if *dispatch_shutdown.borrow() {
+                        break;
+                    }
+                    let prepared_opt = {
+                        let Ok(mut guard) = dispatch_engine.try_lock() else {
+                            continue;
+                        };
+                        let queued_has_cmd = guard
+                            .list_jobs()
+                            .into_iter()
+                            .any(|j| j.state == cuprum_core::JobState::Queued && !j.command.is_empty());
+                        let ready = if queued_has_cmd {
+                            let cap = guard.host_resource_capacity();
+                            guard.scheduler.dequeue_next_ready_job(&cap).ok().flatten()
+                        } else {
+                            None
+                        };
+                        if let Some(job) = ready {
+                            if job.command.is_empty() {
+                                let _ = guard.fail_queued_job(job.job_id, "Queued job missing execution command");
+                                None
+                            } else {
+                                match guard.prepare_queued_podman_job(job.job_id) {
+                                    Ok(prep) => Some((job.job_id, prep)),
+                                    Err(err) => {
+                                        let _ = guard.fail_queued_job(job.job_id, &err.to_string());
+                                        None
+                                    }
+                                }
+                            }
+                        } else {
+                            None
+                        }
+                    };
+
+                    if let Some((job_id, (tool, plan, env, proj_dir, cmd, hw_allow, timeout))) = prepared_opt {
+                        let eng_for_job = Arc::clone(&dispatch_engine);
+                        tokio::spawn(async move {
+                            let pid_map = {
+                                let g = eng_for_job.lock().await;
+                                g.active_pids_handle()
+                            };
+                            let run_res = tokio::task::spawn_blocking(move || {
+                                let cm = ContainerManager::new();
+                                cm.execute_podman_plan_with_pid(&plan, None, timeout, |pid| {
+                                    if let Ok(mut m) = pid_map.lock() {
+                                        m.insert(job_id, pid);
+                                    }
+                                })
+                                .map(|res| (plan, res))
+                            })
+                            .await;
+
+                            let mut g = eng_for_job.lock().await;
+                            match run_res {
+                                Ok(Ok((plan, outcome))) => {
+                                    let _ = g.finalize_local_podman_job(
+                                        job_id, &tool, &plan, env, &proj_dir, &cmd, hw_allow, timeout, &outcome,
+                                    );
+                                }
+                                Ok(Err(exec_err)) => {
+                                    g.cleanup_local_container(job_id);
+                                    let _ = g.fail_queued_job(job_id, &exec_err.to_string());
+                                }
+                                Err(join_err) => {
+                                    g.cleanup_local_container(job_id);
+                                    let _ = g.fail_queued_job(job_id, &join_err.to_string());
+                                }
+                            }
+                        });
+                    }
+                }
+            }
+        }
+    });
 
     loop {
         tokio::select! {
@@ -3754,6 +4026,8 @@ pub async fn serve_unix_socket_with_shutdown(
     }
 
     drop(listener);
+    dispatcher_handle.abort();
+    let _ = dispatcher_handle.await;
     if let Ok(meta) = std::fs::symlink_metadata(socket_path) {
         use std::os::unix::fs::FileTypeExt;
         if meta.file_type().is_socket() {
