@@ -1,0 +1,54 @@
+Header
+  CHECK KEYWORDS Warn
+  Mesh DB "." "poisson"
+End
+
+Simulation
+  Max Output Level = 5
+  Coordinate System = Cartesian
+  Simulation Type = Steady state
+  Steady State Max Iterations = 1
+  Output Intervals = 1
+  Post File = "poisson.vtu"
+End
+
+Constants
+  Permittivity of Vacuum = 8.8542e-12
+End
+
+Body 1
+  Target Bodies(1) = 1
+  Equation = 1
+  Material = 1
+  Body Force = 1
+End
+
+Solver 1
+  Equation = Electrostatics
+  Procedure = "StatElecSolve" "StatElecSolver"
+  Variable = Potential
+  Calculate Electric Field = True
+  Exec Solver = Always
+  Stabilize = True
+  Linear System Solver = Direct
+  Linear System Direct Method = UMFPACK
+  Nonlinear System Max Iterations = 1
+  Steady State Convergence Tolerance = 1.0e-6
+End
+
+Equation 1
+  Active Solvers(1) = 1
+End
+
+Material 1
+  Relative Permittivity = 3.9
+End
+
+Body Force 1
+  Charge Density = 1.0e-9
+End
+
+Boundary Condition 1
+  Target Boundaries(4) = 1 2 3 4
+  Potential = 0.0
+End

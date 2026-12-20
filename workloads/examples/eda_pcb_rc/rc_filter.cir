@@ -1,0 +1,15 @@
+* Cuprum Reference Workload: EDA / Analog RC Low-Pass Filter
+V1 in 0 AC 1 SIN(0 1 1k)
+R1 in out 1k
+C1 out 0 159.155n
+.control
+ac dec 20 10 100k
+set filetype=ascii
+set wr_vecnames
+wrdata /results/rc_ac.txt vm(out) vp(out)
+meas ac vm_1k find vm(out) at=1000
+tran 10u 2m
+echo "CU_RC_MEAS_DONE"
+quit 0
+.endc
+.end
