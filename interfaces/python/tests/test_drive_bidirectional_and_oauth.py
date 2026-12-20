@@ -307,6 +307,7 @@ def test_external_adapter_drive_adc_mode_scope_and_account_lock(
 ) -> None:
     import io
     import json
+    import types
     import urllib.request
     sys.path.insert(0, str(ROOT_DIR / "adapters"))
     import external_adapter  # noqa: E402
@@ -325,11 +326,30 @@ def test_external_adapter_drive_adc_mode_scope_and_account_lock(
         def refresh(self, _req: object) -> None:
             return None
 
-    import google.auth  # type: ignore[import-untyped]
-    import google.auth.transport.requests  # type: ignore[import-untyped]
+    fake_google = types.ModuleType("google")
+    fake_auth = types.ModuleType("google.auth")
+    fake_auth_exc = types.ModuleType("google.auth.exceptions")
+    fake_auth_transport = types.ModuleType("google.auth.transport")
+    fake_auth_req = types.ModuleType("google.auth.transport.requests")
 
-    monkeypatch.setattr(google.auth, "default", lambda scopes=None: (FakeCreds(), "proj-1"))
-    monkeypatch.setattr(google.auth.transport.requests, "Request", lambda: object())
+    class FakeGoogleAuthError(Exception):
+        pass
+
+    fake_auth.default = lambda scopes=None: (FakeCreds(), "proj-1")  # type: ignore[attr-defined]
+    fake_auth_exc.GoogleAuthError = FakeGoogleAuthError  # type: ignore[attr-defined]
+    fake_auth_req.Request = lambda: object()  # type: ignore[attr-defined]
+    fake_google.auth = fake_auth  # type: ignore[attr-defined]
+    fake_auth.exceptions = fake_auth_exc  # type: ignore[attr-defined]
+    fake_auth.transport = fake_auth_transport  # type: ignore[attr-defined]
+    fake_auth_transport.requests = fake_auth_req  # type: ignore[attr-defined]
+    for mod_name, mod_obj in (
+        ("google", fake_google),
+        ("google.auth", fake_auth),
+        ("google.auth.exceptions", fake_auth_exc),
+        ("google.auth.transport", fake_auth_transport),
+        ("google.auth.transport.requests", fake_auth_req),
+    ):
+        monkeypatch.setitem(sys.modules, mod_name, mod_obj)
 
     granted_scope_state = {"scope": "openid https://www.googleapis.com/auth/colaboratory"}
 
