@@ -944,6 +944,7 @@ def _build_signed_test_bundle(
     )
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell uninstall/reinstall checks require Linux/bash")
 def test_safe_uninstall_preserves_user_secrets_env(tmp_path: Path):
     """F-01 regression test: safe uninstall must preserve ~/.config/cuprum/secrets.env."""
     rel_dir = tmp_path / "rel"
@@ -1005,6 +1006,7 @@ def test_safe_uninstall_preserves_user_secrets_env(tmp_path: Path):
     assert not (cfg_dir / "workspace_root").exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell uninstall/reinstall checks require Linux/bash")
 def test_failed_upgrade_rolls_back_previous_binaries_and_config(tmp_path: Path):
     """F-04 regression test: failed upgrade must restore v1 binaries and installation.yaml."""
     rel_v1 = tmp_path / "rel_v1"
