@@ -423,3 +423,62 @@ pub fn list_update_history(
     }
     Ok(out)
 }
+
+pub fn delete_installed_tool(
+    conn: &Connection,
+    tool_id: &str,
+    container_image_opt: Option<&str>,
+) -> Result<bool, LibraryRegistryError> {
+    let deleted = conn.execute(
+        "DELETE FROM tool_installations WHERE tool_id = ?1",
+        params![tool_id],
+    )?;
+    let _ = conn.execute(
+        "DELETE FROM installed_tools WHERE tool_id = ?1",
+        params![tool_id],
+    );
+    if let Some(img_ref) = container_image_opt {
+        let (base, tag) = match img_ref.rsplit_once(':') {
+            Some((b, t)) if !b.is_empty() && !t.contains('/') => (b, t),
+            _ => (img_ref, "latest"),
+        };
+        let _ = conn.execute(
+            "DELETE FROM container_images WHERE image_name = ?1 AND tag = ?2",
+            params![base, tag],
+        );
+    }
+    Ok(deleted > 0)
+}
+
+pub fn latest_rollback_candidate(
+    conn: &Connection,
+    tool_id: &str,
+) -> Result<Option<ToolUpdateHistoryRow>, LibraryRegistryError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, tool_id, previous_version, target_version, previous_digest, new_digest,
+                status, confirmation_required, confirmed_at, completed_at, notes
+         FROM tool_update_history
+         WHERE tool_id = ?1
+           AND status = 'completed'
+           AND (previous_version IS NOT NULL OR previous_digest IS NOT NULL)
+         ORDER BY COALESCE(completed_at, confirmed_at) DESC
+         LIMIT 1",
+    )?;
+    let mut rows = stmt.query_map(params![tool_id], |r| {
+        let req: i64 = r.get(7)?;
+        Ok(ToolUpdateHistoryRow {
+            id: r.get(0)?,
+            tool_id: r.get(1)?,
+            previous_version: r.get(2)?,
+            target_version: r.get(3)?,
+            previous_digest: r.get(4)?,
+            new_digest: r.get(5)?,
+            status: r.get(6)?,
+            confirmation_required: req != 0,
+            confirmed_at: r.get(8)?,
+            completed_at: r.get(9)?,
+            notes: r.get(10)?,
+        })
+    })?;
+    Ok(rows.next().transpose()?)
+}

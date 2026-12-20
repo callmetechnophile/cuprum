@@ -67,6 +67,66 @@ pub struct LocalImageInfo {
     pub os: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HardwarePassthroughSpec {
+    pub explicit_grant: bool,
+    pub device_nodes: Vec<String>,
+    pub group_adds: Vec<String>,
+    pub allow_gpu_cuda: bool,
+    pub allow_dri: bool,
+    pub allow_gui: bool,
+}
+
+pub fn validate_device_node_path(raw: &str) -> Result<String, ContainerError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.contains("..")
+        || trimmed.contains(':')
+        || trimmed.contains('\0')
+        || trimmed.contains('\n')
+        || trimmed.contains('\r')
+        || trimmed.chars().any(char::is_whitespace)
+    {
+        return Err(ContainerError::RuntimeFailure(
+            "device passthrough validation".to_string(),
+            format!("Unsafe device path `{raw}`"),
+        ));
+    }
+    let allowed = trimmed.starts_with("nvidia.com/gpu=")
+        || trimmed == "/dev/dxg"
+        || trimmed == "/dev/kfd"
+        || trimmed == "/dev/nvidiactl"
+        || trimmed == "/dev/nvidia-uvm"
+        || trimmed.starts_with("/dev/nvidia")
+        || trimmed.starts_with("/dev/dri/")
+        || trimmed.starts_with("/dev/ttyUSB")
+        || trimmed.starts_with("/dev/ttyACM")
+        || trimmed.starts_with("/dev/video")
+        || trimmed.starts_with("/dev/bus/usb/");
+    if !allowed {
+        return Err(ContainerError::RuntimeFailure(
+            "device passthrough validation".to_string(),
+            format!("Device `{raw}` is outside the scoped engineering hardware allowlist"),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+pub fn validate_group_add(raw: &str) -> Result<String, ContainerError> {
+    let trimmed = raw.trim();
+    if matches!(
+        trimmed,
+        "video" | "render" | "dialout" | "plugdev" | "audio" | "keep-groups"
+    ) {
+        Ok(trimmed.to_string())
+    } else {
+        Err(ContainerError::RuntimeFailure(
+            "group-add validation".to_string(),
+            format!("Group `{raw}` is not in the hardware device group allowlist"),
+        ))
+    }
+}
+
 pub fn normalize_sha256_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed == "<none>" {
@@ -779,6 +839,23 @@ impl ContainerManager {
         command: &[String],
         explicit_privilege_grant: bool,
     ) -> Result<ContainerInvocationPlan, ContainerError> {
+        let hw = HardwarePassthroughSpec {
+            explicit_grant: explicit_privilege_grant,
+            allow_gui: tool.container.gui_required && explicit_privilege_grant,
+            ..Default::default()
+        };
+        self.plan_podman_run_with_hardware(tool, image_ref, project_host_dir, limits, command, &hw)
+    }
+
+    pub fn plan_podman_run_with_hardware(
+        &self,
+        tool: &ToolRecord,
+        image_ref: &str,
+        project_host_dir: &str,
+        limits: &ResourceLimits,
+        command: &[String],
+        hw: &HardwarePassthroughSpec,
+    ) -> Result<ContainerInvocationPlan, ContainerError> {
         if tool.proprietary_restrictions.is_proprietary
             && !tool.proprietary_restrictions.redistribution_allowed
         {
@@ -786,10 +863,17 @@ impl ContainerManager {
                 tool.tool_id.clone(),
             ));
         }
-        if tool.container.privileged && !explicit_privilege_grant {
+        if tool.container.privileged && !hw.explicit_grant {
             return Err(ContainerError::PrivilegedDenied(tool.tool_id.clone()));
         }
-        Self::enforce_hardware_access(tool, explicit_privilege_grant)?;
+        if (!hw.device_nodes.is_empty() || hw.allow_gpu_cuda || hw.allow_dri) && !hw.explicit_grant
+        {
+            return Err(ContainerError::PrivilegedDenied(format!(
+                "{} (hardware passthrough requires explicit grant)",
+                tool.tool_id
+            )));
+        }
+        Self::enforce_hardware_access(tool, hw.explicit_grant)?;
         Self::validate_host_mount_dir(project_host_dir)?;
         let image = &tool.container.category_image;
         let resolved_ref = if image_ref.contains('/') || image_ref.contains(':') {
@@ -809,7 +893,7 @@ impl ContainerManager {
             "/workspace".to_string(),
         ];
 
-        if tool.container.privileged && explicit_privilege_grant {
+        if tool.container.privileged && hw.explicit_grant {
             args.push("--privileged".to_string());
         } else {
             args.push("--cap-drop=ALL".to_string());
@@ -822,6 +906,46 @@ impl ContainerManager {
             .any(|v| v == "CUPRUM_ALLOW_NETWORK=1");
         if !allows_network {
             args.push("--network=none".to_string());
+        }
+
+        for grp in &hw.group_adds {
+            let safe_grp = validate_group_add(grp)?;
+            args.push(format!("--group-add={safe_grp}"));
+        }
+        for dev in &hw.device_nodes {
+            let safe_dev = validate_device_node_path(dev)?;
+            args.push("--device".to_string());
+            args.push(safe_dev);
+        }
+        if hw.allow_dri && Path::new("/dev/dri/renderD128").exists() {
+            args.push("--device".to_string());
+            args.push("/dev/dri/renderD128".to_string());
+        }
+        if hw.allow_gpu_cuda {
+            if Path::new("/etc/cdi/nvidia.yaml").exists()
+                || Path::new("/var/run/cdi/nvidia.yaml").exists()
+            {
+                args.push("--device".to_string());
+                args.push("nvidia.com/gpu=all".to_string());
+            } else if Path::new("/dev/dxg").exists() && Path::new("/usr/lib/wsl/lib").exists() {
+                args.push("--device".to_string());
+                args.push("/dev/dxg".to_string());
+                args.push("-v".to_string());
+                args.push("/usr/lib/wsl/lib:/usr/lib/wsl/lib:ro".to_string());
+                if Path::new("/usr/lib/wsl/drivers").exists() {
+                    args.push("-v".to_string());
+                    args.push("/usr/lib/wsl/drivers:/usr/lib/wsl/drivers:ro".to_string());
+                }
+                args.push("-e".to_string());
+                args.push("LD_LIBRARY_PATH=/usr/lib/wsl/lib".to_string());
+            } else if Path::new("/dev/nvidia0").exists() {
+                args.push("--device".to_string());
+                args.push("/dev/nvidia0".to_string());
+                if Path::new("/dev/nvidiactl").exists() {
+                    args.push("--device".to_string());
+                    args.push("/dev/nvidiactl".to_string());
+                }
+            }
         }
 
         for env_var in &tool.container.environment_variables {
@@ -839,6 +963,15 @@ impl ContainerManager {
         if tool.container.gui_required {
             args.push("-e".to_string());
             args.push("DISPLAY".to_string());
+            if hw.allow_gui {
+                if Path::new("/mnt/wslg/.X11-unix").exists() {
+                    args.push("-v".to_string());
+                    args.push("/mnt/wslg/.X11-unix:/tmp/.X11-unix:ro".to_string());
+                } else if Path::new("/tmp/.X11-unix").exists() {
+                    args.push("-v".to_string());
+                    args.push("/tmp/.X11-unix:/tmp/.X11-unix:ro".to_string());
+                }
+            }
         }
 
         args.push(resolved_ref);
@@ -2669,6 +2802,86 @@ mod p1_2_process_regression_tests {
             err,
             ContainerError::ProprietaryRedistributionBlocked(_)
         ));
+    }
+
+    #[test]
+    fn p1_2_hardware_passthrough_requires_grant_and_validates_device_allowlist() {
+        use super::{
+            validate_device_node_path, validate_group_add, ContainerError, ContainerManager,
+            HardwarePassthroughSpec, ResourceLimits,
+        };
+        use std::path::PathBuf;
+
+        for bad_dev in [
+            "/dev",
+            "/dev/mem",
+            "/dev/sda",
+            "/dev/dri/../mem",
+            "/dev/ttyUSB0:rwm",
+            "/etc/passwd",
+        ] {
+            assert!(
+                validate_device_node_path(bad_dev).is_err(),
+                "must reject {bad_dev}"
+            );
+        }
+        assert!(validate_device_node_path("/dev/dri/renderD128").is_ok());
+        assert!(validate_device_node_path("/dev/ttyUSB0").is_ok());
+        assert!(validate_group_add("root").is_err());
+        assert!(validate_group_add("dialout").is_ok());
+
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let store = registry_engine::RegistryStore::from_json_file(&p, None).unwrap();
+        let iverilog = store.get_tool("iverilog").unwrap();
+        let mgr = ContainerManager::new();
+        let limits = ResourceLimits {
+            memory_mb: 1024,
+            cpu_cores: 1.0,
+        };
+
+        // Unapproved hardware device fails closed
+        let denied = mgr.plan_podman_run_with_hardware(
+            iverilog,
+            "localhost/cuprum-icdesign:latest",
+            ".",
+            &limits,
+            &["iverilog".into()],
+            &HardwarePassthroughSpec {
+                explicit_grant: false,
+                device_nodes: vec!["/dev/dri/renderD128".into()],
+                ..Default::default()
+            },
+        );
+        assert!(matches!(denied, Err(ContainerError::PrivilegedDenied(_))));
+
+        // Approved scoped passthrough keeps rootless cap-drop and network isolation
+        let ok = mgr
+            .plan_podman_run_with_hardware(
+                iverilog,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec {
+                    explicit_grant: true,
+                    device_nodes: vec!["/dev/ttyUSB0".into()],
+                    group_adds: vec!["dialout".into()],
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(ok.rootless);
+        assert!(ok.args.contains(&"--cap-drop=ALL".to_string()));
+        assert!(ok.args.contains(&"--network=none".to_string()));
+        assert!(ok.args.contains(&"--group-add=dialout".to_string()));
+        assert!(ok.args.contains(&"/dev/ttyUSB0".to_string()));
     }
 
     #[test]

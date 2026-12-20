@@ -2012,3 +2012,305 @@ fn p1_5_proprietary_blocked_at_catalog_planning_and_install_and_independent_arch
     assert_eq!(row_arm.image_architecture.as_deref(), Some("arm64"));
     assert_eq!(row_arm.package_architecture.as_deref(), Some("arm64"));
 }
+
+struct LifecycleTestProvisioner {
+    versions: std::collections::HashMap<String, tool_library::ProvisionResult>,
+    removed_images: Vec<String>,
+}
+
+impl ToolProvisioner for LifecycleTestProvisioner {
+    fn list_local_images(&mut self) -> Vec<LocalImageInfo> {
+        vec![]
+    }
+
+    fn build_and_verify_tool(
+        &mut self,
+        tool: &CatalogToolRecord,
+        target_version: Option<&str>,
+    ) -> Result<tool_library::ProvisionResult, InstallationError> {
+        let key = format!("{}:{}", tool.id, target_version.unwrap_or("default"));
+        Ok(self
+            .versions
+            .get(&key)
+            .or_else(|| self.versions.get(&tool.id))
+            .cloned()
+            .unwrap_or_else(|| tool_library::ProvisionResult {
+                installed_version: target_version
+                    .map(str::to_string)
+                    .or_else(|| Some("1.0.0".into())),
+                container_image: format!(
+                    "localhost/cuprum-tool-{}:latest",
+                    tool.id.replace('_', "-")
+                ),
+                image_digest: "sha256:aaa111".into(),
+                image_architecture: Some("amd64".into()),
+                verification_passed: true,
+                verified_version_output: Some(format!(
+                    "{} {}",
+                    tool.id,
+                    target_version.unwrap_or("1.0.0")
+                )),
+                ..Default::default()
+            }))
+    }
+
+    fn remove_tool_image(&mut self, image_ref: &str) -> Result<(), InstallationError> {
+        self.removed_images.push(image_ref.to_string());
+        Ok(())
+    }
+
+    fn restore_tool_backup_image(
+        &mut self,
+        backup_ref: &str,
+        target_ref: &str,
+        tool: &CatalogToolRecord,
+        _target_version: Option<&str>,
+        _host: &HostTargetSpec,
+    ) -> Result<tool_library::ProvisionResult, InstallationError> {
+        let Some(mut prev) = self.versions.get(&format!("{}:v1", tool.id)).cloned() else {
+            return Err(InstallationError::RollbackUnavailable {
+                tool_id: tool.id.clone(),
+                reason: format!("Missing backup snapshot `{backup_ref}`"),
+            });
+        };
+        prev.container_image = target_ref.to_string();
+        prev.notes = format!("Restored `{target_ref}` from `{backup_ref}`");
+        Ok(prev)
+    }
+}
+
+#[test]
+fn p1_5_uninstall_dependency_guard_and_post_commit_rollback_lifecycle() {
+    let conn = Connection::open_in_memory().expect("sqlite");
+    ensure_library_schema(&conn).expect("schema");
+    let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let host = HostTargetSpec::simulated_capable("debian-13-trixie", "amd64");
+
+    // Pick a real tool and a dependent tool from catalog.
+    let parent_tool = catalog
+        .tools
+        .iter()
+        .find(|t| {
+            !t.dependencies.is_empty()
+                && !t
+                    .proprietary_restrictions
+                    .as_ref()
+                    .is_some_and(|p| p.is_proprietary && !p.redistribution_allowed)
+                && t.compatibility
+                    .architectures
+                    .iter()
+                    .any(|a| a.eq_ignore_ascii_case("amd64") || a.eq_ignore_ascii_case("x86_64"))
+                && t.dependencies.iter().any(|d| {
+                    catalog.get_tool(d).is_ok_and(|dt| {
+                        !dt.proprietary_restrictions
+                            .as_ref()
+                            .is_some_and(|p| p.is_proprietary && !p.redistribution_allowed)
+                            && dt.compatibility.architectures.iter().any(|a| {
+                                a.eq_ignore_ascii_case("amd64") || a.eq_ignore_ascii_case("x86_64")
+                            })
+                    })
+                })
+        })
+        .expect("catalog dependency pair")
+        .id
+        .clone();
+    let base_tool = catalog
+        .get_tool(&parent_tool)
+        .unwrap()
+        .dependencies
+        .iter()
+        .find(|d| catalog.get_tool(d).is_ok())
+        .unwrap()
+        .clone();
+
+    let mut prov = LifecycleTestProvisioner {
+        versions: std::collections::HashMap::from([
+            (
+                format!("{base_tool}:v1"),
+                tool_library::ProvisionResult {
+                    installed_version: Some("1.0.0".into()),
+                    container_image: format!(
+                        "localhost/cuprum-tool-{}:latest",
+                        base_tool.replace('_', "-")
+                    ),
+                    image_digest: "sha256:base_v1_digest".into(),
+                    image_architecture: Some("amd64".into()),
+                    verification_passed: true,
+                    verified_version_output: Some(format!("{base_tool} 1.0.0")),
+                    ..Default::default()
+                },
+            ),
+            (
+                format!("{base_tool}:1.0.0"),
+                tool_library::ProvisionResult {
+                    installed_version: Some("1.0.0".into()),
+                    container_image: format!(
+                        "localhost/cuprum-tool-{}:latest",
+                        base_tool.replace('_', "-")
+                    ),
+                    image_digest: "sha256:base_v1_digest".into(),
+                    image_architecture: Some("amd64".into()),
+                    verification_passed: true,
+                    verified_version_output: Some(format!("{base_tool} 1.0.0")),
+                    ..Default::default()
+                },
+            ),
+            (
+                format!("{base_tool}:2.0.0"),
+                tool_library::ProvisionResult {
+                    installed_version: Some("2.0.0".into()),
+                    container_image: format!(
+                        "localhost/cuprum-tool-{}:latest",
+                        base_tool.replace('_', "-")
+                    ),
+                    image_digest: "sha256:base_v2_digest".into(),
+                    image_architecture: Some("amd64".into()),
+                    verification_passed: true,
+                    verified_version_output: Some(format!("{base_tool} 2.0.0")),
+                    ..Default::default()
+                },
+            ),
+        ]),
+        removed_images: vec![],
+    };
+
+    // 1. Install base tool v1, then upgrade to v2
+    let v1_sum = install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        &base_tool,
+        Some("1.0.0"),
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    assert!(matches!(
+        v1_sum.lifecycle_state,
+        Some(
+            tool_library::ToolLifecycleState::Installed
+                | tool_library::ToolLifecycleState::Outdated
+        )
+    ));
+    assert!(v1_sum.verification_level.unwrap_or(0) >= 3);
+
+    install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        &base_tool,
+        Some("2.0.0"),
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        get_installed_tool(&conn, &base_tool)
+            .unwrap()
+            .unwrap()
+            .image_digest
+            .as_deref(),
+        Some("sha256:base_v2_digest")
+    );
+
+    // 2. Post-commit rollback restores v1 version & digest
+    let rb = tool_library::rollback_tool(&conn, &catalog, None, &mut prov, &host, &base_tool, true)
+        .unwrap();
+    assert!(rb.executed);
+    assert_eq!(rb.current_version.as_deref(), Some("1.0.0"));
+    assert_eq!(rb.target_digest.as_deref(), Some("sha256:base_v1_digest"));
+    assert_eq!(
+        get_installed_tool(&conn, &base_tool)
+            .unwrap()
+            .unwrap()
+            .image_digest
+            .as_deref(),
+        Some("sha256:base_v1_digest")
+    );
+
+    // 3. Install dependent tool -> uninstalling base_tool without force must fail
+    install_tool_with_options(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &host,
+        &parent_tool,
+        None,
+        true,
+        None,
+        None,
+        false,
+    )
+    .unwrap();
+    let blocked = tool_library::uninstall_tool(
+        &conn, &catalog, None, &mut prov, &base_tool, true, false, true,
+    )
+    .expect_err("uninstall must block while reverse dependent is installed");
+    assert!(matches!(
+        blocked,
+        InstallationError::ReverseDependencyBlocked { .. }
+    ));
+
+    // 4. Active job in jobs table must block even force uninstall
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, tool_id TEXT NOT NULL, state TEXT NOT NULL);",
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO jobs (job_id, tool_id, state) VALUES ('j1', ?1, 'RUNNING')",
+        rusqlite::params![&parent_tool],
+    )
+    .unwrap();
+    let active_blocked = tool_library::uninstall_tool(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &parent_tool,
+        true,
+        true,
+        true,
+    )
+    .expect_err("active running job must block uninstall");
+    assert!(matches!(
+        active_blocked,
+        InstallationError::ActiveJobsBlocked { .. }
+    ));
+
+    // 5. Complete job -> clean uninstall parent then base
+    conn.execute(
+        "UPDATE jobs SET state = 'COMPLETED' WHERE job_id = 'j1'",
+        [],
+    )
+    .unwrap();
+    let un_parent = tool_library::uninstall_tool(
+        &conn,
+        &catalog,
+        None,
+        &mut prov,
+        &parent_tool,
+        true,
+        false,
+        true,
+    )
+    .unwrap();
+    assert!(un_parent.executed && un_parent.removed_db_record && un_parent.removed_image);
+    let un_base = tool_library::uninstall_tool(
+        &conn, &catalog, None, &mut prov, &base_tool, true, false, true,
+    )
+    .unwrap();
+    assert_eq!(
+        un_base.lifecycle_state,
+        tool_library::ToolLifecycleState::Uninstalled
+    );
+    assert!(get_installed_tool(&conn, &base_tool).unwrap().is_none());
+}

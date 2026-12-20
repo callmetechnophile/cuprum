@@ -327,8 +327,6 @@ tools:
     tool_dependencies: []
     apt_packages:
     - xschem
-    - /
-    - source
     pip_packages: []
     system_libraries:
     - tcl
@@ -382,9 +380,6 @@ tools:
     tool_dependencies: []
     apt_packages:
     - klayout
-    - /
-    - upstream
-    - deb
     pip_packages: []
     system_libraries: []
     python_constraint: null
@@ -749,8 +744,6 @@ tools:
     - prjtrellis
     apt_packages:
     - nextpnr-ice40
-    - /
-    - source
     pip_packages: []
     system_libraries: []
     python_constraint: null
@@ -923,8 +916,7 @@ tools:
     - cmake
     - gcc
     - python
-    apt_packages:
-    - openems
+    apt_packages: []
     pip_packages: []
     system_libraries: []
     python_constraint: null
@@ -1022,9 +1014,6 @@ tools:
     tool_dependencies: []
     apt_packages:
     - gcc-arm-none-eabi
-    - /
-    - Arm
-    - tarball
     pip_packages: []
     system_libraries: []
     python_constraint: null
@@ -1041,8 +1030,6 @@ tools:
     tool_dependencies: []
     apt_packages:
     - gcc-riscv64-unknown-elf
-    - /
-    - source
     pip_packages: []
     system_libraries: []
     python_constraint: null
@@ -1462,7 +1449,6 @@ tools:
     - clang_llvm
     apt_packages:
     - mlir-19-tools
-    - /
     - llvm-dev
     pip_packages: []
     system_libraries: []
@@ -2156,9 +2142,6 @@ tools:
     tool_dependencies: []
     apt_packages:
     - prometheus
-    - /
-    - upstream
-    - tarball
     pip_packages: []
     system_libraries: []
     python_constraint: null

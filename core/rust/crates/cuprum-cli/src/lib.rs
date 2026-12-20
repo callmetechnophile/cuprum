@@ -763,9 +763,43 @@ pub async fn run_cli(
                     )
                     .await
             }
+            Some("uninstall") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                let force = has_flag(args, "--force");
+                let remove_image = !has_flag(args, "--keep-image");
+                endpoint
+                    .call(
+                        "library_tool_uninstall",
+                        json!({
+                            "tool_id": tid,
+                            "confirmed": confirmed,
+                            "force": force,
+                            "remove_image": remove_image,
+                        }),
+                    )
+                    .await
+            }
+            Some("rollback") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "library_tool_rollback",
+                        json!({ "tool_id": tid, "confirmed": confirmed }),
+                    )
+                    .await
+            }
+            Some("update") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call("update_tool", json!({ "tool_id": tid, "confirmed": confirmed }))
+                    .await
+            }
             Some(tid) => endpoint.call("get_tool", json!({ "tool_id": tid })).await,
             None => Err(CliError::Usage(
-                "Usage: cuprum tool <list|status <tool>|install <tool> [--execute]|<tool_id>>".into(),
+                "Usage: cuprum tool <list|status <tool>|install <tool> [--execute]|uninstall <tool> [--execute]|rollback <tool> [--execute]|update <tool> [--execute]|<tool_id>>".into(),
             )),
         },
         "update" => match args.first().map(String::as_str) {
@@ -1042,6 +1076,83 @@ pub async fn run_cli(
             let jid = args.first().ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
             endpoint.call("cancel_job", json!({ "job_id": jid })).await
         }
+        "jobs" => match args.first().map(String::as_str) {
+            None | Some("list") => endpoint.call("list_jobs", json!({})).await,
+            Some("queue") => endpoint.call("queue_status", json!({})).await,
+            Some("inspect") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                endpoint.call("inspect_job", json!({ "job_id": jid })).await
+            }
+            Some("logs") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                let limit = flag_value(args, "--limit")
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(200);
+                endpoint
+                    .call("job_logs", json!({ "job_id": jid, "limit": limit }))
+                    .await
+            }
+            Some("cancel") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                endpoint.call("cancel_job", json!({ "job_id": jid })).await
+            }
+            Some("retry") => {
+                let jid = args.get(1).ok_or_else(|| CliError::Usage("Missing <job_id>".into()))?;
+                endpoint
+                    .call(
+                        "retry_job",
+                        json!({
+                            "job_id": jid,
+                            "confirmed_non_idempotent": has_flag(args, "--confirm-non-idempotent"),
+                        }),
+                    )
+                    .await
+            }
+            Some("submit") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool_id>".into()))?;
+                let sep_pos = args.iter().position(|a| a == "--");
+                let flag_slice = sep_pos.map(|idx| &args[..idx]).unwrap_or(args);
+                let cmd: Vec<String> = match sep_pos {
+                    Some(idx) => args[idx + 1..].to_vec(),
+                    None => Vec::new(),
+                };
+                if cmd.is_empty() {
+                    return Err(CliError::Usage(
+                        "Usage: cuprum jobs submit <tool_id> [--project <dir>] [--priority <n>] [--depends-on <id1,id2>] [--cpu <n>] [--memory-mb <mb>] [--gpu] [--max-retries <n>] [--idempotent] -- <command...>".into(),
+                    ));
+                }
+                let deps: Vec<String> = flag_value(flag_slice, "--depends-on")
+                    .map(|s| {
+                        s.split(',')
+                            .map(str::trim)
+                            .filter(|x| !x.is_empty())
+                            .map(ToString::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                endpoint
+                    .call(
+                        "submit_job",
+                        json!({
+                            "tool_id": tid,
+                            "project_path": flag_value(flag_slice, "--project"),
+                            "priority": flag_value(flag_slice, "--priority").and_then(|s| s.parse::<i64>().ok()).unwrap_or(0),
+                            "depends_on": deps,
+                            "cpu_cores": flag_value(flag_slice, "--cpu").and_then(|s| s.parse::<f64>().ok()),
+                            "memory_mb": flag_value(flag_slice, "--memory-mb").and_then(|s| s.parse::<u64>().ok()),
+                            "gpu_required": has_flag(flag_slice, "--gpu"),
+                            "allow_hardware_access": has_flag(flag_slice, "--allow-hardware") || has_flag(flag_slice, "--gpu"),
+                            "max_retries": flag_value(flag_slice, "--max-retries").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0),
+                            "idempotent": has_flag(flag_slice, "--idempotent"),
+                            "command": cmd,
+                        }),
+                    )
+                    .await
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum jobs <list|submit|inspect|cancel|retry|logs|queue>".into(),
+            )),
+        },
         "config" => match args.first().map(String::as_str) {
             Some("get") => endpoint.call("config_get", json!({})).await,
             Some("show") => endpoint.call("config_show", json!({})).await,
@@ -1062,16 +1173,46 @@ pub async fn run_cli(
         },
         "tools" => match (args.first().map(String::as_str), args.get(1)) {
             (Some("inspect"), Some(tid)) => endpoint.call("tool_inspect_local", json!({ "tool_id": tid })).await,
-            (Some("install"), Some(tid)) => endpoint
-                .call(
-                    "tool_install",
-                    json!({
-                        "tool_id": tid,
-                        "project": flag_value(args, "--project"),
-                        "execute_build": has_flag(args, "--execute"),
-                    }),
-                )
-                .await,
+            (Some("install"), Some(tid)) => {
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "tool_install",
+                        json!({
+                            "tool_id": tid,
+                            "project": flag_value(args, "--project"),
+                            "requested_version": flag_value(args, "--version"),
+                            "edition": flag_value(args, "--edition"),
+                            "has_license": has_flag(args, "--has-license") || has_flag(args, "--confirm-license"),
+                            "confirmed": confirmed,
+                            "execute_build": confirmed,
+                        }),
+                    )
+                    .await
+            }
+            (Some("uninstall"), Some(tid)) => {
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "library_tool_uninstall",
+                        json!({
+                            "tool_id": tid,
+                            "confirmed": confirmed,
+                            "force": has_flag(args, "--force"),
+                            "remove_image": !has_flag(args, "--keep-image"),
+                        }),
+                    )
+                    .await
+            }
+            (Some("rollback"), Some(tid)) => {
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "library_tool_rollback",
+                        json!({ "tool_id": tid, "confirmed": confirmed }),
+                    )
+                    .await
+            }
             (Some("update"), Some(tid)) => endpoint
                 .call(
                     "tool_update",
@@ -1081,7 +1222,7 @@ pub async fn run_cli(
                     }),
                 )
                 .await,
-            _ => Err(CliError::Usage("Usage: cuprum tools <inspect|install|update> <tool_id>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum tools <inspect|install|uninstall|rollback|update> <tool_id>".into())),
         },
         "containers" => match args.first().map(String::as_str) {
             Some("list") => endpoint.call("container_list", json!({})).await,
@@ -1174,23 +1315,77 @@ pub async fn run_cli(
             _ => endpoint.call("provision_plan", json!({})).await,
         },
         "auth" => match args.first().map(String::as_str) {
-            Some("login") => endpoint
-                .call(
-                    "adapter_external_op",
-                    json!({
-                        "service": "google_oauth",
-                        "operation": "authenticate",
-                        "idempotent": false,
-                        "timeout_secs": 180,
-                        "adapter_payload": {
-                            "account_email": flag_value(args, "--email"),
-                            "print_url_only": has_flag(args, "--print-url-only"),
-                            "open_browser": !has_flag(args, "--no-browser"),
-                            "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+            Some("login") => {
+                let print_only = has_flag(args, "--print-url-only");
+                let env_val = flag_value(args, "--env").unwrap_or_else(|| "prod".to_string());
+                let auth_mode = flag_value(args, "--mode").unwrap_or_else(|| "oauth2".to_string());
+                let email_arg = flag_value(args, "--email").or_else(|| flag_value(args, "--account"));
+                let mut auth_out = endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_oauth",
+                            "operation": "authenticate",
+                            "idempotent": false,
+                            "timeout_secs": 180,
+                            "adapter_payload": {
+                                "account_email": email_arg,
+                                "auth_mode": auth_mode,
+                                "print_url_only": print_only,
+                                "open_browser": !has_flag(args, "--no-browser"),
+                                "environment": env_val,
+                            }
+                        }),
+                    )
+                    .await?;
+                if !print_only && !has_flag(args, "--no-auto-folder") {
+                    let authed_email = auth_out
+                        .get("account_email")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    let authed_sub = auth_out
+                        .get("provider_sub")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    if let Some(acct) = authed_email {
+                        match endpoint
+                            .call(
+                                "adapter_external_op",
+                                json!({
+                                    "service": "google_drive",
+                                    "operation": "ensure_cuprum_folder",
+                                    "idempotent": true,
+                                    "timeout_secs": 60,
+                                    "adapter_payload": {
+                                        "account_email": acct,
+                                        "account_sub": authed_sub,
+                                        "auth_mode": auth_mode,
+                                        "environment": env_val,
+                                        "folder_name": flag_value(args, "--folder-name").unwrap_or_else(|| "CUPRUM".to_string()),
+                                        "verify_write": true,
+                                    }
+                                }),
+                            )
+                            .await
+                        {
+                            Ok(ws) => {
+                                if let Some(obj) = auth_out.as_object_mut() {
+                                    obj.insert("drive_workspace".to_string(), ws);
+                                }
+                            }
+                            Err(e) => {
+                                if let Some(obj) = auth_out.as_object_mut() {
+                                    obj.insert(
+                                        "drive_workspace_error".to_string(),
+                                        json!(e.to_string()),
+                                    );
+                                }
+                            }
                         }
-                    }),
-                )
-                .await,
+                    }
+                }
+                Ok(auth_out)
+            }
             Some("status") => endpoint
                 .call(
                     "auth_status",
@@ -1243,20 +1438,57 @@ pub async fn run_cli(
             Some("configure") => {
                 let env_name = flag_value(args, "--env").unwrap_or_else(|| "prod".to_string());
                 let suffix = format!("_{}", env_name.to_ascii_uppercase());
+                let default_oauth_json = std::env::var("CUPRUM_HOME")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .map(|h| std::path::PathBuf::from(h).join("secrets").join("google-oauth-client.json"))
+                    .filter(|p| p.is_file())
+                    .or_else(|| {
+                        let p = std::path::PathBuf::from("/mnt/d/Electronics/secrets/google-oauth-client.json");
+                        p.is_file().then_some(p)
+                    });
                 let client_configured = std::env::var(format!("CUPRUM_GOOGLE_CLIENT_ID{suffix}"))
                     .ok()
                     .filter(|v| !v.is_empty())
                     .or_else(|| std::env::var("CUPRUM_GOOGLE_CLIENT_ID").ok().filter(|v| !v.is_empty()))
-                    .is_some();
+                    .or_else(|| {
+                        std::env::var(format!("CUPRUM_GOOGLE_OAUTH_CLIENT{suffix}"))
+                            .ok()
+                            .filter(|v| std::path::Path::new(v).is_file())
+                    })
+                    .or_else(|| {
+                        std::env::var("CUPRUM_GOOGLE_OAUTH_CLIENT")
+                            .ok()
+                            .filter(|v| std::path::Path::new(v).is_file())
+                    })
+                    .is_some()
+                    || default_oauth_json.is_some();
+                let secrets_env_has_picker = std::env::var("XDG_CONFIG_HOME")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .map(std::path::PathBuf::from)
+                    .or_else(|| std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join(".config")))
+                    .map(|cfg| cfg.join("cuprum").join("secrets.env"))
+                    .filter(|p| p.is_file())
+                    .and_then(|p| std::fs::read_to_string(p).ok())
+                    .is_some_and(|raw| {
+                        raw.lines().any(|line| {
+                            let l = line.trim().trim_start_matches("export ").trim();
+                            l.starts_with("CUPRUM_GOOGLE_PICKER_API_KEY")
+                                && l.split_once('=').is_some_and(|(_, v)| !v.trim().is_empty())
+                        })
+                    });
                 let picker_configured = std::env::var(format!("CUPRUM_GOOGLE_PICKER_API_KEY{suffix}"))
                     .ok()
                     .filter(|v| !v.is_empty())
                     .or_else(|| std::env::var("CUPRUM_GOOGLE_PICKER_API_KEY").ok().filter(|v| !v.is_empty()))
-                    .is_some();
+                    .is_some()
+                    || secrets_env_has_picker;
                 Ok(json!({
                     "environment": env_name,
                     "oauth_client_configured": client_configured,
                     "picker_api_key_configured": picker_configured,
+                    "oauth_client_path": default_oauth_json,
                     "required_env_vars": [
                         "CUPRUM_GOOGLE_CLIENT_ID",
                         "CUPRUM_GOOGLE_PICKER_API_KEY",
@@ -1307,7 +1539,8 @@ pub async fn run_cli(
                         "idempotent": false,
                         "timeout_secs": 180,
                         "adapter_payload": {
-                            "account_email": flag_value(args, "--email"),
+                            "account_email": flag_value(args, "--email").or_else(|| flag_value(args, "--account")),
+                            "auth_mode": flag_value(args, "--mode").unwrap_or_else(|| "oauth2".to_string()),
                             "print_url_only": has_flag(args, "--print-url-only"),
                             "open_browser": !has_flag(args, "--no-browser"),
                             "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
@@ -1327,6 +1560,25 @@ pub async fn run_cli(
                             "account_email": flag_value(args, "--account"),
                             "open_browser": !has_flag(args, "--no-browser"),
                             "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                        }
+                    }),
+                )
+                .await,
+            Some("ensure") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_drive",
+                        "operation": "ensure_cuprum_folder",
+                        "idempotent": true,
+                        "timeout_secs": 60,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account").or_else(|| flag_value(args, "--email")),
+                            "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                            "folder_name": flag_value(args, "--name").unwrap_or_else(|| "CUPRUM".to_string()),
+                            "verify_write": !has_flag(args, "--no-verify-write"),
+                            "sync_projects": has_flag(args, "--sync-projects"),
+                            "sync_results": has_flag(args, "--sync-results"),
                         }
                     }),
                 )
@@ -1408,7 +1660,7 @@ pub async fn run_cli(
                     )
                     .await
             }
-            _ => Err(CliError::Usage("Usage: cuprum drive <status|account|history|auth|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum drive <status|account|history|auth|ensure|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>".into())),
         },
         "colab" => match args.first().map(String::as_str) {
             Some("detect") => endpoint
@@ -1474,6 +1726,23 @@ pub async fn run_cli(
                             "gpu": flag_value(args, "--gpu"),
                             "tpu": flag_value(args, "--tpu"),
                             "high_mem": has_flag(args, "--high-mem"),
+                            "ensure_workspace": !has_flag(args, "--no-workspace"),
+                        }
+                    }),
+                )
+                .await,
+            Some("ensure-workspace") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_colab",
+                        "operation": "ensure_workspace",
+                        "idempotent": true,
+                        "timeout_secs": 90,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account"),
+                            "session_id": flag_value(args, "--session"),
+                            "workspace_dir": flag_value(args, "--dir").unwrap_or_else(|| "/content/CUPRUM".to_string()),
                         }
                     }),
                 )
@@ -1610,7 +1879,7 @@ pub async fn run_cli(
                     }),
                 )
                 .await,
-            _ => Err(CliError::Usage("Usage: cuprum colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum colab <detect|capabilities|auth|sessions|new|ensure-workspace|exec|notebook|upload|download|ls|logs|stop>".into())),
         },
         "register" => endpoint.call("registration_status", json!({})).await,
         "registration" => match args.first().map(String::as_str) {
@@ -2276,5 +2545,255 @@ mod tests {
         )
         .unwrap();
         assert!(confirmed_yes);
+    }
+
+    #[tokio::test]
+    async fn p1_6_p1_7_cli_jobs_submit_queue_inspect_logs_and_cancel_over_ipc() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-cli-jobs-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("cuprum.sqlite");
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+
+        let engine_val =
+            CuprumEngine::open(&reg_path, Some(&db_path), StorageUsage::default()).unwrap();
+        let engine = Arc::new(Mutex::new(engine_val));
+        let (tx, rx) = tokio::sync::watch::channel(false);
+        let sock = tmp.join("jobs.sock");
+        let sock_srv = sock.clone();
+        let eng_srv = Arc::clone(&engine);
+        let srv_handle = tokio::spawn(async move {
+            let _ = ipc_server::serve_unix_socket_with_shutdown(&sock_srv, eng_srv, rx, None).await;
+        });
+        for _ in 0..40 {
+            if sock.exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let endpoint = ClientEndpoint::UnixSocket(sock);
+
+        // Submit an empty-command blocked child by first testing `process_request_json` via CLI `jobs submit`
+        // Use a harmless nonexistent tool fails cleanly, while submitting a real queued job with `-- echo ok` works:
+        let bad = run_cli(
+            &[
+                "jobs".into(),
+                "submit".into(),
+                "nonexistent_tool_xyz".into(),
+                "--".into(),
+                "echo".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await;
+        assert!(bad.is_err());
+
+        let q = run_cli(&["jobs".into(), "queue".into()], Some(endpoint.clone()))
+            .await
+            .unwrap();
+        assert!(q["queue"]["queued_count"].as_u64().is_some());
+        assert!(q["capacity"]["max_cpu_cores"].as_f64().unwrap_or(0.0) >= 1.0);
+
+        let dep = endpoint
+            .call(
+                "submit_job",
+                json!({
+                    "tool_id": "iverilog",
+                    "priority": 5,
+                    "max_retries": 1,
+                    "idempotent": true,
+                    "command": [],
+                }),
+            )
+            .await
+            .unwrap();
+        let dep_id = dep["job_id"].as_str().unwrap().to_string();
+        let child = run_cli(
+            &[
+                "jobs".into(),
+                "submit".into(),
+                "yosys".into(),
+                "--priority".into(),
+                "10".into(),
+                "--depends-on".into(),
+                dep_id.to_string(),
+                "--idempotent".into(),
+                "--".into(),
+                "yosys".into(),
+                "-V".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        let child_id = child["job_id"].as_str().unwrap().to_string();
+
+        let insp = run_cli(
+            &["jobs".into(), "inspect".into(), child_id.clone()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(insp["job"]["priority"], 10);
+        assert!(!insp["traces"].as_array().unwrap().is_empty());
+
+        let logs = run_cli(
+            &["jobs".into(), "logs".into(), child_id.clone()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(logs["tool_id"], "yosys");
+
+        let cancelled = run_cli(
+            &["jobs".into(), "cancel".into(), child_id.clone()],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(cancelled["state"], "cancelled");
+
+        let _ = tx.send(true);
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), srv_handle).await;
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn drive_and_auth_login_forward_mode_adc_and_account_flags() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-cli-drive-adc-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let sock = tmp.join("cuprum.sock");
+        let listener = tokio::net::UnixListener::bind(&sock).unwrap();
+
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (reader, mut writer) = stream.into_split();
+                let mut lines = TokioBufReader::new(reader);
+                let mut line = String::new();
+                lines.read_line(&mut line).await.unwrap();
+                let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
+                let resp = IpcResponse {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    request_id: req.request_id,
+                    status: "ok".to_string(),
+                    data: Some(req.payload),
+                    error: None,
+                };
+                let mut out = serde_json::to_string(&resp).unwrap();
+                out.push('\n');
+                writer.write_all(out.as_bytes()).await.unwrap();
+            }
+        });
+
+        let endpoint = ClientEndpoint::UnixSocket(sock);
+        let auth_res = run_cli(
+            &[
+                "auth".into(),
+                "login".into(),
+                "--email".into(),
+                "builder@example.com".into(),
+                "--mode".into(),
+                "adc".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(auth_res["service"], "google_oauth");
+        assert_eq!(auth_res["operation"], "authenticate");
+        assert_eq!(
+            auth_res["adapter_payload"]["account_email"],
+            "builder@example.com"
+        );
+        assert_eq!(auth_res["adapter_payload"]["auth_mode"], "adc");
+
+        let drive_res = run_cli(
+            &[
+                "drive".into(),
+                "auth".into(),
+                "--account".into(),
+                "builder@example.com".into(),
+                "--mode".into(),
+                "adc".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(drive_res["service"], "google_oauth");
+        assert_eq!(drive_res["operation"], "authenticate");
+        assert_eq!(
+            drive_res["adapter_payload"]["account_email"],
+            "builder@example.com"
+        );
+        assert_eq!(drive_res["adapter_payload"]["auth_mode"], "adc");
+
+        server.await.unwrap();
+
+        // Verify `drive ensure` and `colab ensure-workspace` IPC payloads
+        let listener2 = tokio::net::UnixListener::bind(tmp.join("cuprum2.sock")).unwrap();
+        let server2 = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (stream, _) = listener2.accept().await.unwrap();
+                let (reader, mut writer) = stream.into_split();
+                let mut lines = TokioBufReader::new(reader);
+                let mut line = String::new();
+                lines.read_line(&mut line).await.unwrap();
+                let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
+                let resp = IpcResponse {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    request_id: req.request_id,
+                    status: "ok".to_string(),
+                    data: Some(req.payload),
+                    error: None,
+                };
+                let mut out = serde_json::to_string(&resp).unwrap();
+                out.push('\n');
+                writer.write_all(out.as_bytes()).await.unwrap();
+            }
+        });
+        let ep2 = ClientEndpoint::UnixSocket(tmp.join("cuprum2.sock"));
+        let ensure_drive = run_cli(
+            &[
+                "drive".into(),
+                "ensure".into(),
+                "--account".into(),
+                "builder@example.com".into(),
+            ],
+            Some(ep2.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ensure_drive["service"], "google_drive");
+        assert_eq!(ensure_drive["operation"], "ensure_cuprum_folder");
+        assert_eq!(ensure_drive["adapter_payload"]["folder_name"], "CUPRUM");
+
+        let ensure_colab = run_cli(
+            &[
+                "colab".into(),
+                "ensure-workspace".into(),
+                "--account".into(),
+                "builder@example.com".into(),
+            ],
+            Some(ep2),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ensure_colab["service"], "google_colab");
+        assert_eq!(ensure_colab["operation"], "ensure_workspace");
+        assert_eq!(
+            ensure_colab["adapter_payload"]["workspace_dir"],
+            "/content/CUPRUM"
+        );
+        server2.await.unwrap();
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

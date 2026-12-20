@@ -12,12 +12,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-import webbrowser
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from cuprum_api.authentication import OAuthTokenBundle, TokenExpiredError, redact_sensitive_text
+from cuprum_api.authentication import (
+    OAuthTokenBundle,
+    TokenExpiredError,
+    open_url_in_system_browser,
+    redact_sensitive_text,
+)
 from cuprum_api.drive_adapter import (
     DRIVE_FOLDER_MIME,
     DriveAccessDeniedError,
@@ -167,6 +171,48 @@ class GoogleDriveV3Backend:
             self._request(
                 "POST",
                 url,
+                token,
+                body=meta,
+                headers={"Content-Type": "application/json"},
+            ).decode("utf-8")
+        )
+        return str(created["id"])
+
+    def ensure_root_cuprum_folder(self, token: OAuthTokenBundle, *, name: str = "CUPRUM") -> str:
+        """Finds or creates the app-owned top-level `CUPRUM` folder in My Drive root."""
+        clean_name = name.strip() or "CUPRUM"
+        q = urllib.parse.quote(
+            f"'root' in parents and trashed = false and mimeType = '{DRIVE_FOLDER_MIME}'"
+        )
+        fields = urllib.parse.quote("nextPageToken,files(id,name,mimeType)")
+        matches: list[dict[str, Any]] = []
+        page_token: str | None = None
+        while True:
+            url = f"{DRIVE_API_V3}/files?q={q}&fields={fields}&pageSize=100"
+            if page_token:
+                url += f"&pageToken={urllib.parse.quote(page_token)}"
+            data = json.loads(self._request("GET", url, token).decode("utf-8"))
+            for item in data.get("files", []):
+                item_name = str(item.get("name") or "")
+                if item_name.lower() == clean_name.lower():
+                    matches.append(item)
+            page_token = data.get("nextPageToken")
+            if not page_token:
+                break
+        if matches:
+            matches.sort(key=lambda c: (0 if c.get("name") == clean_name else 1, str(c.get("id", ""))))
+            return str(matches[0]["id"])
+        meta = json.dumps(
+            {
+                "name": clean_name,
+                "mimeType": DRIVE_FOLDER_MIME,
+                "appProperties": {"cuprum_managed": "true"},
+            }
+        ).encode("utf-8")
+        created = json.loads(
+            self._request(
+                "POST",
+                f"{DRIVE_API_V3}/files",
                 token,
                 body=meta,
                 headers={"Content-Type": "application/json"},
@@ -549,7 +595,7 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
             if on_ready is not None:
                 on_ready(picker_url)
             if open_browser:
-                webbrowser.open(picker_url)
+                open_url_in_system_browser(picker_url)
             if not done.wait(timeout_seconds):
                 raise RuntimeError("Timed out waiting for Google Picker folder selection.")
         finally:
@@ -720,6 +766,37 @@ class StatefulMockDriveBackend:
             can_update=parent.capabilities.can_update,
             can_delete=parent.capabilities.can_delete,
             owner_email=parent.owner_email,
+        )
+        return new_id
+
+    def ensure_root_cuprum_folder(self, token: OAuthTokenBundle, *, name: str = "CUPRUM") -> str:
+        self._require_valid_token(token)
+        clean_name = name.strip() or "CUPRUM"
+        owner = token.account_email or self.default_user_email
+        existing = sorted(
+            [
+                f
+                for f in self.folders.values()
+                if f.parent_id is None
+                and not f.trashed
+                and f.accessible
+                and f.name.lower() == clean_name.lower()
+                and (not f.owner_email or f.owner_email.lower() == owner.lower())
+            ],
+            key=lambda f: (0 if f.name == clean_name else 1, f.folder_id),
+        )
+        if existing:
+            return existing[0].folder_id
+        new_id = f"fld_{uuid.uuid4().hex[:12]}"
+        self.add_folder(
+            new_id,
+            clean_name,
+            parent_id=None,
+            can_read=True,
+            can_create=True,
+            can_update=True,
+            can_delete=True,
+            owner_email=owner,
         )
         return new_id
 

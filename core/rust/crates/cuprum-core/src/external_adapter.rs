@@ -273,8 +273,11 @@ pub fn is_permitted_external_operation(service: &str, operation: &str) -> bool {
             "open_picker"
                 | "validate_folder"
                 | "initialize_folder"
+                | "ensure_cuprum_folder"
                 | "sync_bidirectional"
                 | "list_files"
+                | "upload_admin_config"
+                | "download_admin_config"
         ),
         "google_colab" => matches!(
             operation,
@@ -283,6 +286,7 @@ pub fn is_permitted_external_operation(service: &str, operation: &str) -> bool {
                 | "authenticate"
                 | "list_sessions"
                 | "create_session"
+                | "ensure_workspace"
                 | "upload_file"
                 | "download_file"
                 | "execute_script"

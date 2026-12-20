@@ -1,0 +1,5 @@
+* Deliberately malformed SPICE netlist negative control
+V1 in 0 AC 1
+R1 in floating_node_without_ground
+.subckt incomplete
+.end

@@ -110,8 +110,16 @@ def export_catalog() -> dict[str, Any]:
             vstatus = t["verification"].get("status", "requires_validation")
             status_counts[vstatus] = status_counts.get(vstatus, 0) + 1
 
-            pkg_raw = pkg_src.split(":", 1)[1].strip() if pkg_src and ":" in pkg_src else pkg_src
-            pkg_name = pkg_raw.split()[0] if pkg_raw else pkg_raw
+            pkg_raw = (
+                pkg_src.split(":", 1)[1].strip()
+                if pkg_src and ":" in pkg_src and not pkg_src.startswith(("http://", "https://"))
+                else pkg_src
+            )
+            pkg_name = (
+                pkg_raw
+                if (pkg_raw and pkg_raw.startswith(("http://", "https://")))
+                else (pkg_raw.split()[0] if pkg_raw else pkg_raw)
+            )
             method = t["container"].get("installation_method")
             req_os = t["hardware_requirements"].get("required_os", [])
             preqs = t.get("platform_requirements") or {

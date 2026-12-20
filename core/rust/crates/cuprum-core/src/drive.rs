@@ -694,12 +694,12 @@ impl DriveControlStore {
                         params![environment, os_user, old_email, email, sub],
                     )?;
                     tx.execute(
-                        "UPDATE drive_sync_entries SET account_email = ?4 WHERE environment = ?1 AND os_user_id = ?2 AND account_email = ?3",
-                        params![environment, os_user, old_email, email],
+                        "UPDATE drive_sync_entries SET account_email = ?3 WHERE environment = ?1 AND account_email = ?2",
+                        params![environment, old_email, email],
                     )?;
                     tx.execute(
-                        "UPDATE drive_sync_checkpoints SET account_email = ?4 WHERE environment = ?1 AND os_user_id = ?2 AND account_email = ?3",
-                        params![environment, os_user, old_email, email],
+                        "UPDATE drive_sync_checkpoints SET account_email = ?3 WHERE environment = ?1 AND account_email = ?2",
+                        params![environment, old_email, email],
                     )?;
                 }
             }
@@ -1920,5 +1920,72 @@ mod tests {
         );
         drop(store);
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn provider_sub_email_change_updates_sync_entries_without_sql_error() {
+        let mut store = DriveControlStore::open(None).unwrap();
+        store
+            .auth_complete_with_identity(
+                "prod",
+                None,
+                "old@example.com",
+                Some("sub-999"),
+                true,
+                Some("Alice"),
+                &["https://www.googleapis.com/auth/drive.file".into()],
+                None,
+                true,
+                "EncryptedLocal",
+            )
+            .unwrap();
+        store
+            .upsert_sync_entry(&DriveSyncEntryRecord {
+                environment: "prod".into(),
+                account_email: "old@example.com".into(),
+                logical_path: "projects/sample.txt".into(),
+                drive_file_id: Some("fid1".into()),
+                parent_folder_id: Some("fld1".into()),
+                local_sha256: Some("abc".into()),
+                remote_sha256: Some("abc".into()),
+                local_mtime: None,
+                remote_mtime: None,
+                last_sync_at: None,
+                sync_status: "synced".into(),
+                file_version: "1".into(),
+            })
+            .unwrap();
+        store
+            .record_sync_checkpoint(&DriveSyncCheckpointRecord {
+                environment: "prod".into(),
+                account_email: "old@example.com".into(),
+                target_subfolder: "projects".into(),
+                logical_path: "projects/sample.txt".into(),
+                operation: "upload".into(),
+                status: "completed".into(),
+                updated_at: "2026-12-20T00:00:00Z".into(),
+            })
+            .unwrap();
+        store
+            .auth_complete_with_identity(
+                "prod",
+                None,
+                "new@example.com",
+                Some("sub-999"),
+                true,
+                Some("Alice"),
+                &["https://www.googleapis.com/auth/drive.file".into()],
+                None,
+                true,
+                "EncryptedLocal",
+            )
+            .unwrap();
+        assert_eq!(
+            store
+                .list_sync_entries_for_account("prod", "new@example.com")
+                .unwrap()
+                .len(),
+            1
+        );
     }
 }

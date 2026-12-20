@@ -1,6 +1,6 @@
 {
   "catalog_version": "1.0.0",
-  "generated_at": "2026-12-15T15:08:50.586993+00:00",
+  "generated_at": "2026-12-20T16:19:36.272702+00:00",
   "excluded_externally_managed": [
     "ANSYS",
     "COMSOL"
@@ -9265,7 +9265,7 @@
       },
       "installation": {
         "method": "vendor_installer",
-        "package_name": "//www.saleae.com/downloads",
+        "package_name": "https://www.saleae.com/downloads",
         "container_image": null,
         "container_tag": null,
         "container_digest": null,

@@ -26,7 +26,9 @@ from .authentication import (
     CredentialStore,
     LoopbackOAuthFlow,
     OAuthTokenBundle,
+    PickerSelectionGrant,
     TokenExpiredError,
+    authorize_folder_via_picker,
     redact_sensitive_text,
 )
 from .serialization import compute_sha256
@@ -736,6 +738,42 @@ class DriveAdapter:
                 + (f" WARNINGS: {'; '.join(security_warnings)}" if security_warnings else "")
             ),
             security_warnings=security_warnings,
+        )
+
+    def ensure_cuprum_workspace(
+        self,
+        *,
+        folder_name: str = "CUPRUM",
+        config_path: Path | None = None,
+        verify_write: bool = True,
+        sync_mode: str = "manual",
+        sync_projects: bool = False,
+        sync_results: bool = False,
+    ) -> FolderConnectionResult:
+        """Creates or reuses the app-owned top-level `CUPRUM` folder in Drive and initializes subfolders."""
+        token = self._require_auth()
+        if not hasattr(self._backend, "ensure_root_cuprum_folder"):
+            raise RuntimeError("Configured Drive backend does not support automatic `CUPRUM` folder creation.")
+        folder_id = self._with_retry(
+            lambda: self._backend.ensure_root_cuprum_folder(token, name=folder_name)  # type: ignore[attr-defined]
+        )
+        updated_tok = authorize_folder_via_picker(
+            token,
+            PickerSelectionGrant(folder_id=folder_id, granted_by_picker=True),
+        )
+        if self._credential_store is not None:
+            self._credential_store.save_token(self._profile, updated_tok)
+            if updated_tok.account_email and updated_tok.account_email != self._profile:
+                self._credential_store.save_token(updated_tok.account_email, updated_tok)
+        return self.connect_folder(
+            f"https://drive.google.com/drive/folders/{folder_id}",
+            config_path=config_path,
+            verify_write=verify_write,
+            sync_mode=sync_mode,
+            require_picker_grant=False,
+            allow_public_link=False,
+            sync_projects=sync_projects,
+            sync_results=sync_results,
         )
 
     def _resolve_subfolder_id(self, subfolder: str) -> str:
