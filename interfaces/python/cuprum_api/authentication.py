@@ -201,13 +201,21 @@ class OAuth2ClientConfig:
         client_id = section.get("client_id")
         if not client_id:
             raise AuthenticationError(f"OAuth client JSON `{path}` missing `client_id`.")
+        env_secrets = _read_user_secrets_env()
+        resolved_picker = (
+            picker_api_key
+            or os.environ.get(f"CUPRUM_GOOGLE_PICKER_API_KEY_{environment.upper()}")
+            or os.environ.get("CUPRUM_GOOGLE_PICKER_API_KEY")
+            or env_secrets.get(f"CUPRUM_GOOGLE_PICKER_API_KEY_{environment.upper()}")
+            or env_secrets.get("CUPRUM_GOOGLE_PICKER_API_KEY")
+        )
         return cls(
             client_id=client_id,
             client_secret=section.get("client_secret"),
             auth_uri=section.get("auth_uri", GOOGLE_AUTH_URL),
             token_uri=section.get("token_uri", GOOGLE_TOKEN_URL),
             environment=environment,
-            picker_api_key=picker_api_key or os.environ.get("CUPRUM_GOOGLE_PICKER_API_KEY"),
+            picker_api_key=resolved_picker,
         )
 
     @classmethod
@@ -221,6 +229,7 @@ class OAuth2ClientConfig:
         if env_name not in {"dev", "prod"}:
             raise AuthenticationError(f"Unsupported Cuprum OAuth environment `{env_name}`; expected 'dev' or 'prod'.")
         suffix = f"_{env_name.upper()}"
+        env_secrets = _read_user_secrets_env()
         explicit_file = config_path or (
             Path(os.environ[f"CUPRUM_GOOGLE_OAUTH_CLIENT{suffix}"])
             if os.environ.get(f"CUPRUM_GOOGLE_OAUTH_CLIENT{suffix}")
@@ -233,12 +242,23 @@ class OAuth2ClientConfig:
         if explicit_file is not None and explicit_file.exists():
             return cls.from_installed_json(explicit_file, environment=env_name)
 
-        client_id = os.environ.get(f"CUPRUM_GOOGLE_CLIENT_ID{suffix}") or os.environ.get("CUPRUM_GOOGLE_CLIENT_ID")
-        client_secret = os.environ.get(f"CUPRUM_GOOGLE_CLIENT_SECRET{suffix}") or os.environ.get(
-            "CUPRUM_GOOGLE_CLIENT_SECRET"
+        client_id = (
+            os.environ.get(f"CUPRUM_GOOGLE_CLIENT_ID{suffix}")
+            or os.environ.get("CUPRUM_GOOGLE_CLIENT_ID")
+            or env_secrets.get(f"CUPRUM_GOOGLE_CLIENT_ID{suffix}")
+            or env_secrets.get("CUPRUM_GOOGLE_CLIENT_ID")
         )
-        picker_key = os.environ.get(f"CUPRUM_GOOGLE_PICKER_API_KEY{suffix}") or os.environ.get(
-            "CUPRUM_GOOGLE_PICKER_API_KEY"
+        client_secret = (
+            os.environ.get(f"CUPRUM_GOOGLE_CLIENT_SECRET{suffix}")
+            or os.environ.get("CUPRUM_GOOGLE_CLIENT_SECRET")
+            or env_secrets.get(f"CUPRUM_GOOGLE_CLIENT_SECRET{suffix}")
+            or env_secrets.get("CUPRUM_GOOGLE_CLIENT_SECRET")
+        )
+        picker_key = (
+            os.environ.get(f"CUPRUM_GOOGLE_PICKER_API_KEY{suffix}")
+            or os.environ.get("CUPRUM_GOOGLE_PICKER_API_KEY")
+            or env_secrets.get(f"CUPRUM_GOOGLE_PICKER_API_KEY{suffix}")
+            or env_secrets.get("CUPRUM_GOOGLE_PICKER_API_KEY")
         )
         if client_id:
             return cls(
@@ -501,7 +521,7 @@ class LoopbackOAuthFlow:
         srv_thread.start()
         try:
             if open_browser:
-                webbrowser.open(auth_url)
+                open_url_in_system_browser(auth_url)
             if not done.wait(timeout_seconds):
                 raise AuthenticationError("Timed out waiting for OAuth2 browser callback.")
         finally:
@@ -955,6 +975,58 @@ def _dpapi_unprotect(cipher: bytes, entropy: bytes | None = None) -> bytes:
         return ctypes.string_at(out_blob.pbData, out_blob.cbData)
     finally:
         kernel32.LocalFree(out_blob.pbData)
+
+
+def _read_user_secrets_env() -> dict[str, str]:
+    xdg_cfg = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(xdg_cfg) if xdg_cfg else (Path.home() / ".config")
+    secrets_path = base / "cuprum" / "secrets.env"
+    if not secrets_path.is_file():
+        return {}
+    out: dict[str, str] = {}
+    try:
+        for raw_line in secrets_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            key = k.strip().removeprefix("export ").strip()
+            val = v.strip().strip('"').strip("'")
+            if key and val:
+                out[key] = val
+    except OSError:
+        return {}
+    return out
+
+
+def open_url_in_system_browser(url: str) -> bool:
+    """Opens a localhost/OAuth URL via system browser, bridging WSL2 to Windows Start-Process."""
+    try:
+        if webbrowser.open(url):
+            return True
+    except webbrowser.Error:
+        pass
+    ps_bin = _resolve_wsl_powershell_bin()
+    if ps_bin:
+        try:
+            proc = subprocess.run(
+                [
+                    ps_bin,
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "$u = [Console]::In.ReadLine().Trim(); if ($u) { Start-Process -FilePath $u }",
+                ],
+                input=url + "\n",
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            return proc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+    return False
 
 
 def _resolve_wsl_powershell_bin() -> str | None:

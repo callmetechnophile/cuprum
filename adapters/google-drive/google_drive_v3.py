@@ -12,12 +12,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-import webbrowser
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
-from cuprum_api.authentication import OAuthTokenBundle, TokenExpiredError, redact_sensitive_text
+from cuprum_api.authentication import (
+    OAuthTokenBundle,
+    TokenExpiredError,
+    open_url_in_system_browser,
+    redact_sensitive_text,
+)
 from cuprum_api.drive_adapter import (
     DRIVE_FOLDER_MIME,
     DriveAccessDeniedError,
@@ -549,7 +553,7 @@ gapi.load('picker', {{ callback: onPickerApiLoad }});
             if on_ready is not None:
                 on_ready(picker_url)
             if open_browser:
-                webbrowser.open(picker_url)
+                open_url_in_system_browser(picker_url)
             if not done.wait(timeout_seconds):
                 raise RuntimeError("Timed out waiting for Google Picker folder selection.")
         finally:

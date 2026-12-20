@@ -1376,20 +1376,57 @@ pub async fn run_cli(
             Some("configure") => {
                 let env_name = flag_value(args, "--env").unwrap_or_else(|| "prod".to_string());
                 let suffix = format!("_{}", env_name.to_ascii_uppercase());
+                let default_oauth_json = std::env::var("CUPRUM_HOME")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .map(|h| std::path::PathBuf::from(h).join("secrets").join("google-oauth-client.json"))
+                    .filter(|p| p.is_file())
+                    .or_else(|| {
+                        let p = std::path::PathBuf::from("/mnt/d/Electronics/secrets/google-oauth-client.json");
+                        p.is_file().then_some(p)
+                    });
                 let client_configured = std::env::var(format!("CUPRUM_GOOGLE_CLIENT_ID{suffix}"))
                     .ok()
                     .filter(|v| !v.is_empty())
                     .or_else(|| std::env::var("CUPRUM_GOOGLE_CLIENT_ID").ok().filter(|v| !v.is_empty()))
-                    .is_some();
+                    .or_else(|| {
+                        std::env::var(format!("CUPRUM_GOOGLE_OAUTH_CLIENT{suffix}"))
+                            .ok()
+                            .filter(|v| std::path::Path::new(v).is_file())
+                    })
+                    .or_else(|| {
+                        std::env::var("CUPRUM_GOOGLE_OAUTH_CLIENT")
+                            .ok()
+                            .filter(|v| std::path::Path::new(v).is_file())
+                    })
+                    .is_some()
+                    || default_oauth_json.is_some();
+                let secrets_env_has_picker = std::env::var("XDG_CONFIG_HOME")
+                    .ok()
+                    .filter(|s| !s.is_empty())
+                    .map(std::path::PathBuf::from)
+                    .or_else(|| std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join(".config")))
+                    .map(|cfg| cfg.join("cuprum").join("secrets.env"))
+                    .filter(|p| p.is_file())
+                    .and_then(|p| std::fs::read_to_string(p).ok())
+                    .is_some_and(|raw| {
+                        raw.lines().any(|line| {
+                            let l = line.trim().trim_start_matches("export ").trim();
+                            l.starts_with("CUPRUM_GOOGLE_PICKER_API_KEY")
+                                && l.split_once('=').is_some_and(|(_, v)| !v.trim().is_empty())
+                        })
+                    });
                 let picker_configured = std::env::var(format!("CUPRUM_GOOGLE_PICKER_API_KEY{suffix}"))
                     .ok()
                     .filter(|v| !v.is_empty())
                     .or_else(|| std::env::var("CUPRUM_GOOGLE_PICKER_API_KEY").ok().filter(|v| !v.is_empty()))
-                    .is_some();
+                    .is_some()
+                    || secrets_env_has_picker;
                 Ok(json!({
                     "environment": env_name,
                     "oauth_client_configured": client_configured,
                     "picker_api_key_configured": picker_configured,
+                    "oauth_client_path": default_oauth_json,
                     "required_env_vars": [
                         "CUPRUM_GOOGLE_CLIENT_ID",
                         "CUPRUM_GOOGLE_PICKER_API_KEY",

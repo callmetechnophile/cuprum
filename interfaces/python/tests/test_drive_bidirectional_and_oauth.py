@@ -261,3 +261,42 @@ def test_external_adapter_refresh_and_build_auth_url_regression(tmp_path: Path, 
     )
     assert url_resp["status"] == "success"
     assert url_resp["data"].get("state")
+
+
+def test_secrets_env_picker_fallback_and_wsl_browser_bridge(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import subprocess
+    import webbrowser
+    from cuprum_api import authentication as auth_mod
+
+    monkeypatch.delenv("CUPRUM_GOOGLE_PICKER_API_KEY", raising=False)
+    monkeypatch.delenv("CUPRUM_GOOGLE_PICKER_API_KEY_PROD", raising=False)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    cfg_dir = tmp_path / "cuprum"
+    cfg_dir.mkdir(parents=True)
+    (cfg_dir / "secrets.env").write_text(
+        "export CUPRUM_GOOGLE_PICKER_API_KEY='AIzaSyDummySecretsEnvPicker123'\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CUPRUM_GOOGLE_CLIENT_ID", "783686068776-test.apps.googleusercontent.com")
+    loaded = OAuth2ClientConfig.from_env(environment="prod")
+    assert loaded.picker_api_key == "AIzaSyDummySecretsEnvPicker123"
+
+    def raise_browser_err(_url: str) -> bool:
+        raise webbrowser.Error("no browser")
+
+    seen: dict[str, object] = {}
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen["cmd"] = cmd
+        seen["input"] = kwargs.get("input")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(webbrowser, "open", raise_browser_err)
+    monkeypatch.setattr(auth_mod, "_resolve_wsl_powershell_bin", lambda: "/mnt/c/powershell.exe")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    assert auth_mod.open_url_in_system_browser("https://accounts.google.com/o/oauth2/auth?state=s1")
+    assert seen["cmd"][0] == "/mnt/c/powershell.exe"
+    assert seen["input"] == "https://accounts.google.com/o/oauth2/auth?state=s1\n"
