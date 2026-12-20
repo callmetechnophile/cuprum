@@ -247,6 +247,10 @@ class GoogleColabCliAdapter:
     def _run_checked(self, args: list[str], *, timeout: float = 60.0) -> CliResult:
         res = self._exec_runner(args, timeout=timeout)
         combined = f"{res.stdout}\n{res.stderr}".lower()
+        if "no valid default credentials found" in combined or "could not automatically determine credentials" in combined:
+            raise ColabAuthenticationError(
+                redact_sensitive_text(res.stderr or res.stdout or "Colab ADC credentials not found.")
+            )
         if res.returncode != 0:
             if any(
                 k in combined

@@ -161,3 +161,25 @@ def test_colab_081_auth_flag_and_rich_table_parsing() -> None:
     assert ["colab", "--auth", "oauth2", "sessions"] in runner.calls
     sessions = adapter.list_sessions()
     assert [s.session_name for s in sessions] == ["rt-alpha"]
+
+
+def test_colab_081_adc_missing_creds_exit_zero_fails_closed() -> None:
+    help_081 = (
+        "Usage: colab [OPTIONS] COMMAND [ARGS]...\n"
+        "│ --auth  <oauth2|adc>  Authentication strategy\n"
+        "│ sessions   List all active sessions\n"
+    )
+
+    class AdcExitZeroNoCredsRunner:
+        def run(self, args: list[str], timeout: float = 60.0) -> CliResult:
+            if args[1:] == ["--help"]:
+                return CliResult(0, help_081, "")
+            return CliResult(
+                0,
+                "[colab] No active sessions found on server.\n",
+                "No valid default credentials found. To authenticate, run: gcloud auth application-default login\n",
+            )
+
+    adapter = GoogleColabCliAdapter(runner=AdcExitZeroNoCredsRunner())
+    with pytest.raises(ColabAuthenticationError):
+        adapter.authenticate(auth_mode="adc")
