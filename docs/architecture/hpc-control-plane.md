@@ -11,11 +11,11 @@ Cuprum will retain its Rust-owned local control plane and add an optional distri
 The architecture is:
 
 - **Workstation mode:** a local Cuprum daemon manages local tools, environments, resources and workloads.
-- **HPC client mode:** a workstation connects to an existing Cuprum controller and submits/observes workloads through an installed scheduler such as Slurm.
+- **HPC client mode:** a workstation connects to an existing Cuprum controller and submits/observes workloads through an installed OpenPBS scheduler.
 - **HPC management mode:** an organization deploys one Cuprum controller and node agents on selected compute nodes. Cuprum provides cluster inventory, telemetry, policy, workload integration and provenance.
 - **AI/MCP mode:** compatible AI agents use a constrained MCP server. MCP requests are authorized by Cuprum policy; agents never receive direct privileged node access.
 
-Cuprum is not a replacement for Slurm, OpenPBS, Kubernetes, a distributed filesystem, a GPU driver stack or a foundation model.
+Cuprum is not a replacement for OpenPBS, Slurm, Kubernetes, a distributed filesystem, a GPU driver stack or a foundation model.
 
 ## 2. Repository audit: existing foundations
 
@@ -54,7 +54,7 @@ No current source evidence was found for:
 - A cluster controller service or distributed node-agent binary.
 - Agent enrollment, certificate issuance/rotation, heartbeats or node leases.
 - Cluster/node/resource database entities and multi-cluster tenancy.
-- Slurm, OpenPBS or HTCondor adapters.
+- OpenPBS scheduler adapter.
 - Scheduler-backed submit/query/cancel/reconcile operations.
 - Cluster-wide CPU, memory, GPU, storage or network allocation visibility.
 - NUMA, GPU partition/MIG, fabric and distributed filesystem telemetry.
@@ -124,13 +124,9 @@ Each node agent may maintain a small local SQLite spool/cache. It is not authori
 
 ### 4.1 Selected strategy
 
-Implement a scheduler-neutral Cuprum workload model and **Slurm as the first production adapter**.
+Implement a scheduler-neutral Cuprum workload model and **OpenPBS as the first production adapter**.
 
-Priority:
-1. Slurm.
-2. OpenPBS.
-3. HTCondor.
-4. Kubernetes as a separate container-orchestration integration, not a batch-scheduler substitute.
+OpenPBS is the scheduler of record for the initial cluster. Slurm and HTCondor are deferred adapters. Kubernetes remains a separate container-orchestration integration, not a batch-scheduler substitute.
 
 The adapter boundary must be stable before adding secondary schedulers.
 
@@ -168,7 +164,7 @@ Define a Rust trait (exact naming can be finalized during implementation) with o
 
 Every adapter returns normalized Cuprum models plus the original scheduler ID and sanitized raw diagnostic context.
 
-The Slurm adapter should initially use supported Slurm CLI interfaces (`sbatch`, `squeue`, `sacct`, `scancel`, `sinfo`) through safe argument vectors, with version/capability detection. Slurm REST support can be an optional later transport. Parse machine-readable output where available; do not parse human-formatted tables as the primary contract.
+The OpenPBS adapter should initially use supported PBS command interfaces (`qsub`, `qstat`, `qdel`, `pbsnodes`, `qmgr`) through safe argument vectors, with server/client version and capability detection. Prefer stable machine-readable output modes where the installed OpenPBS version supports them; isolate version-specific parsing behind adapter fixtures. Do not parse human-formatted tables as the primary contract when a structured mode is available.
 
 Submission must preserve the authenticated submitting user's scheduler identity. Do not submit every user's jobs under a shared privileged service account.
 
@@ -190,7 +186,7 @@ The illustrative YAML in this specification is not a scheduler submission file. 
 
 ### 4.5 HPC container runtime reality
 
-Do not assume rootless Podman is available or permitted on every HPC cluster. Keep Podman as the preferred workstation runtime. Add an HPC runtime interface and qualify Apptainer/Singularity or Enroot integrations against target sites. The scheduler controls job placement; the runtime executes inside the allocated job context.
+The initial cluster target is **Podman on Linux compute nodes**, invoked only from within an OpenPBS allocation. This is a deliberate site profile, not a universal HPC assumption. Require rootless Podman per submitting user, user namespaces, subordinate UID/GID mappings, cgroup compatibility, a supported storage driver and site-approved networking. Do not run a shared rootful Podman service for user workloads. Add a runtime adapter boundary so Apptainer/Enroot can be added later if site requirements or workload compatibility demand it. The scheduler controls placement; Podman executes inside the allocated PBS job context.
 
 ## 5. Architecture decision 3 — Deployment and privilege model
 
@@ -205,7 +201,7 @@ The installer exposes optional profiles:
 | HPC Controller | Controller service, durable state, scheduler adapters, policy and management API | Cluster administrator |
 | HPC Compute Node Agent | Lightweight node agent and local telemetry/runtime integration | Compute-node administrator |
 
-The HPC controller and node agent are separate deployment roles. The installer must not install controller services on every workstation or silently install/configure Slurm itself.
+The HPC controller and node agent are separate deployment roles. The installer must not install controller services on every workstation or silently install/configure OpenPBS outside an explicit cluster-bootstrap operation.
 
 Profile selection must be reversible through explicit add/remove operations and preserve user data. Cluster registration and certificate enrollment are separate authenticated administrative steps.
 
@@ -373,12 +369,13 @@ A scheduler submission timeout is ambiguous: the scheduler may have accepted the
 
 **Exit:** deterministic, fixture-backed resource reports on x86_64 and ARM64 CI where available.
 
-### H2 — Slurm client adapter
-- Implement Slurm capability discovery and safe CLI integration.
-- Submit/query/cancel/reconcile a real test job on an isolated Slurm test cluster.
-- Preserve user identity and external scheduler IDs.
+### H2 — OpenPBS adapter
+- Implement OpenPBS capability/version discovery and safe CLI integration for `qsub`, `qstat`, `qdel`, `pbsnodes` and `qmgr`.
+- Submit/query/cancel/reconcile jobs on the new isolated OpenPBS cluster.
+- Preserve submitting-user identity, queue/accounting semantics and opaque PBS job IDs.
+- Add version-pinned parser fixtures and live integration tests.
 
-**Exit:** integration evidence for queue transitions, cancellation, timeouts and ambiguous submit recovery.
+**Exit:** evidence for queued/running/completed/failed transitions, node states, cancellation, timeouts, ambiguous submit recovery and scheduler restart recovery.
 
 ### H3 — Controller and node agent
 - Add controller service and separate node-agent binary.
@@ -387,12 +384,14 @@ A scheduler submission timeout is ambiguous: the scheduler may have accepted the
 
 **Exit:** multiple test nodes report reliable identity and resource snapshots; controller failure does not disrupt running scheduler jobs.
 
-### H4 — HPC runtime and resource visibility
-- Add runtime adapter boundary.
-- Qualify Apptainer/Singularity or Enroot at a real target site.
-- Reconcile scheduler allocations with node observations.
+### H4 — Rootless Podman inside PBS allocations
+- Add a runtime adapter boundary and a Podman execution backend.
+- Install and qualify rootless Podman on every execution node; verify user namespace, subordinate ID, cgroup, storage and network prerequisites.
+- Generate PBS job scripts that enter the allocated job context and invoke Podman with a pinned image digest, explicit mounts, resource visibility and controlled networking.
+- Validate GPU device exposure, MPI/interconnect access, shared filesystem mounts and signal/cancellation behavior.
+- Reconcile PBS allocations with node-level observations.
 
-**Exit:** reproducible engineering workload runs inside scheduler allocation and produces verifiable provenance.
+**Exit:** reproducible CPU engineering workload runs on multiple execution nodes inside PBS allocations, followed by a GPU workload if the cluster has supported GPUs. Provenance includes PBS job ID, node allocation, image digest, tool version and artifact hashes.
 
 ### H5 — MCP read-only interface
 - Implement stdio local MCP first.
@@ -408,11 +407,15 @@ A scheduler submission timeout is ambiguous: the scheduler may have accepted the
 
 **Exit:** adversarial tests prove unauthorized or malformed operations are rejected and every accepted mutation is auditable.
 
-### H7 — Optional deployment profiles
+### H7 — New-cluster bootstrap and deployment profiles
 - Add Workstation, HPC Client, HPC Controller and Compute Node Agent installation profiles.
+- Support bootstrap of a new OpenPBS cluster on already-installed, networked Linux hosts: designate the PBS server/login/control host and execution nodes; install matching OpenPBS packages; configure server/communication/scheduler services, MOM services, queues, vnode resources, host authorization and accounting; validate DNS/hostnames, time synchronization, firewall ports and shared storage prerequisites.
+- Install/configure rootless Podman per execution-node policy without enabling a shared privileged container daemon.
+- Provide preflight, plan, explicit administrator approval, apply, health-check, rollback and uninstall operations.
+- Keep OS imaging, firmware, switch/fabric configuration, IPAM, rack power and bare-metal provisioning out of Cuprum v1. Require prepared Linux hosts and an administrator-provided inventory/SSH or equivalent approved management channel.
 - Test upgrade, rollback, role transitions and data-preserving uninstall.
 
-**Exit:** disposable-cluster installation qualification for each role and documented recovery.
+**Exit:** a disposable multi-node cluster can be bootstrapped from prepared hosts, passes OpenPBS health checks, runs a rootless Podman workload through PBS, survives controller restart and documents recovery. No claim of production readiness without a larger failure/security qualification.
 
 ## 11. Build / integrate / cut
 
@@ -426,9 +429,9 @@ A scheduler submission timeout is ambiguous: the scheduler may have accepted the
 - Installer role/profile management.
 
 ### Integrate
-- Slurm/OpenPBS/HTCondor scheduling.
+- OpenPBS scheduling in v1; Slurm/HTCondor as later adapters.
 - Site identity provider and authentication.
-- Podman/Apptainer/Enroot execution runtimes.
+- Rootless Podman in v1; Apptainer/Enroot as later runtime adapters.
 - GPU vendor telemetry and driver interfaces.
 - Distributed filesystems and metrics backends.
 - External AI agents and models through MCP.
@@ -445,13 +448,13 @@ A scheduler submission timeout is ambiguous: the scheduler may have accepted the
 
 The following cannot be finalized without a target HPC environment:
 
-1. Slurm version and enabled accounting/API features.
+1. OpenPBS version, package source, server/scheduler/MOM topology and enabled accounting features.
 2. Site authentication model and whether user jobs must be submitted through SSH, PAM, service delegation or another approved mechanism.
 3. Compute-node network reachability and whether inbound agent connections are prohibited.
-4. GPU vendor, driver, MIG/partitioning and telemetry access.
-5. Approved container runtime (Podman, Apptainer/Singularity, Enroot or none).
+4. GPU vendor, driver, device exposure and telemetry access.
+5. Rootless Podman feasibility on every execution node: user namespaces, subordinate IDs, cgroups, storage driver, networking, GPU passthrough and site policy.
 6. Storage systems, quotas, scratch lifecycle and data movement policy.
-7. Scheduler partitions, accounts, QoS, fair-share and administrative restrictions.
+7. OpenPBS queues, resources, vnode definitions, limits, project/accounting policy and administrative restrictions.
 8. Whether controller HA is an initial requirement or a later enterprise feature.
 
 These are deployment constraints, not assumptions Cuprum should hardcode.
@@ -474,3 +477,133 @@ This document does not claim that the above architecture is implemented, tested 
 - `docs/architecture/ipc-protocol.md`
 - `docs/architecture/linux-platform-support.md`
 - `docs/qualification/p1-install-lifecycle-rtl-workload.md`
+
+
+## 14. Initial deployment profile — OpenPBS + rootless Podman + new cluster
+
+This is the selected initial target and overrides generic scheduler/runtime examples above where they conflict.
+
+### 14.1 Scope and deployment assumptions
+
+The first supported deployment is a **new, small, single-cluster OpenPBS environment** on prepared Linux hosts.
+
+Cuprum v1 assumes:
+- Hosts are already provisioned with supported Linux distributions, working network connectivity, stable hostnames/DNS, synchronized time and administrator access.
+- One designated control host runs the OpenPBS server and scheduler services. A separate login node is recommended for user access; it may be co-located with the control host only for a lab-scale deployment.
+- One or more execution hosts run OpenPBS MOM and rootless Podman.
+- OpenPBS remains the authoritative batch scheduler.
+- Cuprum controller manages cluster configuration and observability; it does not schedule jobs independently.
+- Podman runs inside a PBS allocation as the submitting user. It is not used to launch work outside the scheduler's resource allocation.
+- Shared project/data storage is provided by the cluster administrator. Cuprum may validate and manage staging metadata but does not implement a distributed filesystem.
+
+### 14.2 Reference topology
+
+```text
+Engineer workstation
+  cuprum CLI / local daemon
+       | authenticated controller API
+       v
+HPC control host
+  Cuprum controller + durable local DB
+  OpenPBS server + scheduler + accounting
+       |
+       +--------------------+
+       |                    |
+  Login / submit host   Execution nodes
+                       OpenPBS MOM
+                       rootless Podman
+                       CPU / GPU / local scratch
+       |                    |
+       +---- shared project / result storage ----+
+```
+
+The controller may initially share the PBS control host for a lab cluster, but the services must have separate Unix users, service units, data directories and restart policies. Production sizing should separate controller and scheduler roles.
+
+### 14.3 OpenPBS bootstrap boundary
+
+Cuprum should implement an **OpenPBS deployment adapter**, not reimplement OpenPBS configuration semantics.
+
+The adapter may:
+- Preflight supported OS, architecture, package availability, host resolution, time synchronization, ports and required storage.
+- Install pinned/approved OpenPBS packages on designated hosts after explicit administrator approval.
+- Configure server, scheduler and MOM roles using supported OpenPBS configuration mechanisms.
+- Configure queues, vnode resources, host authorization and accounting according to a declarative Cuprum cluster manifest.
+- Enable/start services, query health and report actionable diagnostics.
+- Detect configuration drift and produce a proposed change plan before applying it.
+- Preserve configuration backups and support rollback to the last known-good Cuprum-managed configuration.
+
+The adapter must not:
+- Invent or patch OpenPBS internals.
+- Assume package names, service names, config paths or command output are identical across every OpenPBS release and distribution.
+- Rewrite administrator-owned scheduler policy without explicit ownership/approval.
+- claim a node is schedulable until OpenPBS reports it online and the validation workload passes.
+- silently open firewall ports, alter SSH policy or change kernel boot parameters.
+
+The first implementation should support one pinned OpenPBS release family and a narrow Linux host matrix. Expand only after repeatable integration tests.
+
+### 14.4 Rootless Podman execution contract
+
+Each PBS job must execute Podman as the submitting user inside the allocation. The execution plan must:
+- Use a digest-pinned image and a verified tool entrypoint.
+- Mount only declared project inputs, outputs and scratch paths.
+- Apply network policy explicitly; default to no network unless the workload declares a justified requirement.
+- Drop unnecessary capabilities and prohibit privileged containers.
+- Set memory/CPU limits consistent with the PBS allocation; never request more than the scheduler granted.
+- Propagate PBS job identity, allocated hosts and relevant resource metadata into provenance.
+- Handle PBS signals, walltime expiry, cancellation and cleanup without orphaning containers.
+- Avoid relying on rootless Podman networking for MPI or high-speed fabric traffic until the specific cluster network mode is qualified.
+- Treat GPU access as unsupported until device visibility, driver compatibility and isolation are tested on the actual GPU nodes.
+
+**Hard gate:** if rootless Podman cannot operate under the target site's user-namespace, cgroup, storage or security policy, the deployment must fail preflight. It must not silently fall back to rootful Podman, Docker or an alternate runtime.
+
+### 14.5 Cluster manifest and staged apply
+
+The cluster definition should be declarative and versioned. At minimum it describes:
+- Cluster ID and OpenPBS version.
+- Control, login and execution host identities.
+- Host OS/architecture and package source policy.
+- PBS role per host.
+- Queue and vnode resource definitions.
+- CPU, memory and optional GPU resource labels.
+- Podman version and rootless prerequisites.
+- Shared storage mount expectations and scratch policy.
+- Network/port policy and administrator-owned values.
+
+Deployment workflow:
+1. Discover hosts and collect read-only preflight.
+2. Render a deployment plan and configuration diff.
+3. Require explicit administrator approval.
+4. Apply packages/configuration in dependency order.
+5. Verify services, node registration, queues and resource definitions.
+6. Submit a small non-production validation job.
+7. Run a rootless Podman smoke workload through OpenPBS.
+8. Mark the cluster **qualified** only when all required checks pass.
+
+A failed stage stops further mutation and reports which hosts were changed. Rollback must restore Cuprum-managed configuration and package state where safe; it must not blindly downgrade OS packages or remove administrator data.
+
+### 14.6 Revised implementation sequence
+
+| Order | Milestone | Deliverable | Hard exit gate |
+|---|---|---|---|
+| 0 | Architecture and threat model | OpenPBS/agent contracts, privilege model, manifest schema | Reviewed contracts and explicit admin boundaries |
+| 1 | Host inventory and preflight | Linux host discovery, SSH/management connectivity, package and network checks | Read-only preflight works on all supported host roles |
+| 2 | OpenPBS single-host lab | Pinned OpenPBS server/scheduler and local MOM deployment | Submit/query/cancel a basic job reliably |
+| 3 | OpenPBS multi-node cluster | Server plus at least two execution nodes, queues and vnode resources | Nodes register and execute jobs; restart/reconcile tests pass |
+| 4 | Rootless Podman qualification | Per-user Podman inside PBS allocations | CPU workload succeeds; failure modes and cleanup pass |
+| 5 | Cuprum controller and node agents | mTLS identity, inventory, heartbeat, durable state | Agent/controller restart and disconnection tests pass |
+| 6 | Resource and provenance integration | PBS allocation + observed node usage + artifacts | No requested/allocated/observed value conflation |
+| 7 | MCP read-only tools | Cluster, node, queue and job inspection | Two clients; no mutation or secret leakage |
+| 8 | MCP authorized mutations | Validated submission/cancellation with approval and audit | Adversarial authorization and idempotency tests pass |
+| 9 | Installer/bootstrap profiles | Workstation, Client, Controller, Node Agent and cluster bootstrap | Disposable multi-node install/upgrade/rollback/uninstall passes |
+
+### 14.7 Explicitly deferred
+
+- Bare-metal provisioning, PXE, firmware, BIOS/BMC management and switch configuration.
+- Automatic network fabric design or IP address management.
+- Shared filesystem deployment (NFS/Lustre/GPFS/BeeGFS) and storage hardware management.
+- OpenPBS high availability and multi-server federation.
+- Multi-cluster federation.
+- MPI performance tuning and RDMA optimization.
+- Production GPU/MIG isolation until hardware-specific qualification.
+- Apptainer/Enroot support until Podman feasibility is established or a target site requires another runtime.
+
