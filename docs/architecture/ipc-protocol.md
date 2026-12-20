@@ -2,8 +2,7 @@
 
 Communication between the authoritative Rust CLI (`cuprum`), external callers, and the Rust daemon (`cuprumd`) uses bounded newline-delimited JSON (NDJSON, max 2 MiB per frame) with OS peer authentication over:
 
-- **Debian 13 / WSL2**: Unix Domain Socket `/run/cuprum/cuprum.sock` (`SO_PEERCRED` uid check)
-- **Windows Host Dev/Tests**: Named Pipe `\\.\pipe\cuprum-ipc` (`GetNamedPipeClientProcessId` + `EqualSid` check)
+- **Linux (native and WSL2)**: Unix Domain Socket `/run/cuprum/cuprum.sock` (`SO_PEERCRED` uid check)
 
 Every request carries `"protocol_version": "1.0"`, a unique `"request_id"`, `"operation"`, optional `"stream": true`, and JSON `"payload"`.
 

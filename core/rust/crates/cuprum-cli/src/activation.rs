@@ -11,12 +11,13 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 
-pub const CUPRUM_ICON_PNG: &[u8] = include_bytes!("../../../../../icon.png");
+pub use crate::terminal::protocols::{base64_encode, png_dimensions};
+pub use crate::terminal::renderer::format_startup_panel;
+pub use crate::terminal::{TerminalActivationSummary, CUPRUM_ICON_PNG};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ActivationOptions {
     pub explicit_socket: Option<String>,
-    pub explicit_pipe: Option<String>,
     pub no_graphics: bool,
     pub json_output: bool,
 }
@@ -75,6 +76,8 @@ pub struct ActivationReport {
     pub google_drive: ActivationExternalServiceState,
     pub google_colab: ActivationExternalServiceState,
     pub updates_available: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<TerminalActivationSummary>,
 }
 
 /// Parse `--activate` invocation flags. Returns `Ok(None)` when `--activate` is not requested.
@@ -109,18 +112,9 @@ pub fn parse_activate_options(
                 opts.explicit_socket = Some(raw_args[i + 1].clone());
                 i += 2;
             }
-            "--pipe" => {
-                if i + 1 >= raw_args.len() {
-                    return Err(ActivationError::Usage(
-                        "Missing value after `--pipe`".into(),
-                    ));
-                }
-                opts.explicit_pipe = Some(raw_args[i + 1].clone());
-                i += 2;
-            }
             other => {
                 return Err(ActivationError::Usage(format!(
-                    "Unsupported argument `{other}` with `--activate` (expected `--no-graphics`, `--json`, `--socket <path>`, `--pipe <name>`)"
+                    "Unsupported argument `{other}` with `--activate` (expected `--no-graphics`, `--json`, `--socket <path>`)"
                 )));
             }
         }
@@ -129,151 +123,47 @@ pub fn parse_activate_options(
 }
 
 pub fn kitty_graphics_supported_for(is_tty: bool) -> bool {
-    if std::env::var("CUPRUM_FORCE_KITTY_GRAPHICS").as_deref() == Ok("1") {
-        return true;
-    }
-    if std::env::var("CUPRUM_DISABLE_KITTY_GRAPHICS").as_deref() == Ok("1") {
-        return false;
-    }
-    if !is_tty {
-        return false;
-    }
-    let term = std::env::var("TERM").unwrap_or_default();
-    let program = std::env::var("TERM_PROGRAM")
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    std::env::var_os("KITTY_WINDOW_ID").is_some()
-        || term == "xterm-kitty"
-        || term == "xterm-ghostty"
-        || program == "wezterm"
-        || program == "ghostty"
+    let env = crate::terminal::detection::EnvSnapshot::from_process();
+    let cfg = crate::terminal::detection::ProbeConfig {
+        is_tty,
+        stdin_is_tty: false,
+        allow_interactive_probe: false,
+        no_graphics: false,
+        json_output: false,
+        probe_timeout_ms: 0,
+        live_size: None,
+    };
+    crate::terminal::detection::detect_terminal_with(&env, cfg, None)
+        .capabilities
+        .kitty_graphics
 }
 
 pub fn kitty_graphics_supported() -> bool {
     kitty_graphics_supported_for(std::io::stdout().is_terminal())
 }
 
-pub fn png_dimensions(png: &[u8]) -> Option<(u32, u32)> {
-    if png.len() < 24 || &png[..8] != b"\x89PNG\r\n\x1a\n" {
-        return None;
-    }
-    let width = u32::from_be_bytes(png[16..20].try_into().ok()?);
-    let height = u32::from_be_bytes(png[20..24].try_into().ok()?);
-    (width > 0 && height > 0).then_some((width, height))
-}
-
-pub fn base64_encode(input: &[u8]) -> String {
-    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut output = String::with_capacity(input.len().div_ceil(3) * 4);
-    for chunk in input.chunks(3) {
-        let a = chunk[0] as u32;
-        let b = chunk.get(1).copied().unwrap_or(0) as u32;
-        let c = chunk.get(2).copied().unwrap_or(0) as u32;
-        let value = (a << 16) | (b << 8) | c;
-        output.push(TABLE[((value >> 18) & 63) as usize] as char);
-        output.push(TABLE[((value >> 12) & 63) as usize] as char);
-        output.push(if chunk.len() > 1 {
-            TABLE[((value >> 6) & 63) as usize] as char
-        } else {
-            '='
-        });
-        output.push(if chunk.len() > 2 {
-            TABLE[(value & 63) as usize] as char
-        } else {
-            '='
-        });
-    }
-    output
-}
-
 pub fn render_kitty_logo_to_writer<W: Write>(out: &mut W) -> std::io::Result<()> {
-    let (width, height) = png_dimensions(CUPRUM_ICON_PNG).ok_or_else(|| {
-        std::io::Error::new(ErrorKind::InvalidData, "invalid embedded Cuprum PNG")
-    })?;
-    let aspect = (width as f64) / (height as f64);
-    let max_cols = if aspect <= 2.0 { 24 } else { 120 };
-    let terminal_cols = std::env::var("COLUMNS")
-        .ok()
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(80)
-        .clamp(24, max_cols);
-    let display_cols = terminal_cols.saturating_sub(2).clamp(16, max_cols);
-    let display_rows = ((display_cols as f64) / (aspect * 2.0)).round().max(1.0) as usize;
-    let encoded = base64_encode(CUPRUM_ICON_PNG);
-    let chunks: Vec<&[u8]> = encoded.as_bytes().chunks(4096).collect();
-    for (index, chunk) in chunks.iter().enumerate() {
-        let more = if index + 1 < chunks.len() { 1 } else { 0 };
-        if index == 0 {
-            write!(
-                out,
-                "\x1b_Ga=T,f=100,c={},r={},q=2,m={};",
-                display_cols, display_rows, more
-            )?;
-        } else {
-            write!(out, "\x1b_Gm={};", more)?;
-        }
-        out.write_all(chunk)?;
-        out.write_all(b"\x1b\\")?;
-    }
-    out.write_all(b"\r\n")?;
-    out.flush()
+    let size = crate::terminal::identity::TerminalSize::from_cols_rows(
+        std::env::var("COLUMNS")
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .filter(|&c| c > 0)
+            .unwrap_or(80),
+        std::env::var("LINES")
+            .ok()
+            .and_then(|v| v.parse::<u16>().ok())
+            .filter(|&r| r > 0)
+            .unwrap_or(24),
+    );
+    crate::terminal::protocols::kitty::render_kitty_logo_for_size(
+        out,
+        size,
+        env!("CARGO_PKG_VERSION"),
+    )
 }
 
 pub fn format_ansi_fallback_banner(version: &str, use_color: bool) -> String {
-    if use_color {
-        format!(
-            "\x1b[38;2;228;127;62m╭────────────────────────────────────────────────────────╮\x1b[0m\n\
-             \x1b[38;2;228;127;62m│\x1b[0m \x1b[1;38;2;228;127;62m◈ CUPRUM\x1b[0m \x1b[38;2;140;210;210mElectronics Workstation Platform\x1b[0m  v{version:<11} \x1b[38;2;228;127;62m│\x1b[0m\n\
-             \x1b[38;2;228;127;62m╰────────────────────────────────────────────────────────╯\x1b[0m"
-        )
-    } else {
-        format!(
-            "+--------------------------------------------------------+\n\
-             | [Cuprum] Electronics Workstation Platform   v{version:<9} |\n\
-             +--------------------------------------------------------+"
-        )
-    }
-}
-
-pub fn format_startup_panel(report: &ActivationReport) -> String {
-    let mut out = String::new();
-    out.push_str(&format!("Cuprum v{} — Platform Active\n", report.version));
-    out.push_str(&format!(
-        "  Daemon       : {} ({})\n",
-        report.daemon_state, report.startup_method
-    ));
-    out.push_str(&format!("  IPC Endpoint : {}\n", report.endpoint));
-    out.push_str(&format!("  Session ID   : {}\n", report.session_id));
-    out.push_str(&format!(
-        "  Workspace    : {} ({}, {} tools, SQLite schema v{})\n",
-        report.workspace_root, report.workspace_source, report.tools_loaded, report.schema_version
-    ));
-    out.push_str(&format!(
-        "  Execution Env: {} ({})\n",
-        report.execution_environment, report.host_architecture
-    ));
-    out.push_str(&format!(
-        "  Runtime      : {} (podman={}, buildah={}, {})\n",
-        report.rootless_runtime_status,
-        report.podman_available,
-        report.buildah_available,
-        report.rootless_runtime_detail
-    ));
-    out.push_str(&format!(
-        "  Google Drive : {} ({})\n",
-        report.google_drive.status, report.google_drive.detail
-    ));
-    out.push_str(&format!(
-        "  Google Colab : {} ({})",
-        report.google_colab.status, report.google_colab.detail
-    ));
-    if report.updates_available > 0 {
-        out.push_str(&format!(
-            "\n  Updates      : {} tool update(s) available (run `cuprum update list`)",
-            report.updates_available
-        ));
-    }
-    out
+    crate::terminal::fallback::format_fallback_banner_for_width(version, use_color, use_color, 80)
 }
 
 pub fn render_activation_output_to_writer<W: Write>(
@@ -282,36 +172,41 @@ pub fn render_activation_output_to_writer<W: Write>(
     opts: &ActivationOptions,
     is_tty: bool,
 ) -> std::io::Result<()> {
-    if opts.json_output {
-        let json_str = serde_json::to_string_pretty(report).unwrap_or_else(|_| "{}".to_string());
-        writeln!(out, "{json_str}")?;
-        return out.flush();
-    }
-
-    let use_kitty = !opts.no_graphics && kitty_graphics_supported_for(is_tty);
-    if use_kitty {
-        if render_kitty_logo_to_writer(out).is_err() {
-            writeln!(
-                out,
-                "{}",
-                format_ansi_fallback_banner(&report.version, is_tty)
-            )?;
-        }
-    } else {
-        writeln!(
-            out,
-            "{}",
-            format_ansi_fallback_banner(&report.version, is_tty)
-        )?;
-    }
-    writeln!(out, "{}", format_startup_panel(report))?;
-    out.flush()
+    let env = crate::terminal::detection::EnvSnapshot::from_process();
+    let cfg = crate::terminal::detection::ProbeConfig {
+        is_tty,
+        stdin_is_tty: false,
+        allow_interactive_probe: false,
+        no_graphics: opts.no_graphics,
+        json_output: opts.json_output,
+        probe_timeout_ms: 0,
+        live_size: None,
+    };
+    let detection = crate::terminal::detection::detect_terminal_with(&env, cfg, None);
+    crate::terminal::renderer::render_activation_with_detection(out, report, opts, &detection)
 }
 
 pub fn render_activation_output(report: &ActivationReport, opts: &ActivationOptions) {
-    let is_tty = std::io::stdout().is_terminal();
+    let detection = crate::terminal::detection::detect_terminal(opts.no_graphics, opts.json_output);
     let mut out = std::io::stdout().lock();
-    if let Err(err) = render_activation_output_to_writer(&mut out, report, opts, is_tty) {
+    if let Err(err) = crate::terminal::renderer::render_activation_with_detection(
+        &mut out, report, opts, &detection,
+    ) {
+        if err.kind() != ErrorKind::BrokenPipe {
+            eprintln!("cuprum write error: {err}");
+        }
+    }
+}
+
+pub fn render_activation_output_with_detection(
+    report: &ActivationReport,
+    opts: &ActivationOptions,
+    detection: &crate::terminal::detection::TerminalDetection,
+) {
+    let mut out = std::io::stdout().lock();
+    if let Err(err) = crate::terminal::renderer::render_activation_with_detection(
+        &mut out, report, opts, detection,
+    ) {
         if err.kind() != ErrorKind::BrokenPipe {
             eprintln!("cuprum write error: {err}");
         }
@@ -329,14 +224,6 @@ fn resolve_state_dir() -> PathBuf {
         let t = xdg_state.trim();
         if !t.is_empty() {
             return PathBuf::from(t).join("cuprum");
-        }
-    }
-    if cfg!(windows) {
-        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-            let t = local_app.trim();
-            if !t.is_empty() {
-                return PathBuf::from(t).join("cuprum").join("state");
-            }
         }
     }
     if let Ok(home) = std::env::var("HOME") {
@@ -377,20 +264,10 @@ impl ActivationLockGuard {
                     sd.join("activation.lock")
                 }
             }
-            ClientEndpoint::WindowsNamedPipe(pipe) => {
-                let sd = resolve_state_dir();
-                ensure_private_dir(&sd)?;
-                let sanitized: String = pipe
-                    .chars()
-                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
-                    .collect();
-                sd.join(format!("activation_{sanitized}.lock"))
-            }
         };
 
         let mut opts = OpenOptions::new();
         opts.create(true).read(true).write(true);
-        #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600);
@@ -402,7 +279,6 @@ impl ActivationLockGuard {
             ))
         })?;
 
-        #[cfg(unix)]
         {
             use std::os::unix::io::AsRawFd;
             let fd = file.as_raw_fd();
@@ -423,105 +299,16 @@ impl ActivationLockGuard {
             }
         }
 
-        #[cfg(windows)]
-        {
-            use std::ffi::c_void;
-            use std::os::windows::io::AsRawHandle;
-
-            const LOCKFILE_EXCLUSIVE_LOCK: u32 = 0x0000_0002;
-            #[repr(C)]
-            struct Overlapped {
-                internal: usize,
-                internal_high: usize,
-                offset: u32,
-                offset_high: u32,
-                h_event: *mut c_void,
-            }
-            #[link(name = "kernel32")]
-            extern "system" {
-                fn LockFileEx(
-                    h_file: *mut c_void,
-                    dw_flags: u32,
-                    dw_reserved: u32,
-                    n_number_of_bytes_to_lock_low: u32,
-                    n_number_of_bytes_to_lock_high: u32,
-                    lp_overlapped: *mut Overlapped,
-                ) -> i32;
-            }
-            let mut ov = Overlapped {
-                internal: 0,
-                internal_high: 0,
-                offset: 0,
-                offset_high: 0,
-                h_event: std::ptr::null_mut(),
-            };
-            // SAFETY: `file` handle is open for read/write and `ov` lives for the call.
-            let ok = unsafe {
-                LockFileEx(
-                    file.as_raw_handle(),
-                    LOCKFILE_EXCLUSIVE_LOCK,
-                    0,
-                    1,
-                    0,
-                    &mut ov,
-                )
-            };
-            if ok == 0 {
-                return Err(ActivationError::LockFailed(format!(
-                    "LockFileEx failed on `{}`: {}",
-                    lock_path.display(),
-                    std::io::Error::last_os_error()
-                )));
-            }
-        }
-
         Ok(Self { file })
     }
 }
 
 impl Drop for ActivationLockGuard {
     fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            use std::os::unix::io::AsRawFd;
-            // SAFETY: `self.file` is open until drop completes.
-            unsafe {
-                let _ = libc::flock(self.file.as_raw_fd(), libc::LOCK_UN);
-            }
-        }
-        #[cfg(windows)]
-        {
-            use std::ffi::c_void;
-            use std::os::windows::io::AsRawHandle;
-            #[repr(C)]
-            struct Overlapped {
-                internal: usize,
-                internal_high: usize,
-                offset: u32,
-                offset_high: u32,
-                h_event: *mut c_void,
-            }
-            #[link(name = "kernel32")]
-            extern "system" {
-                fn UnlockFileEx(
-                    h_file: *mut c_void,
-                    dw_reserved: u32,
-                    n_number_of_bytes_to_unlock_low: u32,
-                    n_number_of_bytes_to_unlock_high: u32,
-                    lp_overlapped: *mut Overlapped,
-                ) -> i32;
-            }
-            let mut ov = Overlapped {
-                internal: 0,
-                internal_high: 0,
-                offset: 0,
-                offset_high: 0,
-                h_event: std::ptr::null_mut(),
-            };
-            // SAFETY: `self.file` handle is valid and was locked via `LockFileEx`.
-            unsafe {
-                let _ = UnlockFileEx(self.file.as_raw_handle(), 0, 1, 0, &mut ov);
-            }
+        use std::os::unix::io::AsRawFd;
+        // SAFETY: `self.file` is open until drop completes.
+        unsafe {
+            let _ = libc::flock(self.file.as_raw_fd(), libc::LOCK_UN);
         }
     }
 }
@@ -530,15 +317,12 @@ fn check_non_root_daemon_policy() -> Result<(), ActivationError> {
     if std::env::var("CUPRUM_ALLOW_ROOT_DAEMON").as_deref() == Ok("1") {
         return Ok(());
     }
-    #[cfg(unix)]
-    {
-        // SAFETY: `geteuid` is always safe to call and cannot fail.
-        let euid = unsafe { libc::geteuid() };
-        if euid == 0 {
-            return Err(ActivationError::PrivilegeError(
-                "Refusing to activate Cuprum as root (uid=0). Run `cuprum --activate` as a regular user to preserve rootless Podman execution.".into(),
-            ));
-        }
+    // SAFETY: `geteuid` is always safe to call and cannot fail.
+    let euid = unsafe { libc::geteuid() };
+    if euid == 0 {
+        return Err(ActivationError::PrivilegeError(
+            "Refusing to activate Cuprum as root (uid=0). Run `cuprum --activate` as a regular user to preserve rootless Podman execution.".into(),
+        ));
     }
     Ok(())
 }
@@ -547,14 +331,6 @@ fn validate_debian_host() -> Result<(), ActivationError> {
     if std::env::var("CUPRUM_ACTIVATE_TEST_ALLOW_NON_DEBIAN").as_deref() == Ok("1") {
         return Ok(());
     }
-    #[cfg(windows)]
-    {
-        Err(ActivationError::HostUnsupported(
-            "cuprum --activate must run inside the authoritative Debian environment (use `launcher\\cuprum.ps1 --activate` to enter WSL2 Debian)."
-                .into(),
-        ))
-    }
-    #[cfg(unix)]
     {
         let lp = environment_engine::discover_linux_platform(None, false, false, false, &[]);
         let distro = lp.os_release.id.trim();
@@ -620,11 +396,7 @@ fn resolve_daemon_binary() -> Result<PathBuf, ActivationError> {
         }
     }
 
-    let exe_name = if cfg!(windows) {
-        "cuprumd.exe"
-    } else {
-        "cuprumd"
-    };
+    let exe_name = "cuprumd";
     if let Ok(cur_exe) = std::env::current_exe() {
         if let Some(parent) = cur_exe.parent() {
             let sibling = parent.join(exe_name);
@@ -699,9 +471,7 @@ fn try_start_systemd_service(endpoint: &ClientEndpoint) -> Option<String> {
     {
         return None;
     }
-    let ClientEndpoint::UnixSocket(sock) = endpoint else {
-        return None;
-    };
+    let ClientEndpoint::UnixSocket(sock) = endpoint;
     if sock != Path::new(ipc_server::DEFAULT_SOCKET_PATH) {
         return None;
     }
@@ -773,44 +543,11 @@ fn spawn_detached_daemon(
             }
             cmd.env("CUPRUM_SOCKET_PATH", sock);
         }
-        ClientEndpoint::WindowsNamedPipe(pipe) => {
-            cmd.env("CUPRUM_WINDOWS_PIPE", pipe);
-        }
     }
 
-    #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::ffi::c_void;
-        use std::os::windows::process::CommandExt;
-
-        const STD_INPUT_HANDLE: u32 = (-10i32) as u32;
-        const STD_OUTPUT_HANDLE: u32 = (-11i32) as u32;
-        const STD_ERROR_HANDLE: u32 = (-12i32) as u32;
-        const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn GetStdHandle(n_std_handle: u32) -> *mut c_void;
-            fn SetHandleInformation(h_object: *mut c_void, dw_mask: u32, dw_flags: u32) -> i32;
-        }
-        // Prevent the long-lived daemon (or its grandchildren such as wsl.exe) from inheriting
-        // the caller's stdout/stderr pipes, which would block `Command::output()` after exit.
-        unsafe {
-            for std_id in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
-                let h = GetStdHandle(std_id);
-                if !h.is_null() && h != (-1isize as *mut c_void) {
-                    let _ = SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
-                }
-            }
-        }
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
     }
 
     cmd.spawn().map_err(|e| {
@@ -879,15 +616,6 @@ impl SpawnedDaemonGuard {
 impl Drop for SpawnedDaemonGuard {
     fn drop(&mut self) {
         if let Some(mut child) = self.0.take() {
-            #[cfg(windows)]
-            {
-                let pid = child.id().to_string();
-                let _ = Command::new("taskkill")
-                    .args(["/F", "/T", "/PID", &pid])
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status();
-            }
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -901,8 +629,7 @@ pub async fn activate_cuprum(
     validate_debian_host()?;
     let workspace = validate_workspace()?;
 
-    let endpoint =
-        ClientEndpoint::discover(opts.explicit_socket.clone(), opts.explicit_pipe.clone());
+    let endpoint = ClientEndpoint::discover(opts.explicit_socket.clone());
     let _lock = ActivationLockGuard::acquire(&endpoint)?;
 
     let mut already_running = false;
@@ -927,9 +654,8 @@ pub async fn activate_cuprum(
             )));
         }
         Err(_) => {
-            if let ClientEndpoint::UnixSocket(ref sock) = endpoint {
-                stale_socket_recovered = recover_unix_socket_before_spawn(sock)?;
-            }
+            let ClientEndpoint::UnixSocket(ref sock) = endpoint;
+            stale_socket_recovered = recover_unix_socket_before_spawn(sock)?;
 
             if let Some(systemd_mode) = try_start_systemd_service(&endpoint) {
                 startup_method = systemd_mode;
@@ -1118,11 +844,7 @@ pub async fn activate_cuprum(
         .unwrap_or("unknown")
         .to_string();
 
-    let execution_environment = if cfg!(windows) {
-        format!("windows-host ({distro_id})")
-    } else {
-        format!("{distro_id} {distro_ver}")
-    };
+    let execution_environment = format!("{distro_id} {distro_ver}");
 
     let report = ActivationReport {
         activated: true,
@@ -1157,10 +879,26 @@ pub async fn activate_cuprum(
         google_drive,
         google_colab,
         updates_available,
+        terminal: None,
     };
 
     let _ = spawned_child.defuse();
     Ok(report)
+}
+
+pub async fn activate_cuprum_with_terminal(
+    opts: &ActivationOptions,
+) -> Result<
+    (
+        ActivationReport,
+        crate::terminal::detection::TerminalDetection,
+    ),
+    ActivationError,
+> {
+    let mut report = activate_cuprum(opts).await?;
+    let detection = crate::terminal::detection::detect_terminal(opts.no_graphics, opts.json_output);
+    report.terminal = Some(TerminalActivationSummary::from_detection(&detection));
+    Ok((report, detection))
 }
 
 #[cfg(test)]
@@ -1228,6 +966,7 @@ mod unit_tests {
                 detail: "not authenticated".into(),
             },
             updates_available: 0,
+            terminal: None,
         };
 
         let mut plain_buf = Vec::new();
@@ -1250,7 +989,7 @@ mod unit_tests {
         let mut kitty_buf = Vec::new();
         render_kitty_logo_to_writer(&mut kitty_buf).unwrap();
         let kitty_str = String::from_utf8(kitty_buf).unwrap();
-        assert!(kitty_str.starts_with("\x1b_Ga=T,f=100"));
+        assert!(kitty_str.contains("\x1b_Ga=T,f=100"));
         assert!(kitty_str.contains("\x1b\\"));
     }
 }

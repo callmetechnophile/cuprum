@@ -56,11 +56,9 @@ from .drive_adapter import (
 )
 from .ipc import (
     DEFAULT_SOCKET_PATH,
-    DEFAULT_WINDOWS_PIPE,
     IpcTransport,
     IpcTransportError,
     UnixSocketTransport,
-    WindowsNamedPipeTransport,
     create_default_transport,
 )
 from .serialization import (
@@ -81,7 +79,6 @@ __all__ = [
     "CuprumSerializationError",
     "DEFAULT_AUTH_SCOPES",
     "DEFAULT_SOCKET_PATH",
-    "DEFAULT_WINDOWS_PIPE",
     "DRIVE_FILE_SCOPE",
     "DRIVE_FULL_SCOPE",
     "DriveAccessDeniedError",
@@ -119,7 +116,6 @@ __all__ = [
     "TransientDriveError",
     "UnixSocketTransport",
     "WindowsDpapiCredentialStore",
-    "WindowsNamedPipeTransport",
     "authorize_folder_via_picker",
     "build_platform_credential_store",
     "compare_versions",

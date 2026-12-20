@@ -57,9 +57,11 @@ def _find_rust_bin(name: str) -> Path | None:
 
 
 class _TempDaemon:
-    """Starts an isolated `cuprumd` daemon over Named Pipe (Windows) or UDS (Linux)."""
+    """Starts an isolated `cuprumd` daemon over Linux Unix Domain Socket."""
 
     def __init__(self, tmp_path: Path) -> None:
+        if os.name == "nt":
+            pytest.skip("Cuprum Rust daemon runs exclusively on Linux (including WSL2)")
         self.cuprumd = _find_rust_bin("cuprumd")
         self.cuprum = _find_rust_bin("cuprum")
         if self.cuprumd is None or self.cuprum is None:
@@ -68,9 +70,7 @@ class _TempDaemon:
         for sub in ("projects", "results", "backups", "registry", "cache", "logs", "metadata/sessions", "metadata/events"):
             (self.ws / sub).mkdir(parents=True, exist_ok=True)
         self.db_path = self.ws / "registry" / "cuprum.sqlite"
-        self.endpoint_flag: list[str] = []
-        self.sock_path: Path | None = None
-        self.pipe_name: str | None = None
+        self.sock_path = tmp_path / "cuprum-adv.sock"
         self.proc: subprocess.Popen[str] | None = None
 
         env = os.environ.copy()
@@ -79,15 +79,8 @@ class _TempDaemon:
         env["CUPRUM_SQLITE_PATH"] = str(self.db_path)
         env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
         env.pop("CUPRUM_ALLOW_TEST_COLAB_OVERRIDE", None)
-
-        if os.name == "nt":
-            self.pipe_name = rf"\\.\pipe\cuprum-adv-{uuid.uuid4().hex[:12]}"
-            env["CUPRUM_WINDOWS_PIPE"] = self.pipe_name
-            self.endpoint_flag = ["--pipe", self.pipe_name]
-        else:
-            self.sock_path = tmp_path / "cuprum-adv.sock"
-            env["CUPRUM_SOCKET_PATH"] = str(self.sock_path)
-            self.endpoint_flag = ["--socket", str(self.sock_path)]
+        env["CUPRUM_SOCKET_PATH"] = str(self.sock_path)
+        self.endpoint_flag = ["--socket", str(self.sock_path)]
         self.env = env
 
     def __enter__(self) -> "_TempDaemon":

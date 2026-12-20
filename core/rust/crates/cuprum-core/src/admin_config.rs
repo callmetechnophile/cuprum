@@ -73,29 +73,17 @@ impl AdminStoragePaths {
                 return Self::from_base_dir(PathBuf::from(trimmed));
             }
         }
-        #[cfg(windows)]
-        {
-            if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-                if !local_app.trim().is_empty() {
-                    return Self::from_base_dir(PathBuf::from(local_app).join("Cuprum"));
-                }
+        if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+            if !xdg.trim().is_empty() {
+                return Self::from_base_dir(PathBuf::from(xdg).join("cuprum"));
             }
-            Self::from_base_dir(std::env::temp_dir().join("Cuprum"))
         }
-        #[cfg(unix)]
-        {
-            if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
-                if !xdg.trim().is_empty() {
-                    return Self::from_base_dir(PathBuf::from(xdg).join("cuprum"));
-                }
+        if let Ok(home) = std::env::var("HOME") {
+            if !home.trim().is_empty() {
+                return Self::from_base_dir(PathBuf::from(home).join(".config").join("cuprum"));
             }
-            if let Ok(home) = std::env::var("HOME") {
-                if !home.trim().is_empty() {
-                    return Self::from_base_dir(PathBuf::from(home).join(".config").join("cuprum"));
-                }
-            }
-            Self::from_base_dir(PathBuf::from("/tmp/cuprum-config"))
         }
+        Self::from_base_dir(PathBuf::from("/tmp/cuprum-config"))
     }
 
     pub fn ensure_directories(&self) -> Result<(), AdminConfigError> {

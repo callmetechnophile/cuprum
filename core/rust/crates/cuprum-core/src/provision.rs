@@ -78,9 +78,7 @@ pub fn inspect_linux_provision_status(
     layout: &WorkspaceLayoutConfig,
 ) -> Result<LinuxProvisionStatus, ProvisionError> {
     let host = discover_host_diagnostics(Some(&layout.workspace_root));
-    let execution_mode = if cfg!(windows) {
-        "windows_host".to_string()
-    } else if host.is_wsl2 {
+    let execution_mode = if host.is_wsl2 {
         "wsl2_linux".to_string()
     } else {
         "native_linux".to_string()
@@ -91,95 +89,18 @@ pub fn inspect_linux_provision_status(
     let prereq_names = host_prerequisite_packages(pm);
     let mut pkg_statuses = Vec::new();
     let mut missing = Vec::new();
-    if !cfg!(windows) {
-        if let Ok(adapter) =
-            select_adapter_for_platform(&plat, &layout.workspace_root.join("cache"), false)
-        {
-            for pkg in prereq_names {
-                let installed = adapter.is_installed(pkg);
-                if !installed {
-                    missing.push(pkg.to_string());
-                }
-                pkg_statuses.push(PackageStatus {
-                    name: pkg.to_string(),
-                    installed,
-                });
+    if let Ok(adapter) =
+        select_adapter_for_platform(&plat, &layout.workspace_root.join("cache"), false)
+    {
+        for pkg in prereq_names {
+            let installed = adapter.is_installed(pkg);
+            if !installed {
+                missing.push(pkg.to_string());
             }
-        }
-    } else if plat.host_kind == "wsl2_linux" {
-        if let Some(distro) = plat.wsl_distro_name.as_deref() {
-            if !prereq_names.is_empty() {
-                let query_cmd = match pm {
-                    PackageManagerKind::Apt => {
-                        let mut parts = Vec::new();
-                        for p in &prereq_names {
-                            parts.push(format!(
-                                "dpkg-query -W -f='${{Status}}' -- {p} 2>/dev/null | grep -q 'install ok installed' && echo 'OK:{p}' || echo 'MISS:{p}'"
-                            ));
-                        }
-                        parts.join("; ")
-                    }
-                    PackageManagerKind::Dnf => {
-                        prereq_names
-                            .iter()
-                            .map(|p| format!("rpm -q -- {p} >/dev/null 2>&1 && echo 'OK:{p}' || echo 'MISS:{p}'"))
-                            .collect::<Vec<_>>()
-                            .join("; ")
-                    }
-                    PackageManagerKind::Pacman => {
-                        prereq_names
-                            .iter()
-                            .map(|p| format!("pacman -Q -- {p} >/dev/null 2>&1 && echo 'OK:{p}' || echo 'MISS:{p}'"))
-                            .collect::<Vec<_>>()
-                            .join("; ")
-                    }
-                    PackageManagerKind::Apk => {
-                        prereq_names
-                            .iter()
-                            .map(|p| format!("apk info -e -- {p} >/dev/null 2>&1 && echo 'OK:{p}' || echo 'MISS:{p}'"))
-                            .collect::<Vec<_>>()
-                            .join("; ")
-                    }
-                    _ => String::new(),
-                };
-                if !query_cmd.is_empty() {
-                    if let Ok(out) = execute_command_with_timeout(
-                        "wsl.exe",
-                        &[
-                            "-d".into(),
-                            distro.into(),
-                            "--".into(),
-                            "sh".into(),
-                            "-c".into(),
-                            query_cmd,
-                        ],
-                        None,
-                        &[],
-                        Duration::from_secs(10),
-                    ) {
-                        if out.exit_code == 0 {
-                            let mut seen = std::collections::HashMap::new();
-                            for line in out.stdout.lines() {
-                                if let Some(p) = line.strip_prefix("OK:") {
-                                    seen.insert(p.trim().to_string(), true);
-                                } else if let Some(p) = line.strip_prefix("MISS:") {
-                                    seen.insert(p.trim().to_string(), false);
-                                }
-                            }
-                            for pkg in &prereq_names {
-                                let installed = seen.get(*pkg).copied().unwrap_or(false);
-                                if !installed {
-                                    missing.push((*pkg).to_string());
-                                }
-                                pkg_statuses.push(PackageStatus {
-                                    name: (*pkg).to_string(),
-                                    installed,
-                                });
-                            }
-                        }
-                    }
-                }
-            }
+            pkg_statuses.push(PackageStatus {
+                name: pkg.to_string(),
+                installed,
+            });
         }
     }
 
@@ -262,12 +183,6 @@ pub fn install_missing_host_prerequisites(
     packages_cache_root: &Path,
     explicit_privilege_approval: bool,
 ) -> Result<serde_json::Value, ProvisionError> {
-    if cfg!(windows) {
-        return Err(ProvisionError::Policy(
-            "Linux package installation must execute inside Linux/WSL2, not directly on Windows."
-                .to_string(),
-        ));
-    }
     if missing_packages.is_empty() {
         return Ok(
             serde_json::json!({ "installed": [], "skipped": true, "reason": "all_packages_present" }),
@@ -365,25 +280,6 @@ pub fn check_rootless_podman_health_cached(
     pre_buildah_ver: Option<&str>,
     pre_skopeo_ver: Option<&str>,
 ) -> RootlessPodmanHealth {
-    if cfg!(windows) {
-        return RootlessPodmanHealth {
-            podman_available: false,
-            podman_version: None,
-            buildah_available: false,
-            buildah_version: None,
-            skopeo_available: false,
-            skopeo_version: None,
-            podman_unshare_ok: false,
-            storage_driver: None,
-            subuid_configured: false,
-            subgid_configured: false,
-            healthy: false,
-            notes: vec![
-                "Rootless Podman executes inside Linux/WSL2, not directly on Windows.".to_string(),
-            ],
-        };
-    }
-
     let mut notes = Vec::new();
     let podman_ver = pre_podman_ver.map(str::to_string).or_else(|| {
         execute_command_with_timeout(
@@ -541,10 +437,6 @@ mod tests {
 
     #[test]
     fn rootless_podman_health_reports_without_panic() {
-        let report = check_rootless_podman_health();
-        if cfg!(windows) {
-            assert!(!report.healthy);
-            assert!(!report.notes.is_empty());
-        }
+        let _report = check_rootless_podman_health();
     }
 }

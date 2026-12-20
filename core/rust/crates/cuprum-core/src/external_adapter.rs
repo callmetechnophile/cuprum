@@ -107,28 +107,20 @@ impl SubprocessPythonAdapter {
         if let Some(explicit) = std::env::var_os("CUPRUM_PYTHON").filter(|v| !v.is_empty()) {
             candidates.push(PathBuf::from(explicit));
         }
-        if !cfg!(windows) {
-            candidates.push(repo_root.join(".venv").join("bin").join("python3"));
-            candidates.push(repo_root.join("venv").join("bin").join("python3"));
-            candidates.push(PathBuf::from("/opt/cuprum/venv/bin/python"));
-            candidates.push(PathBuf::from("python3"));
-        } else {
-            candidates.push(repo_root.join(".venv").join("Scripts").join("python.exe"));
-            candidates.push(repo_root.join("venv").join("Scripts").join("python.exe"));
-            candidates.push(PathBuf::from("python"));
-        }
+        candidates.push(repo_root.join(".venv").join("bin").join("python3"));
+        candidates.push(repo_root.join("venv").join("bin").join("python3"));
+        candidates.push(PathBuf::from("/opt/cuprum/venv/bin/python"));
+        candidates.push(PathBuf::from("python3"));
         let chosen = candidates
             .into_iter()
             .find(|p| {
-                let s = p.display().to_string();
-                !s.contains("WindowsApps")
-                    && Command::new(p)
-                        .arg("--version")
-                        .output()
-                        .map(|o| o.status.success())
-                        .unwrap_or(false)
+                Command::new(p)
+                    .arg("--version")
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false)
             })
-            .unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "python" } else { "python3" }));
+            .unwrap_or_else(|| PathBuf::from("python3"));
         Self {
             repo_root: repo_root.to_path_buf(),
             python_bin: chosen,
@@ -158,9 +150,8 @@ impl ExternalAdapterBridge for SubprocessPythonAdapter {
         }
 
         let py_path = format!(
-            "{}{}{}",
+            "{}:{}",
             self.repo_root.join("interfaces").join("python").display(),
-            if cfg!(windows) { ";" } else { ":" },
             self.repo_root.display()
         );
 

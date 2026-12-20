@@ -63,16 +63,20 @@ if [[ "${PURGE_DATA}" -eq 1 && "${ASSUME_YES}" -ne 1 ]]; then
   fi
 fi
 
+if [[ -x "${BIN_DIR}/cuprum" ]]; then
+  CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}" "${BIN_DIR}/cuprum" shutdown --no-backup >/dev/null 2>&1 || true
+fi
+
 if [[ "${SKIP_SYSTEMD}" -eq 0 && "$(ps -p 1 -o comm= 2>/dev/null || true)" == "systemd" ]]; then
   run_priv systemctl disable --now cuprum-version-check.timer cuprumd.service 2>/dev/null || true
 fi
 
 for unit in cuprumd.service cuprum-version-check.service cuprum-version-check.timer; do
-  if [[ -f "${SYSTEMD_DIR}/${unit}" ]]; then
+  if [[ -f "${SYSTEMD_DIR}/${unit}" || -L "${SYSTEMD_DIR}/${unit}" ]]; then
     if [[ -w "${SYSTEMD_DIR}" ]]; then
-      rm -f "${SYSTEMD_DIR}/${unit}"
-    else
-      run_priv rm -f "${SYSTEMD_DIR}/${unit}"
+      rm -f "${SYSTEMD_DIR}/${unit}" "${SYSTEMD_DIR}/multi-user.target.wants/${unit}" "${SYSTEMD_DIR}/timers.target.wants/${unit}"
+    elif [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
+      run_priv rm -f "${SYSTEMD_DIR}/${unit}" "${SYSTEMD_DIR}/multi-user.target.wants/${unit}" "${SYSTEMD_DIR}/timers.target.wants/${unit}"
     fi
   fi
 done
@@ -81,8 +85,14 @@ if [[ "${SKIP_SYSTEMD}" -eq 0 && "$(ps -p 1 -o comm= 2>/dev/null || true)" == "s
   run_priv systemctl daemon-reload || true
 fi
 
+# Ensure no orphaned daemon processes targeting this binary/workspace remain running
+if command -v pkill >/dev/null 2>&1; then
+  pkill -TERM -f "${BIN_DIR}/cuprumd" >/dev/null 2>&1 || true
+  sleep 0.2
+fi
+
 for bin in cuprum cuprumd; do
-  if [[ -e "${BIN_DIR}/${bin}" ]]; then
+  if [[ -e "${BIN_DIR}/${bin}" || -L "${BIN_DIR}/${bin}" ]]; then
     if [[ -w "${BIN_DIR}" ]]; then
       rm -f "${BIN_DIR}/${bin}"
     else
@@ -91,7 +101,56 @@ for bin in cuprum cuprumd; do
   fi
 done
 
-rm -rf "${WORKSPACE_ROOT}/bin" "${WORKSPACE_ROOT}/cache" "${WORKSPACE_ROOT}/config" "${HOME}/.config/cuprum"
+# Remove Cuprum-owned symlinks inside BIN_DIR pointing into workspace or /opt/cuprum
+if [[ -d "${BIN_DIR}" ]]; then
+  for entry in "${BIN_DIR}"/*; do
+    [[ -L "${entry}" ]] || continue
+    target="$(readlink "${entry}" 2>/dev/null || true)"
+    if [[ "${target}" == "${WORKSPACE_ROOT}/"* || "${target}" == "/opt/cuprum/"* ]]; then
+      if [[ -w "${BIN_DIR}" ]]; then
+        rm -f "${entry}"
+      else
+        run_priv rm -f "${entry}"
+      fi
+    fi
+  done
+fi
+
+# Remove shell profile integration when installed
+PROFILE_SCRIPT="${CUPRUM_PROFILE_SCRIPT:-/etc/profile.d/cuprum.sh}"
+if [[ -e "${PROFILE_SCRIPT}" || -L "${PROFILE_SCRIPT}" ]]; then
+  if [[ -w "$(dirname "${PROFILE_SCRIPT}")" ]]; then
+    rm -f "${PROFILE_SCRIPT}"
+  elif [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
+    run_priv rm -f "${PROFILE_SCRIPT}"
+  fi
+fi
+
+# Clean runtime socket, PID, lock, and daemon log artifacts
+STATE_DIR="${CUPRUM_STATE_HOME:-${XDG_STATE_HOME:-${HOME}/.local/state}/cuprum}"
+rm -f "${STATE_DIR}/cuprum.sock" "${STATE_DIR}/cuprum.sock.pid" "${STATE_DIR}/cuprumd.log" "${STATE_DIR}"/activation*.lock 2>/dev/null || true
+if [[ -n "${XDG_RUNTIME_DIR:-}" && -d "${XDG_RUNTIME_DIR}/cuprum" ]]; then
+  rm -rf "${XDG_RUNTIME_DIR}/cuprum"
+fi
+RUNTIME_SOCK_DIR="${CUPRUM_RUNTIME_DIR:-/run/cuprum}"
+if [[ -d "${RUNTIME_SOCK_DIR}" ]]; then
+  if [[ -w "${RUNTIME_SOCK_DIR}" ]]; then
+    rm -f "${RUNTIME_SOCK_DIR}/cuprum.sock" "${RUNTIME_SOCK_DIR}/cuprum.sock.pid" "${RUNTIME_SOCK_DIR}/activation.lock" 2>/dev/null || true
+  elif [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
+    run_priv rm -rf "${RUNTIME_SOCK_DIR}" 2>/dev/null || true
+  fi
+fi
+
+rm -rf \
+  "${WORKSPACE_ROOT}/bin" \
+  "${WORKSPACE_ROOT}/cache" \
+  "${WORKSPACE_ROOT}/config" \
+  "${WORKSPACE_ROOT}/adapters" \
+  "${WORKSPACE_ROOT}/interfaces" \
+  "${WORKSPACE_ROOT}/environments" \
+  "${WORKSPACE_ROOT}/dependencies" \
+  "${WORKSPACE_ROOT}/reports" \
+  "${HOME}/.config/cuprum"
 
 if [[ "${PURGE_DATA}" -eq 1 ]]; then
   rm -rf "${WORKSPACE_ROOT}/projects" "${WORKSPACE_ROOT}/registry" "${WORKSPACE_ROOT}/metadata" "${WORKSPACE_ROOT}/backups" "${WORKSPACE_ROOT}/results"

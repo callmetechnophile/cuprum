@@ -153,13 +153,10 @@ def test_real_rust_cli_and_daemon_tool_library_end_to_end(tmp_path: Path) -> Non
     env["CUPRUM_SHOW_STARTUP_BANNER"] = "0"
 
     if os.name == "nt":
-        pipe_name = rf"\\.\pipe\cuprum-lib-test-{uuid.uuid4().hex}"
-        env["CUPRUM_WINDOWS_PIPE"] = pipe_name
-        endpoint_args = ["--pipe", pipe_name]
-    else:
-        sock_path = tmp_path / "cuprum.sock"
-        env["CUPRUM_SOCKET_PATH"] = str(sock_path)
-        endpoint_args = ["--socket", str(sock_path)]
+        pytest.skip("Cuprum Rust CLI/daemon runs exclusively on Linux (including WSL2)")
+    sock_path = tmp_path / "cuprum.sock"
+    env["CUPRUM_SOCKET_PATH"] = str(sock_path)
+    endpoint_args = ["--socket", str(sock_path)]
 
     proc = subprocess.Popen(
         [str(cuprumd)],

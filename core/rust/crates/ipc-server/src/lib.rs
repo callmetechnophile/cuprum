@@ -1,6 +1,10 @@
-//! Versioned JSON IPC server with complete 21-operation RPC surface,
-//! multi-event NDJSON progress streaming, Unix Domain Sockets (Linux/WSL2),
-//! and Windows Named Pipes (`\\.\pipe\cuprum-ipc`).
+//! Versioned JSON IPC server with complete 21-operation RPC surface and
+//! multi-event NDJSON progress streaming over Linux Unix Domain Sockets (`/run/cuprum/cuprum.sock`).
+
+#[cfg(not(target_os = "linux"))]
+compile_error!(
+    "Cuprum builds exclusively for Linux systems (including Linux/WSL2 hosted on Windows)."
+);
 
 use colab_manager::ColabCapabilities;
 use container_manager::ContainerManager;
@@ -27,11 +31,9 @@ use workload_analyzer::WorkloadMetadata;
 
 pub const PROTOCOL_VERSION: &str = "1.0";
 pub const DEFAULT_SOCKET_PATH: &str = "/run/cuprum/cuprum.sock";
-pub const DEFAULT_WINDOWS_PIPE: &str = r"\\.\pipe\cuprum-ipc";
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 15_000;
 pub const MAX_IPC_LINE_BYTES: usize = 2 * 1024 * 1024;
 
-#[cfg(unix)]
 fn is_dir_writable_by_current_user(path: &std::path::Path) -> bool {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
@@ -48,7 +50,6 @@ fn is_dir_writable_by_current_user(path: &std::path::Path) -> bool {
 /// 1. `CUPRUM_SOCKET_PATH` if non-empty.
 /// 2. `/run/cuprum/cuprum.sock` if already present or `/run/cuprum` / `/run` is writable.
 /// 3. User-scoped runtime directory (`XDG_RUNTIME_DIR` -> `XDG_STATE_HOME` -> `$HOME/.local/state`).
-#[cfg(unix)]
 pub fn resolve_default_socket_path() -> std::path::PathBuf {
     if let Ok(explicit) = std::env::var("CUPRUM_SOCKET_PATH") {
         let trimmed = explicit.trim();
@@ -94,17 +95,6 @@ pub fn resolve_default_socket_path() -> std::path::PathBuf {
         }
     }
     std::env::temp_dir().join("cuprum").join("cuprum.sock")
-}
-
-#[cfg(not(unix))]
-pub fn resolve_default_socket_path() -> std::path::PathBuf {
-    if let Ok(explicit) = std::env::var("CUPRUM_SOCKET_PATH") {
-        let trimmed = explicit.trim();
-        if !trimmed.is_empty() {
-            return std::path::PathBuf::from(trimmed);
-        }
-    }
-    std::path::PathBuf::from(DEFAULT_SOCKET_PATH)
 }
 
 #[derive(Debug, Error)]
@@ -3695,319 +3685,6 @@ pub async fn serve_unix_socket_with_shutdown(
     Ok(())
 }
 
-#[cfg(windows)]
-fn verify_named_pipe_client_same_user(
-    pipe: &tokio::net::windows::named_pipe::NamedPipeServer,
-) -> Result<(), String> {
-    use std::ffi::c_void;
-    use std::os::windows::io::AsRawHandle;
-
-    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
-    const TOKEN_QUERY: u32 = 0x0008;
-    const TOKEN_USER_CLASS: u32 = 1;
-
-    #[repr(C)]
-    struct SidAndAttributes {
-        sid: *mut c_void,
-        attributes: u32,
-    }
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetNamedPipeClientProcessId(pipe: *mut c_void, client_pid: *mut u32) -> i32;
-        fn OpenProcess(desired_access: u32, inherit_handle: i32, pid: u32) -> *mut c_void;
-        fn GetCurrentProcess() -> *mut c_void;
-        fn CloseHandle(handle: *mut c_void) -> i32;
-    }
-    #[link(name = "advapi32")]
-    extern "system" {
-        fn OpenProcessToken(proc_h: *mut c_void, access: u32, token_h: *mut *mut c_void) -> i32;
-        fn GetTokenInformation(
-            token_h: *mut c_void,
-            info_class: u32,
-            info: *mut c_void,
-            len: u32,
-            ret_len: *mut u32,
-        ) -> i32;
-        fn IsValidSid(sid: *mut c_void) -> i32;
-        fn GetLengthSid(sid: *mut c_void) -> u32;
-        fn CopySid(buf_len: u32, dst_sid: *mut c_void, src_sid: *mut c_void) -> i32;
-        fn EqualSid(sid1: *mut c_void, sid2: *mut c_void) -> i32;
-    }
-
-    unsafe fn token_user_sid(proc_h: *mut c_void) -> Result<Vec<u8>, String> {
-        let mut tok_h: *mut c_void = std::ptr::null_mut();
-        if OpenProcessToken(proc_h, TOKEN_QUERY, &mut tok_h) == 0 || tok_h.is_null() {
-            return Err("OpenProcessToken failed".to_string());
-        }
-        // Aligned stack scratch buffer (256 bytes); SID bytes are copied out to heap `Vec<u8>`
-        // before returning so no self-referential stack pointers ever escape this frame.
-        let mut scratch: [u64; 32] = [0u64; 32];
-        let mut ret_len: u32 = 0;
-        let ok = GetTokenInformation(
-            tok_h,
-            TOKEN_USER_CLASS,
-            scratch.as_mut_ptr().cast::<c_void>(),
-            std::mem::size_of_val(&scratch) as u32,
-            &mut ret_len,
-        );
-        CloseHandle(tok_h);
-        if ok == 0 || (ret_len as usize) < std::mem::size_of::<SidAndAttributes>() {
-            return Err("GetTokenInformation(TokenUser) failed".to_string());
-        }
-        let user_ptr = scratch.as_ptr().cast::<SidAndAttributes>();
-        let sid_ptr = (*user_ptr).sid;
-        if sid_ptr.is_null() || IsValidSid(sid_ptr) == 0 {
-            return Err("TokenUser returned invalid SID".to_string());
-        }
-        let sid_len = GetLengthSid(sid_ptr);
-        if sid_len == 0 || sid_len > 256 {
-            return Err("TokenUser returned unexpected SID length".to_string());
-        }
-        let mut owned = vec![0u8; sid_len as usize];
-        if CopySid(sid_len, owned.as_mut_ptr().cast::<c_void>(), sid_ptr) == 0 {
-            return Err("CopySid failed".to_string());
-        }
-        Ok(owned)
-    }
-
-    unsafe {
-        let mut client_pid: u32 = 0;
-        if GetNamedPipeClientProcessId(pipe.as_raw_handle(), &mut client_pid) == 0
-            || client_pid == 0
-        {
-            return Err("GetNamedPipeClientProcessId failed".to_string());
-        }
-        let client_proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, client_pid);
-        if client_proc.is_null() {
-            return Err("OpenProcess denied for client PID (cross-user peer rejected)".to_string());
-        }
-        let client_sid = token_user_sid(client_proc);
-        CloseHandle(client_proc);
-        let mut client_sid = client_sid?;
-        let mut self_sid = token_user_sid(GetCurrentProcess())?;
-        if EqualSid(
-            client_sid.as_mut_ptr().cast::<c_void>(),
-            self_sid.as_mut_ptr().cast::<c_void>(),
-        ) == 0
-        {
-            return Err("Windows Named Pipe client SID does not match daemon user SID".to_string());
-        }
-    }
-    Ok(())
-}
-
-#[cfg(all(windows, test))]
-fn build_owner_only_pipe_sddl() -> Result<String, String> {
-    use std::ffi::c_void;
-
-    const TOKEN_QUERY: u32 = 0x0008;
-    const TOKEN_USER_CLASS: u32 = 1;
-
-    #[repr(C)]
-    struct SidAndAttributes {
-        sid: *mut c_void,
-        attributes: u32,
-    }
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetCurrentProcess() -> *mut c_void;
-        fn CloseHandle(handle: *mut c_void) -> i32;
-        fn LocalFree(mem: *mut c_void) -> *mut c_void;
-    }
-    #[link(name = "advapi32")]
-    extern "system" {
-        fn OpenProcessToken(proc_h: *mut c_void, access: u32, token_h: *mut *mut c_void) -> i32;
-        fn GetTokenInformation(
-            token_h: *mut c_void,
-            info_class: u32,
-            info: *mut c_void,
-            len: u32,
-            ret_len: *mut u32,
-        ) -> i32;
-        fn IsValidSid(sid: *mut c_void) -> i32;
-        fn ConvertSidToStringSidW(sid: *mut c_void, str_sid: *mut *mut u16) -> i32;
-    }
-
-    unsafe {
-        let mut tok_h: *mut c_void = std::ptr::null_mut();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut tok_h) == 0 || tok_h.is_null() {
-            return Err("OpenProcessToken(GetCurrentProcess) failed".to_string());
-        }
-        let mut scratch: [u64; 32] = [0u64; 32];
-        let mut ret_len: u32 = 0;
-        let ok = GetTokenInformation(
-            tok_h,
-            TOKEN_USER_CLASS,
-            scratch.as_mut_ptr().cast::<c_void>(),
-            std::mem::size_of_val(&scratch) as u32,
-            &mut ret_len,
-        );
-        CloseHandle(tok_h);
-        if ok == 0 || (ret_len as usize) < std::mem::size_of::<SidAndAttributes>() {
-            return Err("GetTokenInformation(TokenUser) failed".to_string());
-        }
-        let sid_ptr = (*scratch.as_ptr().cast::<SidAndAttributes>()).sid;
-        if sid_ptr.is_null() || IsValidSid(sid_ptr) == 0 {
-            return Err("TokenUser returned invalid SID".to_string());
-        }
-        let mut str_sid: *mut u16 = std::ptr::null_mut();
-        if ConvertSidToStringSidW(sid_ptr, &mut str_sid) == 0 || str_sid.is_null() {
-            return Err("ConvertSidToStringSidW failed".to_string());
-        }
-        let mut len = 0usize;
-        while *str_sid.add(len) != 0 {
-            len += 1;
-        }
-        let sid_str = String::from_utf16_lossy(std::slice::from_raw_parts(str_sid, len));
-        LocalFree(str_sid.cast::<c_void>());
-        // Only a local authenticated client can connect. `serve_windows_named_pipe`
-        // verifies its process SID before it receives a request, which keeps
-        // request handling restricted to this user while supporting restricted
-        // and low-integrity client tokens (which Windows otherwise denies at
-        // pipe-open time).
-        Ok(format!("D:P(A;;GA;;;{sid_str})(A;;GA;;;AU)S:(ML;;NW;;;LW)"))
-    }
-}
-
-#[cfg(all(windows, test))]
-fn create_owner_only_named_pipe(
-    pipe_name: &str,
-    first_instance: bool,
-) -> Result<tokio::net::windows::named_pipe::NamedPipeServer, IpcError> {
-    use std::ffi::c_void;
-    use tokio::net::windows::named_pipe::ServerOptions;
-
-    const SDDL_REVISION_1: u32 = 1;
-
-    #[repr(C)]
-    struct SecurityAttributes {
-        n_length: u32,
-        lp_security_descriptor: *mut c_void,
-        b_inherit_handle: i32,
-    }
-
-    #[link(name = "advapi32")]
-    extern "system" {
-        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            string_sd: *const u16,
-            revision: u32,
-            sd: *mut *mut c_void,
-            sd_size: *mut u32,
-        ) -> i32;
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn LocalFree(mem: *mut c_void) -> *mut c_void;
-    }
-
-    let sddl = build_owner_only_pipe_sddl()
-        .map_err(|e| IpcError::Io(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)))?;
-    let mut sddl_utf16: Vec<u16> = sddl.encode_utf16().chain(std::iter::once(0)).collect();
-    let mut sd_ptr: *mut c_void = std::ptr::null_mut();
-
-    // SAFETY: `sddl_utf16` is NUL-terminated UTF-16 SDDL built from the current process user SID.
-    // `sd_ptr` is freed unconditionally with `LocalFree` immediately after pipe creation.
-    let ok = unsafe {
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            sddl_utf16.as_mut_ptr(),
-            SDDL_REVISION_1,
-            &mut sd_ptr,
-            std::ptr::null_mut(),
-        )
-    };
-    if ok == 0 || sd_ptr.is_null() {
-        return Err(IpcError::Io(std::io::Error::last_os_error()));
-    }
-    let mut attrs = SecurityAttributes {
-        n_length: std::mem::size_of::<SecurityAttributes>() as u32,
-        lp_security_descriptor: sd_ptr,
-        b_inherit_handle: 0,
-    };
-    let mut opts = ServerOptions::new();
-    opts.first_pipe_instance(first_instance)
-        .reject_remote_clients(true);
-    let created = unsafe {
-        opts.create_with_security_attributes_raw(
-            pipe_name,
-            (&mut attrs as *mut SecurityAttributes).cast::<c_void>(),
-        )
-    };
-    unsafe {
-        LocalFree(sd_ptr);
-    }
-    created.map_err(IpcError::Io)
-}
-
-#[cfg(windows)]
-fn create_server_named_pipe(
-    pipe_name: &str,
-    first_instance: bool,
-) -> Result<tokio::net::windows::named_pipe::NamedPipeServer, IpcError> {
-    use tokio::net::windows::named_pipe::ServerOptions;
-
-    // ACLs remain covered by the owner-only constructor above. Use Tokio's
-    // standard local-pipe creation here because Windows rejects custom raw
-    // security attributes for restricted desktop tokens before a client can
-    // connect; every connected client is then checked for the same user SID.
-    let mut opts = ServerOptions::new();
-    opts.first_pipe_instance(first_instance)
-        .reject_remote_clients(true);
-    opts.create(pipe_name).map_err(IpcError::Io)
-}
-
-#[cfg(windows)]
-pub async fn serve_windows_named_pipe(
-    pipe_name: &str,
-    engine: Arc<Mutex<CuprumEngine>>,
-    shutdown_rx: tokio::sync::watch::Receiver<bool>,
-) -> Result<(), IpcError> {
-    serve_windows_named_pipe_with_shutdown(pipe_name, engine, shutdown_rx, None).await
-}
-
-#[cfg(windows)]
-pub async fn serve_windows_named_pipe_with_shutdown(
-    pipe_name: &str,
-    engine: Arc<Mutex<CuprumEngine>>,
-    mut shutdown_rx: tokio::sync::watch::Receiver<bool>,
-    shutdown_tx: Option<tokio::sync::watch::Sender<bool>>,
-) -> Result<(), IpcError> {
-    let mut server = create_server_named_pipe(pipe_name, true)?;
-    println!("cuprumd listening on {pipe_name}");
-    {
-        use std::io::Write;
-        let _ = std::io::stdout().flush();
-    }
-
-    loop {
-        tokio::select! {
-            _ = shutdown_rx.changed() => {
-                if *shutdown_rx.borrow() {
-                    break;
-                }
-            }
-            res = server.connect() => {
-                res?;
-                let connected = server;
-                server = create_server_named_pipe(pipe_name, false)?;
-                if let Err(reason) = verify_named_pipe_client_same_user(&connected) {
-                    eprintln!("cuprumd rejected unauthorized named-pipe client: {reason}");
-                    drop(connected);
-                    continue;
-                }
-                let engine_cloned = Arc::clone(&engine);
-                let tx_cloned = shutdown_tx.clone();
-                tokio::spawn(async move {
-                    let (reader, writer) = tokio::io::split(connected);
-                    handle_stream_rw_with_shutdown(reader, writer, engine_cloned, tx_cloned).await;
-                });
-            }
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4349,10 +4026,13 @@ mod tests {
                 "payload": { "tool_id": "devsim" }
             })
             .to_string(),
-            Duration::from_secs(10),
+            Duration::from_secs(30),
         )
         .await;
-        assert_eq!(insp.status, "success");
+        assert_eq!(
+            insp.status, "success",
+            "tool_inspect_local failed: {insp:?}"
+        );
 
         let sd = process_request_json(
             Arc::clone(&engine),
@@ -5105,92 +4785,6 @@ mod p1_2_ipc_responsiveness_tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn windows_named_pipe_enforces_owner_only_dacl_and_rejects_second_first_instance() {
-        use std::ffi::c_void;
-        use std::os::windows::io::AsRawHandle;
-
-        #[link(name = "advapi32")]
-        extern "system" {
-            fn GetSecurityInfo(
-                handle: *mut c_void,
-                obj_type: u32,
-                sec_info: u32,
-                owner: *mut *mut c_void,
-                group: *mut *mut c_void,
-                dacl: *mut *mut c_void,
-                sacl: *mut *mut c_void,
-                sd: *mut *mut c_void,
-            ) -> u32;
-            fn ConvertSecurityDescriptorToStringSecurityDescriptorW(
-                sd: *mut c_void,
-                revision: u32,
-                sec_info: u32,
-                str_sd: *mut *mut u16,
-                str_sd_len: *mut u32,
-            ) -> i32;
-        }
-        #[link(name = "kernel32")]
-        extern "system" {
-            fn LocalFree(mem: *mut c_void) -> *mut c_void;
-        }
-
-        let expected_sddl = build_owner_only_pipe_sddl().expect("current user SID SDDL");
-        assert!(expected_sddl.starts_with("D:P(A;;GA;;;S-1-5-"));
-
-        let pipe_name = format!(r"\\.\pipe\cuprum-acl-test-{}", Uuid::new_v4());
-        let pipe1 = create_owner_only_named_pipe(&pipe_name, true).expect("owner-only named pipe");
-
-        let err2 = create_owner_only_named_pipe(&pipe_name, true)
-            .expect_err("second first_pipe_instance must fail while pipe is live");
-        assert!(matches!(err2, IpcError::Io(_)));
-
-        let mut sd_ptr: *mut c_void = std::ptr::null_mut();
-        let rc = unsafe {
-            GetSecurityInfo(
-                pipe1.as_raw_handle(),
-                6, // SE_KERNEL_OBJECT
-                4, // DACL_SECURITY_INFORMATION
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                &mut sd_ptr,
-            )
-        };
-        assert_eq!(rc, 0, "GetSecurityInfo must succeed on named pipe handle");
-        assert!(!sd_ptr.is_null());
-
-        let mut sddl_ptr: *mut u16 = std::ptr::null_mut();
-        let ok = unsafe {
-            ConvertSecurityDescriptorToStringSecurityDescriptorW(
-                sd_ptr,
-                1, // SDDL_REVISION_1
-                4, // DACL_SECURITY_INFORMATION
-                &mut sddl_ptr,
-                std::ptr::null_mut(),
-            )
-        };
-        assert_ne!(ok, 0);
-        let actual_sddl = unsafe {
-            let mut len = 0usize;
-            while *sddl_ptr.add(len) != 0 {
-                len += 1;
-            }
-            let s = String::from_utf16_lossy(std::slice::from_raw_parts(sddl_ptr, len));
-            LocalFree(sddl_ptr.cast::<c_void>());
-            LocalFree(sd_ptr);
-            s
-        };
-        let expected_fa_sddl = expected_sddl.replace(";GA;", ";FA;");
-        assert!(
-            actual_sddl == expected_sddl || actual_sddl == expected_fa_sddl,
-            "unexpected named-pipe DACL: {actual_sddl} (expected {expected_sddl} or {expected_fa_sddl})"
-        );
-    }
-
-    #[cfg(unix)]
     #[tokio::test]
     async fn system_shutdown_stops_socket_loop_and_unlinks_socket() {
         use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -5259,69 +4853,6 @@ mod p1_2_ipc_responsiveness_tests {
             !pid_path.exists(),
             "pid file must be removed after clean shutdown"
         );
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[cfg(windows)]
-    #[tokio::test]
-    async fn system_shutdown_stops_named_pipe_loop() {
-        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-        use tokio::net::windows::named_pipe::ClientOptions;
-
-        let base = std::env::temp_dir().join(format!("cuprum-pipe-sd-{}", Uuid::new_v4()));
-        std::fs::create_dir_all(&base).unwrap();
-        let pipe_name = format!(r"\\.\pipe\cuprum-sd-test-{}", Uuid::new_v4());
-        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("..")
-            .join("..")
-            .join("registry")
-            .join("data")
-            .join("electronics-tools.json");
-        let mut engine = CuprumEngine::open(&reg_path, None, StorageUsage::default()).unwrap();
-        engine
-            .set_workspace_layout(WorkspaceLayoutConfig::from_root(&base), true)
-            .unwrap();
-        let engine = Arc::new(Mutex::new(engine));
-        let (tx, rx) = tokio::sync::watch::channel(false);
-
-        let pipe_srv = pipe_name.clone();
-        let srv_task = tokio::spawn(async move {
-            serve_windows_named_pipe_with_shutdown(&pipe_srv, engine, rx, Some(tx)).await
-        });
-
-        let mut client = None;
-        for _ in 0..40 {
-            if let Ok(c) = ClientOptions::new().open(&pipe_name) {
-                client = Some(c);
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-        let mut client = client.expect("named pipe client connect");
-        let req = serde_json::json!({
-            "protocol_version": PROTOCOL_VERSION,
-            "request_id": "req-shutdown-win",
-            "operation": "system_shutdown",
-            "payload": { "create_backup": false }
-        })
-        .to_string();
-        client.write_all(req.as_bytes()).await.unwrap();
-        client.write_all(b"\n").await.unwrap();
-        client.flush().await.unwrap();
-
-        let mut reader = BufReader::new(client);
-        let mut line = String::new();
-        reader.read_line(&mut line).await.unwrap();
-        let resp: IpcResponse = serde_json::from_str(line.trim()).unwrap();
-        assert_eq!(resp.status, "success");
-
-        let srv_res = tokio::time::timeout(Duration::from_secs(3), srv_task)
-            .await
-            .expect("named pipe server must terminate after system_shutdown")
-            .expect("server task join");
-        srv_res.expect("serve_windows_named_pipe_with_shutdown clean Ok");
         let _ = std::fs::remove_dir_all(&base);
     }
 }

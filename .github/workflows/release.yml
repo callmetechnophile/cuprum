@@ -72,7 +72,7 @@ jobs:
         run: pytest -ra tests interfaces/python/tests
 
   verify-windows-before-build:
-    name: Windows Bootstrapper & Named Pipe Gate
+    name: Windows WSL2 Bootstrapper Gate
     runs-on: windows-latest
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -92,22 +92,14 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core/rust
-      - name: Build & test Rust workspace on Windows
-        run: |
-          cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
-          cargo build --locked --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install Python dependencies & run Windows installer/security suite
+      - name: Install Python dependencies & run Windows WSL2 bootstrapper suite
         run: |
           python -m pip install --upgrade pip pytest jsonschema PyYAML cryptography
           python -m pip install -e interfaces/python
-          python -m pytest -ra tests/integration/test_windows_admin_installer.py tests/security/test_adversarial_readiness.py
+          python -m pytest -ra tests/integration/test_windows_admin_installer.py tests/integration/test_distribution_installer.py
 
   build-linux-amd64:
     name: Build Linux amd64 Release

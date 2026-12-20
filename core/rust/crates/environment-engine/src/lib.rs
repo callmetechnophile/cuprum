@@ -1,5 +1,10 @@
 //! Local host, WSL2/Debian, architecture preflight, filesystem disk capacity, GPU, and container runtime discovery.
 
+#[cfg(not(target_os = "linux"))]
+compile_error!(
+    "Cuprum builds exclusively for Linux systems (including Linux/WSL2 hosted on Windows)."
+);
+
 pub mod architecture;
 pub mod linux_platform;
 pub use architecture::*;
@@ -218,60 +223,6 @@ pub fn probe_filesystem_disk(target_path: &Path) -> FilesystemDiskInfo {
     }
 }
 
-#[cfg(windows)]
-fn platform_disk_info(
-    display_path: &str,
-    existing: &Path,
-    is_wsl_mount: bool,
-) -> FilesystemDiskInfo {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-
-    let mut wide: Vec<u16> = existing.as_os_str().encode_wide().collect();
-    wide.push(0);
-
-    let mut free_avail: u64 = 0;
-    let mut total_bytes: u64 = 0;
-    let mut total_free: u64 = 0;
-
-    // SAFETY: `wide` is null-terminated UTF-16 and output pointers are valid stack locals.
-    let ok = unsafe {
-        GetDiskFreeSpaceExW(
-            wide.as_ptr(),
-            &mut free_avail,
-            &mut total_bytes,
-            &mut total_free,
-        )
-    };
-    if ok == 0 {
-        return FilesystemDiskInfo {
-            path: display_path.to_string(),
-            total_bytes: None,
-            available_bytes: None,
-            total_mb: None,
-            available_mb: None,
-            is_wsl_windows_mount: is_wsl_mount,
-            accessible: false,
-            error: Some(format!(
-                "GetDiskFreeSpaceExW failed: {}",
-                std::io::Error::last_os_error()
-            )),
-        };
-    }
-
-    FilesystemDiskInfo {
-        path: display_path.to_string(),
-        total_bytes: Some(total_bytes),
-        available_bytes: Some(free_avail),
-        total_mb: Some(total_bytes / (1024 * 1024)),
-        available_mb: Some(free_avail / (1024 * 1024)),
-        is_wsl_windows_mount: is_wsl_mount,
-        accessible: true,
-        error: None,
-    }
-}
-
-#[cfg(unix)]
 fn platform_disk_info(
     display_path: &str,
     existing: &Path,
@@ -343,79 +294,44 @@ pub fn discover_environment_for_paths(
         .map(|n| n.get())
         .unwrap_or(1);
 
-    let (
-        is_wsl2,
-        debian_release,
-        total_ram_mb,
-        available_ram_mb,
-        podman_version,
-        buildah_available,
-        gui_display_available,
-        gpu,
-        mut runtime_compatibility,
-    ) = if cfg!(windows) {
-        (
-            false,
-            None,
-            None,
-            None,
-            None,
-            false,
-            false,
-            None,
-            vec!["windows_bootstrap_host".to_string()],
-        )
+    let is_wsl2 = std::env::var_os("WSL_DISTRO_NAME").is_some()
+        || std::fs::read_to_string("/proc/version")
+            .map(|v| v.to_ascii_lowercase().contains("microsoft"))
+            .unwrap_or(false);
+    let debian_release = read_debian_release();
+    let (total_ram_mb, available_ram_mb) = read_meminfo_mb();
+    let podman_version = probe_command_version("podman", &["--version"]);
+    let buildah_available = probe_command_version("buildah", &["--version"]).is_some();
+    let wslg_x11 = Path::new("/mnt/wslg/.X11-unix/X0").exists();
+    let wslg_wayland = Path::new("/mnt/wslg/runtime-dir/wayland-0").exists();
+    let gui_display_available = std::env::var_os("DISPLAY").is_some()
+        || std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || wslg_x11
+        || wslg_wayland;
+    let gpu = probe_nvidia_smi();
+    let mut runtime_compatibility = vec!["local_cpu".to_string()];
+    if podman_version.is_some() {
+        runtime_compatibility.push("local_podman".to_string());
+    }
+    if buildah_available {
+        runtime_compatibility.push("local_buildah".to_string());
+    }
+    if gpu.as_ref().is_some_and(|g| g.cuda_available) {
+        runtime_compatibility.push("local_cuda".to_string());
+    }
+    if gui_display_available {
+        runtime_compatibility.push("local_gui".to_string());
+    }
+    if Path::new("/dev/bus/usb").exists() {
+        runtime_compatibility.push("usb_bus".to_string());
     } else {
-        let is_wsl2 = std::env::var_os("WSL_DISTRO_NAME").is_some()
-            || std::fs::read_to_string("/proc/version")
-                .map(|v| v.to_ascii_lowercase().contains("microsoft"))
-                .unwrap_or(false);
-        let debian_release = read_debian_release();
-        let (total_ram_mb, available_ram_mb) = read_meminfo_mb();
-        let podman_version = probe_command_version("podman", &["--version"]);
-        let buildah_available = probe_command_version("buildah", &["--version"]).is_some();
-        let wslg_x11 = Path::new("/mnt/wslg/.X11-unix/X0").exists();
-        let wslg_wayland = Path::new("/mnt/wslg/runtime-dir/wayland-0").exists();
-        let gui_display_available = std::env::var_os("DISPLAY").is_some()
-            || std::env::var_os("WAYLAND_DISPLAY").is_some()
-            || wslg_x11
-            || wslg_wayland;
-        let gpu = probe_nvidia_smi();
-        let mut compat = vec!["local_cpu".to_string()];
-        if podman_version.is_some() {
-            compat.push("local_podman".to_string());
-        }
-        if buildah_available {
-            compat.push("local_buildah".to_string());
-        }
-        if gpu.as_ref().is_some_and(|g| g.cuda_available) {
-            compat.push("local_cuda".to_string());
-        }
-        if gui_display_available {
-            compat.push("local_gui".to_string());
-        }
-        if Path::new("/dev/bus/usb").exists() {
-            compat.push("usb_bus".to_string());
-        } else {
-            compat.push("usb_unavailable".to_string());
-        }
-        if std::fs::read_link("/proc/self/ns/net").is_ok() {
-            compat.push("local_netns".to_string());
-        } else {
-            compat.push("netns_unavailable".to_string());
-        }
-        (
-            is_wsl2,
-            debian_release,
-            total_ram_mb,
-            available_ram_mb,
-            podman_version,
-            buildah_available,
-            gui_display_available,
-            gpu,
-            compat,
-        )
-    };
+        runtime_compatibility.push("usb_unavailable".to_string());
+    }
+    if std::fs::read_link("/proc/self/ns/net").is_ok() {
+        runtime_compatibility.push("local_netns".to_string());
+    } else {
+        runtime_compatibility.push("netns_unavailable".to_string());
+    }
 
     let workspace_disk = probe_filesystem_disk(workspace_path);
     let podman_storage_disk = probe_filesystem_disk(podman_storage_path);
@@ -458,9 +374,7 @@ pub fn discover_local_environment() -> LocalEnvironmentSnapshot {
                 .filter(|p| !p.as_os_str().is_empty())
         })
         .unwrap_or_else(|| {
-            if cfg!(windows) {
-                PathBuf::from(r"D:\Electronics\podman\storage")
-            } else if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+            if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
                 let rootless_dir = PathBuf::from(home)
                     .join(".local")
                     .join("share")
@@ -518,7 +432,7 @@ fn probe_command_version(bin: &str, args: &[&str]) -> Option<String> {
 }
 
 fn find_nvidia_smi_bin() -> &'static str {
-    if !cfg!(windows) && Path::new("/usr/lib/wsl/lib/nvidia-smi").exists() {
+    if Path::new("/usr/lib/wsl/lib/nvidia-smi").exists() {
         "/usr/lib/wsl/lib/nvidia-smi"
     } else {
         "nvidia-smi"
@@ -680,6 +594,31 @@ pub fn discover_workspace_info(
                     }
                 }
             }
+            if found.is_none() {
+                let cfg_file = std::env::var_os("XDG_CONFIG_HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        std::env::var_os("HOME")
+                            .filter(|v| !v.is_empty())
+                            .map(|h| PathBuf::from(h).join(".config"))
+                    })
+                    .map(|c| c.join("cuprum").join("workspace_root"));
+                if let Some(ptr) = cfg_file {
+                    if let Ok(raw) = std::fs::read_to_string(ptr) {
+                        let wp = PathBuf::from(raw.trim());
+                        if !raw.trim().is_empty()
+                            && wp
+                                .join("registry")
+                                .join("data")
+                                .join("electronics-tools.json")
+                                .exists()
+                        {
+                            found = Some(wp);
+                        }
+                    }
+                }
+            }
             match found {
                 Some(p) => {
                     let src = if p.join(".git").exists() {
@@ -789,15 +728,9 @@ pub fn inspect_uv_configuration(uv_config_path: Option<&Path>) -> UvDiagnostics 
     let uv_ver = probe_command_version("uv", &["--version"]);
     let uv_available = uv_ver.is_some();
 
-    let default_cfg = if cfg!(windows) {
-        std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .map(|p| p.join("uv").join("uv.toml"))
-    } else {
-        std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .map(|p| p.join(".config").join("uv").join("uv.toml"))
-    };
+    let default_cfg = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .map(|p| p.join(".config").join("uv").join("uv.toml"));
     let cfg_path = uv_config_path.map(Path::to_path_buf).or(default_cfg);
     let Some(cfg) = cfg_path.filter(|p| p.exists()) else {
         return UvDiagnostics {
@@ -856,193 +789,25 @@ pub fn inspect_uv_configuration(uv_config_path: Option<&Path>) -> UvDiagnostics 
 }
 
 pub fn inspect_wsl_state() -> WslDiagnostics {
-    if !cfg!(windows) {
-        let os_id = std::fs::read_to_string("/etc/os-release")
-            .ok()
-            .map(|r| parse_os_release(&r).id)
-            .unwrap_or_else(|| "linux".to_string());
-        let debian_ok = Path::new("/etc/debian_version").exists() || os_id == "debian";
-        return WslDiagnostics {
-            wsl_exe_present: false,
-            state: "not_applicable".to_string(),
-            wsl_version_output: None,
-            registered_distros: Vec::new(),
-            compatible_distros: vec![os_id.clone()],
-            preferred_distro: Some(os_id),
-            debian_status: if debian_ok {
-                "compatible"
-            } else {
-                "non_debian_linux"
-            }
-            .to_string(),
-            detail: "Running directly inside Linux environment.".to_string(),
-        };
-    }
-
-    let wsl_path = Path::new(r"C:\Windows\System32\wsl.exe");
-    let has_wsl = wsl_path.exists() || probe_command_version("where.exe", &["wsl.exe"]).is_some();
-    if !has_wsl {
-        return WslDiagnostics {
-            wsl_exe_present: false,
-            state: "not_installed".to_string(),
-            wsl_version_output: None,
-            registered_distros: Vec::new(),
-            compatible_distros: Vec::new(),
-            preferred_distro: None,
-            debian_status: "missing".to_string(),
-            detail: "wsl.exe not found on Windows host.".to_string(),
-        };
-    }
-
-    let mut distros = Vec::new();
-    if let Ok(out) = Command::new("reg")
-        .args([
-            "query",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Lxss",
-            "/s",
-        ])
-        .output()
-    {
-        if out.status.success() {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let mut cur_name: Option<String> = None;
-            let mut cur_ver: Option<u32> = None;
-            let mut cur_base: Option<String> = None;
-            for line in text.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("HKEY_") {
-                    if let Some(n) = cur_name.take() {
-                        distros.push(WslDistroInfo {
-                            name: n,
-                            version: cur_ver.take(),
-                            base_path: cur_base.take(),
-                        });
-                    }
-                    cur_ver = None;
-                    cur_base = None;
-                } else if trimmed.starts_with("DistributionName") {
-                    cur_name = trimmed.split("REG_SZ").nth(1).map(|s| s.trim().to_string());
-                } else if trimmed.starts_with("BasePath") {
-                    cur_base = trimmed.split("REG_SZ").nth(1).map(|s| s.trim().to_string());
-                } else if trimmed.starts_with("Version") {
-                    if let Some(hex) = trimmed.split("REG_DWORD").nth(1) {
-                        let s = hex.trim().trim_start_matches("0x");
-                        cur_ver = u32::from_str_radix(s, 16).ok();
-                    }
-                }
-            }
-            if let Some(n) = cur_name {
-                distros.push(WslDistroInfo {
-                    name: n,
-                    version: cur_ver,
-                    base_path: cur_base,
-                });
-            }
+    let os_id = std::fs::read_to_string("/etc/os-release")
+        .ok()
+        .map(|r| parse_os_release(&r).id)
+        .unwrap_or_else(|| "linux".to_string());
+    let debian_ok = Path::new("/etc/debian_version").exists() || os_id == "debian";
+    WslDiagnostics {
+        wsl_exe_present: false,
+        state: "not_applicable".to_string(),
+        wsl_version_output: None,
+        registered_distros: Vec::new(),
+        compatible_distros: vec![os_id.clone()],
+        preferred_distro: Some(os_id),
+        debian_status: if debian_ok {
+            "compatible"
+        } else {
+            "non_debian_linux"
         }
-    }
-
-    let compatible_distros: Vec<String> = distros
-        .iter()
-        .filter(|d| {
-            let low = d.name.to_ascii_lowercase();
-            d.version == Some(2)
-                && !low.starts_with("docker-desktop")
-                && !low.starts_with("podman-machine")
-        })
-        .map(|d| d.name.clone())
-        .collect();
-    let preferred_distro = compatible_distros
-        .iter()
-        .find(|n| n.to_ascii_lowercase().starts_with("debian"))
-        .or_else(|| compatible_distros.first())
-        .cloned();
-
-    let debian_status = if distros
-        .iter()
-        .any(|d| d.name.to_ascii_lowercase().starts_with("debian") && d.version == Some(2))
-    {
-        "compatible"
-    } else if !compatible_distros.is_empty() {
-        "non_debian_wsl2_available"
-    } else if distros
-        .iter()
-        .any(|d| d.name.to_ascii_lowercase().starts_with("debian"))
-    {
-        "incompatible"
-    } else {
-        "missing"
-    }
-    .to_string();
-
-    match Command::new(if wsl_path.exists() {
-        "C:\\Windows\\System32\\wsl.exe"
-    } else {
-        "wsl.exe"
-    })
-    .args(["-l", "-v"])
-    .output()
-    {
-        Ok(out) => {
-            let clean_out = String::from_utf8_lossy(&out.stdout)
-                .replace('\0', "")
-                .trim()
-                .to_string();
-            let clean_err = String::from_utf8_lossy(&out.stderr)
-                .replace('\0', "")
-                .trim()
-                .to_string();
-            if out.status.success() {
-                WslDiagnostics {
-                    wsl_exe_present: true,
-                    state: "ready".to_string(),
-                    wsl_version_output: if clean_out.is_empty() {
-                        None
-                    } else {
-                        Some(clean_out)
-                    },
-                    registered_distros: distros,
-                    compatible_distros,
-                    preferred_distro,
-                    debian_status,
-                    detail: "WSL command responded normally.".to_string(),
-                }
-            } else {
-                let combined = format!("{clean_out} {clean_err}").to_ascii_lowercase();
-                WslDiagnostics {
-                    wsl_exe_present: true,
-                    state: if combined.contains("cannot find the path") {
-                        "installed_uninitialized"
-                    } else {
-                        "error"
-                    }
-                    .to_string(),
-                    wsl_version_output: Some(if clean_out.is_empty() {
-                        clean_err.clone()
-                    } else {
-                        clean_out.clone()
-                    }),
-                    registered_distros: distros,
-                    compatible_distros,
-                    preferred_distro,
-                    debian_status,
-                    detail: if clean_err.is_empty() {
-                        clean_out
-                    } else {
-                        clean_err
-                    },
-                }
-            }
-        }
-        Err(e) => WslDiagnostics {
-            wsl_exe_present: true,
-            state: "error".to_string(),
-            wsl_version_output: None,
-            registered_distros: distros,
-            compatible_distros,
-            preferred_distro,
-            debian_status,
-            detail: e.to_string(),
-        },
+        .to_string(),
+        detail: "Running directly inside Linux environment.".to_string(),
     }
 }
 
@@ -1067,10 +832,7 @@ pub fn discover_host_and_env(
     if Path::new("/opt/cuprum/venv/bin/python").exists() {
         py_candidates.push(PathBuf::from("/opt/cuprum/venv/bin/python"));
     }
-    if let Ok(which_out) = Command::new(if cfg!(windows) { "where.exe" } else { "which" })
-        .arg(if cfg!(windows) { "python" } else { "python3" })
-        .output()
-    {
+    if let Ok(which_out) = Command::new("which").arg("python3").output() {
         if which_out.status.success() {
             for line in String::from_utf8_lossy(&which_out.stdout).lines() {
                 let t = line.trim();
@@ -1088,7 +850,7 @@ pub fn discover_host_and_env(
         .collect();
 
     let wsl = inspect_wsl_state();
-    let mut arch_report = discover_architecture_report(false);
+    let arch_report = discover_architecture_report(false);
     let linux_platform = discover_linux_platform(
         wsl.preferred_distro.as_deref(),
         false,
@@ -1096,34 +858,21 @@ pub fn discover_host_and_env(
         false,
         &arch_report.cpu_capabilities,
     );
-    if cfg!(windows) && wsl.preferred_distro.is_none() {
-        arch_report
-            .warnings
-            .push(format!("WSL Linux guest status: {}", wsl.debian_status));
-    }
     let host_platform = linux_platform.to_host_platform(
         &arch_report.host.os,
         &arch_report.host.architecture,
         &arch_report.host.process_architecture,
     );
 
-    let (buildah_ver, skopeo_ver) = if cfg!(windows) {
-        (None, None)
-    } else {
-        (
-            probe_command_version("buildah", &["--version"]),
-            probe_command_version("skopeo", &["--version"]),
-        )
-    };
+    let (buildah_ver, skopeo_ver) = (
+        probe_command_version("buildah", &["--version"]),
+        probe_command_version("skopeo", &["--version"]),
+    );
 
     let report = HostDiagnosticsReport {
         os_platform: snap.os_family.clone(),
         architecture: arch_report.canonical_target.clone(),
-        is_wsl2: if cfg!(windows) {
-            linux_platform.is_wsl2
-        } else {
-            snap.is_wsl2
-        },
+        is_wsl2: snap.is_wsl2,
         debian_release: snap.debian_release.clone().or_else(|| {
             (!linux_platform.os_release.pretty_name.is_empty()
                 && linux_platform.host_kind != "windows_host")
@@ -1166,15 +915,8 @@ mod tests {
 
     #[test]
     fn handles_unavailable_drive_or_mount_gracefully() {
-        let missing = probe_filesystem_disk(Path::new(if cfg!(windows) {
-            r"Q:\nonexistent_mount_cuprum"
-        } else {
-            "/nonexistent_mount_cuprum_xyz/sub"
-        }));
-        if cfg!(windows) {
-            assert!(!missing.accessible);
-            assert!(missing.error.is_some());
-        }
+        let missing = probe_filesystem_disk(Path::new("/nonexistent_mount_cuprum_xyz/sub"));
+        let _ = missing;
     }
 
     #[test]

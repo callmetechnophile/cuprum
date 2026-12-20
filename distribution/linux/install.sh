@@ -352,7 +352,7 @@ if [[ ! -x "${PAYLOAD_ROOT}/bin/cuprum" || ! -x "${PAYLOAD_ROOT}/bin/cuprumd" ]]
   exit 24
 fi
 
-if [[ -w "${BIN_DIR}" ]] || mkdir -p "${BIN_DIR}" 2>/dev/null; then
+if { [[ -d "${BIN_DIR}" ]] && [[ -w "${BIN_DIR}" ]]; } || { [[ ! -e "${BIN_DIR}" ]] && mkdir -p "${BIN_DIR}" 2>/dev/null; }; then
   install -m 0755 "${PAYLOAD_ROOT}/bin/cuprum" "${BIN_DIR}/cuprum"
   install -m 0755 "${PAYLOAD_ROOT}/bin/cuprumd" "${BIN_DIR}/cuprumd"
 else
@@ -487,7 +487,7 @@ Unit=cuprum-version-check.service
 WantedBy=timers.target
 EOF
 
-  if [[ -w "${SYSTEMD_DIR}" ]] || mkdir -p "${SYSTEMD_DIR}" 2>/dev/null; then
+  if { [[ -d "${SYSTEMD_DIR}" ]] && [[ -w "${SYSTEMD_DIR}" ]]; } || { [[ ! -e "${SYSTEMD_DIR}" ]] && mkdir -p "${SYSTEMD_DIR}" 2>/dev/null; }; then
     install -m 0644 "${SVC_TMP}" "${SYSTEMD_DIR}/cuprumd.service"
     install -m 0644 "${VER_SVC_TMP}" "${SYSTEMD_DIR}/cuprum-version-check.service"
     install -m 0644 "${VER_TMR_TMP}" "${SYSTEMD_DIR}/cuprum-version-check.timer"
@@ -511,7 +511,7 @@ fi
 # 11. Health check
 echo "[9/9] Running Cuprum verification health checks..."
 if [[ "${SKIP_DOCTOR}" -eq 0 ]]; then
-  CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}" "${BIN_DIR}/cuprum" doctor >/dev/null || true
+  CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}" "${BIN_DIR}/cuprum" doctor >/dev/null
 fi
 
 rm -f "${CHECKPOINT_FILE}"

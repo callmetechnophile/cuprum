@@ -20,7 +20,7 @@ from colab_cli_adapter import (  # noqa: E402
     CliResult,
     GoogleColabCliAdapter,
 )
-from cuprum_api.ipc import IpcTransportError, UnixSocketTransport, WindowsNamedPipeTransport  # noqa: E402
+from cuprum_api.ipc import IpcTransportError, UnixSocketTransport  # noqa: E402
 
 
 class MockColabCliRunner:
@@ -59,32 +59,30 @@ class MockColabCliRunner:
 
 def test_router_rejects_incompatible_choice_and_never_falls_back_silently(tmp_path: Path) -> None:
     if os.name == "nt":
-        cuprumd = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd.exe"
-        endpoint = rf"\\.\pipe\cuprum-colab-route-{uuid.uuid4().hex}"
-    else:
-        cuprumd = next(
-            p
-            for p in (
-                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
-                ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
-                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
-                Path("/usr/local/bin/cuprumd"),
-            )
-            if p.exists()
+        pytest.skip("Cuprum Rust daemon runs exclusively on Linux (including WSL2)")
+    cuprumd = next(
+        p
+        for p in (
+            ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
+            ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
+            Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
+            Path("/usr/local/bin/cuprumd"),
         )
-        endpoint = str(tmp_path / "cuprum_route.sock")
+        if p.exists()
+    )
+    endpoint = str(tmp_path / "cuprum_route.sock")
 
     env = os.environ.copy()
     env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
     env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
     env["CUPRUM_ALLOW_TEST_COLAB_OVERRIDE"] = "1"
-    env["CUPRUM_WINDOWS_PIPE" if os.name == "nt" else "CUPRUM_SOCKET_PATH"] = endpoint
+    env["CUPRUM_SOCKET_PATH"] = endpoint
 
     proc = subprocess.Popen(
         [str(cuprumd)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     assert proc.stdout is not None and "listening on" in proc.stdout.readline()
-    transport = WindowsNamedPipeTransport(endpoint) if os.name == "nt" else UnixSocketTransport(endpoint)
+    transport = UnixSocketTransport(endpoint)
 
     try:
         transport.call(
@@ -142,32 +140,30 @@ def test_mocked_colab_cli_lifecycle_and_bootstrap_rules(tmp_path: Path) -> None:
 
 def test_hybrid_workflow_validation_via_rust_ipc(tmp_path: Path) -> None:
     if os.name == "nt":
-        cuprumd = ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd.exe"
-        endpoint = rf"\\.\pipe\cuprum-hybrid-{uuid.uuid4().hex}"
-    else:
-        cuprumd = next(
-            p
-            for p in (
-                ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
-                ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
-                Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
-                Path("/usr/local/bin/cuprumd"),
-            )
-            if p.exists()
+        pytest.skip("Cuprum Rust daemon runs exclusively on Linux (including WSL2)")
+    cuprumd = next(
+        p
+        for p in (
+            ROOT_DIR / "core" / "rust" / "target" / "debug" / "cuprumd",
+            ROOT_DIR / "core" / "rust" / "target" / "release" / "cuprumd",
+            Path("/mnt/d/Electronics/cache/rust-target-linux/release/cuprumd"),
+            Path("/usr/local/bin/cuprumd"),
         )
-        endpoint = str(tmp_path / "cuprum_hyb.sock")
+        if p.exists()
+    )
+    endpoint = str(tmp_path / "cuprum_hyb.sock")
 
     env = os.environ.copy()
     env["CUPRUM_REGISTRY_PATH"] = str(ROOT_DIR / "registry" / "data" / "electronics-tools.json")
     env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
     env["CUPRUM_ALLOW_TEST_COLAB_OVERRIDE"] = "1"
-    env["CUPRUM_WINDOWS_PIPE" if os.name == "nt" else "CUPRUM_SOCKET_PATH"] = endpoint
+    env["CUPRUM_SOCKET_PATH"] = endpoint
 
     proc = subprocess.Popen(
         [str(cuprumd)], cwd=str(ROOT_DIR), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
     assert proc.stdout is not None and "listening on" in proc.stdout.readline()
-    transport = WindowsNamedPipeTransport(endpoint) if os.name == "nt" else UnixSocketTransport(endpoint)
+    transport = UnixSocketTransport(endpoint)
 
     try:
         res = transport.call(

@@ -18,3 +18,5 @@
 | [x] | p0-remediation-architecture-provisioning_20261215 | P0 Architecture and Provisioning Remediation (P0-01 through P0-09) | 2026-12-15 | 2026-12-15 |
 | [x] | p0-ci-and-correctness-remediation_20261215 | P0-A through P0-J Remediation & CI Recovery (Run 49484250401) | 2026-12-15 | 2026-12-15 |
 | [x] | platform-activation_20261215 | Cuprum Platform Activation Lifecycle, Shutdown, and Terminal Identity | 2026-12-15 | 2026-12-16 |
+| [x] | debian-terminal-compatibility_20261219 | Full Debian Terminal Compatibility, Installation, Uninstallation and Clean-Reinstallation Qualification | 2026-12-19 | 2026-12-19 |
+| [x] | linux-only-target_20261220 | Enforce Linux-Only Build & Execution Target (Strip Native Windows Rust/IPC/CI, Retain Host WSL2 Bootstrapper) | 2026-12-20 | 2026-12-20 |

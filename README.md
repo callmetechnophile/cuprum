@@ -68,10 +68,10 @@ flowchart TD
 
 ### Execution model
 
-- Linux is the engineering execution plane.
+- **Cuprum is built and executed exclusively on Linux systems** (`target_os = "linux"`). Native Windows and macOS builds are not supported.
 - Debian 13 on `amd64` is the current Tier 1 reference environment.
 - Other Linux distributions are capability-checked and classified separately; a passing container-userspace test is not proof of native-kernel support.
-- Windows 11 acts as a bootstrap and launcher host through WSL2.
+- Non-Linux machines (such as Windows 11 via WSL2, or macOS via Linux VMs/remote Linux) serve strictly as host devices running Linux. On Windows, the PowerShell scripts act only as a WSL2 bootstrap and launcher host.
 - Engineering tools execute in rootless OCI containers where their runtime and hardware requirements are supported.
 - Workload routing proposes eligible targets; it does not execute until the user confirms.
 
@@ -136,10 +136,10 @@ For installation and platform-specific setup, read [the one-command installer gu
 | Core services | Rust workspace | Projects, provisioning, registry, policy, and state |
 | Container runtime | Rootless Podman / Buildah / Skopeo | Image and container lifecycle |
 | External adapters | Python | Supported Google service integration only |
-| Windows integration | PowerShell + WSL2 | Bootstrap and launch delegation |
+| Windows WSL2 bootstrap | PowerShell + WSL2 | Host-side Linux provisioning and launch delegation only |
 | Persistence | SQLite + versioned JSON | Local authoritative state and manifests |
 
-The IPC contract is versioned NDJSON. The documented Linux socket and Windows development/test pipe are described in [the IPC protocol](docs/architecture/ipc-protocol.md).
+The IPC contract is versioned NDJSON over Linux Unix Domain Sockets (`/run/cuprum/cuprum.sock`), described in [the IPC protocol](docs/architecture/ipc-protocol.md).
 
 ## Platform support
 
@@ -147,7 +147,8 @@ The IPC contract is versioned NDJSON. The documented Linux socket and Windows de
 |---|---|
 | Debian 13 `amd64`, native / WSL2 | Tier 1 reference platform |
 | Ubuntu, Fedora, Rocky/RHEL, Arch, Alpine | Tier 2 capability-checked Linux environments |
-| Windows 11 x64 / ARM64 | Bootstrap host; Linux workloads execute through WSL2 |
+| Windows 11 (host only) | Not a native build target; hosts Linux/Debian via WSL2 (`launcher/cuprum.ps1`) |
+| macOS (host only) | Not a native build target; connect to or host a Linux environment |
 | Android, ChromeOS, restricted/incomplete user namespaces | Unsupported or blocked; fail closed |
 
 Architecture support is evaluated at the host, Linux guest, OCI image, and tool-asset layers. An ARM64 host does not imply that every cataloged tool has an ARM64 build.
