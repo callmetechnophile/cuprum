@@ -1,349 +1,255 @@
 <div align="center">
 
-<img src="icon.png" alt="Cuprum platform icon" width="104">
+<img src="icon.png" alt="Cuprum platform icon" width="112">
 
 # CUPRUM
 
 ### One engineering workstation. A reproducible toolchain.
 
-**A local-first, Linux-native control plane for engineering tools, isolated environments, and compute workflows.**
+**A local-first, Linux-native engineering workstation manager and compute orchestration control plane built in Rust.**
 
-[![CI](https://github.com/callmetechnophile/cuprum/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/callmetechnophile/cuprum/actions/workflows/ci.yml)
+[![Cuprum Production CI](https://github.com/callmetechnophile/cuprum/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/callmetechnophile/cuprum/actions/workflows/ci.yml)
+[![Rust 1.100.1](https://img.shields.io/badge/rust-1.100.1-orange.svg)](core/rust/rust-toolchain.toml)
+[![Target: Linux](https://img.shields.io/badge/target-Linux%20(Native%20%26%20WSL2)-2ea44f.svg)](#platform-support)
+[![Runtime: Rootless OCI](https://img.shields.io/badge/runtime-Rootless%20Podman%20%26%20Buildah-blue.svg)](#system-architecture)
+[![Catalog: 137 Tools](https://img.shields.io/badge/catalog-137%20Tools%20%7C%2011%20Domains-6f42c1.svg)](registry/data/electronics-tools.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Core: Rust](https://img.shields.io/badge/core-Rust-orange.svg)](#architecture)
-[![Runtime: Rootless OCI](https://img.shields.io/badge/runtime-rootless%20OCI-blue.svg)](#execution-model)
 
-[Architecture](docs/architecture/overview.md) · [HPC architecture proposal](docs/architecture/hpc-control-plane.md) · [Verification policy](docs/tool-library/verification-policy.md) · [Contributing](#contributing)
+[Quick Start](#quick-start) · [Architecture](#system-architecture) · [CLI Reference](#cli-command-surface) · [Qualification Evidence](#verification--qualification-evidence) · [AI Agent Guide](#for-ai-agents--contributors) · [HPC Roadmap](#hpc-control-plane--proposed-roadmap)
 
 </div>
 
 ---
 
-## What is Cuprum?
+## Why Cuprum?
 
-Engineering toolchains are difficult to reproduce. EDA, FPGA, embedded, RF, simulation, scientific-computing, and AI workloads depend on incompatible libraries, compilers, operating-system assumptions, hardware capabilities, and vendor tooling. Installing everything globally creates fragile workstations that are difficult to inspect, maintain, and reproduce.
+Modern hardware, embedded, RTL/FPGA, PCB, TCAD, RF/DSP, robotics, and AI/ML toolchains depend on conflicting compilers, C/C++ libraries, Python runtimes, kernel namespaces, and vendor SDKs. Installing everything directly onto a shared workstation produces brittle setups that cannot be reproduced across engineers or machines.
 
-**Cuprum is a Rust-based control plane for managing that complexity on Linux.**
+**Cuprum is an authoritative Rust control plane (`cuprum` CLI + `cuprumd` daemon)** that decouples toolchain resolution, container isolation, hardware passthrough, job scheduling, and local state from individual engineering applications.
 
-It brings together an engineering-tool catalog, environment provisioning, platform and architecture discovery, workload analysis, local execution, project state, and explicit execution policy. The local workstation remains under the user's authority. Optional external integrations are user-authorized.
+### Core Architectural Guarantees
 
-Cuprum is designed to grow from a local engineering workstation platform into an optional HPC-aware workload interface. The proposed HPC control plane is documented separately and is **not represented as implemented functionality**.
+- **Local-First & User-Owned:** Works completely offline for local workflows. No central Cuprum account, SaaS backend, telemetry collector, or shared OAuth app is required.
+- **Rust Owns Control; Python Stays Bounded:** All host diagnostics, architecture detection, SQLite state, dependency resolution, Podman/Buildah execution, scheduling, and policy live in Rust. Python is strictly confined to external Google OAuth, Drive, and Colab API adapters (`adapters/`, `interfaces/python/`).
+- **Linux-Native (`target_os = "linux"`):** Builds and runs on Linux (native distributions and Windows 11 WSL2). PowerShell provides Windows host bootstrap/launching only.
+- **Rootless Containers & Least Privilege:** Workloads execute inside per-tool/category rootless Podman OCI containers (`--cap-drop=ALL`, `--security-opt=no-new-privileges`, explicit device/network/GUI grants) rather than privileged Docker or blanket `/dev` mounts.
+- **No Unverified Claims & No Package Hacks:** Verification levels distinguish metadata declarations from real upstream assets, built images, and executed workloads. `pip install` and `npm install` are prohibited for engineering tool provisioning.
 
-## Core capabilities
+---
 
-| Area | Current capability |
-|---|---|
-| Engineering tool catalog | Canonical registry spanning 11 engineering domains and 137 unique tool records. |
-| Environment isolation | Per-tool OCI environments using rootless container workflows where supported. |
-| Linux platform discovery | Detects distribution, package manager, kernel capabilities, and execution architecture. |
-| Architecture-aware compatibility | Separates host architecture, Linux execution architecture, image architecture, and tool-asset compatibility. |
-| Workload analysis | Evaluates CPU, memory, storage, GPU, and runtime requirements from available tool/workload metadata. |
-| Local control plane | Rust CLI and daemon coordinate registry, projects, provisioning, policy, and local execution. |
-| Persistent local state | SQLite-backed state and versioned manifests. |
-| Execution policy | Evaluates eligible execution paths and requires explicit confirmation before workload routing. |
-| Optional integrations | User-authorized Google Drive and Colab adapter foundations. |
-| Verification evidence | Distinguishes metadata declarations, upstream asset checks, image builds, and runtime smoke tests. |
+## Capabilities Overview
 
-Cuprum manages engineering environments and workload execution. It does not replace engineering applications, vendor licensing systems, specialist GUI workflows, or the engineering validation performed by the user.
+| Domain | Implemented Capabilities | Authoritative Reference |
+|---|---|---|
+| **Tool Catalog & Registry** | Canonical JSON registry covering **137 engineering tools** across **11 domains** (EDA/PCB, RTL/FPGA/ASIC, Embedded, TCAD/FEM, RF/DSP, AI/ML, Robotics/CV, Simulation, Utilities, Documentation, Cloud) with topological dependency resolution and upstream version discovery. | [registry-schema.md](docs/tool-library/registry-schema.md) |
+| **Stage 0 Architecture Preflight** | Multi-layer compatibility gate separating physical host arch, process arch, Linux execution arch, package arch, and OCI image platform (`amd64`, `arm64`, `386`, `armhf`, `armel`). Hard-stops on cross-architecture mismatches. | [architecture-detection.md](docs/architecture/architecture-detection.md) |
+| **Distribution-Agnostic Linux** | Host platform + kernel capability inspection across Debian, Ubuntu, Fedora/RHEL/Rocky/Alma, Arch, openSUSE, Alpine, and Gentoo (`apt`, `dnf`, `microdnf`, `pacman`, `zypper`, `apk`, `emerge`, `xbps`, `nix`), plus Tier 1–3 support classification. | [linux-platform-support.md](docs/architecture/linux-platform-support.md) |
+| **OCI Lifecycle & Rollback** | Buildah image builds with digest pinning, lock-ordered SQLite v12 installation tracking, an 11-state tool lifecycle, interactive edition/license gating (e.g., OVITO Basic/Pro), and `:pre-update` digest rollback. | [installation-engine.md](docs/tool-library/installation-engine.md) |
+| **Scoped Hardware Passthrough** | Discovers NVIDIA/AMD/Intel/DRI GPUs, Vulkan/OpenCL, USB, serial, JTAG/FPGA/SDR, and V4L2 cameras; generates explicit scoped `--device`, `--group-add`, and WSL2 `/dev/dxg` passthrough only on explicit user grant. | [hardware-passthrough-qualification.md](reports/p1/hardware-passthrough-qualification.md) |
+| **Persistent Scheduler & Observability** | SQLite-backed priority + FIFO job queue (`cuprum_jobs.sqlite`) with multi-node DAG cycle detection, CPU/RAM/GPU capacity accounting, 9-stage trace recording, secret-redacted logs, and SHA-256 artifact provenance. | [scheduler-qualification.md](reports/p1/scheduler-qualification.md) |
+| **Release & Security Hardening** | Pinned Rust `1.100.1`, Cosign OIDC keyless signing, dual SPDX + CycloneDX SBOMs, SLSA-style provenance verification (`cuprum release verify`), strict host env sanitization, and IPC frame/timeout hardening. | [release-engineering.md](docs/release/release-engineering.md) · [threat-model.md](docs/security/threat-model.md) |
+| **Optional User-Owned Cloud** | Multi-account Google OAuth2 PKCE (DPAPI bridge on WSL2 / Secret Service on Linux) or Google Cloud ADC (`--mode adc`), automatic app-owned `CUPRUM` Drive folder provisioning (`drive.file`), and Google Colab CLI sessions with `/content/CUPRUM`. | [google-drive-integration.md](docs/architecture/google-drive-integration.md) · [google-oauth-setup.md](docs/google-oauth-setup.md) |
 
-## Intended users
+---
 
-- **Electronics and PCB engineers** working with KiCad, ngspice, FreeCAD, and related toolchains.
-- **FPGA and digital-design engineers** using Yosys, Verilator, GHDL, OpenROAD, and verification utilities.
-- **Embedded and firmware engineers** using GCC, LLVM, OpenOCD, ESP-IDF, Zephyr, Renode, and cross-compilers.
-- **Semiconductor and scientific-computing researchers** working with simulation and numerical software.
-- **RF, DSP, and AI/ML practitioners** who need repeatable environments and explicit resource decisions.
-
-## System architecture
-
-### Local workstation control plane
+## System Architecture
 
 ```mermaid
-flowchart TD
-    User[Engineer] --> CLI[Cuprum Rust CLI]
-    CLI --> IPC[Versioned local IPC]
-    IPC --> Daemon[Cuprum Rust daemon]
-    Daemon --> Core[Core services]
-    Core --> Registry[Tool registry and resolver]
-    Core --> Policy[Execution policy]
-    Core --> Analyzer[Workload analyzer]
-    Core --> Projects[Project and state management]
-    Projects --> DB[(Local SQLite)]
-    Policy --> Runtime[Rootless Podman workflow]
-    Runtime --> OCI[Per-tool OCI environments]
-    Core -. optional, user-authorized .-> Adapters[External service adapters]
+flowchart LR
+    User["Engineer / AI Agent"] --> CLI["cuprum CLI (Rust)"]
+    User -. "First-Run Setup (127.0.0.1:5204)" .-> Reg["registration-server"]
+    CLI <--> |"Versioned NDJSON over UDS<br/>/run/cuprum/cuprum.sock"| Daemon["cuprumd Daemon (Rust)"]
+
+    subgraph Core["Rust Control Plane (core/rust)"]
+        Daemon --> Engine["cuprum-core"]
+        Engine --> Discovery["environment-engine &<br/>workload-analyzer"]
+        Engine --> Policy["execution-policy &<br/>security-manager"]
+        Engine --> Library["registry-engine, resolver-engine,<br/>tool-library, version-discovery"]
+        Engine --> Jobs["scheduler-engine,<br/>telemetry-engine, result-manager"]
+        Engine --> Containers["container-manager<br/>(Podman / Buildah)"]
+        Engine --> Storage[("Local SQLite<br/>(cuprum*.sqlite)")]
+    end
+
+    Containers --> OCI["Rootless OCI Workloads<br/>(Per-Tool Userspace + Scoped Hardware)"]
+    Engine -. "Versioned JSON stdio<br/>(User-Authorized Only)" .-> PyBridge["External Adapters (Python)"]
+    PyBridge --> Drive["Google Drive v3 / Picker"]
+    PyBridge --> Colab["Official Google Colab CLI"]
 ```
 
-**Rust owns the local control plane.** The CLI and daemon coordinate registry state, dependency resolution, provisioning, containers, projects, and workload policy. Python is a narrow adapter boundary for supported external services, not a second local state manager.
+### 19-Crate Rust Workspace (`core/rust/`)
 
-### Execution model
-
-- Cuprum is built and executed on Linux (`target_os = "linux"`). Native Windows and macOS builds are not supported.
-- Debian 13 on `amd64` is the current Tier 1 reference environment.
-- Other Linux distributions are capability-checked. Distribution detection alone does not establish compatibility.
-- Windows systems may host Linux through WSL2. PowerShell scripts act as bootstrap/launcher tooling; they do not provide a native Windows execution plane.
-- macOS systems may connect to or host a Linux environment through a VM or remote Linux host.
-- Engineering tools execute in rootless OCI containers where runtime, kernel, architecture, and hardware requirements are supported.
-- Workload routing identifies eligible targets; execution requires the applicable user confirmation and policy checks.
-
-### Local IPC
-
-The CLI-to-daemon contract is versioned NDJSON over Linux Unix Domain Sockets. The current socket path is:
-
-```text
-/run/cuprum/cuprum.sock
-```
-
-See [IPC protocol](docs/architecture/ipc-protocol.md). This local IPC interface is not a remote cluster protocol.
-
-## Verification and compatibility
-
-Cuprum distinguishes registry metadata from executable evidence. A tool appearing in the catalog does not prove that it installs, builds, launches, or works with a particular hardware configuration.
-
-| Evidence level | Meaning |
+| Layer | Crates |
 |---|---|
-| `metadata_declared` | Registry metadata exists. Runtime support is not established. |
-| `upstream_asset_verified` | An upstream package, binary, or image asset was checked. |
-| `container_build_verified` | The relevant container image built successfully. |
-| `runtime_smoke_passed` | A representative command ran successfully inside the built image. |
+| **Control Plane & IPC** | `cuprum-core`, `ipc-server` (`cuprumd`), `cuprum-cli` (`cuprum`), `registration-server` |
+| **Platform & Policy** | `environment-engine`, `execution-policy`, `security-manager`, `storage-manager` |
+| **Tooling & Containers** | `registry-engine`, `resolver-engine`, `tool-library`, `version-discovery-engine`, `container-manager` |
+| **Workloads & Telemetry** | `workload-analyzer`, `scheduler-engine`, `result-manager`, `telemetry-engine` |
+| **External Orchestration Contracts** | `colab-manager`, `transfer-manager` |
 
-The checked-in remediation report records 4 representative runtime smoke passes, 98 upstream-asset verifications, and 35 metadata-only records. These are evidence counts, not a claim that all 137 catalog entries have been built or executed. Heavy source-build tools, proprietary tools, GUI applications, accelerators, and physical hardware workflows need their own qualification.
+---
 
-Relevant evidence:
-- [Verification policy](docs/tool-library/verification-policy.md)
-- [Source verification policy](docs/tool-library/source-verification.md)
-- [Generated compatibility report](registry/reports/compatibility-report.json)
-- [P1 install lifecycle and RTL workload qualification](docs/qualification/p1-install-lifecycle-rtl-workload.md)
-
-### Reference RTL workload
-
-The repository includes a reference RTL workload in [`workloads/examples/rtl_verification/`](workloads/examples/rtl_verification/). The CI qualification path exercises project creation, workload analysis, explicit routing confirmation, scheduled Podman jobs, and execution-provenance APIs. The fixture includes Icarus Verilog simulation and a negative control, Verilator lint, Yosys synthesis elaboration, and a SymbiYosys/Z3 formal proof.
-
-This is a bounded qualification workload. It is not proof of a complete FPGA implementation flow, timing closure, board bring-up, or hardware validation.
-
-## Get started
-
-Cuprum is under active development. Do not treat the repository as a production-certified release or assume that a published installer is available for every platform.
+## Quick Start
 
 ### Prerequisites
 
-- Supported Linux environment with required kernel and user-namespace capabilities.
-- Rust stable toolchain.
-- Git and native build dependencies required by the Rust workspace.
-- Rootless Podman, Buildah, and Skopeo for container workflows.
+- **Linux host or Windows 11 with WSL2** (Debian 13 `trixie` on `amd64` is the Tier 1 reference target)
+- **Rootless container stack:** `podman`, `buildah`, `skopeo`, `fuse-overlayfs`, `uidmap`
+- **Build from source:** Rust toolchain **`1.100.1`** (`core/rust/rust-toolchain.toml`), `pkg-config`, OpenSSL & SQLite dev headers, Python 3.11+ (`venv` for adapters/tests)
 
-### Clone, build, and test
+### Option A — Signed Linux Release Installer
+
+```bash
+# Inspect options and review signature verification requirements before running
+bash distribution/linux/install.sh --help
+```
+
+See [installer-entrypoints.md](docs/installation/installer-entrypoints.md) and [one-command-installer.md](docs/installation/one-command-installer.md) for Linux native and Windows 11 + WSL2 (`distribution/windows/install.ps1` -> `installer/windows/Install-Cuprum.ps1`) setup.
+
+### Option B — Build, Test & Activate from Source
 
 ```bash
 git clone https://github.com/callmetechnophile/cuprum.git
 cd cuprum
 
-cargo --version
-rustc --version
-
+# Build and test the 19-crate Rust workspace
 cargo build --locked --manifest-path core/rust/Cargo.toml --workspace
 cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
+
+# Activate the platform (acquires lock, starts/checks cuprumd, probes host & Podman)
+./core/rust/target/debug/cuprum --activate
+./core/rust/target/debug/cuprum status
+./core/rust/target/debug/cuprum doctor
 ```
 
-Before running provisioning scripts, read:
-- [One-command installer guide](docs/installation/one-command-installer.md)
-- [Linux platform support](docs/architecture/linux-platform-support.md)
+> **Terminal Identity:** `cuprum --activate` renders the embedded `icon.png` branding via the Kitty Graphics Protocol where supported (or clean ANSI/Unicode fallback automatically; pass `--no-graphics` or `--json` for scripted use).
 
-Inspect script help and review privileged operations before execution.
+---
 
-## CLI reference
+## CLI Command Surface
 
-The following are the primary lifecycle and diagnostic commands currently documented by the project. Use `cuprum --help` and command-specific help to confirm options available in the installed build.
+Run `cuprum --help` against your installed binary for the complete, authoritative flags.
+
+### Platform, Diagnostics & Release Verification
 
 | Command | Purpose |
 |---|---|
-| `cuprum --activate` | Initialize, validate, and activate the local Cuprum platform. |
-| `cuprum --activate --no-graphics` | Activate without terminal graphics. |
-| `cuprum --activate --json` | Emit activation status in JSON form. |
-| `cuprum status` | Report daemon, workspace, runtime, and update status. |
-| `cuprum doctor` | Run workstation, runtime, Python environment, and host diagnostics. |
-| `cuprum --version` / `cuprum -V` | Display the installed version and update policy. |
-| `cuprum version` | Display version information. |
-| `cuprum shutdown` | Perform controlled daemon shutdown and local IPC cleanup. |
-| `cuprum shutdown --no-backup` | Shut down without requesting the normal backup step. |
+| `cuprum --activate [--no-graphics] [--json]` | Initialize workspace, acquire lock, start `cuprumd`, verify IPC & Podman health |
+| `cuprum status` / `cuprum health` / `cuprum doctor` | Live daemon, subsystem, runtime, schema v12, and host diagnostic checks |
+| `cuprum architecture` / `cuprum platform` / `cuprum env` | Multi-layer arch preflight report, Linux distro/PM/kernel inspection, and support tier |
+| `cuprum release verify --manifest ... --artifact ... --arch ...` | Verify Cosign signature, SHA-256 digest, OIDC identity, target arch, and provenance |
+| `cuprum diagnostics [--out <zip>]` / `cuprum shutdown` | Export secret-redacted diagnostic bundle; gracefully stop daemon with backup |
 
-### Activation behavior
+### Tool Library, Workloads, Scheduler & State
 
-Run `cuprum --activate` inside the supported Linux environment. On Windows + WSL2, use the PowerShell launcher documented in the repository.
-
-Activation is intended to validate the host/workspace, coordinate an activation lock, verify or start the daemon, check IPC health, and verify container-runtime readiness. Terminal branding uses `icon.png` with Kitty Graphics Protocol when supported and a text fallback otherwise.
-
-## Platform support
-
-Cuprum is Linux-native. Compatibility is assessed at multiple layers: host, Linux guest, CPU architecture, OCI image, tool asset, kernel capability, and hardware integration.
-
-| Environment | Classification |
+| Command | Purpose |
 |---|---|
-| Debian 13 `amd64`, native or WSL2 | Tier 1 reference platform |
-| Ubuntu, Fedora, Rocky/RHEL, Arch, Alpine | Tier 2 capability-checked Linux environments |
-| Windows 11 | Host only; runs Linux through WSL2. Not a native Cuprum build target. |
-| macOS | Host only; connect to or host a Linux environment. Not a native Cuprum build target. |
-| Android, ChromeOS, or restricted/incomplete user namespaces | Unsupported or blocked; fail closed. |
+| `cuprum library <list\|search\|categories\|inspect>` | Browse all 137 tools across 11 engineering domains |
+| `cuprum tool <install\|inspect\|status\|uninstall\|rollback>` | Manage demand-driven per-tool OCI installs, editions, and `:pre-update` rollbacks |
+| `cuprum update <check\|list\|inspect\|all\|history>` | Upstream version discovery and user-authorized batch/single updates |
+| `cuprum resolve <tool_id...>` / `cuprum containers <list\|build>` | Resolve dependency DAGs and inspect/Buildah-build container images |
+| `cuprum projects <create\|list\|get\|add-tool>` | Manage engineering projects persisted in local SQLite |
+| `cuprum jobs <submit\|list\|inspect\|logs\|queue\|cancel\|retry>` | Submit and monitor prioritized local Podman workloads with trace/artifact provenance |
+| `cuprum backup <create\|list>` / `cuprum restore <archive>` | Create and verify SHA-256 workspace backups cleanly |
 
-An ARM64 host does not imply that every cataloged tool has an ARM64 image or upstream binary. Likewise, a successful container-userspace test does not prove native-kernel compatibility.
+### Optional User-Owned Cloud Integrations
 
-See [Linux platform support](docs/architecture/linux-platform-support.md).
-
-## Security and user control
-
-- Local operation does not require a central Cuprum account or identity server.
-- Local state and execution remain under the user's workstation authority.
-- Rootless containers reduce privilege; they do not remove the need to review mounts, networking, hardware passthrough, and tool behavior.
-- External integrations are optional and require user authorization.
-- Synchronization is scoped to user-selected data; conflict handling is designed to preserve both versions.
-- Proprietary tools are not automatically redistributed. Users remain responsible for third-party licenses and terms.
-- Credentials, tokens, private keys, and user data must not be committed to the repository.
-
-Read the [security model](docs/google-drive-security.md), [Drive permissions](docs/google-drive-permissions.md), and [source verification policy](docs/tool-library/source-verification.md).
-
-## HPC control plane — proposed roadmap
-
-Cuprum has a separate architecture proposal for an optional HPC control plane. This is a **planned extension**, not a claim that cluster management, remote agents, scheduler integration, or MCP support is currently implemented.
-
-### Selected initial target
-
-| Decision | Initial direction |
+| Command | Purpose |
 |---|---|
-| Scheduler | **OpenPBS** is the scheduler of record. |
-| Container runtime | **Rootless Podman**, executed as the submitting user inside a PBS allocation. |
-| Deployment | A new, small, single-cluster deployment on already-prepared Linux hosts. |
-| Control topology | Central Cuprum controller with distributed node agents. |
-| AI interface | Constrained MCP server; read-only operations first, authorized mutations later. |
+| `cuprum auth configure` / `cuprum auth login --email <email> [--mode oauth2\|adc]` | Inspect local OAuth/Picker setup and authenticate your personal Google account (automatically creates/connects an app-owned `CUPRUM` folder in Drive under `drive.file` unless `--no-auto-folder`) |
+| `cuprum auth <status\|accounts\|switch\|logout\|revoke>` | Multi-account OS-isolated credential management |
+| `cuprum drive <ensure\|status\|connect\|initialize\|sync\|list\|picker>` | Create/connect `CUPRUM` in Google Drive, sync manifests/results bidirectionally, or resolve conflicts without committing credentials |
+| `cuprum colab <detect\|auth\|new\|ensure-workspace\|sessions\|exec\|stop>` | Manage Google Colab CLI sessions (`--mode adc\|oauth2`); `cuprum colab new` auto-creates `/content/CUPRUM/{projects,manifests,results}` |
 
-OpenPBS remains authoritative for queueing, placement, and resource allocation. Cuprum will not implement a competing batch scheduler. Podman must not execute HPC workloads outside scheduler allocations, and the design explicitly rejects silent fallback to rootful Podman.
+---
 
-### Proposed HPC topology
+## Verification & Qualification Evidence
+
+Cuprum enforces strict truthfulness: **a catalog entry or container build is never reported as live runtime verification.**
+
+### Platform Support Classification
+
+| Classification | Environments | Meaning |
+|---|---|---|
+| **Tier 1 — Tested** | Debian 13 `amd64` (native & Windows 11 WSL2) | Full native build, daemon lifecycle, rootless Podman/Buildah, and domain workloads qualified |
+| **Tier 2 — Capability-Checked** | Ubuntu 24.04, Fedora 41, Rocky Linux 9, Arch Linux, Alpine 3.21, Gentoo/openSUSE | Host discovery, package-manager adapters, and container CI matrix verified; per-distro full runtime matrix varies |
+| **Host Only** | Windows 11 (WSL2 host), macOS (remote/VM Linux host) | Not native Cuprum runtime targets |
+| **Tier 3 — Unsupported / Blocked** | Android, ChromeOS, or hosts lacking user namespaces / seccomp / OverlayFS | Rejected fail-closed during kernel preflight |
+
+### Tool Verification Matrix & P1 Qualification Summary
+
+Per the [P1 Complete Qualification Report](reports/p1/p1-complete-qualification-report.md) and [Tool Verification Matrix](reports/p1/tool-verification-matrix.md):
+
+- **Catalog Consistency:** `137` unique canonical tools across `11` categories (`60` `verified`, `69` `partially_verified`, `8` `requires_validation`).
+- **Verification Levels (`0`–`5`):** `10` Level-5 (full live runtime + workload verified), `42` Level-4, `20` Level-3, `55` Level-2, and `10` Level-1 blocked/restricted entries (`95/95` Debian APT dependencies verified; zero `pip`/`npm` tool installs).
+- **7/7 Domain Workloads Passed & Reproduced** (`workloads/examples/`): `eda_pcb_rc`, `rtl_verification` (4-stage DAG: `iverilog`, `verilator`, `yosys`, `sby`+`z3`), `embedded_firmware`, `tcad_fem`, `rf_dsp_fft`, `aiml_inference`, and `robotics_cv` (`20/20` scheduled Podman jobs passed across 2 reproducibility runs).
+- **CI Gates ([ci.yml](.github/workflows/ci.yml)):** `Rust Fmt, Clippy & Security Audit` (`cargo fmt`, `clippy -D warnings`, `cargo test`, `cargo audit`), `Debian 13 Authoritative Execution & Podman Checks`, `Multi-Arch Platform Gate` (`amd64` + `arm64`), `Multi-Distro Matrix` (Debian, Ubuntu, Fedora, Rocky, Arch, Alpine), `Extended Package Manager Probes` (`emerge`, `xbps`), `P1.1 RTL Workload`, `Rootless Podman Rollback`, and `Windows WSL2 PowerShell AST`.
+- **Honest Known Blockers:**
+  - `10` catalog tools (`openvaf`, `pcb_tools`, `saleae_logic`, `devsim`, `cace`, `kikit`, `gerbonara`, `openhtf`, `litert`, `apache_tvm`) remain honestly non-`verified` due to PyPI-only distribution (`pip` prohibited), LLVM 19 build incompatibility, or proprietary licensing.
+  - Physical USB/serial/JTAG/V4L2 passthrough requires real host hardware attached (`BLOCKED` in headless/virtual environments lacking `/dev/bus/usb`).
+  - Live Google Drive / Colab CI tests stay skipped unless user-owned credentials are supplied locally (`CUPRUM_TEST_DRIVE_*` / `gcloud` ADC).
+
+---
+
+## Repository Structure
 
 ```text
-Engineer workstation
-  Cuprum CLI / local daemon
-       | authenticated controller API
-       v
-HPC control host
-  Cuprum controller + durable local state
-  OpenPBS server + scheduler + accounting
-       |
-       +--------------------------+
-       |                          |
-Login / submit host          Execution nodes
-                             OpenPBS MOM
-                             Rootless Podman
-                             CPU / optional qualified GPU
-       |                          |
-       +---- administrator-provided shared storage ----+
+adapters/       Python external-service adapters ONLY (Google OAuth/Drive v3/Picker, Google Colab CLI)
+audit/          Historical forensic audits and production-readiness baselines
+conductor/      Spec-driven Conductor tracks (spec.md, plan.md, metadata)
+core/rust/      Authoritative 19-crate Rust workspace (cuprum CLI, cuprumd daemon, core engines)
+dependencies/   Cross-tool APT/system dependency manifests
+distribution/   Signed-release Linux installer, Windows/WSL2 wrapper, packaging & checksum scripts
+docs/           Architecture, CLI, installation, release, security, and tool-library specifications
+environments/   Category-level and per-tool rootless Containerfiles
+installer/      Windows PowerShell WSL2 installer and Linux provisioning helpers
+interfaces/     Python API contracts (cuprum_api) and unit/OAuth test suites
+launcher/       Platform launcher helpers
+registry/       Canonical 137-tool catalog, JSON schemas, validators, compatibility & verification reports
+reports/        P0, P1, qualification, release, and security evidence reports
+scripts/        Verification and catalog tooling scripts
+tests/          Integration, compatibility, and adversarial security test suites
+workloads/      7 engineering domain workload fixtures and qualification runners
 ```
 
-The first deployment assumes prepared Linux hosts, working networking, stable hostnames/DNS, synchronized time, and administrator-approved access. Cuprum v1 is not intended to provision bare metal, firmware, BMCs, switches, IPAM, rack power, or a distributed filesystem.
+---
 
-### Nine implementation milestones
+## For AI Agents & Contributors
 
-The architecture proposal is organized as nine dependent implementation requests. Each stage has its own acceptance criteria; later stages depend on earlier work being reviewed and merged.
+If you are an AI coding agent or new contributor inspecting this repository, follow these project invariants:
 
-| Milestone | Planned deliverable |
-|---|---|
-| H0 | Architecture contracts, domain types, protocol schemas, manifest, threat model |
-| H1 | Linux host inventory and read-only preflight |
-| H2 | Pinned OpenPBS single-host adapter and lab qualification |
-| H3 | Multi-node OpenPBS cluster qualification |
-| H4 | Rootless Podman execution inside PBS allocations |
-| H5 | Cuprum controller, node agents, mTLS enrollment, heartbeat, telemetry |
-| H6 | Resource accounting, scheduler allocation reconciliation, provenance |
-| H7 | MCP read-only tools and policy-authorized mutations |
-| H8 | New-cluster bootstrap, deployment profiles, plan/apply/rollback lifecycle |
+1. **Read the Architecture Boundaries First:**
+   - Start with [overview.md](docs/architecture/overview.md), [component-boundaries.md](docs/architecture/component-boundaries.md), and [command-reference.md](docs/cli/command-reference.md).
+   - **Never** move local installation, registry state, Podman/Buildah control, host probing, or SQLite ownership from Rust (`core/rust/`) into Python (`adapters/`, `interfaces/`).
+   - **Never** add native Windows/macOS targets to Rust crates (`core/rust/crates/cuprum-cli/src/lib.rs` enforces `target_os = "linux"`).
+2. **Follow Spec-Driven Tracks (`conductor/`):**
+   - Active and historical implementation tracks live in [`conductor/tracks.md`](conductor/tracks.md) (`spec.md` + `plan.md`). Update track docs alongside non-trivial changes.
+3. **Preserve Strict Tooling & Security Rules:**
+   - **Zero `pip install` or `npm install`** for catalog engineering tools (`registry/data/electronics-tools.json` is the 137-tool source of truth).
+   - **Zero real emails, tokens, API keys, folder IDs, or client secrets** in commits, tests, fixtures, or reports (`security-manager` / `redact_sensitive_text` test vectors use synthetic `@example.com` and dummy prefixed strings only).
+   - **Always verify directly** after editing:
+     ```bash
+     cargo fmt --manifest-path core/rust/Cargo.toml --all -- --check
+     cargo clippy --manifest-path core/rust/Cargo.toml --workspace --all-targets --all-features --locked -- -D warnings
+     cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
+     python3 registry/validation/validate_registry.py
+     pytest -ra tests interfaces/python/tests
+     ```
+   - On WSL2/Linux hosts with custom build caches, keep Rust/Python caches off constrained system partitions (e.g., set `CARGO_TARGET_DIR` / `CARGO_HOME` / `RUSTUP_HOME` appropriately).
 
-**Current status:** PR #11 contains the architecture proposal. PRs #12–#20 are draft milestone request PRs. They define intended scope and acceptance criteria; they do not mean the corresponding runtime capabilities are complete or production-ready.
+---
 
-- [HPC architecture specification](docs/architecture/hpc-control-plane.md)
-- [Architecture proposal PR #11](https://github.com/callmetechnophile/cuprum/pull/11)
-- [H0–H8 implementation PRs](https://github.com/callmetechnophile/cuprum/pulls?q=is%3Apr+is%3Aopen+HPC)
+## HPC Control Plane — Proposed Roadmap
 
-### HPC safety and scope boundaries
+Cuprum includes a documented design proposal ([hpc-control-plane.md](docs/architecture/hpc-control-plane.md), PR `#11`, and stacked Draft PRs `#12`–`#20`) for an optional future **OpenPBS** HPC control plane (controller, node agents, and policy-gated MCP interface). **This is a planned roadmap only—cluster scheduling, remote agents, and MCP tools are not implemented on `main`.**
 
-- Scheduler allocations are authoritative; Cuprum must not independently allocate cluster resources.
-- Requested, allocated, observed, available, and unknown resource values remain distinct.
-- Agents use authenticated, revocable identities. Local Unix-socket IPC is not repurposed as a remote protocol.
-- MCP tools never receive unrestricted root or shell access.
-- State-changing AI operations require policy checks, authorization, approval, idempotency, and audit.
-- Rootless Podman must pass user-namespace, subordinate-ID, cgroup, storage, and site-policy checks. Failure is a hard preflight failure.
-- GPU, MPI, RDMA, and high-performance networking remain unsupported until qualified on the actual target hardware and site configuration.
-- OpenPBS HA, multi-cluster federation, custom scheduling, distributed filesystem deployment, and bare-metal provisioning are outside the initial scope.
+---
 
-## Current limitations and qualification gaps
+## Contributing, Support & License
 
-The project reports incomplete work explicitly. Areas requiring additional evidence include:
-
-- Broad per-tool image builds and runtime smoke coverage across the full catalog.
-- Native-kernel and physical-hardware validation across supported distributions and ARM64 configurations.
-- Hardware passthrough and specialist GUI workflows.
-- Live user-authorized Google Drive and Colab end-to-end validation.
-- Clean-install, upgrade, rollback, and uninstall coverage across supported hosts.
-- Independent security review and production release qualification.
-- All HPC milestones, including OpenPBS deployment and remote control-plane functionality.
-
-A green CI run is evidence only for the jobs it actually executes. It is not blanket certification of every tool, platform, architecture, or hardware configuration.
-
-## Repository structure
-
-```text
-adapters/       External-service adapters
-core/rust/      Rust CLI, daemon, and core crates
-distribution/   Linux and Windows/WSL2 distribution tooling
-docs/           Architecture, installation, security, and tool-library docs
-environments/   Category and per-tool Containerfiles
-installer/      Host provisioning and WSL configuration
-registry/       Canonical catalog, schemas, validation, and reports
-tests/          Integration, compatibility, and security tests
-workloads/      Workload profiles and execution metadata
-```
-
-Start with:
-- [Architecture overview](docs/architecture/overview.md)
-- [Component boundaries](docs/architecture/component-boundaries.md)
-- [Deployment model](docs/architecture/deployment-model.md)
-- [IPC protocol](docs/architecture/ipc-protocol.md)
-
-## Contributing
-
-Contributions should improve reproducibility, measurable verification, and user control.
-
-1. Read the architecture and component-boundary documents.
-2. Keep changes focused and preserve Rust ownership of local state and execution.
-3. Add positive, negative, timeout, and authorization tests where applicable.
-4. Record the exact environment and command used for operational validation.
-5. Distinguish mocked tests, container-userspace tests, native-host tests, and hardware tests.
-6. Update documentation and generated reports when interfaces or evidence change.
-7. For HPC work, follow the H0–H8 dependency order and do not bypass OpenPBS authority or the rootless execution contract.
-
-Example branch and review workflow:
-
-```bash
-git switch -c feature/<short-description>
-git diff --check
-git status --short
-git diff
-```
-
-Do not commit credentials, tokens, private keys, or user data. Do not weaken security controls to make a test pass.
-
-## Support and issue reporting
-
-For repository issues, include:
-- Cuprum version and Git commit.
-- Linux distribution, kernel, architecture, and execution environment (native or WSL2).
-- Exact command and sanitized output.
-- Relevant logs and diagnostic results.
-- Whether the behavior is reproduced on a clean environment.
-
-For project contact, use [@callmetechnophile on Instagram](https://www.instagram.com/callmetechnophile).
-
-## License
-
-Cuprum is licensed under the [MIT License](LICENSE). Third-party tools, SDKs, base images, and cloud services retain their own licenses and terms.
+- **Contributing:** See [contributor-workflow.md](docs/development/contributor-workflow.md). Distinguish mocked unit tests, container-userspace tests, native-host checks, and physical hardware tests in every PR.
+- **Bug Reports:** Include your Git commit / `cuprum --version`, Linux distro + kernel + architecture (native vs WSL2), sanitized `cuprum doctor` / `cuprum diagnostics` output, and reproduction steps.
+- **Contact:** [@callmetechnophile on Instagram](https://www.instagram.com/callmetechnophile)
+- **License:** Licensed under the [MIT License](LICENSE). Third-party engineering tools, container base images, and external cloud services retain their respective licenses and terms.
 
 ---
 
