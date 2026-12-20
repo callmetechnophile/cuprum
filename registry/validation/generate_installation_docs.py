@@ -51,6 +51,8 @@ def _dist_type(method: str | None, pkg_src: str | None) -> str:
         return "Official upstream Git archive"
     if m == "vendor_installer":
         return "Vendor installer (free of charge proprietary)"
+    if m == "venv":
+        return "Isolated Python venv (<TOOL_CATEGORY>-<TOOL_NAME>)"
     if m == "source":
         return "Official upstream source build (CMake/Autotools/tarball)"
     return m or "unspecified"
@@ -100,7 +102,7 @@ def generate_docs() -> tuple[int, int]:
     proc_lines = [
         "# Cuprum Tool Installation Procedures (Generated Matrix)",
         "",
-        f"Synchronized deterministically from `registry/data/electronics-tools.json` and `registry/catalog/tools.json` ({len(cat_by_id)} canonical tools across 11 categories; `ANSYS`, `COMSOL`, and host-managed `vscode_server` excluded). All entries strictly avoid PyPI pip and npm installation routes.",
+        f"Synchronized deterministically from `registry/data/electronics-tools.json` and `registry/catalog/tools.json` ({len(cat_by_id)} canonical tools across 11 categories; `ANSYS`, `COMSOL`, and host-managed `vscode_server` excluded). Python-only tools use isolated per-tool `<TOOL_CATEGORY>-<TOOL_NAME>` virtual environments inside rootless OCI containers and `D:\\Packages\\venvs\\`; global `pip` and `npm` installs remain strictly prohibited.",
         "",
         "| Tool ID | Tool Name | Category | Official Website | Official Repository / Source URL | Distribution Type | Package / Archive / Image Identifier | Latest Verified Version | Prerequisites & Compilers | System Libraries | Supported Architectures | Container Platform | Container Image / Target Env | Host Requirements (GUI/USB/GPU) | Install Procedure | Update Procedure | Uninstall Procedure | Version & Functional Verification | License & Redistribution | Verification Status & Blocker / Evidence Notes |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
@@ -109,7 +111,7 @@ def generate_docs() -> tuple[int, int]:
     cmd_lines = [
         "# Cuprum Tool Installation Commands Reference",
         "",
-        f"Exact non-pip, non-npm CLI and container installation/verification/upgrade commands for all {len(cat_by_id)} canonical Cuprum tools.",
+        f"Exact isolated-container, APT, Conda, isolated-venv (`<TOOL_CATEGORY>-<TOOL_NAME>`), and source installation/verification/upgrade commands for all {len(cat_by_id)} canonical Cuprum tools (global `pip`/`npm` prohibited).",
         "",
         "- Standard CLI execution pattern: `cuprum tool install <tool_id> --execute`",
         "- OVITO Basic (free MIT default): `cuprum tool install ovito --edition basic --execute`",

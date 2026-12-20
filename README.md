@@ -33,7 +33,7 @@ Modern hardware, embedded, RTL/FPGA, PCB, TCAD, RF/DSP, robotics, and AI/ML tool
 - **Rust Owns Control; Python Stays Bounded:** All host diagnostics, architecture detection, SQLite state, dependency resolution, Podman/Buildah execution, scheduling, and policy live in Rust. Python is strictly confined to external Google OAuth, Drive, and Colab API adapters (`adapters/`, `interfaces/python/`).
 - **Linux-Native (`target_os = "linux"`):** Builds and runs on Linux (native distributions and Windows 11 WSL2). PowerShell provides Windows host bootstrap/launching only.
 - **Rootless Containers & Least Privilege:** Workloads execute inside per-tool/category rootless Podman OCI containers (`--cap-drop=ALL`, `--security-opt=no-new-privileges`, explicit device/network/GUI grants) rather than privileged Docker or blanket `/dev` mounts.
-- **No Unverified Claims & No Package Hacks:** Verification levels distinguish metadata declarations from real upstream assets, built images, and executed workloads. `pip install` and `npm install` are prohibited for engineering tool provisioning.
+- **No Unverified Claims & No Package Hacks:** Verification levels distinguish metadata declarations from real upstream assets, built images, and executed workloads. Global `pip install` and `npm install` are prohibited; Python-only tools use strictly isolated `<TOOL_CATEGORY>-<TOOL_NAME>` virtual environments.
 
 ---
 
@@ -179,12 +179,12 @@ Cuprum enforces strict truthfulness: **a catalog entry or container build is nev
 
 Per the [P1 Complete Qualification Report](reports/p1/p1-complete-qualification-report.md) and [Tool Verification Matrix](reports/p1/tool-verification-matrix.md):
 
-- **Catalog Consistency:** `137` unique canonical tools across `11` categories (`60` `verified`, `69` `partially_verified`, `8` `requires_validation`).
-- **Verification Levels (`0`–`5`):** `10` Level-5 (full live runtime + workload verified), `42` Level-4, `20` Level-3, `55` Level-2, and `10` Level-1 blocked/restricted entries (`95/95` Debian APT dependencies verified; zero `pip`/`npm` tool installs).
+- **Catalog Consistency:** `137` unique canonical tools across `11` categories (`67` `verified`, `68` `partially_verified`, `2` `requires_validation`).
+- **Verification Levels (`0`–`5`):** `10` Level-5 (full live runtime + workload verified), `49` Level-4 (including 7 isolated `<TOOL_CATEGORY>-<TOOL_NAME>` venv OCI images), `20` Level-3, `55` Level-2, and `3` Level-1 blocked/restricted entries (`95/95` Debian APT dependencies verified; zero global `pip`/bare `npm` tool installs).
 - **7/7 Domain Workloads Passed & Reproduced** (`workloads/examples/`): `eda_pcb_rc`, `rtl_verification` (4-stage DAG: `iverilog`, `verilator`, `yosys`, `sby`+`z3`), `embedded_firmware`, `tcad_fem`, `rf_dsp_fft`, `aiml_inference`, and `robotics_cv` (`20/20` scheduled Podman jobs passed across 2 reproducibility runs).
 - **CI Gates ([ci.yml](.github/workflows/ci.yml)):** `Rust Fmt, Clippy & Security Audit` (`cargo fmt`, `clippy -D warnings`, `cargo test`, `cargo audit`), `Debian 13 Authoritative Execution & Podman Checks`, `Multi-Arch Platform Gate` (`amd64` + `arm64`), `Multi-Distro Matrix` (Debian, Ubuntu, Fedora, Rocky, Arch, Alpine), `Extended Package Manager Probes` (`emerge`, `xbps`), `P1.1 RTL Workload`, `Rootless Podman Rollback`, and `Windows WSL2 PowerShell AST`.
 - **Honest Known Blockers:**
-  - `10` catalog tools (`openvaf`, `pcb_tools`, `saleae_logic`, `devsim`, `cace`, `kikit`, `gerbonara`, `openhtf`, `litert`, `apache_tvm`) remain honestly non-`verified` due to PyPI-only distribution (`pip` prohibited), LLVM 19 build incompatibility, or proprietary licensing.
+  - `3` catalog tools (`openvaf`, `saleae_logic`, `apache_tvm`) remain honestly non-`verified` due to LLVM 19 build incompatibility or proprietary EULA/device requirements (the 7 Python-only tools — `semiconductor_tcad-devsim`, `ic_design-cace`, `pcb_cad-kikit`, `pcb_cad-gerbonara`, `pcb_cad-pcb_tools`, `instrumentation-openhtf`, and `ai_ml-litert` — are now installed and verified inside isolated `/opt/cuprum/venvs/<TOOL_CATEGORY>-<TOOL_NAME>` OCI containers and `D:\Packages\venvs\` host venvs).
   - Physical USB/serial/JTAG/V4L2 passthrough requires real host hardware attached (`BLOCKED` in headless/virtual environments lacking `/dev/bus/usb`).
   - Live Google Drive / Colab CI tests stay skipped unless user-owned credentials are supplied locally (`CUPRUM_TEST_DRIVE_*` / `gcloud` ADC).
 
@@ -224,7 +224,7 @@ If you are an AI coding agent or new contributor inspecting this repository, fol
 2. **Follow Spec-Driven Tracks (`conductor/`):**
    - Active and historical implementation tracks live in [`conductor/tracks.md`](conductor/tracks.md) (`spec.md` + `plan.md`). Update track docs alongside non-trivial changes.
 3. **Preserve Strict Tooling & Security Rules:**
-   - **Zero `pip install` or `npm install`** for catalog engineering tools (`registry/data/electronics-tools.json` is the 137-tool source of truth).
+   - **Zero global `pip install` or bare `npm install`** for catalog engineering tools (`registry/data/electronics-tools.json` is the 137-tool source of truth); Python-only tools use strictly isolated `<TOOL_CATEGORY>-<TOOL_NAME>` virtual environments (`/opt/cuprum/venvs/` in OCI containers, `D:\Packages\venvs\` locally).
    - **Zero real emails, tokens, API keys, folder IDs, or client secrets** in commits, tests, fixtures, or reports (`security-manager` / `redact_sensitive_text` test vectors use synthetic `@example.com` and dummy prefixed strings only).
    - **Always verify directly** after editing:
      ```bash

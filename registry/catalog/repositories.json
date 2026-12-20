@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-20T16:19:36.272702+00:00",
+  "generated_at": "2026-12-20T23:12:34.147236+00:00",
   "repositories": {
     "devsim": {
       "id": "devsim",
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/devsim/devsim",
       "release_url": "https://github.com/devsim/devsim/releases",
-      "package_source": "source:devsim/devsim",
+      "package_source": "venv:semiconductor_tcad-devsim (devsim==2.13.1)",
       "official_website": "https://devsim.org",
       "prerelease_allowed": false
     },
@@ -213,7 +213,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/efabless/cace",
       "release_url": "https://github.com/efabless/cace/releases",
-      "package_source": "source:efabless/cace",
+      "package_source": "venv:ic_design-cace (cace==2.13.0)",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -420,7 +420,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/yaqwsx/KiKit",
       "release_url": "https://github.com/yaqwsx/KiKit/releases",
-      "package_source": "source:yaqwsx/KiKit",
+      "package_source": "venv:pcb_cad-kikit (kikit==1.8.1)",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -438,7 +438,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/jaseg/gerbonara",
       "release_url": "https://github.com/jaseg/gerbonara/releases",
-      "package_source": "source:jaseg/gerbonara",
+      "package_source": "venv:pcb_cad-gerbonara (gerbonara==1.6.3)",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -492,7 +492,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/curtacircuitos/pcb-tools",
       "release_url": "https://github.com/curtacircuitos/pcb-tools/releases",
-      "package_source": "source:curtacircuitos/pcb-tools",
+      "package_source": "venv:pcb_cad-pcb_tools (pcb-tools==0.1.6)",
       "official_website": null,
       "prerelease_allowed": false
     },
@@ -825,7 +825,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/google/openhtf",
       "release_url": "https://github.com/google/openhtf/releases",
-      "package_source": "source:google/openhtf",
+      "package_source": "venv:instrumentation-openhtf (openhtf==1.6.3)",
       "official_website": "https://openhtf.com",
       "prerelease_allowed": false
     },
@@ -987,7 +987,7 @@
       "discovery_adapter": "github_releases",
       "repository": "https://github.com/google-ai-edge/LiteRT",
       "release_url": "https://github.com/google-ai-edge/LiteRT/releases",
-      "package_source": "source:google-ai-edge/LiteRT",
+      "package_source": "venv:ai_ml-litert (ai-edge-litert==2.5.0)",
       "official_website": "https://ai.google.dev/edge/litert",
       "prerelease_allowed": false
     },

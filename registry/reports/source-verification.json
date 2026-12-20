@@ -1,10 +1,10 @@
 {
-  "generated_at": "2026-12-20T16:19:36.272702+00:00",
+  "generated_at": "2026-12-20T23:12:34.147236+00:00",
   "total_tools": 137,
   "counts": {
-    "verified": 60,
-    "partially_verified": 69,
-    "requires_validation": 8,
+    "verified": 67,
+    "partially_verified": 68,
+    "requires_validation": 2,
     "unsupported": 0,
     "deprecated": 0,
     "pending": 0
@@ -20,11 +20,11 @@
   "tools": {
     "devsim": {
       "id": "devsim",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/devsim/devsim",
-      "package_source": "source:devsim/devsim",
+      "package_source": "venv:semiconductor_tcad-devsim (devsim==2.13.1)",
       "discovery_adapter": "github_releases",
-      "notes": "Upstream publishes manylinux wheels/PyPI artifacts; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\semiconductor_tcad-devsim via isolated venv /opt/cuprum/venvs/semiconductor_tcad-devsim (devsim==2.13.1 + libopenblas-dev)."
     },
     "gmsh": {
       "id": "gmsh",
@@ -204,11 +204,11 @@
     },
     "cace": {
       "id": "cace",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/efabless/cace",
-      "package_source": "source:efabless/cace",
+      "package_source": "venv:ic_design-cace (cace==2.13.0)",
       "discovery_adapter": "github_releases",
-      "notes": "Upstream efabless/cace distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\ic_design-cace via isolated venv /opt/cuprum/venvs/ic_design-cace (cace==2.13.0 + python3-tk)."
     },
     "iverilog": {
       "id": "iverilog",
@@ -388,11 +388,11 @@
     },
     "kikit": {
       "id": "kikit",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/yaqwsx/KiKit",
-      "package_source": "source:yaqwsx/KiKit",
+      "package_source": "venv:pcb_cad-kikit (kikit==1.8.1)",
       "discovery_adapter": "github_releases",
-      "notes": "Upstream yaqwsx/KiKit distributes via PyPI/GitHub archive; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\pcb_cad-kikit via isolated venv /opt/cuprum/venvs/pcb_cad-kikit (--system-site-packages for KiCad pcbnew bindings, kikit==1.8.1)."
     },
     "skidl": {
       "id": "skidl",
@@ -404,11 +404,11 @@
     },
     "gerbonara": {
       "id": "gerbonara",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/jaseg/gerbonara",
-      "package_source": "source:jaseg/gerbonara",
+      "package_source": "venv:pcb_cad-gerbonara (gerbonara==1.6.3)",
       "discovery_adapter": "github_releases",
-      "notes": "Upstream jaseg/gerbonara distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\pcb_cad-gerbonara via isolated venv /opt/cuprum/venvs/pcb_cad-gerbonara (gerbonara==1.6.3)."
     },
     "flatcam": {
       "id": "flatcam",
@@ -452,11 +452,11 @@
     },
     "pcb_tools": {
       "id": "pcb_tools",
-      "verification_status": "partially_verified",
+      "verification_status": "verified",
       "repository": "https://github.com/curtacircuitos/pcb-tools",
-      "package_source": "source:curtacircuitos/pcb-tools",
+      "package_source": "venv:pcb_cad-pcb_tools (pcb-tools==0.1.6)",
       "discovery_adapter": "github_releases",
-      "notes": "Blocked without pip: upstream PyPI-only pcb-tools 0.1.6 has no Debian APT or Conda-Forge package and fails under NumPy 2.x/Python 3.13 (CONFLICT-05)."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\pcb_cad-pcb_tools via isolated venv /opt/cuprum/venvs/pcb_cad-pcb_tools (pcb-tools==0.1.6, RS-274X parse verified)."
     },
     "gcc": {
       "id": "gcc",
@@ -748,11 +748,11 @@
     },
     "openhtf": {
       "id": "openhtf",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/google/openhtf",
-      "package_source": "source:google/openhtf",
+      "package_source": "venv:instrumentation-openhtf (openhtf==1.6.3)",
       "discovery_adapter": "github_releases",
-      "notes": "Upstream google/openhtf distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\instrumentation-openhtf via isolated venv /opt/cuprum/venvs/instrumentation-openhtf (openhtf==1.6.3)."
     },
     "pyvisa": {
       "id": "pyvisa",
@@ -892,11 +892,11 @@
     },
     "litert": {
       "id": "litert",
-      "verification_status": "requires_validation",
+      "verification_status": "verified",
       "repository": "https://github.com/google-ai-edge/LiteRT",
-      "package_source": "source:google-ai-edge/LiteRT",
+      "package_source": "venv:ai_ml-litert (ai-edge-litert==2.5.0)",
       "discovery_adapter": "github_releases",
-      "notes": "Upstream google-ai-edge/LiteRT distributes Python bindings on PyPI without Debian 13 APT or Conda-Forge packages (pip prohibited)."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\ai_ml-litert via isolated venv /opt/cuprum/venvs/ai_ml-litert (ai-edge-litert==2.5.0)."
     },
     "opencv": {
       "id": "opencv",

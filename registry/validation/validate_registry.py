@@ -20,11 +20,29 @@ COMMANDS_DOC = ROOT_DIR / "docs" / "tool-library" / "installation-commands.md"
 
 FORBIDDEN_EXTERNAL_TOOLS = {"ansys", "comsol"}
 FORBIDDEN_INSTALL_PATTERNS = (
-    re.compile(r"\bpip3?\s+install\b", re.IGNORECASE),
-    re.compile(r"\bpython3?\s+-m\s+pip\b", re.IGNORECASE),
     re.compile(r"\bnpm\s+(install|ci)\b", re.IGNORECASE),
     re.compile(r"(?:^|\s)npx\s+", re.IGNORECASE),
 )
+BARE_PIP_PATTERN = re.compile(r"(?<![/\w.-])(?:pip3?|python3?\s+-m\s+pip)\s+install\b", re.IGNORECASE)
+ISOLATED_VENV_PIP_PATTERN = re.compile(
+    r"(?:/opt/cuprum/venvs/[a-z0-9_]+-[a-z0-9_-]+|/mnt/d/Packages/venvs/[a-z0-9_]+-[a-z0-9_-]+)/bin/(?:pip3?|python3?\s+-m\s+pip)\s+install\b",
+    re.IGNORECASE,
+)
+
+
+def _has_forbidden_install_cmd(text: str) -> bool:
+    if "--break-system-packages" in text:
+        return True
+    for pat in FORBIDDEN_INSTALL_PATTERNS:
+        if pat.search(text):
+            return True
+    for m in BARE_PIP_PATTERN.finditer(text):
+        # Allow pip only when invoked directly via an isolated <TOOL_CATEGORY>-<TOOL_NAME> venv binary
+        prefix_start = max(0, m.start() - 120)
+        window = text[prefix_start : m.end()]
+        if not ISOLATED_VENV_PIP_PATTERN.search(window):
+            return True
+    return False
 
 
 def load_json(path: Path) -> Any:
@@ -195,9 +213,8 @@ def validate_installation_docs_and_containers(tools_doc: dict[str, Any] | None =
         for row in proc_rows:
             tid = row["Tool ID"].strip("`")
             joined = " ".join(row.values())
-            for pat in FORBIDDEN_INSTALL_PATTERNS:
-                if pat.search(joined):
-                    errors.append(f"Forbidden pip/npm command in installation-procedures.md for '{tid}'")
+            if _has_forbidden_install_cmd(joined):
+                errors.append(f"Forbidden unisolated pip/npm command in installation-procedures.md for '{tid}'")
             if tid == "ovito" and "ovito-basic" not in joined:
                 errors.append("installation-procedures.md ovito row missing ovito-basic")
             if tid == "saleae_logic" and "https://www.saleae.com/downloads" not in joined:
@@ -220,18 +237,16 @@ def validate_installation_docs_and_containers(tools_doc: dict[str, Any] | None =
                         f"installation-commands.md verification command mismatch for '{tid}': {got_v!r} vs {exp_v!r}"
                     )
             joined = " ".join(row.values())
-            for pat in FORBIDDEN_INSTALL_PATTERNS:
-                if pat.search(joined):
-                    errors.append(f"Forbidden pip/npm command in installation-commands.md for '{tid}'")
+            if _has_forbidden_install_cmd(joined):
+                errors.append(f"Forbidden unisolated pip/npm command in installation-commands.md for '{tid}'")
 
     env_dir = ROOT_DIR / "environments"
     nonportable_flag_re = re.compile(r"-(?:march|mtune)=native\b", re.IGNORECASE)
     for cf in env_dir.rglob("*Containerfile*"):
         text = cf.read_text(encoding="utf-8")
         rel_cf = cf.relative_to(ROOT_DIR)
-        for pat in FORBIDDEN_INSTALL_PATTERNS:
-            if pat.search(text):
-                errors.append(f"Forbidden pip/npm install in Containerfile {rel_cf}")
+        if _has_forbidden_install_cmd(text):
+            errors.append(f"Forbidden unisolated pip/npm install in Containerfile {rel_cf}")
         if nonportable_flag_re.search(text):
             errors.append(f"Non-portable CPU flag (-march=native/-mtune=native) in Containerfile {rel_cf}")
         from_lines = [ln.strip() for ln in text.splitlines() if ln.strip().upper().startswith("FROM ")]

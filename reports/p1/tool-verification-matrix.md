@@ -1,32 +1,25 @@
 # P1.4 Tool Verification Matrix (137 Canonical Tools, Levels 0–5)
 - **Generated From:** [electronics-tools.json](file:///d:/cuprum/registry/data/electronics-tools.json) (`137` tools), [tool-dependencies.yaml](file:///d:/cuprum/dependencies/tool-dependencies.yaml) (`95` unique APT packages verified present, `0` missing), [tool-installation-verification-report.md](file:///d:/cuprum/reports/dependency-audit/tool-installation-verification-report.md), and P1.1 live runs.
-- **Policy Compliance:** Zero `pip install` / `npm install` commands across all 137 installable definitions; `vscode_server`, `ANSYS`, and `COMSOL` excluded.
+- **Policy Compliance:** Global `pip install` / `npm install` prohibited; the 7 Python-only tools use strictly isolated `<TOOL_CATEGORY>-<TOOL_NAME>` virtual environments (`D:\Packages\venvs\` locally & `/opt/cuprum/venvs/` inside rootless OCI containers); `vscode_server`, `ANSYS`, and `COMSOL` excluded.
 
 ## Level Summary
 
 | Verification Level | Meaning | Count |
 |---|---|---:|
 | **Level 5** | End-to-end executed via `cuprumd` + rootless Podman + 2-run reproducible | 10 |
-| **Level 4** | Live Debian 13 Podman build & runtime version/smoke verified | 42 |
+| **Level 4** | Live Debian 13 Podman build & runtime version/smoke verified | 49 |
 | **Level 3** | Authoritative registry + upstream + Debian 13 package/digest verified | 20 |
 | **Level 2** | Debian 13 APT/upstream dependencies verified (`apt-cache policy`); runtime smoke pending | 55 |
-| **Level 1** | Honestly blocked / `PARTIALLY VERIFIED` / `LICENSE RESTRICTED` / `requires_validation` | 10 |
+| **Level 1** | Honestly blocked / `PARTIALLY VERIFIED` / `LICENSE RESTRICTED` / `requires_validation` | 3 |
 | **Level 0** | Unknown / unprobed | 0 |
 | **Total** | Canonical catalog tools | **137** |
 
-## Non-Verified / Blocked Entries (10 Honest Blockers)
+## Non-Verified / Blocked Entries (3 Honest Blockers)
 
 | Tool ID | Registry Status | Dependency Status | Exact Blocker |
 |---|---|---|---|
 | `openvaf` | `partially_verified` | `PARTIALLY VERIFIED` | `OpenVAF-v23.5.0` fails compiling against Debian 13 LLVM 19 (`PassManagerBuilder.h` removed in LLVM 17); no upstream Linux binary asset. |
-| `pcb_tools` | `partially_verified` | `PARTIALLY VERIFIED` | PyPI-only `0.1.6`; Python 3.13 / NumPy 2.x incompatible (`CONFLICT-05`), no APT/conda-forge package. |
 | `saleae_logic` | `requires_validation` | `LICENSE RESTRICTED` | Proprietary vendor installer (`https://www.saleae.com/downloads`), redistribution forbidden; catalog URL bug fixed in `export_tool_catalog.py`. |
-| `devsim` | `requires_validation` | `PARTIALLY VERIFIED` | PyPI manylinux wheel primary distribution; no APT/conda-forge package without CMake build + pip prohibition. |
-| `cace` | `requires_validation` | `PARTIALLY VERIFIED` | `efabless/cace` distributes via PyPI; no APT/conda-forge package without pip. |
-| `kikit` | `requires_validation` | `PARTIALLY VERIFIED` | `yaqwsx/KiKit` distributes via PyPI/tarball; no APT/conda-forge package without pip. |
-| `gerbonara` | `requires_validation` | `PARTIALLY VERIFIED` | `jaseg/gerbonara` distributes via PyPI; no APT/conda-forge package without pip. |
-| `openhtf` | `requires_validation` | `PARTIALLY VERIFIED` | `google/openhtf` distributes via PyPI; no APT/conda-forge package without pip. |
-| `litert` | `requires_validation` | `PARTIALLY VERIFIED` | `google-ai-edge/LiteRT` distributes Python bindings via PyPI; C++/Bazel build required without pip. |
 | `apache_tvm` | `requires_validation` | `PARTIALLY VERIFIED` | Source CMake/LLVM build required (`conda-forge` `tvm-py` stalled at `0.8.0`). |
 
 ## Remediation Applied During P1.4
@@ -39,7 +32,7 @@
 
 | Tool ID | Name | Category | Method | Registry Status | Dep Status | Level | Evidence |
 |---|---|---|---|---|---|---|---|
-| devsim | DEVSIM | semiconductor_tcad | source | requires_validation | PARTIALLY VERIFIED | L1 | Upstream publishes manylinux wheels/PyPI artifacts; no Debian 13 APT or Conda-Fo |
+| devsim | DEVSIM | semiconductor_tcad | venv | verified | VERIFIED | L4 | Live Podman + local venv semiconductor_tcad-devsim (devsim 2.13.1) smoke PASS |
 | gmsh | Gmsh | semiconductor_tcad | apt | verified | VERIFIED | L3 | Registry + Debian APT/upstream verified |
 | meshio | meshio | semiconductor_tcad | apt | verified | VERIFIED | L3 | Registry + Debian APT/upstream verified |
 | elmer_fem | Elmer FEM | semiconductor_tcad | source | verified | VERIFIED | L5 | P1.1 cuprumd+Podman x2 PASS |
@@ -62,7 +55,7 @@
 | klayout | KLayout | ic_design | apt | partially_verified | VERIFIED | L2 | Debian 13 APT/deps resolved; awaiting live run |
 | netgen | Netgen | ic_design | source | verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | openvaf | OpenVAF | ic_design | source | partially_verified | PARTIALLY VERIFIED | L1 | Blocked on Debian 13 Trixie: pascalkuthe/OpenVAF OpenVAF-v23.5.0 publishes sourc |
-| cace | CACE | ic_design | source | requires_validation | PARTIALLY VERIFIED | L1 | Upstream efabless/cace distributes via PyPI; no Debian 13 APT or Conda-Forge pac |
+| cace | CACE | ic_design | venv | verified | VERIFIED | L4 | Live Podman + local venv ic_design-cace (cace 2.13.0) smoke PASS |
 | iverilog | Icarus Verilog | ic_design | apt | partially_verified | VERIFIED | L5 | P1.1 cuprumd+Podman x2 PASS |
 | verilator | Verilator | ic_design | apt | partially_verified | VERIFIED | L5 | P1.1 cuprumd+Podman x2 PASS |
 | gtkwave | GTKWave | ic_design | apt | partially_verified | VERIFIED | L2 | Debian 13 APT/deps resolved; awaiting live run |
@@ -85,15 +78,15 @@
 | prjtrellis | Project Trellis | fpga_rtl | apt | partially_verified | VERIFIED | L2 | Debian 13 APT/deps resolved; awaiting live run |
 | prjxray | Project X-Ray | fpga_rtl | conda | verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | kicad | KiCad | pcb_cad | apt | partially_verified | VERIFIED | L2 | Debian 13 APT/deps resolved; awaiting live run |
-| kikit | KiKit | pcb_cad | source | requires_validation | PARTIALLY VERIFIED | L1 | Upstream yaqwsx/KiKit distributes via PyPI/GitHub archive; no Debian 13 APT or C |
+| kikit | KiKit | pcb_cad | venv | verified | VERIFIED | L4 | Live Podman + local venv pcb_cad-kikit (kikit 1.8.1) smoke PASS |
 | skidl | SKiDL | pcb_cad | conda | verified | VERIFIED | L3 | Registry + Debian APT/upstream verified |
-| gerbonara | Gerbonara | pcb_cad | source | requires_validation | PARTIALLY VERIFIED | L1 | Upstream jaseg/gerbonara distributes via PyPI; no Debian 13 APT or Conda-Forge p |
+| gerbonara | Gerbonara | pcb_cad | venv | verified | VERIFIED | L4 | Live Podman + local venv pcb_cad-gerbonara (gerbonara 1.6.3) smoke PASS |
 | flatcam | FlatCAM | pcb_cad | conda | verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | freecad | FreeCAD | pcb_cad | apt | partially_verified | VERIFIED | L2 | Debian 13 APT/deps resolved; awaiting live run |
 | openems | OpenEMS | pcb_cad | source | verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | qucs_s | QUCS-S | pcb_cad | binary | verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | librepcb | LibrePCB | pcb_cad | binary | verified | VERIFIED | L4 | Live Podman runtime/build verified |
-| pcb_tools | pcb-tools | pcb_cad | source | partially_verified | PARTIALLY VERIFIED | L1 | Blocked without pip: upstream PyPI-only pcb-tools 0.1.6 has no Debian APT or Con |
+| pcb_tools | pcb-tools | pcb_cad | venv | verified | VERIFIED | L4 | Live Podman + local venv pcb_cad-pcb_tools (pcb-tools 0.1.6 RS-274X) smoke PASS |
 | gcc | GCC | embedded_firmware | apt | partially_verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | clang_llvm | Clang/LLVM | embedded_firmware | apt | partially_verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | arm_gnu_toolchain | GNU Arm Toolchain | embedded_firmware | apt | partially_verified | VERIFIED | L5 | P1.1 cuprumd+Podman x2 PASS |
@@ -130,7 +123,7 @@
 | git | Git | programming_build | apt | partially_verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | sigrok | Sigrok | instrumentation | apt | partially_verified | VERIFIED | L2 | Debian 13 APT/deps resolved; awaiting live run |
 | pulseview | PulseView | instrumentation | apt | partially_verified | VERIFIED | L2 | Debian 13 APT/deps resolved; awaiting live run |
-| openhtf | OpenHTF | instrumentation | source | requires_validation | PARTIALLY VERIFIED | L1 | Upstream google/openhtf distributes via PyPI; no Debian 13 APT or Conda-Forge pa |
+| openhtf | OpenHTF | instrumentation | venv | verified | VERIFIED | L4 | Live Podman + local venv instrumentation-openhtf (openhtf 1.6.3) smoke PASS |
 | pyvisa | PyVISA | instrumentation | apt | verified | VERIFIED | L3 | Registry + Debian APT/upstream verified |
 | pyserial | PySerial | instrumentation | apt | verified | VERIFIED | L3 | Registry + Debian APT/upstream verified |
 | saleae_logic | Saleae Logic 2 | instrumentation | vendor_installer | requires_validation | LICENSE RESTRICTED | L1 | Free-of-charge proprietary vendor binary; requires host GUI, USB hardware, and m |
@@ -148,7 +141,7 @@
 | python_sci_stack | Python Scientific Computing Stack | rf_dsp | apt | verified | VERIFIED | L3 | Registry + Debian APT/upstream verified |
 | pytorch | PyTorch | ai_ml | apt | verified | VERIFIED | L5 | P1.1 cuprumd+Podman x2 PASS |
 | onnxruntime | ONNX Runtime | ai_ml | apt | verified | VERIFIED | L4 | Live Podman runtime/build verified |
-| litert | TensorFlow Lite / LiteRT | ai_ml | source | requires_validation | PARTIALLY VERIFIED | L1 | Upstream google-ai-edge/LiteRT distributes Python bindings on PyPI without Debia |
+| litert | TensorFlow Lite / LiteRT | ai_ml | venv | verified | VERIFIED | L4 | Live Podman + local venv ai_ml-litert (ai-edge-litert 2.5.0) smoke PASS |
 | opencv | OpenCV | ai_ml | apt | verified | VERIFIED | L5 | P1.1 cuprumd+Podman x2 PASS |
 | scikit_learn | scikit-learn | ai_ml | apt | verified | VERIFIED | L4 | Live Podman runtime/build verified |
 | hf_transformers | Hugging Face Transformers | ai_ml | conda | verified | VERIFIED | L3 | Registry + Debian APT/upstream verified |

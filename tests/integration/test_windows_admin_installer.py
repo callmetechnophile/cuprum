@@ -71,9 +71,11 @@ def test_windows_admin_installer_modules_and_pep668_isolation() -> None:
         text = cf.read_text(encoding="utf-8")
         assert "--break-system-packages" not in text, f"PEP 668 violation in {cf}"
         if "pip install" in text:
-            assert "VIRTUAL_ENV=/opt/cuprum/venv" in text or "/opt/cuprum/venv/bin/pip" in text, (
-                f"Expected isolated /opt/cuprum/venv in {cf}"
-            )
+            assert (
+                "VIRTUAL_ENV=/opt/cuprum/venv" in text
+                or "/opt/cuprum/venv/bin/pip" in text
+                or "/opt/cuprum/venvs/" in text
+            ), f"Expected isolated /opt/cuprum/venv or /opt/cuprum/venvs/<cat>-<tool> in {cf}"
 
     prov_sh = (ROOT_DIR / "installer" / "provision-debian13.sh").read_text(encoding="utf-8")
     assert "--break-system-packages" not in prov_sh

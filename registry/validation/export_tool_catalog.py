@@ -66,6 +66,13 @@ def export_catalog() -> dict[str, Any]:
         "verible": "WSL2 Buildah linux/amd64 (sha256:4d59eee413) + rootless podman smoke probe (`v0.0-4318-g18044dc8`); arm64 static tarball HTTP 200 checked.",
         "symbiyosys": "WSL2 Buildah linux/amd64 (sha256:d233f0d279) + rootless podman smoke probe (`sby --help`); Debian Trixie yosys/z3 amd64+arm64 Packages.xz checked.",
         "opentofu": "WSL2 Buildah linux/amd64 (sha256:b9bb92d5f3) + rootless podman smoke probe (`OpenTofu v1.13.11`); arm64 .deb HTTP 200 checked.",
+        "devsim": "WSL2 Buildah linux/amd64 + rootless podman smoke probe (`devsim 2.13.1` in isolated venv `semiconductor_tcad-devsim`, BLAS/LAPACK + UMFPACK 5.1 loaded).",
+        "cace": "WSL2 Buildah linux/amd64 + rootless podman smoke probe (`cace 2.13.0` in isolated venv `ic_design-cace` with `python3-tk`).",
+        "kikit": "WSL2 Buildah linux/amd64 + rootless podman smoke probe (`kikit 1.8.1` in isolated venv `pcb_cad-kikit` with KiCad `pcbnew`).",
+        "gerbonara": "WSL2 Buildah linux/amd64 + rootless podman smoke probe (`gerbonara 1.6.3` in isolated venv `pcb_cad-gerbonara`).",
+        "pcb_tools": "WSL2 Buildah linux/amd64 + rootless podman smoke probe (`pcb-tools 0.1.6` RS-274X parse in isolated venv `pcb_cad-pcb_tools`).",
+        "openhtf": "WSL2 Buildah linux/amd64 + rootless podman smoke probe (`openhtf 1.6.3` in isolated venv `instrumentation-openhtf`).",
+        "litert": "WSL2 Buildah linux/amd64 + rootless podman smoke probe (`ai-edge-litert 2.5.0` in isolated venv `ai_ml-litert`).",
     }
     oci_manifest_evidence: dict[str, str] = {
         "esp_idf": "Verified multi-arch OCI manifest (`linux/amd64`, `linux/arm64`) via `skopeo inspect --raw`.",

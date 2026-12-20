@@ -8,10 +8,11 @@
         "numpy"
       ],
       "system_libraries": [
+        "libopenblas-dev",
         "libstdc++6",
         "libgomp1"
       ],
-      "installation_method": "source"
+      "installation_method": "venv"
     },
     "gmsh": {
       "tool_dependencies": [],
@@ -197,8 +198,11 @@
         "magic_vlsi",
         "netgen"
       ],
-      "system_libraries": [],
-      "installation_method": "source"
+      "system_libraries": [
+        "python3-tk",
+        "libgl1"
+      ],
+      "installation_method": "venv"
     },
     "iverilog": {
       "tool_dependencies": [],
@@ -358,7 +362,7 @@
         "kicad"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "venv"
     },
     "skidl": {
       "tool_dependencies": [
@@ -372,7 +376,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "venv"
     },
     "flatcam": {
       "tool_dependencies": [
@@ -412,7 +416,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "venv"
     },
     "gcc": {
       "tool_dependencies": [],
@@ -631,7 +635,7 @@
         "python"
       ],
       "system_libraries": [],
-      "installation_method": "source"
+      "installation_method": "venv"
     },
     "pyvisa": {
       "tool_dependencies": [
@@ -751,8 +755,10 @@
         "python",
         "numpy"
       ],
-      "system_libraries": [],
-      "installation_method": "source"
+      "system_libraries": [
+        "libstdc++6"
+      ],
+      "installation_method": "venv"
     },
     "opencv": {
       "tool_dependencies": [

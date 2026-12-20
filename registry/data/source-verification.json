@@ -3,14 +3,14 @@
   "last_updated": "2026-12-13T01:35:00+05:30",
   "records": {
     "devsim": {
-      "status": "requires_validation",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://devsim.org",
       "repository": "https://github.com/devsim/devsim",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Upstream publishes manylinux wheels/PyPI artifacts; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\semiconductor_tcad-devsim via isolated venv /opt/cuprum/venvs/semiconductor_tcad-devsim (devsim==2.13.1 + libopenblas-dev)."
     },
     "gmsh": {
       "status": "verified",
@@ -233,14 +233,14 @@
       "notes": "Blocked on Debian 13 Trixie: pascalkuthe/OpenVAF OpenVAF-v23.5.0 publishes source-only tags requiring llvm/Transforms/IPO/PassManagerBuilder.h removed in Debian 13 LLVM 19.1.7; official Linux binary asset absent in OpenVAF-v23.5.0."
     },
     "cace": {
-      "status": "requires_validation",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/efabless/cace",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Upstream efabless/cace distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\ic_design-cace via isolated venv /opt/cuprum/venvs/ic_design-cace (cace==2.13.0 + python3-tk)."
     },
     "iverilog": {
       "status": "partially_verified",
@@ -463,14 +463,14 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "kikit": {
-      "status": "requires_validation",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/yaqwsx/KiKit",
       "is_official_upstream": true,
       "license": "MIT",
       "is_proprietary": false,
-      "notes": "Upstream yaqwsx/KiKit distributes via PyPI/GitHub archive; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\pcb_cad-kikit via isolated venv /opt/cuprum/venvs/pcb_cad-kikit (--system-site-packages for KiCad pcbnew bindings, kikit==1.8.1)."
     },
     "skidl": {
       "status": "verified",
@@ -483,14 +483,14 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "gerbonara": {
-      "status": "requires_validation",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/jaseg/gerbonara",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Upstream jaseg/gerbonara distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\pcb_cad-gerbonara via isolated venv /opt/cuprum/venvs/pcb_cad-gerbonara (gerbonara==1.6.3)."
     },
     "flatcam": {
       "status": "verified",
@@ -543,14 +543,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via official LibrePCB 2.1.1 release tarball (LibrePCB CLI 2.1.1)."
     },
     "pcb_tools": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/curtacircuitos/pcb-tools",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Blocked without pip: upstream PyPI-only pcb-tools 0.1.6 has no Debian APT or Conda-Forge package and fails under NumPy 2.x/Python 3.13 (CONFLICT-05)."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\pcb_cad-pcb_tools via isolated venv /opt/cuprum/venvs/pcb_cad-pcb_tools (pcb-tools==0.1.6, RS-274X parse verified)."
     },
     "gcc": {
       "status": "partially_verified",
@@ -913,14 +913,14 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "openhtf": {
-      "status": "requires_validation",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://openhtf.com",
       "repository": "https://github.com/google/openhtf",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Upstream google/openhtf distributes via PyPI; no Debian 13 APT or Conda-Forge package without pip."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\instrumentation-openhtf via isolated venv /opt/cuprum/venvs/instrumentation-openhtf (openhtf==1.6.3)."
     },
     "pyvisa": {
       "status": "verified",
@@ -1093,14 +1093,14 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "litert": {
-      "status": "requires_validation",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://ai.google.dev/edge/litert",
       "repository": "https://github.com/google-ai-edge/LiteRT",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Upstream google-ai-edge/LiteRT distributes Python bindings on PyPI without Debian 13 APT or Conda-Forge packages (pip prohibited)."
+      "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\ai_ml-litert via isolated venv /opt/cuprum/venvs/ai_ml-litert (ai-edge-litert==2.5.0)."
     },
     "opencv": {
       "status": "verified",
