@@ -93,6 +93,58 @@ def validate_registry() -> list[str]:
     if "vscode_server" in seen_tool_ids:
         errors.append("vscode_server must be excluded from installable/updatable tool catalog")
 
+    # Generated catalog/report consistency: canonical source data remains the
+    # authority, while checked-in exports must be reproducible from that source.
+    canonical_ids = set(seen_tool_ids)
+    verification_ids = set(verif_doc.get("records", {}))
+    for tid in sorted(verification_ids - canonical_ids):
+        errors.append(f"source-verification.json contains unknown tool_id '{tid}'")
+
+    catalog_path = REGISTRY_DIR / "catalog" / "tools.json"
+    if catalog_path.is_file():
+        catalog_doc = load_json(catalog_path)
+        catalog_tools = catalog_doc.get("tools", [])
+        catalog_ids = [tool.get("id") for tool in catalog_tools]
+        if len(catalog_ids) != len(set(catalog_ids)):
+            errors.append("catalog/tools.json contains duplicate canonical tool IDs")
+        if set(catalog_ids) != canonical_ids:
+            errors.append(
+                "catalog/tools.json canonical IDs mismatch "
+                f"(missing={sorted(canonical_ids - set(catalog_ids))}, "
+                f"extra={sorted(set(catalog_ids) - canonical_ids)})"
+            )
+        if catalog_doc.get("total_tools") != len(canonical_ids):
+            errors.append(
+                "catalog/tools.json total_tools mismatch: "
+                f"{catalog_doc.get('total_tools')} vs {len(canonical_ids)}"
+            )
+
+    report_path = REGISTRY_DIR / "reports" / "verification-report.json"
+    if report_path.is_file():
+        report_doc = load_json(report_path)
+        if report_doc.get("total_tools") != len(canonical_ids):
+            errors.append(
+                "verification-report.json total_tools mismatch: "
+                f"{report_doc.get('total_tools')} vs {len(canonical_ids)}"
+            )
+
+    # Check category-index membership in both directions. The index must not
+    # omit primary-category tools or contain duplicate/unknown identifiers.
+    category_index = {
+        category["category_id"]: category.get("tool_ids", [])
+        for category in categories_doc.get("categories", [])
+    }
+    for category in tools_doc.get("categories", []):
+        category_id = category["category_id"]
+        indexed = category_index.get(category_id, [])
+        if len(indexed) != len(set(indexed)):
+            errors.append(f"categories.json contains duplicate tool IDs in '{category_id}'")
+        for tool in category.get("tools", []):
+            if tool["tool_id"] not in indexed:
+                errors.append(
+                    f"categories.json category '{category_id}' omits primary tool '{tool['tool_id']}'"
+                )
+
     errors.extend(validate_installation_docs_and_containers(tools_doc))
     return errors
 

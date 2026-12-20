@@ -21,8 +21,66 @@ permissions:
   attestations: write
 
 jobs:
+  source-validation:
+    name: Source, Tag & Duplicate Release Gate
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      channel: ${{ steps.meta.outputs.channel }}
+      commit: ${{ steps.meta.outputs.commit }}
+      source_date_epoch: ${{ steps.meta.outputs.source_date_epoch }}
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
+      - id: meta
+        name: Validate clean source, version consistency, and no duplicate release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain)" ]]; then
+            echo "RELEASE ERROR: Dirty working tree cannot be released." >&2
+            exit 1
+          fi
+          VERSION="${{ github.event.inputs.version || '' }}"
+          if [[ -z "${VERSION}" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          VERSION="${VERSION#v}"
+          CARGO_VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' core/rust/Cargo.toml | head -n 1)"
+          if [[ -z "${CARGO_VER}" || "${CARGO_VER}" != "${VERSION}" ]]; then
+            echo "RELEASE ERROR: Release version '${VERSION}' does not match Cargo.toml workspace version '${CARGO_VER}'." >&2
+            exit 1
+          fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]] && gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "RELEASE ERROR: Release '${GITHUB_REF_NAME}' already exists; refusing to overwrite immutable release." >&2
+            exit 1
+          fi
+          COMMIT_SHA="$(git rev-parse HEAD)"
+          SOURCE_EPOCH="$(git log -1 --format=%ct)"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "channel=${{ github.event.inputs.channel || 'stable' }}" >> "$GITHUB_OUTPUT"
+          echo "commit=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "source_date_epoch=${SOURCE_EPOCH}" >> "$GITHUB_OUTPUT"
+
   verify-before-build:
-    name: Mandatory Test Gate (Rust + Python + Lint)
+    name: Mandatory Quality, Test & Security Audit Gate
+    needs: [source-validation]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -42,8 +100,9 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
@@ -54,7 +113,7 @@ jobs:
           cargo clippy --manifest-path core/rust/Cargo.toml --workspace --all-targets -- -D warnings
       - name: Run Rust workspace tests and blocking security audit
         run: |
-          cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
+          cargo test --locked --manifest-path core/rust/Cargo.toml --workspace --all-features
           cargo install --locked cargo-audit
           cargo audit --file core/rust/Cargo.lock
       - uses: actions/setup-python@v5
@@ -73,6 +132,7 @@ jobs:
 
   verify-windows-before-build:
     name: Windows WSL2 Bootstrapper Gate
+    needs: [source-validation]
     runs-on: windows-latest
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -102,8 +162,8 @@ jobs:
           python -m pytest -ra tests/integration/test_windows_admin_installer.py tests/integration/test_distribution_installer.py
 
   build-linux-amd64:
-    name: Build Linux amd64 Release
-    needs: [verify-before-build, verify-windows-before-build]
+    name: Build & Verify Reproducible Linux amd64 Release
+    needs: [source-validation, verify-before-build, verify-windows-before-build]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -123,26 +183,50 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           targets: x86_64-unknown-linux-gnu
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core/rust
-      - name: Build reproducible release binaries (amd64)
+      - name: Double-clean-build reproducibility check (amd64)
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.source-validation.outputs.source_date_epoch }}
+          CUPRUM_BUILD_COMMIT: ${{ needs.source-validation.outputs.commit }}
+          CUPRUM_BUILD_CHANNEL: ${{ needs.source-validation.outputs.channel }}
         run: |
-          CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path core/rust/Cargo.toml \
-            --target x86_64-unknown-linux-gnu -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+          set -euo pipefail
+          run_clean_build() {
+            local slot="$1"
+            local src="${RUNNER_TEMP}/repro-amd64-${slot}-src"
+            local tgt="${RUNNER_TEMP}/repro-amd64-${slot}-tgt"
+            rm -rf "${src}" "${tgt}"
+            mkdir -p "${src}" "${tgt}"
+            tar --exclude='.git' --exclude='core/rust/target' -cf - core/rust workloads/profiles icon.png rust-toolchain.toml | tar -C "${src}" -xf -
+            RUSTFLAGS="--remap-path-prefix=${src}=/cuprum-src --remap-path-prefix=${CARGO_HOME}=/cargo-home --remap-path-prefix=${tgt}=/cuprum-target" \
+            CARGO_INCREMENTAL=0 \
+            CARGO_TARGET_DIR="${tgt}" \
+            cargo build --release --locked --manifest-path "${src}/core/rust/Cargo.toml" \
+              --target x86_64-unknown-linux-gnu -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+          }
+          run_clean_build a
+          run_clean_build b
+          mkdir -p dist-out/amd64
+          for b in cuprum cuprumd; do
+            sha_a="$(sha256sum "${RUNNER_TEMP}/repro-amd64-a-tgt/x86_64-unknown-linux-gnu/release/${b}" | awk '{print $1}')"
+            sha_b="$(sha256sum "${RUNNER_TEMP}/repro-amd64-b-tgt/x86_64-unknown-linux-gnu/release/${b}" | awk '{print $1}')"
+            echo "amd64 ${b}: build-a=${sha_a} build-b=${sha_b}"
+            test "${sha_a}" = "${sha_b}"
+            cp "${RUNNER_TEMP}/repro-amd64-a-tgt/x86_64-unknown-linux-gnu/release/${b}" "dist-out/amd64/${b}"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: cuprum-bin-amd64
           path: |
-            core/rust/target/x86_64-unknown-linux-gnu/release/cuprum
-            core/rust/target/x86_64-unknown-linux-gnu/release/cuprumd
+            dist-out/amd64/cuprum
+            dist-out/amd64/cuprumd
 
   build-linux-arm64:
-    name: Build Linux arm64 Release
-    needs: [verify-before-build, verify-windows-before-build]
+    name: Build & Verify Reproducible Linux arm64 Release
+    needs: [source-validation, verify-before-build, verify-windows-before-build]
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -162,26 +246,50 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           targets: aarch64-unknown-linux-gnu
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: core/rust
-      - name: Build reproducible release binaries (arm64)
+      - name: Double-clean-build reproducibility check (arm64)
+        env:
+          SOURCE_DATE_EPOCH: ${{ needs.source-validation.outputs.source_date_epoch }}
+          CUPRUM_BUILD_COMMIT: ${{ needs.source-validation.outputs.commit }}
+          CUPRUM_BUILD_CHANNEL: ${{ needs.source-validation.outputs.channel }}
         run: |
-          CARGO_INCREMENTAL=0 cargo build --release --locked --manifest-path core/rust/Cargo.toml \
-            --target aarch64-unknown-linux-gnu -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+          set -euo pipefail
+          run_clean_build() {
+            local slot="$1"
+            local src="${RUNNER_TEMP}/repro-arm64-${slot}-src"
+            local tgt="${RUNNER_TEMP}/repro-arm64-${slot}-tgt"
+            rm -rf "${src}" "${tgt}"
+            mkdir -p "${src}" "${tgt}"
+            tar --exclude='.git' --exclude='core/rust/target' -cf - core/rust workloads/profiles icon.png rust-toolchain.toml | tar -C "${src}" -xf -
+            RUSTFLAGS="--remap-path-prefix=${src}=/cuprum-src --remap-path-prefix=${CARGO_HOME}=/cargo-home --remap-path-prefix=${tgt}=/cuprum-target" \
+            CARGO_INCREMENTAL=0 \
+            CARGO_TARGET_DIR="${tgt}" \
+            cargo build --release --locked --manifest-path "${src}/core/rust/Cargo.toml" \
+              --target aarch64-unknown-linux-gnu -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+          }
+          run_clean_build a
+          run_clean_build b
+          mkdir -p dist-out/arm64
+          for b in cuprum cuprumd; do
+            sha_a="$(sha256sum "${RUNNER_TEMP}/repro-arm64-a-tgt/aarch64-unknown-linux-gnu/release/${b}" | awk '{print $1}')"
+            sha_b="$(sha256sum "${RUNNER_TEMP}/repro-arm64-b-tgt/aarch64-unknown-linux-gnu/release/${b}" | awk '{print $1}')"
+            echo "arm64 ${b}: build-a=${sha_a} build-b=${sha_b}"
+            test "${sha_a}" = "${sha_b}"
+            cp "${RUNNER_TEMP}/repro-arm64-a-tgt/aarch64-unknown-linux-gnu/release/${b}" "dist-out/arm64/${b}"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: cuprum-bin-arm64
           path: |
-            core/rust/target/aarch64-unknown-linux-gnu/release/cuprum
-            core/rust/target/aarch64-unknown-linux-gnu/release/cuprumd
+            dist-out/arm64/cuprum
+            dist-out/arm64/cuprumd
 
   package-and-publish:
-    name: Package Signed Release & Publish
-    needs: [build-linux-amd64, build-linux-arm64]
+    name: Package Signed Release, SBOM, Cosign & Publish
+    needs: [source-validation, build-linux-amd64, build-linux-arm64]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository (SHA-256 compatible)
@@ -201,6 +309,10 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+      - uses: sigstore/cosign-installer@v3
       - uses: actions/download-artifact@v4
         with:
           name: cuprum-bin-amd64
@@ -209,17 +321,12 @@ jobs:
         with:
           name: cuprum-bin-arm64
           path: dist-stage/arm64
-      - name: Resolve version & package release
+      - name: Package, sign (X.509 + Cosign OIDC), and generate SBOMs
         env:
           CUPRUM_SIGNING_PRIVATE_KEY: ${{ secrets.CUPRUM_SIGNING_PRIVATE_KEY }}
           CUPRUM_SIGNING_CERT_PEM: ${{ secrets.CUPRUM_SIGNING_CERT_PEM }}
         run: |
           chmod +x dist-stage/amd64/* dist-stage/arm64/*
-          VERSION="${{ github.event.inputs.version || '' }}"
-          if [[ -z "${VERSION}" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          fi
-          CHANNEL="${{ github.event.inputs.channel || 'stable' }}"
           SIGN_ARGS=()
           KEY_TMP=""
           CERT_TMP=""
@@ -238,13 +345,17 @@ jobs:
           printf '%s\n' "${CUPRUM_SIGNING_CERT_PEM}" > "${CERT_TMP}"
           SIGN_ARGS+=(--signing-key "${KEY_TMP}" --cert "${CERT_TMP}")
           bash distribution/common/package-release.sh \
-            --version "${VERSION}" \
-            --channel "${CHANNEL}" \
+            --version "${{ needs.source-validation.outputs.version }}" \
+            --channel "${{ needs.source-validation.outputs.channel }}" \
+            --commit "${{ needs.source-validation.outputs.commit }}" \
+            --source-date-epoch "${{ needs.source-validation.outputs.source_date_epoch }}" \
+            --reproducibility-verified \
+            --cosign-oidc \
             --amd64-bin-dir dist-stage/amd64 \
             --arm64-bin-dir dist-stage/arm64 \
             --out-dir distribution/release \
             "${SIGN_ARGS[@]}"
-      - name: Validate manifest against schema
+      - name: Validate manifest, SBOMs, and release verification CLI
         run: |
           python3 -c '
           import json, jsonschema
@@ -253,6 +364,14 @@ jobs:
           jsonschema.validate(manifest, schema)
           print("Validated release manifest:", manifest["version"])
           '
+          dist-stage/amd64/cuprum release verify \
+            --manifest distribution/release/manifest.json \
+            --signature distribution/release/manifest.json.sig \
+            --artifact distribution/release/cuprum-linux-amd64.tar.gz \
+            --arch amd64 \
+            --cert distribution/release/release-cert.pem \
+            --version "${{ needs.source-validation.outputs.version }}" \
+            --cosign-bundle distribution/release/cuprum-linux-amd64.tar.gz.sigstore.json
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
@@ -260,7 +379,11 @@ jobs:
             distribution/release/cuprum-linux-amd64.tar.gz
             distribution/release/cuprum-linux-arm64.tar.gz
             distribution/release/manifest.json
+            distribution/release/checksums.txt
             distribution/release/sbom.cdx.json
+            distribution/release/sbom.spdx.json
+            distribution/release/install.sh
+            distribution/release/install.ps1
       - name: Publish GitHub Release on version tags
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -270,13 +393,26 @@ jobs:
             --title "Cuprum ${GITHUB_REF_NAME}" \
             --notes-file distribution/release/checksums.txt \
             distribution/release/cuprum-linux-amd64.tar.gz \
+            distribution/release/cuprum-linux-amd64.tar.gz.sig \
+            distribution/release/cuprum-linux-amd64.tar.gz.sigstore.json \
             distribution/release/cuprum-linux-arm64.tar.gz \
+            distribution/release/cuprum-linux-arm64.tar.gz.sig \
+            distribution/release/cuprum-linux-arm64.tar.gz.sigstore.json \
             distribution/release/manifest.json \
             distribution/release/manifest.json.sig \
+            distribution/release/manifest.json.sigstore.json \
             distribution/release/sbom.cdx.json \
             distribution/release/sbom.cdx.json.sig \
+            distribution/release/sbom.cdx.json.sigstore.json \
+            distribution/release/sbom.spdx.json \
+            distribution/release/sbom.spdx.json.sig \
+            distribution/release/sbom.spdx.json.sigstore.json \
             distribution/release/checksums.txt \
+            distribution/release/checksums.txt.sig \
+            distribution/release/checksums.txt.sigstore.json \
             distribution/release/install.ps1 \
             distribution/release/install.ps1.sig \
+            distribution/release/install.ps1.sigstore.json \
             distribution/release/install.sh \
-            distribution/release/install.sh.sig
+            distribution/release/install.sh.sig \
+            distribution/release/install.sh.sigstore.json

@@ -24,7 +24,8 @@ param(
     [switch]$NonInteractive,
     [switch]$Repair,
     [switch]$VerifyOnly,
-    [switch]$SkipLauncherPath
+    [switch]$SkipLauncherPath,
+    [switch]$AllowUnsignedDev
 )
 
 $ErrorActionPreference = "Stop"
@@ -104,48 +105,73 @@ function Verify-SignedManifestAndArchive {
         [string]$SignaturePath,
         [string]$ArtifactPath,
         [string]$TargetArch,
-        [string]$TrustedCertPath
+        [string]$TrustedCertPath,
+        [string]$ExpectedVersion = "",
+        [switch]$AllowUnsignedDevMode
     )
-    if (-not $TrustedCertPath -or -not (Test-Path $TrustedCertPath)) {
-        throw "SECURITY ERROR: Trusted release verification certificate is missing ('$TrustedCertPath'). Refusing unauthenticated release."
-    }
-    if (-not (Test-Path $ManifestPath) -or -not (Test-Path $SignaturePath) -or -not (Test-Path $ArtifactPath)) {
-        throw "ERROR: Missing manifest, signature, or release archive."
-    }
+    if (-not $AllowUnsignedDevMode) {
+        if (-not $TrustedCertPath -or -not (Test-Path $TrustedCertPath)) {
+            throw "SECURITY ERROR: Trusted release verification certificate is missing ('$TrustedCertPath'). Refusing unauthenticated release."
+        }
+        if (-not (Test-Path $ManifestPath) -or -not (Test-Path $SignaturePath) -or -not (Test-Path $ArtifactPath)) {
+            throw "ERROR: Missing manifest, signature, or release archive."
+        }
 
-    # Parse PEM or DER X.509 certificate in .NET Framework 4.8+ / .NET 6+ without third-party binaries
-    $certRaw = [System.IO.File]::ReadAllText($TrustedCertPath)
-    if ($certRaw -match "-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----") {
-        $b64 = ($Matches[1] -replace "\s+", "")
-        $certBytes = [Convert]::FromBase64String($b64)
-        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certBytes)
+        # Parse PEM or DER X.509 certificate in .NET Framework 4.8+ / .NET 6+ without third-party binaries
+        $certRaw = [System.IO.File]::ReadAllText($TrustedCertPath)
+        if ($certRaw -match "-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----") {
+            $b64 = ($Matches[1] -replace "\s+", "")
+            $certBytes = [Convert]::FromBase64String($b64)
+            $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($certBytes)
+        }
+        else {
+            $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($TrustedCertPath)
+        }
+
+        $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
+        if (-not $rsa) {
+            throw "SECURITY ERROR: Trusted certificate does not contain an RSA public key."
+        }
+
+        $manifestBytes = [System.IO.File]::ReadAllBytes($ManifestPath)
+        $sigBytes = [System.IO.File]::ReadAllBytes($SignaturePath)
+        $sigValid = $rsa.VerifyData(
+            $manifestBytes,
+            $sigBytes,
+            [System.Security.Cryptography.HashAlgorithmName]::SHA256,
+            [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+        )
+        if (-not $sigValid) {
+            throw "SECURITY ERROR: Cryptographic signature verification FAILED for '$ManifestPath'."
+        }
     }
     else {
-        $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($TrustedCertPath)
-    }
-
-    $rsa = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($cert)
-    if (-not $rsa) {
-        throw "SECURITY ERROR: Trusted certificate does not contain an RSA public key."
-    }
-
-    $manifestBytes = [System.IO.File]::ReadAllBytes($ManifestPath)
-    $sigBytes = [System.IO.File]::ReadAllBytes($SignaturePath)
-    $sigValid = $rsa.VerifyData(
-        $manifestBytes,
-        $sigBytes,
-        [System.Security.Cryptography.HashAlgorithmName]::SHA256,
-        [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
-    )
-    if (-not $sigValid) {
-        throw "SECURITY ERROR: Cryptographic signature verification FAILED for '$ManifestPath'."
+        Write-Warning "DEVELOPMENT-ONLY UNSIGNED MODE ENABLED (-AllowUnsignedDev). Signature check bypassed for local test bundle."
+        if (-not (Test-Path $ManifestPath) -or -not (Test-Path $ArtifactPath)) {
+            throw "ERROR: Missing manifest or release archive."
+        }
     }
 
     # Parse expected filename & SHA-256 ONLY AFTER cryptographic signature succeeds
     $manifestObj = (Get-Content -Raw -Path $ManifestPath -Encoding UTF8) | ConvertFrom-Json
+    if ($ExpectedVersion -and ($manifestObj.version.TrimStart('v') -ne $ExpectedVersion.TrimStart('v'))) {
+        throw "SECURITY ERROR: Release version mismatch (expected '$($ExpectedVersion.TrimStart('v'))', got '$($manifestObj.version)')."
+    }
+    if (-not $AllowUnsignedDevMode -and $manifestObj.signing) {
+        if ($manifestObj.signing.oidc_issuer -and ($manifestObj.signing.oidc_issuer -ne "https://token.actions.githubusercontent.com")) {
+            throw "SECURITY ERROR: Unexpected release signing issuer '$($manifestObj.signing.oidc_issuer)'."
+        }
+        if ($manifestObj.signing.certificate_identity_pattern -and ($manifestObj.signing.certificate_identity_pattern -notmatch "callmetechnophile/cuprum")) {
+            throw "SECURITY ERROR: Unexpected certificate identity pattern '$($manifestObj.signing.certificate_identity_pattern)'."
+        }
+    }
+
     $artEntry = $manifestObj.artifacts.$TargetArch
     if (-not $artEntry) {
         throw "SECURITY ERROR: Authenticated manifest does not define artifact for architecture '$TargetArch'."
+    }
+    if ($artEntry.architecture -and ($artEntry.architecture -ne $TargetArch)) {
+        throw "SECURITY ERROR: Manifest artifact architecture '$($artEntry.architecture)' mismatches target '$TargetArch'."
     }
 
     $actualFile = [System.IO.Path]::GetFileName($ArtifactPath)
@@ -170,6 +196,11 @@ function Verify-SignedManifestAndArchive {
     $expectedSha = ([string]$artEntry.sha256).ToLower()
     if ($actualSha -ne $expectedSha) {
         throw "SECURITY ERROR: SHA-256 mismatch for '$actualFile' (expected $expectedSha, got $actualSha)."
+    }
+
+    $actualLen = (Get-Item $ArtifactPath).Length
+    if ($artEntry.size_bytes -and ($actualLen -ne [int64]$artEntry.size_bytes)) {
+        throw "SECURITY ERROR: Checksum / size mismatch for '$actualFile' (expected $($artEntry.size_bytes) bytes, got $actualLen)."
     }
 
     return [PSCustomObject]@{
@@ -228,7 +259,9 @@ try {
         -SignaturePath $sigFile `
         -ArtifactPath $artifactFile `
         -TargetArch $targetArch `
-        -TrustedCertPath $CertPath
+        -TrustedCertPath $CertPath `
+        -ExpectedVersion $Version `
+        -AllowUnsignedDevMode:$AllowUnsignedDev
 
     Write-Host "[2/8] Verified release v$($verified.Version) ($($verified.Filename), sha256=$($verified.Sha256))."
     if ($VerifyOnly) {

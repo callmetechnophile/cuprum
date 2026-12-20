@@ -36,6 +36,10 @@ distribution/release/*.tar.gz
 distribution/release/cuprum-linux-*
 distribution/release/checksums.txt
 distribution/release/manifest.json
+distribution/release/sbom.*
+distribution/release/install.sh
+distribution/release/install.ps1
+distribution/release/*.sigstore.json
 distribution/release/*.sig
 distribution/release/*.asc
 distribution/release/*.key

@@ -6,6 +6,7 @@ compile_error!(
 );
 
 pub mod activation;
+pub mod release_verify;
 pub mod terminal;
 
 use ipc_server::{IpcRequest, IpcResponse, PROTOCOL_VERSION};
@@ -425,6 +426,8 @@ Commands:
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
+  release verify --manifest <file> [--signature <sig>] --artifact <tar> --arch <amd64|arm64> [--cert <pem>] [--version <ver>] [--cosign-bundle <bundle>] [--require-provenance] [--allow-unsigned-dev]
+                                  Verify release signatures, checksums, identity, arch, and provenance
   shutdown [--no-backup]          Clean shutdown flushing SQLite session + backup
   provision [install-prereqs --approve]
                                   Inspect provisioning status or install missing host prereqs
@@ -516,6 +519,11 @@ pub async fn run_cli(
                 Err(CliError::IpcConnection(_)) => Ok(json!({
                     "application": "cuprum",
                     "version": env!("CARGO_PKG_VERSION"),
+                    "build_commit": option_env!("CUPRUM_BUILD_COMMIT").unwrap_or("unknown"),
+                    "build_target": option_env!("CUPRUM_TARGET_TRIPLE").unwrap_or("unknown"),
+                    "build_channel": option_env!("CUPRUM_BUILD_CHANNEL").unwrap_or("dev"),
+                    "rustc_version": option_env!("CUPRUM_RUSTC_VERSION").unwrap_or("unknown"),
+                    "source_date_epoch": option_env!("CUPRUM_BUILD_SOURCE_DATE_EPOCH").unwrap_or("0"),
                     "daemon_connected": false,
                     "application_update_policy": "notify_only",
                     "tool_update_policy": "user_authorized",
@@ -1985,6 +1993,44 @@ pub async fn run_cli(
             }
             _ => Err(CliError::Usage(
                 "Usage: cuprum credentials <status|rotate-key|export-recovery --passphrase ... [--out <path>]|import-recovery --bundle <path> --passphrase ...>".into(),
+            )),
+        },
+        "release" => match args.first().map(String::as_str) {
+            Some("verify") => {
+                let sub_args = &args[1..];
+                let manifest_path = flag_value(sub_args, "--manifest")
+                    .ok_or_else(|| CliError::Usage("Missing --manifest <path>".into()))?;
+                let artifact_path = flag_value(sub_args, "--artifact")
+                    .ok_or_else(|| CliError::Usage("Missing --artifact <path>".into()))?;
+                let target_arch = flag_value(sub_args, "--arch")
+                    .ok_or_else(|| CliError::Usage("Missing --arch <amd64|arm64>".into()))?;
+                let opts = crate::release_verify::ReleaseVerifyOptions {
+                    manifest_path: PathBuf::from(manifest_path),
+                    signature_path: flag_value(sub_args, "--signature").map(PathBuf::from),
+                    artifact_path: PathBuf::from(artifact_path),
+                    target_arch,
+                    cert_path: flag_value(sub_args, "--cert").map(PathBuf::from),
+                    expected_version: flag_value(sub_args, "--version"),
+                    expected_identity_regex: flag_value(sub_args, "--expected-identity")
+                        .unwrap_or_else(|| {
+                            crate::release_verify::DEFAULT_EXPECTED_IDENTITY_REGEX.to_string()
+                        }),
+                    expected_oidc_issuer: flag_value(sub_args, "--expected-oidc-issuer")
+                        .unwrap_or_else(|| {
+                            crate::release_verify::DEFAULT_EXPECTED_OIDC_ISSUER.to_string()
+                        }),
+                    cosign_bundle_path: flag_value(sub_args, "--cosign-bundle").map(PathBuf::from),
+                    require_provenance: has_flag(sub_args, "--require-provenance"),
+                    allow_unsigned_dev: has_flag(sub_args, "--allow-unsigned-dev"),
+                };
+                let res = crate::release_verify::verify_release(&opts).map_err(|e| CliError::Rpc {
+                    code: "RELEASE_VERIFICATION_FAILED".to_string(),
+                    message: e.to_string(),
+                })?;
+                Ok(serde_json::to_value(res)?)
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum release verify --manifest <path> [--signature <path>] --artifact <path> --arch <amd64|arm64> [--cert <pem>] [--version <ver>] [--cosign-bundle <path>] [--require-provenance] [--allow-unsigned-dev]".into(),
             )),
         },
         other => Err(CliError::Usage(format!("Unknown command `{other}`\n\n{}", usage_text()))),

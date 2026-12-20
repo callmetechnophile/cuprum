@@ -542,6 +542,13 @@ where
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
+    for (k, _) in std::env::vars_os() {
+        let key_lossy = k.to_string_lossy();
+        if is_sensitive_host_env_key(&key_lossy) {
+            cmd.env_remove(&k);
+        }
+    }
+
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -714,6 +721,25 @@ impl ContainerManager {
         )
     }
 
+    fn is_forbidden_system_mount(path_str: &str) -> bool {
+        let norm = path_str.trim_end_matches('/');
+        if norm.is_empty() {
+            return true;
+        }
+        const FORBIDDEN_EXACT: &[&str] = &[
+            "/etc", "/proc", "/sys", "/dev", "/boot", "/root", "/var", "/usr", "/bin", "/sbin",
+            "/lib", "/lib64", "/run",
+        ];
+        if FORBIDDEN_EXACT.contains(&norm) {
+            return true;
+        }
+        const FORBIDDEN_PREFIXES: &[&str] = &[
+            "/etc/", "/proc/", "/sys/", "/dev/", "/boot/", "/root/", "/var/run", "/var/lib",
+            "/usr/", "/bin/", "/sbin/",
+        ];
+        FORBIDDEN_PREFIXES.iter().any(|p| norm.starts_with(p))
+    }
+
     fn validate_host_mount_dir(project_host_dir: &str) -> Result<(), ContainerError> {
         let trimmed = project_host_dir.trim();
         if trimmed.is_empty()
@@ -721,11 +747,32 @@ impl ContainerManager {
             || trimmed.contains('\0')
             || trimmed.contains('\n')
             || trimmed.contains('\r')
+            || trimmed.starts_with('-')
         {
             return Err(ContainerError::RuntimeFailure(
                 "podman mount validation".to_string(),
                 format!("Invalid or unsafe project host directory `{project_host_dir}`"),
             ));
+        }
+        if Self::is_forbidden_system_mount(trimmed) {
+            return Err(ContainerError::RuntimeFailure(
+                "podman mount validation".to_string(),
+                format!("Refusing to mount sensitive host system path `{project_host_dir}`"),
+            ));
+        }
+        let path = Path::new(trimmed);
+        if path.exists() {
+            if let Ok(canon) = std::fs::canonicalize(path) {
+                let canon_str = canon.to_string_lossy();
+                if Self::is_forbidden_system_mount(&canon_str) {
+                    return Err(ContainerError::RuntimeFailure(
+                        "podman mount validation".to_string(),
+                        format!(
+                            "Canonical project host directory `{canon_str}` resolves to sensitive host path"
+                        ),
+                    ));
+                }
+            }
         }
         Ok(())
     }
@@ -2836,4 +2883,65 @@ mod p1_2_process_regression_tests {
         assert!(ok.args.contains(&"--group-add=dialout".to_string()));
         assert!(ok.args.contains(&"/dev/ttyUSB0".to_string()));
     }
+
+    #[test]
+    fn p0_3_sanitizes_host_env_and_blocks_sensitive_mounts() {
+        let mgr = ContainerManager::new();
+        for unsafe_dir in [
+            "/", "/etc", "/etc/ssh", "/proc", "/sys", "/var/run", "a:b", "-flag",
+        ] {
+            assert!(
+                ContainerManager::validate_host_mount_dir(unsafe_dir).is_err(),
+                "must reject `{unsafe_dir}`"
+            );
+        }
+        let temp_proj = std::env::temp_dir().join(format!("cuprum-mount-{}", std::process::id()));
+        std::fs::create_dir_all(&temp_proj).unwrap();
+        assert!(ContainerManager::validate_host_mount_dir(temp_proj.to_str().unwrap()).is_ok());
+        let _ = std::fs::remove_dir_all(&temp_proj);
+
+        let prev = std::env::var_os("GITHUB_TOKEN");
+        std::env::set_var("GITHUB_TOKEN", "ghp_secret_must_never_leak");
+        let res = execute_command_with_timeout(
+            "sh",
+            &[
+                "-c".to_string(),
+                "printf '%s' \"${GITHUB_TOKEN:-CLEAN}\"".to_string(),
+            ],
+            None,
+            &[],
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        match prev {
+            Some(v) => std::env::set_var("GITHUB_TOKEN", v),
+            None => std::env::remove_var("GITHUB_TOKEN"),
+        }
+        assert_eq!(res.stdout.trim(), "CLEAN");
+        let _ = mgr;
+    }
+}
+
+fn is_sensitive_host_env_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "GITHUB_TOKEN"
+            | "GH_TOKEN"
+            | "LD_PRELOAD"
+            | "LD_AUDIT"
+            | "BASH_ENV"
+            | "ENV"
+            | "NPM_TOKEN"
+            | "HF_TOKEN"
+            | "HUGGING_FACE_HUB_TOKEN"
+    ) || upper.starts_with("CUPRUM_SIGNING_")
+        || upper.starts_with("CUPRUM_GOOGLE_")
+        || upper.starts_with("GOOGLE_OAUTH_")
+        || upper.starts_with("AWS_SECRET")
+        || upper.starts_with("AWS_SESSION_TOKEN")
+        || upper.starts_with("AZURE_CLIENT_SECRET")
+        || upper.starts_with("OPENAI_API_KEY")
+        || upper.starts_with("ANTHROPIC_API_KEY")
+        || upper.starts_with("PYPI_API_TOKEN")
 }
