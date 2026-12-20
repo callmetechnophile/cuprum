@@ -208,12 +208,12 @@ def test_colab_adc_mode_persists_per_account_without_bleeding(tmp_path: Path) ->
 
     runner = AdcRunner()
     a1 = GoogleColabCliAdapter(
-        runner=runner, account_id="work.ayush2k6@gmail.com", config_root=tmp_path
+        runner=runner, account_id="adc-user@example.com", config_root=tmp_path
     )
     assert a1.authenticate(auth_mode="adc") is True
 
     a1_reloaded = GoogleColabCliAdapter(
-        runner=runner, account_id="work.ayush2k6@gmail.com", config_root=tmp_path
+        runner=runner, account_id="adc-user@example.com", config_root=tmp_path
     )
     a1_reloaded.list_sessions()
     assert ["colab", "--auth", "adc", "sessions"] in runner.calls

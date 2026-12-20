@@ -20,7 +20,7 @@
 | **P1.6 Persistent Scheduler** | [scheduler-qualification.md](file:///d:/cuprum/reports/p1/scheduler-qualification.md) | **PASS** | Priority + FIFO dequeue, multi-node DFS DAG cycle detection, capacity accounting, retry policy, lock-free daemon worker loop, `cuprum jobs` CLI |
 | **P1.7 Execution Observability** | [execution-observability-qualification.md](file:///d:/cuprum/reports/p1/execution-observability-qualification.md) | **PASS** | SQLite schema v12 (`execution_traces`, redacted `execution_logs`, `execution_metrics`), SHA-256 artifacts, bounded retention pruning (`140` traces, `378` logs, `20` metrics across live run) |
 | **P1.8 Live Google Drive** | [google-drive-live-qualification.md](file:///d:/cuprum/reports/p1/google-drive-live-qualification.md) | **BLOCKED (External Creds)** | Fixed `drive.rs` email-change SQL, `external_adapter.rs` allowlist, and `prior_sync_entries` hydration; HTTP loopback/unit tests pass (`28/28`), live test skipped without `CUPRUM_TEST_DRIVE_*` |
-| **P1.9 Live Google Colab** | [google-colab-live-qualification.md](file:///d:/cuprum/reports/p1/google-colab-live-qualification.md) | **PASS (Live)** | Authenticated live Google Cloud ADC for `work.ayush2k6@gmail.com`, verified strict wrong-account rejection, executed live `cuprum colab new/sessions/exec/stop` (`CUPRUM_COLAB_LIVE_OK x86_64`), and passed `test_live_google_colab_integration` (`tests/integration/test_live_external_checks.py`: `3 passed, 1 skipped`) |
+| **P1.9 Live Google Colab** | [google-colab-live-qualification.md](file:///d:/cuprum/reports/p1/google-colab-live-qualification.md) | **PASS (Live)** | Authenticated live Google Cloud ADC on local device, verified strict wrong-account rejection, executed live `cuprum colab new/sessions/exec/stop` (`CUPRUM_COLAB_LIVE_OK x86_64`), and passed `test_live_google_colab_integration` (`tests/integration/test_live_external_checks.py`: `3 passed, 1 skipped`) |
 
 ---
 
@@ -50,6 +50,6 @@
 ## Honest Remaining External Blockers
 
 1. **Google Drive Live API (`P1.8`):** `CUPRUM_TEST_DRIVE_ACCESS_TOKEN` and `CUPRUM_TEST_DRIVE_FOLDER` are intentionally absent from repo/CI secrets; live cloud round-trip verification requires user-owned OAuth authorization.
-2. **Google Colab Live CLI (`P1.9`):** **Resolved & Live-Qualified** for `work.ayush2k6@gmail.com` via `gcloud` ADC; subsequent GPU/TPU runs depend on user Colab compute-unit quota (`Current balance: 0.00 compute units`).
+2. **Google Colab Live CLI (`P1.9`):** **Resolved & Live-Qualified** via local device `gcloud` ADC; subsequent GPU/TPU runs depend on user Colab compute-unit quota (`Current balance: 0.00 compute units`).
 3. **Physical USB / Serial Hardware (`P1.2`):** `/dev/bus/usb` is absent on this WSL2 test host with no physical JTAG/UART/V4L2 target plugged in.
 4. **Upstream Tool Packaging Gaps (`P1.4`):** `10` canonical tools (`openvaf`, `pcb_tools`, `saleae_logic`, `devsim`, `cace`, `kikit`, `gerbonara`, `openhtf`, `litert`, `apache_tvm`) remain non-`verified` honestly due to PyPI-only distributions (`pip` prohibited), LLVM 19 API incompatibility (`openvaf`), or proprietary licensing (`saleae_logic`).

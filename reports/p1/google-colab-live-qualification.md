@@ -25,12 +25,12 @@
 
 ---
 
-## Live Qualification Matrix (`work.ayush2k6@gmail.com`)
+## Live Qualification Matrix (User-Owned Host Account)
 
 | Test Category | Result | Observed Evidence |
 |---|---|---|
-| Official `google-colab-cli` Binary & `gcloud` ADC | **PASS** | `/usr/local/bin/colab -> /opt/cuprum/venv/bin/colab` (`0.8.1`), `Google Cloud SDK 596.0.1`, verified ADC identity `work.ayush2k6@gmail.com` (`email_verified: true`) |
+| Official `google-colab-cli` Binary & `gcloud` ADC | **PASS** | `/usr/local/bin/colab -> /opt/cuprum/venv/bin/colab` (`0.8.1`), `Google Cloud SDK 596.0.1`, verified ADC identity (`email_verified: true`, local-only device credentials) |
 | Single-Account Enforcement (`--account` lock) | **PASS** | Both `cuprum colab auth --mode adc --account other@example.com` and post-auth `cuprum colab sessions --account other@example.com` failed closed with `AUTH_ERROR` / `DRIVE_CONTROL_ERROR` |
-| End-to-End `cuprum` CLI Live Colab Lifecycle | **PASS** | `cuprum colab auth --mode adc --account work.ayush2k6@gmail.com` -> `new --name cuprum-live` -> `sessions` -> `exec colab_probe.py` (`exit_code: 0`, `stdout: "CUPRUM_COLAB_LIVE_OK x86_64\n"`) -> `stop` -> `sessions: []` |
+| End-to-End `cuprum` CLI Live Colab Lifecycle | **PASS** | `cuprum colab auth --mode adc --account <local-user-email>` -> `new --name cuprum-live` -> `sessions` -> `exec colab_probe.py` (`exit_code: 0`, `stdout: "CUPRUM_COLAB_LIVE_OK x86_64\n"`) -> `stop` -> `sessions: []` |
 | Live Pytest (`test_live_google_colab_integration` + `test_live_unix_socket_daemon_integration` + Podman) | **PASS** | `pytest -ra tests/integration/test_live_external_checks.py`: `3 passed, 1 skipped` (only `test_live_google_drive_integration` skipped without `CUPRUM_TEST_DRIVE_*`) |
 | Unit & Repair Suites (`colab-manager` `1/1`, `test_colab_cli_repair.py` `7/7`, `test_colab_and_routing.py` `3/3`) | **PASS** | All mock, fail-closed, Rich/0.8.1 format, and isolated-account tests pass |

@@ -16,9 +16,14 @@ venv/
 *.token.json
 *credentials*.json
 client_secret*.json
+cuprum_auth_mode.json
+admin.json
+.env
+.env.*
 cuprum_drive_sync.yaml
 drive_state.json
 *.sqlite
+*.sqlite*
 *.sqlite3
 *.db
 
