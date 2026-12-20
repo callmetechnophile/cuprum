@@ -3,6 +3,7 @@
 - **Branch:** `feature/p1-engineering-qualification`
 - **Primary Files:**
   - [colab-manager/src/lib.rs](file:///d:/cuprum/core/rust/crates/colab-manager/src/lib.rs)
+  - [cuprum-core/src/lib.rs](file:///d:/cuprum/core/rust/crates/cuprum-core/src/lib.rs)
   - [adapters/google-colab/colab_cli_adapter.py](file:///d:/cuprum/adapters/google-colab/colab_cli_adapter.py)
   - [adapters/external_adapter.py](file:///d:/cuprum/adapters/external_adapter.py)
   - [interfaces/python/cuprum_api/colab_adapter.py](file:///d:/cuprum/interfaces/python/cuprum_api/colab_adapter.py)
@@ -10,20 +11,26 @@
 
 ---
 
-## Fixes & Findings in P1.9
+## Fixes & Hardening in P1.9
 
-1. **`/opt/cuprum/venv/bin/colab` Detection & Binary Alignment:** Fixed [colab_cli_adapter.py](file:///d:/cuprum/adapters/google-colab/colab_cli_adapter.py) and [test_live_external_checks.py](file:///d:/cuprum/tests/integration/test_live_external_checks.py) to probe `/opt/cuprum/venv/bin/colab` alongside `PATH` so Cuprum finds the installed official `google-colab-cli 0.8.1` binary in Debian 13 even when virtualenv scripts aren't on default `PATH`.
-2. **`gpu_vram_mb` Runtime Population:** Added `gpu_vram_mb` field and parser output to `ColabRuntimeSpec` in [colab_cli_adapter.py](file:///d:/cuprum/adapters/google-colab/colab_cli_adapter.py).
-3. **`test_live_unix_socket_daemon_integration` Fix:** Fixed `socket` scoping `KeyError` and insufficient 5-second cold daemon startup wait (increased to 45s matching measured `~19.3s` hardware preflight cold start), allowing live UDS IPC integration in `test_live_external_checks.py` to pass deterministically.
+1. **`colab 0.8.1` Discovery & Execution (`colab_cli_adapter.py`):**
+   - Added `/opt/cuprum/venv/bin/colab` fallback alongside `/usr/local/bin/colab` (`0.8.1`) and added `gpu_vram_mb` field to `ColabRuntimeSpec`.
+   - Fixed `_run_checked` to raise `ColabAuthenticationError` fail-closed even when `colab --auth adc sessions` exits `0` with `"No valid default credentials found"` in `stderr`.
+   - Persisted per-account `auth_mode` in `<acct_cfg>/cuprum_auth_mode.json` (`0o600`) and propagated `--auth adc` to downstream subcommands (`sessions`, `new`, `exec`, `upload`, `download`, `ls`, `log`, `stop`).
+   - Fixed `list_sessions()` and `create_session()` parsing for `google-colab-cli 0.8.1` (`[colab] Creating session '<name>'...`, `[<id>] <endpoint> | Hardware: <hw>`, `[colab] No active sessions found on server.`).
+2. **Account-Verified ADC Gating (`cuprum-core/src/lib.rs` + `external_adapter.py`):**
+   - Allowed `google_colab.authenticate` (`--mode adc`) to verify Google Cloud ADC directly against `https://www.googleapis.com/oauth2/v3/userinfo` (`email_verified == true`, immutable `provider_sub`), enforce strict account matching against `--account`, and register the verified identity cleanly (`credential_store_backend: "gcloud_adc"`).
+   - Preserved fail-closed cross-account blocking on all subsequent `cuprum colab` operations.
+3. **`test_live_unix_socket_daemon_integration` Fix:** Resolved `socket` scoping `KeyError` and extended daemon cold socket wait to `45s`.
 
 ---
 
-## Qualification Matrix
+## Live Qualification Matrix (`work.ayush2k6@gmail.com`)
 
-| Test Category | Result | Scope & Honest Classification |
+| Test Category | Result | Observed Evidence |
 |---|---|---|
-| Official `google-colab-cli` Binary Detection | **PASS** | `/opt/cuprum/venv/bin/colab` verified present (`0.8.1`) in Debian 13 |
-| Rust `colab-manager` Unit Tests (`1/1`) | **PASS** | `default_does_not_assume_gpu_and_blocks_nested_podman` |
-| Python Colab Adapter & Routing (`test_colab_cli_repair.py` 4/4, `test_colab_and_routing.py` 3/3) | **PASS** | CLI repair, runtime spec parsing including `gpu_vram_mb`, confirmation routing boundaries |
-| Live UDS Integration (`test_live_unix_socket_daemon_integration`) | **PASS** | Live `cuprumd` health check verified over Unix domain socket (`pytest tests/integration/test_live_external_checks.py`: `2 passed, 2 skipped`) |
-| **Live Google Colab Session (`test_live_colab_cli_session_if_authenticated`)** | **BLOCKED (External Auth)** | Skipped in [test_live_external_checks.py](file:///d:/cuprum/tests/integration/test_live_external_checks.py#L181): live Google Colab runtime allocation (`colab new`) requires interactive browser OAuth token in `~/.config/colab-cli`, which is absent on the CI/workstation test account |
+| Official `google-colab-cli` Binary & `gcloud` ADC | **PASS** | `/usr/local/bin/colab -> /opt/cuprum/venv/bin/colab` (`0.8.1`), `Google Cloud SDK 596.0.1`, verified ADC identity `work.ayush2k6@gmail.com` (`email_verified: true`) |
+| Single-Account Enforcement (`--account` lock) | **PASS** | Both `cuprum colab auth --mode adc --account other@example.com` and post-auth `cuprum colab sessions --account other@example.com` failed closed with `AUTH_ERROR` / `DRIVE_CONTROL_ERROR` |
+| End-to-End `cuprum` CLI Live Colab Lifecycle | **PASS** | `cuprum colab auth --mode adc --account work.ayush2k6@gmail.com` -> `new --name cuprum-live` -> `sessions` -> `exec colab_probe.py` (`exit_code: 0`, `stdout: "CUPRUM_COLAB_LIVE_OK x86_64\n"`) -> `stop` -> `sessions: []` |
+| Live Pytest (`test_live_google_colab_integration` + `test_live_unix_socket_daemon_integration` + Podman) | **PASS** | `pytest -ra tests/integration/test_live_external_checks.py`: `3 passed, 1 skipped` (only `test_live_google_drive_integration` skipped without `CUPRUM_TEST_DRIVE_*`) |
+| Unit & Repair Suites (`colab-manager` `1/1`, `test_colab_cli_repair.py` `7/7`, `test_colab_and_routing.py` `3/3`) | **PASS** | All mock, fail-closed, Rich/0.8.1 format, and isolated-account tests pass |

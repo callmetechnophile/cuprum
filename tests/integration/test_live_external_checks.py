@@ -155,15 +155,21 @@ def test_live_google_colab_integration() -> None:
             "but live Colab execution requires an authenticated user account (`colab new` / browser OAuth)."
         )
 
-    adapter = GoogleColabCliAdapter(cli_bin=colab_bin)
+    adc_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+    has_adc = bool(adc_path and Path(adc_path).is_file()) or (
+        Path.home() / ".config" / "gcloud" / "application_default_credentials.json"
+    ).is_file()
+    token_file = Path.home() / ".config" / "colab-cli"
+    auth_mode = "adc" if has_adc else "oauth2"
+
+    adapter = GoogleColabCliAdapter(cli_bin=colab_bin, auth_mode=auth_mode)
     assert adapter.detect_cli() is not None
     ver = adapter.get_cli_version()
     assert ver >= (0, 8, 0)
     caps = adapter.discover_capabilities()
     assert {"new", "run", "exec", "sessions", "upload", "download", "ls", "log", "stop"} <= caps
 
-    token_file = Path.home() / ".config" / "colab-cli"
-    if not token_file.exists() or not any(token_file.iterdir()):
+    if not has_adc and (not token_file.exists() or not any(token_file.iterdir())):
         pytest.skip(
             f"BLOCKED: Official google-colab-cli {'.'.join(map(str, ver))} verified, "
             "but no live Colab OAuth credentials are configured on host."

@@ -153,6 +153,68 @@ def _epoch_to_iso(epoch: float | None) -> str | None:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
 
 
+def _verify_google_adc_identity(expected_account: str) -> dict[str, Any]:
+    import urllib.error
+    import urllib.request
+
+    scopes = [
+        "openid",
+        "https://www.googleapis.com/auth/cloud-platform",
+        "https://www.googleapis.com/auth/userinfo.email",
+        "https://www.googleapis.com/auth/colaboratory",
+    ]
+    try:
+        import google.auth  # type: ignore[import-untyped]
+        from google.auth.exceptions import GoogleAuthError  # type: ignore[import-untyped]
+        from google.auth.transport.requests import Request  # type: ignore[import-untyped]
+    except ImportError as exc:
+        raise AuthenticationError(
+            "google-auth library is unavailable for verifying Colab ADC credentials."
+        ) from exc
+
+    try:
+        creds, _ = google.auth.default(scopes=scopes)
+        creds.refresh(Request())
+        req = urllib.request.Request(
+            "https://www.googleapis.com/oauth2/v3/userinfo",
+            headers={"Authorization": f"Bearer {creds.token}"},
+        )
+        with urllib.request.urlopen(req, timeout=10.0) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+    except (GoogleAuthError, urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        raise AuthenticationError(
+            redact_sensitive_text(f"Failed verifying Google Cloud ADC userinfo: {exc}")
+        ) from exc
+
+    verified_email = str(info.get("email") or "").strip()
+    sub = str(info.get("sub") or "").strip()
+    email_verified = bool(info.get("email_verified", False))
+    if not verified_email or not sub or not email_verified:
+        raise AuthenticationError(
+            "Google Cloud ADC credentials did not return a verified email and subject identity."
+        )
+
+    expected_clean = expected_account.strip()
+    if "@" in expected_clean:
+        if verified_email.lower() != expected_clean.lower():
+            raise AuthenticationError(
+                f"Google Cloud ADC credentials belong to `{verified_email}`, not `{expected_clean}`."
+            )
+    elif sub != expected_clean:
+        raise AuthenticationError(
+            f"Google Cloud ADC subject identity mismatch for `{expected_clean}`."
+        )
+
+    return {
+        "account_email": verified_email,
+        "provider_sub": sub,
+        "email_verified": True,
+        "display_name": info.get("name"),
+        "credential_store_backend": "gcloud_adc",
+        "scopes": scopes,
+    }
+
+
 def _error_response(
     request_id: str,
     code: str,
@@ -588,7 +650,11 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                 payload,
                 required=operation not in {"detect_cli", "discover_capabilities"},
             )
-            cli = GoogleColabCliAdapter(account_id=acct_key or None)
+            requested_mode = str(payload.get("auth_mode") or "").strip() or None
+            cli = GoogleColabCliAdapter(
+                account_id=acct_key or None,
+                auth_mode=requested_mode if requested_mode in {"oauth2", "adc"} else None,
+            )
             if operation == "detect_cli":
                 detected = cli.detect_cli()
                 return {
@@ -626,11 +692,19 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     auth_mode=auth_mode,
                     client_oauth_config=cfg_path,
                 )
+                extra: dict[str, Any] = {"authenticated": ok, "auth_mode": auth_mode}
+                if ok and auth_mode == "adc":
+                    verified = _verify_google_adc_identity(acct_key)
+                    extra.update(verified)
+                    if verified.get("provider_sub"):
+                        GoogleColabCliAdapter(account_id=verified["provider_sub"])._persist_auth_mode(
+                            auth_mode
+                        )
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
-                    "data": {"authenticated": ok, "auth_mode": auth_mode},
+                    "data": extra,
                 }
             if operation == "list_sessions":
                 return {

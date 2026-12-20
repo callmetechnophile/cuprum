@@ -2935,7 +2935,8 @@ impl CuprumEngine {
             }
         }
 
-        let requires_account_match = matches!(service, "google_drive" | "google_colab")
+        let requires_account_match = matches!(service, "google_drive")
+            || (service == "google_colab" && operation != "authenticate")
             || (service == "google_oauth" && matches!(operation, "refresh" | "revoke"));
 
         if requires_account_match && (requested_email.is_some() || requested_sub.is_some()) {
@@ -2944,6 +2945,12 @@ impl CuprumEngine {
                 requested_email.as_deref(),
                 requested_sub.as_deref(),
             )?;
+            let backend_is_adc = self
+                .drive_store
+                .account_status(&env_name)
+                .ok()
+                .map(|a| a.credential_store_backend == "gcloud_adc")
+                .unwrap_or(false);
             if let Some(obj) = payload.as_object_mut() {
                 obj.entry("account_email".to_string())
                     .or_insert_with(|| serde_json::Value::String(active_email));
@@ -2951,9 +2958,14 @@ impl CuprumEngine {
                     obj.entry("account_sub".to_string())
                         .or_insert_with(|| serde_json::Value::String(sub));
                 }
+                if service == "google_colab" && backend_is_adc {
+                    obj.entry("auth_mode".to_string())
+                        .or_insert_with(|| serde_json::Value::String("adc".to_string()));
+                }
             }
         } else if let Ok(acct) = self.drive_store.account_status(&env_name) {
             if acct.connected {
+                let backend_is_adc = acct.credential_store_backend == "gcloud_adc";
                 if let Some(obj) = payload.as_object_mut() {
                     if !obj.contains_key("account_email") {
                         if let Some(email) = acct.account_email {
@@ -2967,6 +2979,10 @@ impl CuprumEngine {
                         if let Some(sub) = acct.provider_sub {
                             obj.insert("account_sub".to_string(), serde_json::Value::String(sub));
                         }
+                    }
+                    if service == "google_colab" && backend_is_adc {
+                        obj.entry("auth_mode".to_string())
+                            .or_insert_with(|| serde_json::Value::String("adc".to_string()));
                     }
                 }
             }
@@ -3302,6 +3318,54 @@ impl CuprumEngine {
                         .get("authenticated")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
+                    if ok {
+                        let email_verified = resp
+                            .data
+                            .get("email_verified")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false);
+                        let provider_sub = resp
+                            .data
+                            .get("provider_sub")
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty());
+                        let email = resp
+                            .data
+                            .get("account_email")
+                            .and_then(|v| v.as_str())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty());
+                        if let (Some(email), Some(sub)) = (email, provider_sub) {
+                            if email_verified {
+                                let scopes: Vec<String> = resp
+                                    .data
+                                    .get("scopes")
+                                    .and_then(|v| serde_json::from_value(v.clone()).ok())
+                                    .unwrap_or_else(|| {
+                                        vec!["https://www.googleapis.com/auth/colaboratory"
+                                            .to_string()]
+                                    });
+                                let backend = resp
+                                    .data
+                                    .get("credential_store_backend")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("gcloud_adc");
+                                self.drive_store.auth_complete_with_identity(
+                                    resp_env,
+                                    None,
+                                    email,
+                                    Some(sub),
+                                    true,
+                                    resp.data.get("display_name").and_then(|v| v.as_str()),
+                                    &scopes,
+                                    resp.data.get("expires_at").and_then(|v| v.as_str()),
+                                    true,
+                                    backend,
+                                )?;
+                            }
+                        }
+                    }
                     self.colab_caps.authenticated = ok;
                     self.colab_caps.cpu_available = ok;
                 }
