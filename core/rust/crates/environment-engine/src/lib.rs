@@ -310,7 +310,18 @@ pub fn discover_environment_for_paths(
         || std::env::var_os("WAYLAND_DISPLAY").is_some()
         || wslg_x11
         || wslg_wayland;
-    let gpu = probe_nvidia_smi();
+    let hw_inv = crate::hardware::discover_hardware_inventory();
+    let gpu = hw_inv
+        .gpus
+        .iter()
+        .find(|g| g.vendor == "nvidia")
+        .map(|g| GpuInfo {
+            name: g.name.clone(),
+            vram_total_mb: g.vram_total_mb,
+            driver_version: g.driver_version.clone(),
+            cuda_available: true,
+            cuda_version: g.cuda_version.clone(),
+        });
     let mut runtime_compatibility = vec!["local_cpu".to_string()];
     if podman_version.is_some() {
         runtime_compatibility.push("local_podman".to_string());
@@ -332,10 +343,9 @@ pub fn discover_environment_for_paths(
     if Path::new("/dev/dri/renderD128").exists() || Path::new("/dev/dxg").exists() {
         runtime_compatibility.push("dri_gpu".to_string());
     }
-    if Path::new("/dev/kfd").exists() {
+    if hw_inv.compute_runtimes.rocm {
         runtime_compatibility.push("local_rocm".to_string());
     }
-    let hw_inv = crate::hardware::discover_hardware_inventory();
     if !hw_inv.serial_devices.is_empty() {
         runtime_compatibility.push("serial_port".to_string());
     }
@@ -493,40 +503,6 @@ fn probe_cuda_version() -> Option<String> {
         }
     }
     None
-}
-
-fn probe_nvidia_smi() -> Option<GpuInfo> {
-    let smi_bin = find_nvidia_smi_bin();
-    let output = run_output_with_timeout(
-        smi_bin,
-        &[
-            "--query-gpu=name,memory.total,driver_version",
-            "--format=csv,noheader,nounits",
-        ],
-        3000,
-    )?;
-    if !output.status.success() {
-        return None;
-    }
-    let line = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .next()?
-        .trim()
-        .to_string();
-    let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
-    if parts.is_empty() || parts[0].is_empty() {
-        return None;
-    }
-    let vram_total_mb = parts.get(1).and_then(|s| s.parse::<u64>().ok());
-    let driver_version = parts.get(2).map(|s| (*s).to_string());
-    let cuda_version = probe_cuda_version();
-    Some(GpuInfo {
-        name: parts[0].to_string(),
-        vram_total_mb,
-        driver_version,
-        cuda_available: true,
-        cuda_version,
-    })
 }
 
 pub fn discover_workspace_info(

@@ -307,10 +307,36 @@ fn scan_dev_prefix(dev_dir: &Path, prefixes: &[&str], subsystem: &str) -> Vec<Ha
     out
 }
 
-pub fn discover_hardware_inventory() -> HardwareInventoryReport {
+#[derive(Debug, Clone)]
+struct CachedComputeDrivers {
+    cuda_version: Option<String>,
+    gpus: Vec<HardwareGpuDevice>,
+    rocm: bool,
+    vulkan: bool,
+    opencl: bool,
+    user_groups: Vec<String>,
+}
+
+fn probe_compute_drivers_cached() -> CachedComputeDrivers {
+    use std::sync::{Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    static CACHE: OnceLock<Mutex<Option<(Instant, CachedComputeDrivers)>>> = OnceLock::new();
+    let disable_cache = std::env::var_os("CUPRUM_NO_HARDWARE_CACHE").is_some();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    if !disable_cache {
+        if let Ok(guard) = cache.lock() {
+            if let Some((ts, cached)) = guard.as_ref() {
+                if ts.elapsed() < Duration::from_secs(30) {
+                    return cached.clone();
+                }
+            }
+        }
+    }
+
     let cuda_version = probe_cuda_version();
     let smi_bin = find_nvidia_smi_bin();
-    let mut gpus = run_output_with_timeout(
+    let gpus = run_output_with_timeout(
         smi_bin,
         &[
             "--query-gpu=index,name,memory.total,driver_version,uuid",
@@ -321,6 +347,35 @@ pub fn discover_hardware_inventory() -> HardwareInventoryReport {
     .filter(|o| o.status.success())
     .map(|o| parse_nvidia_smi_gpus(&String::from_utf8_lossy(&o.stdout), cuda_version.as_deref()))
     .unwrap_or_default();
+
+    let rocm = Path::new("/dev/kfd").exists()
+        || probe_command_version("rocm-smi", &["--showid"]).is_some();
+    let vulkan = probe_command_version("vulkaninfo", &["--summary"]).is_some();
+    let opencl = probe_command_version("clinfo", &["-l"]).is_some();
+    let user_groups = probe_command_version("id", &["-Gn"])
+        .map(|s| s.split_whitespace().map(ToString::to_string).collect())
+        .unwrap_or_default();
+
+    let fresh = CachedComputeDrivers {
+        cuda_version,
+        gpus,
+        rocm,
+        vulkan,
+        opencl,
+        user_groups,
+    };
+    if !disable_cache {
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some((Instant::now(), fresh.clone()));
+        }
+    }
+    fresh
+}
+
+pub fn discover_hardware_inventory() -> HardwareInventoryReport {
+    let cached = probe_compute_drivers_cached();
+    let cuda_version = cached.cuda_version;
+    let mut gpus = cached.gpus;
 
     let dri_devices = scan_dev_prefix(Path::new("/dev/dri"), &["card", "renderD"], "dri");
     if gpus.is_empty() && !dri_devices.is_empty() {
@@ -336,10 +391,9 @@ pub fn discover_hardware_inventory() -> HardwareInventoryReport {
         });
     }
 
-    let rocm = Path::new("/dev/kfd").exists()
-        || probe_command_version("rocm-smi", &["--showid"]).is_some();
-    let vulkan = probe_command_version("vulkaninfo", &["--summary"]).is_some();
-    let opencl = probe_command_version("clinfo", &["-l"]).is_some();
+    let rocm = cached.rocm;
+    let vulkan = cached.vulkan;
+    let opencl = cached.opencl;
     let wsl2_dxg = Path::new("/dev/dxg").exists() && Path::new("/usr/lib/wsl/lib").exists();
     let nvidia_cdi = Path::new("/etc/cdi/nvidia.yaml").exists()
         || Path::new("/var/run/cdi/nvidia.yaml").exists();
@@ -348,9 +402,7 @@ pub fn discover_hardware_inventory() -> HardwareInventoryReport {
         scan_sysfs_usb_devices(Path::new("/sys/bus/usb/devices"), Path::new("/dev/bus/usb"));
     let serial_devices = scan_dev_prefix(Path::new("/dev"), &["ttyUSB", "ttyACM"], "serial");
     let video_devices = scan_dev_prefix(Path::new("/dev"), &["video", "media"], "video");
-    let user_groups = probe_command_version("id", &["-Gn"])
-        .map(|s| s.split_whitespace().map(ToString::to_string).collect())
-        .unwrap_or_default();
+    let user_groups = cached.user_groups;
 
     HardwareInventoryReport {
         compute_runtimes: ComputeRuntimeAvailability {

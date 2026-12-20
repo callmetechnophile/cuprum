@@ -755,9 +755,43 @@ pub async fn run_cli(
                     )
                     .await
             }
+            Some("uninstall") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                let force = has_flag(args, "--force");
+                let remove_image = !has_flag(args, "--keep-image");
+                endpoint
+                    .call(
+                        "library_tool_uninstall",
+                        json!({
+                            "tool_id": tid,
+                            "confirmed": confirmed,
+                            "force": force,
+                            "remove_image": remove_image,
+                        }),
+                    )
+                    .await
+            }
+            Some("rollback") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "library_tool_rollback",
+                        json!({ "tool_id": tid, "confirmed": confirmed }),
+                    )
+                    .await
+            }
+            Some("update") => {
+                let tid = args.get(1).ok_or_else(|| CliError::Usage("Missing <tool>".into()))?;
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call("update_tool", json!({ "tool_id": tid, "confirmed": confirmed }))
+                    .await
+            }
             Some(tid) => endpoint.call("get_tool", json!({ "tool_id": tid })).await,
             None => Err(CliError::Usage(
-                "Usage: cuprum tool <list|status <tool>|install <tool> [--execute]|<tool_id>>".into(),
+                "Usage: cuprum tool <list|status <tool>|install <tool> [--execute]|uninstall <tool> [--execute]|rollback <tool> [--execute]|update <tool> [--execute]|<tool_id>>".into(),
             )),
         },
         "update" => match args.first().map(String::as_str) {
@@ -1054,16 +1088,46 @@ pub async fn run_cli(
         },
         "tools" => match (args.first().map(String::as_str), args.get(1)) {
             (Some("inspect"), Some(tid)) => endpoint.call("tool_inspect_local", json!({ "tool_id": tid })).await,
-            (Some("install"), Some(tid)) => endpoint
-                .call(
-                    "tool_install",
-                    json!({
-                        "tool_id": tid,
-                        "project": flag_value(args, "--project"),
-                        "execute_build": has_flag(args, "--execute"),
-                    }),
-                )
-                .await,
+            (Some("install"), Some(tid)) => {
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "tool_install",
+                        json!({
+                            "tool_id": tid,
+                            "project": flag_value(args, "--project"),
+                            "requested_version": flag_value(args, "--version"),
+                            "edition": flag_value(args, "--edition"),
+                            "has_license": has_flag(args, "--has-license") || has_flag(args, "--confirm-license"),
+                            "confirmed": confirmed,
+                            "execute_build": confirmed,
+                        }),
+                    )
+                    .await
+            }
+            (Some("uninstall"), Some(tid)) => {
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "library_tool_uninstall",
+                        json!({
+                            "tool_id": tid,
+                            "confirmed": confirmed,
+                            "force": has_flag(args, "--force"),
+                            "remove_image": !has_flag(args, "--keep-image"),
+                        }),
+                    )
+                    .await
+            }
+            (Some("rollback"), Some(tid)) => {
+                let confirmed = has_flag(args, "--execute") || has_flag(args, "--yes") || has_flag(args, "--confirm");
+                endpoint
+                    .call(
+                        "library_tool_rollback",
+                        json!({ "tool_id": tid, "confirmed": confirmed }),
+                    )
+                    .await
+            }
             (Some("update"), Some(tid)) => endpoint
                 .call(
                     "tool_update",
@@ -1073,7 +1137,7 @@ pub async fn run_cli(
                     }),
                 )
                 .await,
-            _ => Err(CliError::Usage("Usage: cuprum tools <inspect|install|update> <tool_id>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum tools <inspect|install|uninstall|rollback|update> <tool_id>".into())),
         },
         "containers" => match args.first().map(String::as_str) {
             Some("list") => endpoint.call("container_list", json!({})).await,

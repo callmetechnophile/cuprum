@@ -4,8 +4,9 @@ use crate::dependency_resolver::{
     resolve_tool_dependencies, resolve_tool_dependencies_for_arch, DependencyError,
 };
 use crate::registry::{
-    get_installed_tool, record_update_history, upsert_installed_tool, InstalledToolRow,
-    LibraryRegistryError, ToolUpdateHistoryRow,
+    delete_installed_tool, get_installed_tool, latest_rollback_candidate,
+    list_all_installed_tool_records, record_update_history, upsert_installed_tool,
+    InstalledToolRow, LibraryRegistryError, ToolUpdateHistoryRow,
 };
 use crate::tool_metadata::{CatalogToolRecord, ToolEditionOption};
 pub use container_manager::{acquire_image_op_lock, acquire_image_op_lock_in, ImageOpLockGuard};
@@ -282,6 +283,120 @@ pub enum InstallationError {
     },
     #[error("installation verification failed for `{tool_id}`: {message}")]
     VerificationFailed { tool_id: String, message: String },
+    #[error("tool `{tool_id}` is not installed")]
+    NotInstalled { tool_id: String },
+    #[error(
+        "cannot uninstall `{tool_id}` because installed tools depend on it: {dependents:?} (pass `force=true` to override)"
+    )]
+    ReverseDependencyBlocked {
+        tool_id: String,
+        dependents: Vec<String>,
+    },
+    #[error("cannot mutate `{tool_id}` while active jobs are running: {job_ids:?}")]
+    ActiveJobsBlocked {
+        tool_id: String,
+        job_ids: Vec<String>,
+    },
+    #[error("rollback unavailable for `{tool_id}`: {reason}")]
+    RollbackUnavailable { tool_id: String, reason: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolLifecycleState {
+    Cataloged,
+    QueuedInstall,
+    ResolvingDependencies,
+    ProvisioningImage,
+    VerifyingProbe,
+    Installed,
+    Outdated,
+    Upgrading,
+    RollingBack,
+    FailedPreservedPrior,
+    Uninstalled,
+}
+
+impl ToolLifecycleState {
+    pub fn from_install_status(
+        installed: bool,
+        update_available: bool,
+        reconcile_needed: bool,
+        install_state: &str,
+    ) -> Self {
+        match install_state {
+            "uninstalled" => Self::Uninstalled,
+            "failed_preserved_prior" => Self::FailedPreservedPrior,
+            "rolling_back" => Self::RollingBack,
+            "upgrading" => Self::Upgrading,
+            "verifying_probe" => Self::VerifyingProbe,
+            "provisioning_image" => Self::ProvisioningImage,
+            "resolving_dependencies" => Self::ResolvingDependencies,
+            "queued_install" => Self::QueuedInstall,
+            _ if installed && !reconcile_needed && update_available => Self::Outdated,
+            _ if installed && !reconcile_needed => Self::Installed,
+            _ => Self::Cataloged,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum VerificationLevel {
+    Level0Metadata = 0,
+    Level1SourceReachable = 1,
+    Level2ArtifactDigestVerified = 2,
+    Level3InstalledVersionProbed = 3,
+    Level4WorkloadExecuted = 4,
+    Level5IndependentlyReproduced = 5,
+}
+
+impl VerificationLevel {
+    pub fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    pub fn infer_from_axes(axes: Option<&VerificationAxes>, installed: bool) -> u8 {
+        let Some(ax) = axes else {
+            return if installed { 2 } else { 0 };
+        };
+        if ax.install == "installation_verified"
+            && ax.runtime == "runtime_verified"
+            && ax.version == "version_verified"
+        {
+            3
+        } else if ax.install == "installation_verified" {
+            2
+        } else if ax.source.eq_ignore_ascii_case("VERIFIED") {
+            1
+        } else {
+            0
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolUninstallOutcome {
+    pub tool_id: String,
+    pub executed: bool,
+    pub removed_db_record: bool,
+    pub removed_image: bool,
+    pub reverse_dependents: Vec<String>,
+    pub lifecycle_state: ToolLifecycleState,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolRollbackOutcome {
+    pub tool_id: String,
+    pub executed: bool,
+    pub current_version: Option<String>,
+    pub target_version: Option<String>,
+    pub target_digest: Option<String>,
+    pub container_image: String,
+    pub lifecycle_state: ToolLifecycleState,
+    pub verification_level: u8,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -318,6 +433,10 @@ pub struct ToolStatusSummary {
     pub version_verification_status: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verification_axes: Option<VerificationAxes>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle_state: Option<ToolLifecycleState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_level: Option<u8>,
     pub message: String,
 }
 
@@ -352,6 +471,38 @@ pub trait ToolProvisioner: Send + Sync {
     ) -> Result<ProvisionResult, InstallationError> {
         self.build_and_verify_tool(tool, target_version)
     }
+    fn acquire_tool_lock(
+        &self,
+        _tool_id: &str,
+    ) -> Result<Option<ImageOpLockGuard>, InstallationError> {
+        Ok(None)
+    }
+    fn build_and_verify_tool_for_arch_locked(
+        &mut self,
+        tool: &CatalogToolRecord,
+        target_version: Option<&str>,
+        host: &HostTargetSpec,
+        _lock_held: bool,
+    ) -> Result<ProvisionResult, InstallationError> {
+        self.build_and_verify_tool_for_arch(tool, target_version, host)
+    }
+    fn remove_tool_image(&mut self, _image_ref: &str) -> Result<(), InstallationError> {
+        Ok(())
+    }
+    fn restore_tool_backup_image(
+        &mut self,
+        _backup_ref: &str,
+        _target_ref: &str,
+        _tool: &CatalogToolRecord,
+        _target_version: Option<&str>,
+        _host: &HostTargetSpec,
+    ) -> Result<ProvisionResult, InstallationError> {
+        Err(InstallationError::RollbackUnavailable {
+            tool_id: _tool.id.clone(),
+            reason: "Current provisioner does not support container image backup restoration."
+                .to_string(),
+        })
+    }
 }
 
 pub struct LiveContainerProvisioner<'a> {
@@ -365,6 +516,16 @@ impl<'a> LiveContainerProvisioner<'a> {
         tool: &CatalogToolRecord,
         target_version: Option<&str>,
         target_arch_opt: Option<&CanonicalArch>,
+    ) -> Result<ProvisionResult, InstallationError> {
+        self.build_and_verify_with_target_locked(tool, target_version, target_arch_opt, false)
+    }
+
+    fn build_and_verify_with_target_locked(
+        &mut self,
+        tool: &CatalogToolRecord,
+        target_version: Option<&str>,
+        target_arch_opt: Option<&CanonicalArch>,
+        lock_already_held: bool,
     ) -> Result<ProvisionResult, InstallationError> {
         if let Some(prop) = &tool.proprietary_restrictions {
             if prop.is_proprietary && !prop.redistribution_allowed {
@@ -408,7 +569,11 @@ impl<'a> LiveContainerProvisioner<'a> {
         let image_base = format!("localhost/cuprum-tool-{}", tool.id.replace('_', "-"));
         let image_ref = format!("{image_base}:latest");
 
-        let _lock = acquire_image_op_lock(&format!("tool-{}", tool.id))?;
+        let _lock = if lock_already_held {
+            None
+        } else {
+            Some(acquire_image_op_lock(&format!("tool-{}", tool.id))?)
+        };
         let _cleaned_staging = ContainerManager::cleanup_dangling_staging_tags(&image_base);
         let existing_images = self.containers.inspect_local_images().unwrap_or_default();
         let existing_img = existing_images.iter().find(|img| {
@@ -596,7 +761,8 @@ impl<'a> LiveContainerProvisioner<'a> {
 
             ContainerManager::remove_image_tag(&staged_ref);
             if prior_id.is_some() {
-                ContainerManager::remove_image_tag(&backup_ref);
+                // Keep `<image_base>:pre-update` snapshot intact so post-commit `rollback_tool`
+                // can restore the prior verified OCI image if regression is detected later.
             }
         }
 
@@ -708,7 +874,119 @@ impl<'a> ToolProvisioner for LiveContainerProvisioner<'a> {
         host: &HostTargetSpec,
     ) -> Result<ProvisionResult, InstallationError> {
         let arch = host.canonical_arch();
-        self.build_and_verify_with_target(tool, target_version, Some(&arch))
+        self.build_and_verify_with_target_locked(tool, target_version, Some(&arch), false)
+    }
+
+    fn acquire_tool_lock(
+        &self,
+        tool_id: &str,
+    ) -> Result<Option<ImageOpLockGuard>, InstallationError> {
+        Ok(Some(acquire_image_op_lock(&format!("tool-{tool_id}"))?))
+    }
+
+    fn build_and_verify_tool_for_arch_locked(
+        &mut self,
+        tool: &CatalogToolRecord,
+        target_version: Option<&str>,
+        host: &HostTargetSpec,
+        lock_held: bool,
+    ) -> Result<ProvisionResult, InstallationError> {
+        let arch = host.canonical_arch();
+        self.build_and_verify_with_target_locked(tool, target_version, Some(&arch), lock_held)
+    }
+
+    fn remove_tool_image(&mut self, image_ref: &str) -> Result<(), InstallationError> {
+        let base = image_ref
+            .rsplit_once(':')
+            .filter(|(b, t)| !b.is_empty() && !t.contains('/'))
+            .map(|(b, _)| b)
+            .unwrap_or(image_ref);
+        ContainerManager::remove_image_tag(image_ref);
+        ContainerManager::remove_image_tag(&format!("{base}:pre-update"));
+        Ok(())
+    }
+
+    fn restore_tool_backup_image(
+        &mut self,
+        backup_ref: &str,
+        target_ref: &str,
+        tool: &CatalogToolRecord,
+        target_version: Option<&str>,
+        host: &HostTargetSpec,
+    ) -> Result<ProvisionResult, InstallationError> {
+        let target_arch = host.canonical_arch();
+        ContainerManager::restore_image_tag_for_arch(backup_ref, target_ref, &target_arch)
+            .map_err(|e| InstallationError::RollbackUnavailable {
+                tool_id: tool.id.clone(),
+                reason: format!("Failed restoring `{backup_ref}` -> `{target_ref}`: {e}"),
+            })?;
+        let verify_cmd = tool
+            .verification_command
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| InstallationError::RollbackUnavailable {
+                tool_id: tool.id.clone(),
+                reason: "Missing `verification_command` on rolled-back tool".to_string(),
+            })?;
+        let probed =
+            ContainerManager::verify_tool_in_image_full(target_ref, verify_cmd).map_err(|e| {
+                InstallationError::VerificationFailed {
+                    tool_id: tool.id.clone(),
+                    message: format!("Post-rollback probe failed on `{target_ref}`: {e}"),
+                }
+            })?;
+        let eval = evaluate_probe_version_outcome(
+            tool,
+            Some(verify_cmd),
+            Some(&probed),
+            0,
+            target_version,
+        )?;
+        let id_info = self
+            .containers
+            .inspect_image_identity(target_ref)
+            .map_err(|e| InstallationError::VerificationFailed {
+                tool_id: tool.id.clone(),
+                message: format!("Failed reading rolled-back image identity: {e}"),
+            })?;
+        let real_id =
+            id_info
+                .image_id
+                .clone()
+                .ok_or_else(|| InstallationError::VerificationFailed {
+                    tool_id: tool.id.clone(),
+                    message: format!("Missing immutable SHA-256 image ID for `{target_ref}`."),
+                })?;
+        let canonical_digest = id_info
+            .manifest_digest
+            .clone()
+            .unwrap_or_else(|| real_id.clone());
+        Ok(ProvisionResult {
+            installed_version: eval.installed_version,
+            container_image: target_ref.to_string(),
+            image_digest: canonical_digest,
+            image_id: Some(real_id),
+            manifest_digest: id_info.manifest_digest,
+            image_architecture: id_info.architecture,
+            container_size_bytes: id_info.size_bytes,
+            container_runtime_version: ContainerManager::probe_podman_version(),
+            verification_passed: true,
+            verified_version_output: Some(probed),
+            verification_axes: Some(VerificationAxes {
+                source: tool.verification_status.clone(),
+                install: eval.install_axis,
+                version: eval.version_axis,
+                runtime: eval.runtime_axis,
+                architecture: "architecture_verified".to_string(),
+                hardware: "hardware_not_tested".to_string(),
+                license: "open_or_confirmed".to_string(),
+                probe_command: Some(verify_cmd.to_string()),
+                probe_exit_code: Some(0),
+                probe_output_excerpt: eval.excerpt,
+            }),
+            notes: format!("Restored `{target_ref}` from snapshot `{backup_ref}`."),
+        })
     }
 }
 
@@ -883,7 +1161,17 @@ pub fn inspect_tool_status(
                             }
                         }),
                 ),
-                verification_axes: stored_axes,
+                verification_axes: stored_axes.clone(),
+                lifecycle_state: Some(ToolLifecycleState::from_install_status(
+                    true,
+                    update_available,
+                    rec.reconcile_needed,
+                    &rec.install_state,
+                )),
+                verification_level: Some(VerificationLevel::infer_from_axes(
+                    stored_axes.as_ref(),
+                    true,
+                )),
                 message: msg,
             });
         } else if let Err(arch_err) = platform_res {
@@ -907,18 +1195,28 @@ pub fn inspect_tool_status(
         .and_then(|e| e.verification_status_json.as_deref())
         .and_then(|raw| serde_json::from_str(raw).ok());
     let installed_edition = existing.as_ref().and_then(|e| e.installed_edition.clone());
+    let is_installed = existing
+        .as_ref()
+        .is_some_and(|e| e.install_state == "installed");
+    let state_str = existing
+        .as_ref()
+        .map(|e| e.install_state.clone())
+        .unwrap_or_else(|| "not_installed".to_string());
+    let lifecycle_state = ToolLifecycleState::from_install_status(
+        is_installed,
+        update_available,
+        existing.as_ref().is_some_and(|e| e.reconcile_needed),
+        &state_str,
+    );
+    let verification_level = VerificationLevel::infer_from_axes(stored_axes.as_ref(), is_installed);
     Ok(ToolStatusSummary {
         tool_id: tool.id.clone(),
         name: tool.name.clone(),
-        installed: existing
-            .as_ref()
-            .is_some_and(|e| e.install_state == "installed"),
+        installed: is_installed,
         installed_version,
         latest_available_version: latest_available,
         update_available,
-        install_state: existing
-            .map(|e| e.install_state)
-            .unwrap_or_else(|| "not_installed".to_string()),
+        install_state: state_str,
         container_image: image_ref,
         container_digest: matched_local.and_then(|i| i.digest.clone()),
         compatible: compat.compatible,
@@ -930,6 +1228,8 @@ pub fn inspect_tool_status(
         available_editions: tool.editions.clone(),
         version_verification_status: stored_axes.as_ref().map(|a| a.version.clone()),
         verification_axes: stored_axes,
+        lifecycle_state: Some(lifecycle_state),
+        verification_level: Some(verification_level),
         message: "Tool requires on-demand container layer installation or digest verification."
             .to_string(),
     })
@@ -988,6 +1288,8 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
             });
         }
     }
+    let _tool_op_lock = provisioner.acquire_tool_lock(&tool.id)?;
+    let lock_held = _tool_op_lock.is_some();
     let prior = get_installed_tool(conn, &tool.id)?;
     let prior_edition = prior.as_ref().and_then(|p| p.installed_edition.clone());
 
@@ -1214,10 +1516,11 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         .map(String::from)
         .or_else(|| status.latest_available_version.clone());
 
-    let mut prov_res = match provisioner.build_and_verify_tool_for_arch(
+    let mut prov_res = match provisioner.build_and_verify_tool_for_arch_locked(
         &effective_tool,
         requested_ver.as_deref(),
         host,
+        lock_held,
     ) {
         Ok(ok) => ok,
         Err(err) => {
@@ -1509,6 +1812,12 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         _ => false,
     };
 
+    let verification_level = VerificationLevel::infer_from_axes(effective_axes.as_ref(), true);
+    let lifecycle_state = if summary_update_available {
+        ToolLifecycleState::Outdated
+    } else {
+        ToolLifecycleState::Installed
+    };
     Ok(ToolStatusSummary {
         tool_id: tool.id,
         name: tool.name,
@@ -1528,6 +1837,306 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
         available_editions: tool.editions,
         version_verification_status: effective_axes.as_ref().map(|a| a.version.clone()),
         verification_axes: effective_axes,
+        lifecycle_state: Some(lifecycle_state),
+        verification_level: Some(verification_level),
+        message: prov_res.notes,
+    })
+}
+
+pub fn find_installed_reverse_dependents(
+    conn: &Connection,
+    catalog: &ToolCatalog,
+    target_tool_id: &str,
+) -> Result<Vec<String>, InstallationError> {
+    let installed = list_all_installed_tool_records(conn)?;
+    let mut dependents = Vec::new();
+    for rec in installed {
+        if rec.tool_id == target_tool_id || rec.install_state != "installed" {
+            continue;
+        }
+        let mut depends = rec.dependencies.iter().any(|d| d == target_tool_id);
+        if !depends {
+            if let Ok(t) = catalog.get_tool(&rec.tool_id) {
+                depends = t.dependencies.iter().any(|d| d == target_tool_id);
+                if !depends {
+                    if let Ok(resolved) = resolve_tool_dependencies(
+                        catalog,
+                        None,
+                        &[rec.tool_id.clone()],
+                        &HashMap::new(),
+                    ) {
+                        depends = resolved
+                            .ordered_tool_ids
+                            .iter()
+                            .any(|d| d != &rec.tool_id && d == target_tool_id);
+                    }
+                }
+            }
+        }
+        if depends {
+            dependents.push(rec.tool_id);
+        }
+    }
+    dependents.sort();
+    dependents.dedup();
+    Ok(dependents)
+}
+
+pub fn find_active_jobs_for_tool(conn: &Connection, target_tool_id: &str) -> Vec<String> {
+    let has_jobs: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'jobs'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    if has_jobs == 0 {
+        return Vec::new();
+    }
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT job_id FROM jobs
+         WHERE tool_id = ?1
+           AND UPPER(state) IN ('QUEUED', 'RESOLVING_DEPENDENCIES', 'PREPARING', 'RUNNING', 'FINALIZING')",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map(params![target_tool_id], |r| r.get::<_, String>(0)) else {
+        return Vec::new();
+    };
+    rows.filter_map(Result::ok).collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn uninstall_tool<P: ToolProvisioner>(
+    conn: &Connection,
+    catalog: &ToolCatalog,
+    _registry_opt: Option<&RegistryStore>,
+    provisioner: &mut P,
+    tool_id: &str,
+    confirmed: bool,
+    force: bool,
+    remove_image: bool,
+) -> Result<ToolUninstallOutcome, InstallationError> {
+    let _tool = catalog.get_tool(tool_id)?;
+    let _tool_lock = provisioner.acquire_tool_lock(tool_id)?;
+    let prior =
+        get_installed_tool(conn, tool_id)?.ok_or_else(|| InstallationError::NotInstalled {
+            tool_id: tool_id.to_string(),
+        })?;
+    if prior.install_state != "installed" && !force {
+        return Err(InstallationError::NotInstalled {
+            tool_id: tool_id.to_string(),
+        });
+    }
+    let active_jobs = find_active_jobs_for_tool(conn, tool_id);
+    if !active_jobs.is_empty() {
+        return Err(InstallationError::ActiveJobsBlocked {
+            tool_id: tool_id.to_string(),
+            job_ids: active_jobs,
+        });
+    }
+    let dependents = find_installed_reverse_dependents(conn, catalog, tool_id)?;
+    if !dependents.is_empty() && !force {
+        return Err(InstallationError::ReverseDependencyBlocked {
+            tool_id: tool_id.to_string(),
+            dependents,
+        });
+    }
+    if !confirmed {
+        return Ok(ToolUninstallOutcome {
+            tool_id: tool_id.to_string(),
+            executed: false,
+            removed_db_record: false,
+            removed_image: false,
+            reverse_dependents: dependents.clone(),
+            lifecycle_state: ToolLifecycleState::Installed,
+            message: if dependents.is_empty() {
+                format!("Ready to uninstall `{tool_id}` (confirmation required).")
+            } else {
+                format!(
+                    "Preview uninstall for `{tool_id}` (forced override over dependents: {}).",
+                    dependents.join(", ")
+                )
+            },
+        });
+    }
+
+    let mut image_removed = false;
+    if remove_image {
+        provisioner.remove_tool_image(&prior.container_image)?;
+        image_removed = true;
+    }
+
+    let now = Timestamp::now().to_string();
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(LibraryRegistryError::from)?;
+    let removed_db = delete_installed_tool(&tx, tool_id, Some(&prior.container_image))?;
+    record_update_history(
+        &tx,
+        &ToolUpdateHistoryRow {
+            id: Uuid::new_v4().to_string(),
+            tool_id: tool_id.to_string(),
+            previous_version: prior.installed_version.clone(),
+            target_version: None,
+            previous_digest: prior.image_digest.clone(),
+            new_digest: None,
+            status: "uninstalled".to_string(),
+            confirmation_required: true,
+            confirmed_at: Some(now.clone()),
+            completed_at: Some(now),
+            notes: Some(format!(
+                "Uninstalled `{tool_id}` (remove_image={image_removed}, force={force})."
+            )),
+        },
+    )?;
+    tx.commit().map_err(LibraryRegistryError::from)?;
+
+    Ok(ToolUninstallOutcome {
+        tool_id: tool_id.to_string(),
+        executed: true,
+        removed_db_record: removed_db,
+        removed_image: image_removed,
+        reverse_dependents: dependents,
+        lifecycle_state: ToolLifecycleState::Uninstalled,
+        message: format!("Uninstalled `{tool_id}` cleanly."),
+    })
+}
+
+pub fn rollback_tool<P: ToolProvisioner>(
+    conn: &Connection,
+    catalog: &ToolCatalog,
+    registry_opt: Option<&RegistryStore>,
+    provisioner: &mut P,
+    host: &HostTargetSpec,
+    tool_id: &str,
+    confirmed: bool,
+) -> Result<ToolRollbackOutcome, InstallationError> {
+    let tool = catalog.get_tool(tool_id)?.clone();
+    let _tool_lock = provisioner.acquire_tool_lock(tool_id)?;
+    let prior =
+        get_installed_tool(conn, tool_id)?.ok_or_else(|| InstallationError::NotInstalled {
+            tool_id: tool_id.to_string(),
+        })?;
+    let active_jobs = find_active_jobs_for_tool(conn, tool_id);
+    if !active_jobs.is_empty() {
+        return Err(InstallationError::ActiveJobsBlocked {
+            tool_id: tool_id.to_string(),
+            job_ids: active_jobs,
+        });
+    }
+    let hist = latest_rollback_candidate(conn, tool_id)?.ok_or_else(|| {
+        InstallationError::RollbackUnavailable {
+            tool_id: tool_id.to_string(),
+            reason:
+                "No prior completed installation/upgrade snapshot exists in `tool_update_history`."
+                    .to_string(),
+        }
+    })?;
+    let image_base = prior
+        .container_image
+        .rsplit_once(':')
+        .filter(|(b, t)| !b.is_empty() && !t.contains('/'))
+        .map(|(b, _)| b.to_string())
+        .unwrap_or_else(|| prior.container_image.clone());
+    let backup_ref = format!("{image_base}:pre-update");
+
+    if !confirmed {
+        return Ok(ToolRollbackOutcome {
+            tool_id: tool_id.to_string(),
+            executed: false,
+            current_version: prior.installed_version.clone(),
+            target_version: hist.previous_version.clone(),
+            target_digest: hist.previous_digest.clone(),
+            container_image: prior.container_image.clone(),
+            lifecycle_state: ToolLifecycleState::RollingBack,
+            verification_level: 0,
+            message: format!(
+                "Rollback preview for `{tool_id}`: {} -> {} from `{backup_ref}` (confirmation required).",
+                prior.installed_version.as_deref().unwrap_or("unknown"),
+                hist.previous_version.as_deref().unwrap_or("previous snapshot")
+            ),
+        });
+    }
+
+    let prov_res = provisioner.restore_tool_backup_image(
+        &backup_ref,
+        &prior.container_image,
+        &tool,
+        hist.previous_version.as_deref(),
+        host,
+    )?;
+    if let Some(expected_dig) = hist.previous_digest.as_deref() {
+        if prov_res.image_digest != expected_dig
+            && prov_res.image_id.as_deref() != Some(expected_dig)
+        {
+            return Err(InstallationError::RollbackUnavailable {
+                tool_id: tool_id.to_string(),
+                reason: format!(
+                    "Snapshot `{backup_ref}` digest `{}` does not match recorded previous digest `{expected_dig}`.",
+                    prov_res.image_digest
+                ),
+            });
+        }
+    }
+
+    let now = Timestamp::now().to_string();
+    let v_level = VerificationLevel::infer_from_axes(prov_res.verification_axes.as_ref(), true);
+    let mut restored_row = prior.clone();
+    restored_row.installed_version = prov_res
+        .installed_version
+        .clone()
+        .or_else(|| hist.previous_version.clone());
+    restored_row.approved_version = restored_row.installed_version.clone();
+    restored_row.image_digest = Some(prov_res.image_digest.clone());
+    restored_row.image_id = prov_res.image_id.clone();
+    restored_row.manifest_digest = prov_res.manifest_digest.clone();
+    restored_row.verified_version_output = prov_res.verified_version_output.clone();
+    restored_row.verification_status_json = prov_res
+        .verification_axes
+        .as_ref()
+        .and_then(|ax| serde_json::to_string(ax).ok());
+    restored_row.update_state = "rolled_back".to_string();
+    restored_row.install_state = "installed".to_string();
+    restored_row.reconcile_needed = false;
+    restored_row.verified_at = Some(now.clone());
+    restored_row.updated_at = Some(now.clone());
+
+    let tx = conn
+        .unchecked_transaction()
+        .map_err(LibraryRegistryError::from)?;
+    upsert_installed_tool(&tx, &restored_row)?;
+    record_update_history(
+        &tx,
+        &ToolUpdateHistoryRow {
+            id: Uuid::new_v4().to_string(),
+            tool_id: tool_id.to_string(),
+            previous_version: prior.installed_version.clone(),
+            target_version: restored_row.installed_version.clone(),
+            previous_digest: prior.image_digest.clone(),
+            new_digest: Some(prov_res.image_digest.clone()),
+            status: "rolled_back".to_string(),
+            confirmation_required: true,
+            confirmed_at: Some(now.clone()),
+            completed_at: Some(now),
+            notes: Some(prov_res.notes.clone()),
+        },
+    )?;
+    tx.commit().map_err(LibraryRegistryError::from)?;
+
+    if let (Some(reg), Some(ver)) = (registry_opt, restored_row.installed_version.as_deref()) {
+        let _ = reg.set_installed_version(tool_id, ver);
+    }
+
+    Ok(ToolRollbackOutcome {
+        tool_id: tool_id.to_string(),
+        executed: true,
+        current_version: restored_row.installed_version,
+        target_version: hist.previous_version,
+        target_digest: Some(prov_res.image_digest),
+        container_image: prior.container_image,
+        lifecycle_state: ToolLifecycleState::Installed,
+        verification_level: v_level,
         message: prov_res.notes,
     })
 }

@@ -3151,6 +3151,80 @@ impl CuprumEngine {
         Ok(summary)
     }
 
+    pub fn library_tool_uninstall(
+        &mut self,
+        tool_id: &str,
+        confirmed: bool,
+        force: bool,
+        remove_image: bool,
+    ) -> Result<tool_library::ToolUninstallOutcome, CoreError> {
+        let cat = self.library_catalog()?;
+        let mut provisioner = LiveContainerProvisioner {
+            containers: &mut self.containers,
+            repo_root: &self.repo_root,
+        };
+        let outcome = tool_library::uninstall_tool(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &mut provisioner,
+            tool_id,
+            confirmed,
+            force,
+            remove_image,
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            if outcome.executed { "info" } else { "warning" },
+            "tool-library",
+            if outcome.executed {
+                "tool_uninstalled"
+            } else {
+                "tool_uninstall_previewed"
+            },
+            &outcome.message,
+            &serde_json::to_value(&outcome).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(outcome)
+    }
+
+    pub fn library_tool_rollback(
+        &mut self,
+        tool_id: &str,
+        confirmed: bool,
+    ) -> Result<tool_library::ToolRollbackOutcome, CoreError> {
+        let cat = self.library_catalog()?;
+        let host = self.host_target_spec();
+        let mut provisioner = LiveContainerProvisioner {
+            containers: &mut self.containers,
+            repo_root: &self.repo_root,
+        };
+        let outcome = tool_library::rollback_tool(
+            &self.state_conn,
+            &cat,
+            Some(&self.registry),
+            &mut provisioner,
+            &host,
+            tool_id,
+            confirmed,
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            if outcome.executed { "info" } else { "warning" },
+            "tool-library",
+            if outcome.executed {
+                "tool_rolled_back"
+            } else {
+                "tool_rollback_previewed"
+            },
+            &outcome.message,
+            &serde_json::to_value(&outcome).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(outcome)
+    }
+
     pub fn library_tool_list(&self) -> Result<Vec<InstalledToolRow>, CoreError> {
         Ok(list_installed_tools(&self.state_conn)?)
     }

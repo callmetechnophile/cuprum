@@ -207,7 +207,11 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         "container_build"
         | "tool_install"
         | "tool_update"
+        | "tool_uninstall"
+        | "tool_rollback"
         | "library_tool_install"
+        | "library_tool_uninstall"
+        | "library_tool_rollback"
         | "update_tool"
         | "update_check"
         | "start_job" => base.max(Duration::from_secs(600)),
@@ -1168,16 +1172,53 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
             };
             let project_assoc = req.payload.get("project").and_then(|v| v.as_str());
+            let edition = req.payload.get("edition").and_then(|v| v.as_str());
+            let requested_version = req
+                .payload
+                .get("requested_version")
+                .and_then(|v| v.as_str());
+            let has_license = req
+                .payload
+                .get("has_license")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             let execute_build = req
                 .payload
                 .get("execute_build")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
-            match guard.ensure_tool_installed(tool_id, project_assoc, execute_build) {
-                Ok(outcome) => {
-                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
+            let has_library_opts = edition.is_some()
+                || requested_version.is_some()
+                || req.payload.get("has_license").is_some()
+                || req.payload.get("confirmed").is_some();
+            if has_library_opts {
+                let confirmed = req
+                    .payload
+                    .get("confirmed")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(execute_build);
+                match guard.library_tool_install_with_options(
+                    tool_id,
+                    requested_version,
+                    confirmed,
+                    project_assoc,
+                    edition,
+                    has_license,
+                ) {
+                    Ok(summary) => IpcResponse::success(
+                        req_id,
+                        serde_json::to_value(summary).unwrap_or_default(),
+                    ),
+                    Err(e) => map_core_error(req_id, e),
                 }
-                Err(e) => map_core_error(req_id, e),
+            } else {
+                match guard.ensure_tool_installed(tool_id, project_assoc, execute_build) {
+                    Ok(outcome) => IpcResponse::success(
+                        req_id,
+                        serde_json::to_value(outcome).unwrap_or_default(),
+                    ),
+                    Err(e) => map_core_error(req_id, e),
+                }
             }
         }
         "container_list" => match guard.containers.inspect_local_images() {
@@ -2805,6 +2846,48 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             match guard.library_tool_status(tool_id) {
                 Ok(summary) => {
                     IpcResponse::success(req_id, serde_json::to_value(summary).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "library_tool_uninstall" | "tool_uninstall" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let force = req
+                .payload
+                .get("force")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let remove_image = req
+                .payload
+                .get("remove_image")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            match guard.library_tool_uninstall(tool_id, confirmed, force, remove_image) {
+                Ok(outcome) => {
+                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "library_tool_rollback" | "tool_rollback" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.library_tool_rollback(tool_id, confirmed) {
+                Ok(outcome) => {
+                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
                 }
                 Err(e) => map_core_error(req_id, e),
             }

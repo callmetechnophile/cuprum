@@ -17,16 +17,19 @@ pub use dependency_resolver::{
 };
 pub use installation_resolver::{
     acquire_image_op_lock, evaluate_probe_version_outcome, extract_version_from_probe_output,
-    extract_version_from_tool_probe, inspect_tool_status, install_tool_on_demand,
-    install_tool_with_options, ImageOpLockGuard, InstallAction, InstallationError,
-    LiveContainerProvisioner, MeasuredVersionEvaluation, ProvisionResult, ToolProvisioner,
-    ToolStatusSummary, VerificationAxes,
+    extract_version_from_tool_probe, find_active_jobs_for_tool, find_installed_reverse_dependents,
+    inspect_tool_status, install_tool_on_demand, install_tool_with_options, rollback_tool,
+    uninstall_tool, ImageOpLockGuard, InstallAction, InstallationError, LiveContainerProvisioner,
+    MeasuredVersionEvaluation, ProvisionResult, ToolLifecycleState, ToolProvisioner,
+    ToolRollbackOutcome, ToolStatusSummary, ToolUninstallOutcome, VerificationAxes,
+    VerificationLevel,
 };
 pub use notifications::{build_startup_update_report, StartupUpdateItem, StartupUpdateReport};
 pub use registry::{
-    ensure_library_schema, get_installed_tool, list_all_installed_tool_records,
-    list_installed_tools, list_update_history, record_update_history, upsert_installed_tool,
-    InstalledToolRow, LibraryRegistryError, ToolUpdateHistoryRow,
+    delete_installed_tool, ensure_library_schema, get_installed_tool, latest_rollback_candidate,
+    list_all_installed_tool_records, list_installed_tools, list_update_history,
+    record_update_history, upsert_installed_tool, InstalledToolRow, LibraryRegistryError,
+    ToolUpdateHistoryRow,
 };
 pub use tool_metadata::{
     CanonicalCatalogFile, CatalogCompatibility, CatalogInstallation, CatalogPlatformRequirements,
