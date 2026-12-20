@@ -21,3 +21,4 @@
 | [x] | debian-terminal-compatibility_20261219 | Full Debian Terminal Compatibility, Installation, Uninstallation and Clean-Reinstallation Qualification | 2026-12-19 | 2026-12-19 |
 | [x] | linux-only-target_20261220 | Enforce Linux-Only Build & Execution Target (Strip Native Windows Rust/IPC/CI, Retain Host WSL2 Bootstrapper) | 2026-12-20 | 2026-12-20 |
 | [x] | native-debian-lifecycle_20261220 | Native Debian Host Lifecycle Qualification (Install, Activation, Workloads, Reboot, Crash/SQLite Recovery, Upgrade/Rollback, Uninstall) | 2026-12-20 | 2026-12-20 |
+| [x] | p0-release-security_20261220 | P0.2 Production-Grade Release Engineering & P0.3 Security Hardening | 2026-12-20 | 2026-12-20 |

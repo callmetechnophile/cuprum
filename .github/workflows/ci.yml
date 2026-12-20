@@ -42,8 +42,9 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
@@ -370,7 +371,9 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
       - name: Verify native architecture preflight (mode=${{ matrix.execution_mode }})
         run: |
           echo "Execution classification: ${{ matrix.execution_mode }} (never falsely labeled as emulated)"
@@ -439,7 +442,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
       - name: Build Cuprum daemon
         run: cargo build --locked --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd
       - name: Verify rootless runtime
@@ -527,7 +532,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
       - name: Verify rootless runtime prerequisites
         run: |
           set -euo pipefail

@@ -1,0 +1,7 @@
+# Workspace Cargo configuration for deterministic builds.
+[net]
+git-fetch-with-cli = false
+
+[profile.release]
+# Note: Release build profiles live in core/rust/Cargo.toml; path remapping
+# is passed via RUSTFLAGS during release packaging to strip build-dir paths.

@@ -8,10 +8,14 @@
     "version",
     "channel",
     "release_date",
+    "commit",
+    "rust_toolchain",
+    "source_date_epoch",
     "repository",
     "supported_debian_versions",
     "minimum_installer_version",
     "signature_algorithm",
+    "signing",
     "artifacts"
   ],
   "properties": {
@@ -19,6 +23,9 @@
     "version": { "type": "string", "minLength": 1 },
     "channel": { "type": "string", "enum": ["stable", "beta", "nightly"] },
     "release_date": { "type": "string", "minLength": 1 },
+    "commit": { "type": "string", "minLength": 7 },
+    "rust_toolchain": { "type": "string", "minLength": 1 },
+    "source_date_epoch": { "type": "integer", "minimum": 0 },
     "repository": { "type": "string", "format": "uri" },
     "supported_debian_versions": {
       "type": "array",
@@ -30,15 +37,53 @@
       "items": { "type": "string" }
     },
     "minimum_installer_version": { "type": "string", "minLength": 1 },
-    "signature_algorithm": { "type": "string", "enum": ["rsa-sha256-x509", "gpg-detach-sha256"] },
+    "signature_algorithm": { "type": "string", "enum": ["rsa-sha256-x509", "gpg-detach-sha256", "rsa-sha256+sigstore-cosign"] },
     "signature_file": { "type": "string" },
+    "reproducibility": {
+      "type": "object",
+      "required": ["double_build_checked"],
+      "properties": {
+        "double_build_checked": { "type": "boolean" },
+        "cargo_locked": { "type": "boolean" }
+      }
+    },
+    "signing": {
+      "type": "object",
+      "required": ["mechanism", "certificate_identity_pattern", "oidc_issuer", "trust_root"],
+      "properties": {
+        "mechanism": { "type": "string", "minLength": 1 },
+        "trust_root": { "type": "string", "minLength": 1 },
+        "certificate_identity_pattern": { "type": "string", "minLength": 1 },
+        "oidc_issuer": { "type": "string", "minLength": 1 },
+        "key_rotation_policy": { "type": "string" },
+        "revocation_policy": { "type": "string" },
+        "cosign_bundles_included": { "type": "boolean" }
+      }
+    },
     "sbom": {
       "type": "object",
-      "required": ["filename", "format", "sha256"],
+      "required": ["filename", "format", "sha256", "spdx_filename", "spdx_format", "spdx_sha256"],
       "properties": {
         "filename": { "type": "string", "minLength": 1 },
         "format": { "type": "string", "minLength": 1 },
-        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "signature_file": { "type": "string" },
+        "spdx_filename": { "type": "string", "minLength": 1 },
+        "spdx_format": { "type": "string", "minLength": 1 },
+        "spdx_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "spdx_signature_file": { "type": "string" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["slsa_version", "builder_id", "attestation_subjects"],
+      "properties": {
+        "slsa_version": { "type": "string" },
+        "builder_id": { "type": "string" },
+        "attestation_subjects": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
       }
     },
     "artifacts": {
@@ -46,12 +91,31 @@
       "minProperties": 1,
       "additionalProperties": {
         "type": "object",
-        "required": ["filename", "architecture", "size_bytes", "sha256"],
+        "required": [
+          "filename",
+          "architecture",
+          "target_triple",
+          "os",
+          "libc",
+          "rust_toolchain",
+          "commit",
+          "size_bytes",
+          "sha256",
+          "signature_file"
+        ],
         "properties": {
           "filename": { "type": "string", "minLength": 1 },
           "architecture": { "type": "string", "enum": ["amd64", "arm64", "386", "armhf", "armv6", "armel"] },
+          "target_triple": { "type": "string", "minLength": 1 },
+          "os": { "type": "string", "const": "linux" },
+          "libc": { "type": "string", "minLength": 1 },
+          "rust_toolchain": { "type": "string", "minLength": 1 },
+          "commit": { "type": "string", "minLength": 7 },
+          "build_timestamp": { "type": "string", "minLength": 1 },
           "size_bytes": { "type": "integer", "minimum": 1 },
-          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+          "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "signature_file": { "type": "string", "minLength": 1 },
+          "cosign_bundle": { "type": "string" }
         }
       }
     }

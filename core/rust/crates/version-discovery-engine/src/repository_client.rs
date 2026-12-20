@@ -1,9 +1,78 @@
 use crate::version_resolver::{compare_versions, is_prerelease, normalize_tag, VersionComparison};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::process::Command;
 use std::time::Duration;
 use thiserror::Error;
+
+pub const MAX_UPSTREAM_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+
+pub fn validate_safe_upstream_url(raw_url: &str) -> Result<(), RepositoryError> {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('-')
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(RepositoryError::UnsupportedSource(format!(
+            "rejected unsafe upstream URL `{raw_url}`"
+        )));
+    }
+    let Some(after_scheme) = trimmed.strip_prefix("https://") else {
+        return Err(RepositoryError::UnsupportedSource(format!(
+            "only HTTPS upstream URLs are permitted (rejected `{raw_url}`)"
+        )));
+    };
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    if authority.is_empty() || authority.contains('@') {
+        return Err(RepositoryError::UnsupportedSource(format!(
+            "rejected upstream URL with empty authority or embedded credentials `{raw_url}`"
+        )));
+    }
+    let host_only = if let Some(rest) = authority.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    let host_lower = host_only.to_ascii_lowercase();
+    if host_lower.is_empty()
+        || host_lower == "localhost"
+        || host_lower.ends_with(".localhost")
+        || host_lower.ends_with(".local")
+        || host_lower.ends_with(".internal")
+    {
+        return Err(RepositoryError::UnsupportedSource(format!(
+            "refusing local/internal upstream host `{host_only}`"
+        )));
+    }
+    if let Ok(ip) = host_lower.parse::<IpAddr>() {
+        let blocked = match ip {
+            IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || v4.is_broadcast()
+            }
+            IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || (v6.segments()[0] & 0xfe00) == 0xfc00
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+        if blocked {
+            return Err(RepositoryError::UnsupportedSource(format!(
+                "refusing loopback, private, or link-local metadata IP `{ip}`"
+            )));
+        }
+    }
+    Ok(())
+}
 
 #[derive(Debug, Error)]
 pub enum RepositoryError {
@@ -81,8 +150,11 @@ impl UpstreamTransport for LiveUpstreamTransport {
         url: &str,
         req: &HttpRequestHeaders,
     ) -> Result<HttpResponseData, RepositoryError> {
-        let timeout = Duration::from_secs(req.timeout_secs.max(1));
+        use std::io::Read;
+        validate_safe_upstream_url(url)?;
+        let timeout = Duration::from_secs(req.timeout_secs.clamp(1, 120));
         let agent = ureq::AgentBuilder::new()
+            .redirects(0)
             .timeout_connect(timeout)
             .timeout_read(timeout)
             .timeout_write(timeout)
@@ -121,9 +193,25 @@ impl UpstreamTransport for LiveUpstreamTransport {
                         headers.insert(name.to_string(), val.to_string());
                     }
                 }
-                let body = resp.into_string().map_err(|e| RepositoryError::Network {
+                let mut body_bytes = Vec::new();
+                resp.into_reader()
+                    .take((MAX_UPSTREAM_RESPONSE_BYTES + 1) as u64)
+                    .read_to_end(&mut body_bytes)
+                    .map_err(|e| RepositoryError::Network {
+                        url: url.to_string(),
+                        message: e.to_string(),
+                    })?;
+                if body_bytes.len() > MAX_UPSTREAM_RESPONSE_BYTES {
+                    return Err(RepositoryError::Network {
+                        url: url.to_string(),
+                        message: format!(
+                            "upstream response exceeds max {MAX_UPSTREAM_RESPONSE_BYTES} bytes"
+                        ),
+                    });
+                }
+                let body = String::from_utf8(body_bytes).map_err(|e| RepositoryError::Parse {
                     url: url.to_string(),
-                    message: e.to_string(),
+                    message: format!("invalid UTF-8 upstream response: {e}"),
                 })?;
                 Ok(HttpResponseData {
                     status,
@@ -180,18 +268,13 @@ impl UpstreamTransport for LiveUpstreamTransport {
         timeout_secs: u64,
     ) -> Result<Vec<String>, RepositoryError> {
         use std::io::Read;
+        validate_safe_upstream_url(repo_url)?;
         let trimmed = repo_url.trim();
-        if trimmed.is_empty() || trimmed.starts_with('-') {
-            return Err(RepositoryError::GitCommand {
-                repo: repo_url.to_string(),
-                message: "invalid repository URL (empty or starts with `-`)".to_string(),
-            });
-        }
-
-        let timeout = Duration::from_secs(timeout_secs.max(1));
+        let timeout = Duration::from_secs(timeout_secs.clamp(1, 120));
         let mut child = Command::new("git")
             .args(["ls-remote", "--tags", "--refs", "--", trimmed])
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_ALLOW_PROTOCOL", "https")
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -670,4 +753,44 @@ pub fn fetch_git_tag_release<T: UpstreamTransport>(
         not_modified: false,
         prerelease: false,
     }))
+}
+
+#[cfg(test)]
+mod security_tests {
+    use super::*;
+
+    #[test]
+    fn p0_3_rejects_untrusted_http_git_ext_and_ssrf_targets() {
+        for bad in [
+            "http://github.com/callmetechnophile/cuprum",
+            "file:///etc/passwd",
+            "ext::sh -c id",
+            "ssh://git@github.com/callmetechnophile/cuprum.git",
+            "https://127.0.0.1/api",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://10.0.0.5/internal",
+            "https://192.168.1.1/admin",
+            "https://localhost:8080/health",
+            "https://user:pass@github.com/org/repo",
+            "-oProxyCommand=evil",
+        ] {
+            assert!(
+                validate_safe_upstream_url(bad).is_err(),
+                "must reject `{bad}`"
+            );
+            let transport = LiveUpstreamTransport;
+            let hdrs = HttpRequestHeaders {
+                etag: None,
+                last_modified: None,
+                timeout_secs: 2,
+            };
+            assert!(transport.get(bad, &hdrs).is_err());
+            assert!(transport.git_ls_remote_tags(bad, 2).is_err());
+        }
+        assert!(validate_safe_upstream_url("https://github.com/callmetechnophile/cuprum").is_ok());
+        assert!(
+            validate_safe_upstream_url("https://api.github.com/repos/foo/bar/releases/latest")
+                .is_ok()
+        );
+    }
 }

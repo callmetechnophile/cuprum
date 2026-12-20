@@ -19,6 +19,7 @@ SKIP_PACKAGES="${CUPRUM_SKIP_PACKAGES:-0}"
 SKIP_SYSTEMD="${CUPRUM_SKIP_SYSTEMD:-0}"
 SKIP_DOCTOR="${CUPRUM_SKIP_DOCTOR:-0}"
 REPAIR_MODE=0
+ALLOW_UNSIGNED_DEV=0
 
 # Optional pinned release signing certificate PEM (populated by release CI when signing key is configured).
 PINNED_RELEASE_CERT_PEM="${CUPRUM_PINNED_RELEASE_CERT_PEM:-}"
@@ -38,6 +39,7 @@ Usage: ./install.sh [options]
   --skip-packages        Skip apt-get dependency installation
   --skip-systemd         Skip systemd service installation/reload
   --skip-doctor          Skip post-install cuprum doctor check
+  --allow-unsigned-dev   DEVELOPMENT-ONLY: permit unsigned local release bundles (never use in production)
   -h, --help             Show this help message
 EOF
   exit 0
@@ -56,6 +58,7 @@ while [[ $# -gt 0 ]]; do
     --skip-packages) SKIP_PACKAGES=1; shift ;;
     --skip-systemd) SKIP_SYSTEMD=1; shift ;;
     --skip-doctor) SKIP_DOCTOR=1; shift ;;
+    --allow-unsigned-dev) ALLOW_UNSIGNED_DEV=1; shift ;;
     -h|--help) usage ;;
     *)
       echo "ERROR: Unknown option '$1'" >&2
@@ -259,26 +262,36 @@ cleanup_and_rollback() {
 }
 trap cleanup_and_rollback EXIT
 
-if [[ -z "${CERT_PATH}" && -n "${PINNED_RELEASE_CERT_PEM}" ]]; then
-  CERT_PATH="${WORK_TMP}/pinned-release-cert.pem"
-  printf '%s\n' "${PINNED_RELEASE_CERT_PEM}" > "${CERT_PATH}"
-fi
+if [[ "${ALLOW_UNSIGNED_DEV}" -eq 0 ]]; then
+  if [[ -z "${CERT_PATH}" && -n "${PINNED_RELEASE_CERT_PEM}" ]]; then
+    CERT_PATH="${WORK_TMP}/pinned-release-cert.pem"
+    printf '%s\n' "${PINNED_RELEASE_CERT_PEM}" > "${CERT_PATH}"
+  fi
 
-if [[ -z "${CERT_PATH}" || ! -f "${CERT_PATH}" ]]; then
-  echo "SECURITY ERROR: Trusted release verification certificate is missing." >&2
-  echo "Pass --cert <trusted-release-cert.pem> or set CUPRUM_RELEASE_CERT. Refusing unauthenticated binary download." >&2
-  exit 20
+  if [[ -z "${CERT_PATH}" || ! -f "${CERT_PATH}" ]]; then
+    echo "SECURITY ERROR: Trusted release verification certificate is missing." >&2
+    echo "Pass --cert <trusted-release-cert.pem> or set CUPRUM_RELEASE_CERT. Refusing unauthenticated binary download." >&2
+    exit 20
+  fi
+else
+  echo "WARNING: DEVELOPMENT-ONLY UNSIGNED INSTALL REQUESTED (--allow-unsigned-dev)." >&2
 fi
 
 MANIFEST_PATH="${WORK_TMP}/manifest.json"
 MANIFEST_SIG="${WORK_TMP}/manifest.json.sig"
 ARTIFACT_NAME="cuprum-linux-${ARCH}.tar.gz"
 ARTIFACT_PATH="${WORK_TMP}/${ARTIFACT_NAME}"
+COSIGN_BUNDLE_PATH="${WORK_TMP}/${ARTIFACT_NAME}.sigstore.json"
 
 if [[ -n "${RELEASE_DIR}" ]]; then
-  echo "[3/9] Loading signed release bundle from '${RELEASE_DIR}'..."
+  echo "[3/9] Loading release bundle from '${RELEASE_DIR}'..."
   cp "${RELEASE_DIR}/manifest.json" "${MANIFEST_PATH}"
-  cp "${RELEASE_DIR}/manifest.json.sig" "${MANIFEST_SIG}"
+  if [[ -f "${RELEASE_DIR}/manifest.json.sig" ]]; then
+    cp "${RELEASE_DIR}/manifest.json.sig" "${MANIFEST_SIG}"
+  fi
+  if [[ -f "${RELEASE_DIR}/${ARTIFACT_NAME}.sigstore.json" ]]; then
+    cp "${RELEASE_DIR}/${ARTIFACT_NAME}.sigstore.json" "${COSIGN_BUNDLE_PATH}"
+  fi
   cp "${RELEASE_DIR}/${ARTIFACT_NAME}" "${ARTIFACT_PATH}"
 else
   BASE_URL="${RELEASE_BASE_URL}"
@@ -287,53 +300,99 @@ else
   fi
   echo "[3/9] Downloading signed manifest & release from '${BASE_URL}'..."
   curl -fsSL --proto '=https' --tlsv1.2 "${BASE_URL}/manifest.json" -o "${MANIFEST_PATH}"
-  curl -fsSL --proto '=https' --tlsv1.2 "${BASE_URL}/manifest.json.sig" -o "${MANIFEST_SIG}"
+  if [[ "${ALLOW_UNSIGNED_DEV}" -eq 0 ]]; then
+    curl -fsSL --proto '=https' --tlsv1.2 "${BASE_URL}/manifest.json.sig" -o "${MANIFEST_SIG}"
+  fi
   curl -fsSL --proto '=https' --tlsv1.2 "${BASE_URL}/${ARTIFACT_NAME}" -o "${ARTIFACT_PATH}"
 fi
 
-echo "[4/9] Verifying cryptographic signature and SHA-256 checksum..."
-PUBKEY_TMP="${WORK_TMP}/pubkey.pem"
-if ! openssl x509 -in "${CERT_PATH}" -pubkey -noout > "${PUBKEY_TMP}" 2>/dev/null; then
-  cp "${CERT_PATH}" "${PUBKEY_TMP}"
-fi
+echo "[4/9] Verifying cryptographic signature, signing identity, and SHA-256 checksum..."
+if [[ "${ALLOW_UNSIGNED_DEV}" -eq 0 ]]; then
+  if [[ ! -f "${MANIFEST_SIG}" ]]; then
+    echo "SECURITY ERROR: Release signature '${MANIFEST_SIG}' is missing." >&2
+    exit 21
+  fi
+  PUBKEY_TMP="${WORK_TMP}/pubkey.pem"
+  if ! openssl x509 -in "${CERT_PATH}" -pubkey -noout > "${PUBKEY_TMP}" 2>/dev/null; then
+    cp "${CERT_PATH}" "${PUBKEY_TMP}"
+  fi
 
-if ! openssl dgst -sha256 -verify "${PUBKEY_TMP}" -signature "${MANIFEST_SIG}" "${MANIFEST_PATH}" >/dev/null 2>&1; then
-  echo "SECURITY ERROR: Manifest signature verification FAILED. Refusing to extract or execute release binaries." >&2
-  exit 21
+  if ! openssl dgst -sha256 -verify "${PUBKEY_TMP}" -signature "${MANIFEST_SIG}" "${MANIFEST_PATH}" >/dev/null 2>&1; then
+    echo "SECURITY ERROR: Manifest signature verification FAILED. Refusing to extract or execute release binaries." >&2
+    exit 21
+  fi
+
+  if [[ -f "${COSIGN_BUNDLE_PATH}" ]] && command -v cosign >/dev/null 2>&1; then
+    cosign verify-blob \
+      --bundle "${COSIGN_BUNDLE_PATH}" \
+      --certificate-identity-regexp '^https://github\.com/callmetechnophile/cuprum/\.github/workflows/release\.yml@refs/tags/v.*$' \
+      --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+      "${ARTIFACT_PATH}" >/dev/null
+  fi
 fi
 
 RELEASE_VER=""
 EXPECTED_SHA=""
 EXPECTED_FILE=""
+EXPECTED_SIZE=""
+MANIFEST_ARCH=""
+MANIFEST_ISSUER=""
 if command -v python3 >/dev/null 2>&1; then
   parsed="$(python3 -c '
 import json, sys
 d = json.load(open(sys.argv[1], "r", encoding="utf-8"))
 a = (d.get("artifacts") or {}).get(sys.argv[2])
 if not a: sys.exit(1)
+signing = d.get("signing") or {}
 print(d.get("version", "0.1.0"))
 print(a.get("filename", ""))
 print(a.get("sha256", ""))
+print(a.get("size_bytes", ""))
+print(a.get("architecture", ""))
+print(signing.get("oidc_issuer", ""))
 ' "${MANIFEST_PATH}" "${ARCH}" 2>/dev/null || true)"
   RELEASE_VER="$(printf '%s\n' "${parsed}" | sed -n '1p')"
   EXPECTED_FILE="$(printf '%s\n' "${parsed}" | sed -n '2p')"
   EXPECTED_SHA="$(printf '%s\n' "${parsed}" | sed -n '3p')"
+  EXPECTED_SIZE="$(printf '%s\n' "${parsed}" | sed -n '4p')"
+  MANIFEST_ARCH="$(printf '%s\n' "${parsed}" | sed -n '5p')"
+  MANIFEST_ISSUER="$(printf '%s\n' "${parsed}" | sed -n '6p')"
 else
   RELEASE_VER="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${MANIFEST_PATH}" | head -n 1)"
   block="$(awk -v arch="\"${ARCH}\"" '$0 ~ arch "[[:space:]]*:[[:space:]]*\\{" {b=1;next} b && /\}/ {b=0} b {print}' "${MANIFEST_PATH}")"
   EXPECTED_FILE="$(printf '%s\n' "${block}" | sed -n 's/.*"filename"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
   EXPECTED_SHA="$(printf '%s\n' "${block}" | sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([a-f0-9]\{64\}\)".*/\1/p' | head -n 1)"
+  EXPECTED_SIZE="$(printf '%s\n' "${block}" | sed -n 's/.*"size_bytes"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -n 1)"
+  MANIFEST_ARCH="$(printf '%s\n' "${block}" | sed -n 's/.*"architecture"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
 fi
 
 if [[ -z "${EXPECTED_SHA}" || "${EXPECTED_FILE}" != "${ARTIFACT_NAME}" ]]; then
   echo "SECURITY ERROR: Authenticated manifest missing valid entry for '${ARTIFACT_NAME}'." >&2
   exit 22
 fi
-
+if [[ -n "${MANIFEST_ARCH}" && "${MANIFEST_ARCH}" != "${ARCH}" ]]; then
+  echo "SECURITY ERROR: Manifest artifact arch '${MANIFEST_ARCH}' != host '${ARCH}'." >&2
+  exit 22
+fi
+if [[ -n "${RELEASE_VERSION}" && "${RELEASE_VER#v}" != "${RELEASE_VERSION#v}" ]]; then
+  echo "SECURITY ERROR: Release version '${RELEASE_VER}' != requested '${RELEASE_VERSION#v}'." >&2
+  exit 22
+fi
+if [[ "${ALLOW_UNSIGNED_DEV}" -eq 0 && -n "${MANIFEST_ISSUER}" && "${MANIFEST_ISSUER}" != "https://token.actions.githubusercontent.com" ]]; then
+  echo "SECURITY ERROR: Unexpected release signing issuer '${MANIFEST_ISSUER}'." >&2
+  exit 21
+fi
 ACTUAL_SHA="$(sha256sum "${ARTIFACT_PATH}" | awk '{print $1}')"
 if [[ "${ACTUAL_SHA}" != "${EXPECTED_SHA}" ]]; then
   echo "SECURITY ERROR: Checksum mismatch for '${ARTIFACT_NAME}' (expected ${EXPECTED_SHA}, got ${ACTUAL_SHA})." >&2
   exit 23
+fi
+if [[ -n "${EXPECTED_SIZE}" ]]; then
+  ACTUAL_SIZE="$(wc -c < "${ARTIFACT_PATH}" | tr -d '[:space:]')"
+  if [[ "${ACTUAL_SIZE}" != "${EXPECTED_SIZE}" ]]; then
+    echo "SECURITY ERROR: Checksum / size mismatch for '${ARTIFACT_NAME}' (expected ${EXPECTED_SIZE} bytes, got ${ACTUAL_SIZE})." >&2
+    exit 23
+  fi
 fi
 write_checkpoint "release_verified"
 

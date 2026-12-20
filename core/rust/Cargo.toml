@@ -40,3 +40,12 @@ toml = "0.8"
 tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "signal"] }
 ureq = { version = "2.10", default-features = false, features = ["tls"] }
 uuid = { version = "1.11", features = ["v4", "serde"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = 0
+incremental = false

@@ -119,6 +119,7 @@ dependencies = [
  "security-manager",
  "serde",
  "serde_json",
+ "sha2",
  "storage-manager",
  "thiserror",
  "tokio",

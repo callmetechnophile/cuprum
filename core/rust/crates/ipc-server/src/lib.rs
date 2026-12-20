@@ -33,6 +33,8 @@ pub const PROTOCOL_VERSION: &str = "1.0";
 pub const DEFAULT_SOCKET_PATH: &str = "/run/cuprum/cuprum.sock";
 pub const DEFAULT_REQUEST_TIMEOUT_MS: u64 = 15_000;
 pub const MAX_IPC_LINE_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_ACTIVE_IPC_CONNECTIONS: usize = 64;
+pub const IPC_READ_TIMEOUT_MS: u64 = 15_000;
 
 fn is_dir_writable_by_current_user(path: &std::path::Path) -> bool {
     use std::ffi::CString;
@@ -199,50 +201,36 @@ impl IpcResponse {
 }
 
 fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
-    if let Some(secs) = req.payload.get("timeout_secs").and_then(|v| v.as_u64()) {
-        return Duration::from_secs(secs.clamp(5, 3600)).max(base);
-    }
+    let requested = req.payload.get("timeout_secs").and_then(|v| v.as_u64());
     match req.operation.as_str() {
-        "update_all" => base.max(Duration::from_secs(1800)),
+        "update_all" => requested
+            .map(|s| Duration::from_secs(s.clamp(5, 3600)))
+            .unwrap_or(Duration::from_secs(1800))
+            .max(base),
         "container_build"
         | "tool_install"
         | "tool_update"
         | "library_tool_install"
         | "update_tool"
         | "update_check"
-        | "start_job" => base.max(Duration::from_secs(600)),
+        | "start_job" => requested
+            .map(|s| Duration::from_secs(s.clamp(5, 1800)))
+            .unwrap_or(Duration::from_secs(600))
+            .max(base),
         "backup_create"
         | "restore_archive"
         | "adapter_external_op"
         | "google_sync_now"
         | "registration_sync_drive"
         | "auth_logout"
-        | "auth_revoke" => base.max(Duration::from_secs(120)),
-        "app_status"
-        | "app_version"
-        | "update"
-        | "app_update_overview"
-        | "update_list"
-        | "update_schedule"
-        | "startup_notifications"
-        | "library_list"
-        | "library_inspect"
-        | "doctor"
-        | "architecture"
-        | "architecture_report"
-        | "environment.architecture_report"
-        | "linux_platform"
-        | "environment.linux_platform"
-        | "host_platform"
-        | "environment.host_platform"
-        | "provision_plan"
-        | "provision_install_prerequisites"
-        | "preflight_check"
-        | "resolve_pod_dependencies"
-        | "inspect_environment"
-        | "discover_environment"
-        | "analyze_workload" => base.max(Duration::from_secs(60)),
-        _ => base,
+        | "auth_revoke" => requested
+            .map(|s| Duration::from_secs(s.clamp(5, 300)))
+            .unwrap_or(Duration::from_secs(120))
+            .max(base),
+        _ => requested
+            .map(|s| Duration::from_secs(s.clamp(1, 60)))
+            .unwrap_or(Duration::from_secs(60))
+            .max(base),
     }
 }
 
@@ -3433,9 +3421,29 @@ fn should_trigger_daemon_shutdown(raw_line: &str, resp: &IpcResponse) -> bool {
 
 async fn handle_stream_rw_with_shutdown<R, W>(
     reader: R,
+    writer: W,
+    engine: Arc<Mutex<CuprumEngine>>,
+    shutdown_tx: Option<tokio::sync::watch::Sender<bool>>,
+) where
+    R: tokio::io::AsyncRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    handle_stream_rw_with_limits(
+        reader,
+        writer,
+        engine,
+        shutdown_tx,
+        Duration::from_millis(IPC_READ_TIMEOUT_MS),
+    )
+    .await;
+}
+
+async fn handle_stream_rw_with_limits<R, W>(
+    reader: R,
     mut writer: W,
     engine: Arc<Mutex<CuprumEngine>>,
     shutdown_tx: Option<tokio::sync::watch::Sender<bool>>,
+    read_timeout: Duration,
 ) where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
@@ -3444,10 +3452,31 @@ async fn handle_stream_rw_with_shutdown<R, W>(
 
     let mut buf_reader = BufReader::new(reader);
     loop {
-        let line = match read_bounded_line(&mut buf_reader, MAX_IPC_LINE_BYTES).await {
-            Ok(BoundedLineRead::Line(l)) => l,
-            Ok(BoundedLineRead::Eof) | Err(_) => return,
-            Ok(BoundedLineRead::TooLarge) => {
+        let line = match tokio::time::timeout(
+            read_timeout,
+            read_bounded_line(&mut buf_reader, MAX_IPC_LINE_BYTES),
+        )
+        .await
+        {
+            Ok(Ok(BoundedLineRead::Line(l))) => l,
+            Ok(Ok(BoundedLineRead::Eof)) | Ok(Err(_)) => return,
+            Err(_) => {
+                let err_resp = IpcResponse::failure(
+                    "timeout",
+                    "IPC_READ_TIMEOUT",
+                    format!(
+                        "IPC request idle read exceeded {}ms limit",
+                        read_timeout.as_millis()
+                    ),
+                );
+                if let Ok(encoded) = serde_json::to_string(&err_resp) {
+                    let _ = writer.write_all(encoded.as_bytes()).await;
+                    let _ = writer.write_all(b"\n").await;
+                    let _ = writer.flush().await;
+                }
+                return;
+            }
+            Ok(Ok(BoundedLineRead::TooLarge)) => {
                 let err_resp = IpcResponse::failure(
                     "oversized",
                     "REQUEST_TOO_LARGE",
@@ -3626,6 +3655,7 @@ pub async fn serve_unix_socket_with_shutdown(
         }
     }
     let daemon_uid = current_daemon_euid();
+    let conn_semaphore = Arc::new(tokio::sync::Semaphore::new(MAX_ACTIVE_IPC_CONNECTIONS));
     println!("cuprumd listening on {}", socket_path.display());
     {
         use std::io::Write;
@@ -3640,7 +3670,7 @@ pub async fn serve_unix_socket_with_shutdown(
                 }
             }
             accepted = listener.accept() => {
-                let (stream, _) = accepted?;
+                let (mut stream, _) = accepted?;
                 match stream.peer_cred() {
                     Ok(cred) => {
                         if let Some(expected_uid) = daemon_uid {
@@ -3660,9 +3690,25 @@ pub async fn serve_unix_socket_with_shutdown(
                         continue;
                     }
                 }
+                let Ok(permit) = Arc::clone(&conn_semaphore).try_acquire_owned() else {
+                    use tokio::io::AsyncWriteExt;
+                    let err_resp = IpcResponse::failure(
+                        "overloaded",
+                        "TOO_MANY_CONNECTIONS",
+                        format!("IPC active connection limit ({MAX_ACTIVE_IPC_CONNECTIONS}) reached"),
+                    );
+                    if let Ok(encoded) = serde_json::to_string(&err_resp) {
+                        let _ = stream.write_all(encoded.as_bytes()).await;
+                        let _ = stream.write_all(b"\n").await;
+                        let _ = stream.flush().await;
+                    }
+                    drop(stream);
+                    continue;
+                };
                 let engine_cloned = Arc::clone(&engine);
                 let tx_cloned = shutdown_tx.clone();
                 tokio::spawn(async move {
+                    let _permit = permit;
                     let (reader, writer) = stream.into_split();
                     handle_stream_rw_with_shutdown(reader, writer, engine_cloned, tx_cloned).await;
                 });
@@ -4854,5 +4900,50 @@ mod p1_2_ipc_responsiveness_tests {
             "pid file must be removed after clean shutdown"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn p0_3_read_timeout_rejects_stalled_ipc_client_and_clamps_control_ops() {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+        let engine = Arc::new(Mutex::new(
+            CuprumEngine::open(&reg_path, None, StorageUsage::default()).unwrap(),
+        ));
+        let control_req = IpcRequest {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            request_id: "clamp-1".to_string(),
+            operation: "health".to_string(),
+            payload: serde_json::json!({ "timeout_secs": 3600 }),
+            stream: false,
+        };
+        assert_eq!(
+            effective_operation_timeout(&control_req, Duration::from_secs(15)),
+            Duration::from_secs(60)
+        );
+
+        let (client, server) = tokio::io::duplex(4096);
+        let (s_read, s_write) = tokio::io::split(server);
+        let srv_task = tokio::spawn(handle_stream_rw_with_limits(
+            s_read,
+            s_write,
+            engine,
+            None,
+            Duration::from_millis(80),
+        ));
+        let (c_read, _c_write) = tokio::io::split(client);
+        let mut lines = BufReader::new(c_read).lines();
+        let line = lines.next_line().await.unwrap().unwrap();
+        let resp: serde_json::Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(resp["status"], "error");
+        assert_eq!(resp["error"]["code"], "IPC_READ_TIMEOUT");
+        srv_task.await.unwrap();
     }
 }
