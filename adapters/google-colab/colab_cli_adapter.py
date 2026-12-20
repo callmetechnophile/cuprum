@@ -101,6 +101,7 @@ class ColabRuntimeSpec:
     session_name: str
     accelerator: str = "cpu"
     gpu_model: str | None = None
+    gpu_vram_mb: int | None = None
     tpu_type: str | None = None
     high_mem: bool = False
     connected: bool = False
@@ -161,7 +162,15 @@ class GoogleColabCliAdapter:
 
     def detect_cli(self) -> str | None:
         if isinstance(self._runner, SubprocessCliRunner):
-            return shutil.which(self._cli_bin)
+            found = shutil.which(self._cli_bin)
+            if found:
+                return found
+            if self._cli_bin == "colab":
+                fallback = Path("/opt/cuprum/venv/bin/colab")
+                if fallback.is_file() and os.access(fallback, os.X_OK):
+                    self._cli_bin = str(fallback)
+                    return self._cli_bin
+            return None
         return self._cli_bin
 
     def get_cli_version(self) -> tuple[int, int, int]:
@@ -296,6 +305,11 @@ class GoogleColabCliAdapter:
                     session_name=str(item.get("name") or item.get("session") or item),
                     accelerator=str(item.get("accelerator", "cpu")).lower(),
                     gpu_model=item.get("gpu"),
+                    gpu_vram_mb=(
+                        int(item["gpu_vram_mb"])
+                        if item.get("gpu_vram_mb") is not None
+                        else None
+                    ),
                     connected=bool(item.get("connected", True)),
                 )
                 for item in items

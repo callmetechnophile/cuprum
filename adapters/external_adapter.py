@@ -60,6 +60,7 @@ from cuprum_api.drive_adapter import (  # noqa: E402
     DriveFolderNotFoundError,
     DriveInsufficientPermissionsError,
     DriveSyncConflictError,
+    SyncMappingRecord,
     TransientDriveError,
 )
 from google_drive_v3 import GoogleDriveV3Backend, LocalGooglePickerFlow  # noqa: E402
@@ -405,6 +406,22 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                 config_path=drive_cfg,
                 profile=effective_profile,
                 oauth_flow=flow,
+                initial_entries=[
+                    SyncMappingRecord(
+                        logical_path=str(e["logical_path"]),
+                        drive_file_id=e.get("drive_file_id"),
+                        parent_folder_id=e.get("parent_folder_id"),
+                        local_sha256=e.get("local_sha256"),
+                        remote_sha256=e.get("remote_sha256"),
+                        local_mtime=e.get("local_mtime"),
+                        remote_mtime=e.get("remote_mtime"),
+                        last_sync_at=e.get("last_sync_at"),
+                        sync_status=str(e.get("sync_status") or "in_sync"),
+                        file_version=str(e.get("file_version") or "1.0.0"),
+                    )
+                    for e in (payload.get("prior_sync_entries") or [])
+                    if isinstance(e, dict) and e.get("logical_path")
+                ],
             )
             if payload.get("folder_url") and operation == "sync_bidirectional":
                 adapter.connect_folder(

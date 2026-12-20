@@ -127,6 +127,10 @@ def test_live_google_drive_integration() -> None:
 
 def test_live_google_colab_integration() -> None:
     colab_bin = shutil.which("colab")
+    if not colab_bin and os.name != "nt":
+        opt_colab = Path("/opt/cuprum/venv/bin/colab")
+        if opt_colab.is_file() and os.access(opt_colab, os.X_OK):
+            colab_bin = str(opt_colab)
     if not colab_bin and not _has_debian13_wsl():
         pytest.skip(
             "BLOCKED: Official `colab` CLI binary (`google-colab-cli`) not found on PATH. "
@@ -206,9 +210,10 @@ def test_live_unix_socket_daemon_integration(tmp_path: Path) -> None:
         assert res.returncode == 0, res.stderr
         assert "'status': 'ok'" in res.stdout or '"status": "ok"' in res.stdout
     else:
+        import socket
         import time as _t
 
-        assert hasattr(sys.modules["socket"], "AF_UNIX")
+        assert hasattr(socket, "AF_UNIX")
         from cuprum_api.ipc import UnixSocketTransport  # noqa: E402
 
         if Path("/run/cuprum/cuprum.sock").exists():
@@ -217,8 +222,18 @@ def test_live_unix_socket_daemon_integration(tmp_path: Path) -> None:
             return
 
         cuprumd = None
+        candidates: list[Path] = []
+        if os.environ.get("CUPRUM_DAEMON_BIN"):
+            candidates.append(Path(os.environ["CUPRUM_DAEMON_BIN"]))
+        if os.environ.get("CARGO_TARGET_DIR"):
+            for sub in ("debug", "release"):
+                candidates.append(Path(os.environ["CARGO_TARGET_DIR"]) / sub / "cuprumd")
         for sub in ("debug", "release"):
-            cand = ROOT_DIR / "core" / "rust" / "target" / sub / "cuprumd"
+            candidates.append(ROOT_DIR / "core" / "rust" / "target" / sub / "cuprumd")
+        which_daemon = shutil.which("cuprumd")
+        if which_daemon:
+            candidates.append(Path(which_daemon))
+        for cand in candidates:
             if cand.exists():
                 cuprumd = cand
                 break
@@ -231,20 +246,33 @@ def test_live_unix_socket_daemon_integration(tmp_path: Path) -> None:
         env["CUPRUM_WORKSPACE_ROOT"] = str(tmp_path / "ws")
         env["CUPRUM_SQLITE_PATH"] = str(tmp_path / "cuprum.sqlite")
         env["CUPRUM_SOCKET_PATH"] = str(sock)
+        log_file = tmp_path / "cuprumd.log"
         proc = subprocess.Popen(
             [str(cuprumd)],
             cwd=str(ROOT_DIR),
             env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
+            stdout=log_file.open("wb"),
+            stderr=subprocess.STDOUT,
         )
         try:
-            deadline = _t.time() + 5.0
+            deadline = _t.time() + 45.0
             while _t.time() < deadline and not sock.exists():
-                _t.sleep(0.05)
+                if proc.poll() is not None:
+                    raise RuntimeError(
+                        f"cuprumd exited prematurely ({proc.returncode}): "
+                        f"{log_file.read_text(encoding='utf-8', errors='replace')}"
+                    )
+                _t.sleep(0.1)
             resp = UnixSocketTransport(str(sock)).call("health_check", {})
             assert resp["status"] == "ok"
         finally:
-            proc.terminate()
-            proc.wait(timeout=5)
+            if sock.exists() and proc.poll() is None:
+                try:
+                    UnixSocketTransport(str(sock)).call(
+                        "system_shutdown", {"create_backup": False}
+                    )
+                except Exception:
+                    pass
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=10)

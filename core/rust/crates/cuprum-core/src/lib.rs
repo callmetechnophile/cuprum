@@ -387,6 +387,16 @@ pub fn summarize_check_statuses(checks: &[PreflightCheckItem]) -> String {
     }
 }
 
+pub type PreparedQueuedPodmanJob = (
+    ToolRecord,
+    container_manager::ContainerInvocationPlan,
+    ExecutionEnvironment,
+    String,
+    Vec<String>,
+    bool,
+    Duration,
+);
+
 pub struct CuprumEngine {
     pub registry: RegistryStore,
     pub storage: StorageManager,
@@ -1873,18 +1883,7 @@ impl CuprumEngine {
     pub fn prepare_queued_podman_job(
         &mut self,
         job_id: Uuid,
-    ) -> Result<
-        (
-            ToolRecord,
-            container_manager::ContainerInvocationPlan,
-            ExecutionEnvironment,
-            String,
-            Vec<String>,
-            bool,
-            Duration,
-        ),
-        CoreError,
-    > {
+    ) -> Result<PreparedQueuedPodmanJob, CoreError> {
         let job = self.scheduler.get_job(job_id)?.clone();
         let proj_dir = job
             .project_path
@@ -2982,6 +2981,23 @@ impl CuprumEngine {
                     requested_bytes: 0,
                     limit_bytes: budget.budget_bytes,
                 }));
+            }
+            if let Some(obj) = payload.as_object_mut() {
+                if !obj.contains_key("prior_sync_entries") {
+                    let entries = match obj.get("account_email").and_then(|v| v.as_str()) {
+                        Some(email) => self
+                            .drive_store
+                            .list_sync_entries_for_account(&env_name, email)
+                            .unwrap_or_default(),
+                        None => self
+                            .drive_store
+                            .list_sync_entries(&env_name)
+                            .unwrap_or_default(),
+                    };
+                    if let Ok(val) = serde_json::to_value(entries) {
+                        obj.insert("prior_sync_entries".to_string(), val);
+                    }
+                }
             }
         }
 
