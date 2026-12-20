@@ -38,11 +38,15 @@ from colab_cli_adapter import (  # noqa: E402
 )
 from cuprum_api.authentication import (  # noqa: E402
     DEFAULT_AUTH_SCOPES,
+    DRIVE_FILE_SCOPE,
+    DRIVE_FULL_SCOPE,
     AuthenticationError,
     CredentialStore,
     LoopbackOAuthFlow,
     OAuth2ClientConfig,
+    OAuthTokenBundle,
     PickerSelectionGrant,
+    ScopeAuthorizationError,
     TokenExpiredError,
     authorize_folder_via_picker,
     build_platform_credential_store,
@@ -73,6 +77,7 @@ PERMITTED_OPERATIONS: dict[str, set[str]] = {
         "open_picker",
         "validate_folder",
         "initialize_folder",
+        "ensure_cuprum_folder",
         "sync_bidirectional",
         "list_files",
         "upload_admin_config",
@@ -84,6 +89,7 @@ PERMITTED_OPERATIONS: dict[str, set[str]] = {
         "authenticate",
         "list_sessions",
         "create_session",
+        "ensure_workspace",
         "upload_file",
         "download_file",
         "execute_script",
@@ -153,23 +159,45 @@ def _epoch_to_iso(epoch: float | None) -> str | None:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat()
 
 
-def _verify_google_adc_identity(expected_account: str) -> dict[str, Any]:
+def _query_adc_tokeninfo_scopes(access_token: str) -> tuple[str, ...]:
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    req = urllib.request.Request(
+        "https://oauth2.googleapis.com/tokeninfo",
+        data=urllib.parse.urlencode({"access_token": access_token}).encode("utf-8"),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10.0) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        raise AuthenticationError(
+            redact_sensitive_text(f"Failed verifying Google Cloud ADC token scopes: {exc}")
+        ) from exc
+    raw_scope = str(info.get("scope") or "").strip()
+    return tuple(s for s in raw_scope.split() if s)
+
+
+def _load_google_adc_token_bundle(
+    expected_account: str,
+    *,
+    environment: str = "prod",
+    scopes: list[str] | None = None,
+    require_drive_scope: bool = False,
+) -> tuple[dict[str, Any], OAuthTokenBundle]:
     import urllib.error
     import urllib.request
 
-    scopes = [
-        "openid",
-        "https://www.googleapis.com/auth/cloud-platform",
-        "https://www.googleapis.com/auth/userinfo.email",
-        "https://www.googleapis.com/auth/colaboratory",
-    ]
     try:
         import google.auth  # type: ignore[import-untyped]
         from google.auth.exceptions import GoogleAuthError  # type: ignore[import-untyped]
         from google.auth.transport.requests import Request  # type: ignore[import-untyped]
     except ImportError as exc:
         raise AuthenticationError(
-            "google-auth library is unavailable for verifying Colab ADC credentials."
+            "google-auth library is unavailable for verifying Google Cloud ADC credentials."
         ) from exc
 
     try:
@@ -195,24 +223,135 @@ def _verify_google_adc_identity(expected_account: str) -> dict[str, Any]:
         )
 
     expected_clean = expected_account.strip()
-    if "@" in expected_clean:
-        if verified_email.lower() != expected_clean.lower():
+    if expected_clean:
+        if "@" in expected_clean:
+            if verified_email.lower() != expected_clean.lower():
+                raise AuthenticationError(
+                    f"Google Cloud ADC credentials belong to `{verified_email}`, not `{expected_clean}`."
+                )
+        elif sub != expected_clean:
             raise AuthenticationError(
-                f"Google Cloud ADC credentials belong to `{verified_email}`, not `{expected_clean}`."
+                f"Google Cloud ADC subject identity mismatch for `{expected_clean}`."
             )
-    elif sub != expected_clean:
-        raise AuthenticationError(
-            f"Google Cloud ADC subject identity mismatch for `{expected_clean}`."
+
+    granted_scopes = _query_adc_tokeninfo_scopes(str(creds.token))
+    if require_drive_scope and not (
+        DRIVE_FULL_SCOPE in granted_scopes or DRIVE_FILE_SCOPE in granted_scopes
+    ):
+        raise ScopeAuthorizationError(
+            "Google Cloud ADC credentials for "
+            f"`{verified_email}` do not include Google Drive scope (`drive` or `drive.file`). "
+            "Run: gcloud auth application-default login "
+            "--scopes=openid,https://www.googleapis.com/auth/cloud-platform,"
+            "https://www.googleapis.com/auth/userinfo.email,"
+            "https://www.googleapis.com/auth/colaboratory,"
+            "https://www.googleapis.com/auth/drive"
         )
 
-    return {
+    expires_at_epoch: float | None = None
+    expiry = getattr(creds, "expiry", None)
+    if expiry is not None:
+        dt = expiry if expiry.tzinfo is not None else expiry.replace(tzinfo=timezone.utc)
+        expires_at_epoch = dt.timestamp()
+
+    effective_scopes = granted_scopes or tuple(scopes or ())
+    bundle = OAuthTokenBundle(
+        access_token=str(creds.token),
+        refresh_token=None,
+        scopes=effective_scopes,
+        expires_at_epoch=expires_at_epoch,
+        account_email=verified_email,
+        display_name=info.get("name"),
+        environment=environment,
+        provider_sub=sub,
+        email_verified=True,
+        os_user_id=current_os_user_id(),
+    )
+    meta = {
         "account_email": verified_email,
         "provider_sub": sub,
         "email_verified": True,
         "display_name": info.get("name"),
         "credential_store_backend": "gcloud_adc",
-        "scopes": scopes,
+        "scopes": list(effective_scopes),
+        "has_refresh_token": bool(getattr(creds, "refresh_token", None)),
+        "expires_at": _epoch_to_iso(expires_at_epoch),
+        "summary": bundle.to_safe_summary(),
     }
+    return meta, bundle
+
+
+def _verify_google_adc_identity(expected_account: str) -> dict[str, Any]:
+    scopes = [
+        "openid",
+        "https://www.googleapis.com/auth/cloud-platform",
+        "https://www.googleapis.com/auth/userinfo.email",
+        "https://www.googleapis.com/auth/colaboratory",
+    ]
+    meta, _ = _load_google_adc_token_bundle(
+        expected_account,
+        scopes=scopes,
+        require_drive_scope=False,
+    )
+    return {
+        "account_email": meta["account_email"],
+        "provider_sub": meta["provider_sub"],
+        "email_verified": True,
+        "display_name": meta.get("display_name"),
+        "credential_store_backend": "gcloud_adc",
+        "scopes": meta["scopes"] or scopes,
+    }
+
+
+class _AdcCredentialStore:
+    """Ephemeral ADC-backed CredentialStore that resolves short-lived tokens without duplicating secrets."""
+
+    backend_name = "gcloud_adc"
+
+    def __init__(
+        self,
+        expected_account: str,
+        *,
+        environment: str = "prod",
+        require_drive_scope: bool = True,
+    ) -> None:
+        self._expected_account = expected_account
+        self._environment = environment
+        self._require_drive_scope = require_drive_scope
+        self._cached_bundle: OAuthTokenBundle | None = None
+
+    def load_token(self, account: str) -> OAuthTokenBundle | None:
+        target = (account or self._expected_account).strip()
+        validate_explicit_account_identifier(target)
+        if self._cached_bundle is not None:
+            matches = (
+                (self._cached_bundle.provider_sub and target == self._cached_bundle.provider_sub)
+                or (
+                    self._cached_bundle.account_email
+                    and target.lower() == self._cached_bundle.account_email.lower()
+                )
+            )
+            if not matches:
+                raise AuthenticationError(
+                    f"Cross-account ADC credential access denied for `{target}`."
+                )
+            if not self._cached_bundle.is_expired():
+                return self._cached_bundle
+        _, bundle = _load_google_adc_token_bundle(
+            target,
+            environment=self._environment,
+            require_drive_scope=self._require_drive_scope,
+        )
+        self._cached_bundle = bundle
+        return bundle
+
+    def save_token(self, account: str, token: OAuthTokenBundle) -> None:
+        # Keep ADC bearer tokens strictly ephemeral in memory; gcloud manages the local ADC file.
+        self._cached_bundle = token
+
+    def delete_token(self, account: str) -> bool:
+        self._cached_bundle = None
+        return True
 
 
 def _error_response(
@@ -262,15 +401,28 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
         if service == "google_oauth":
             store = _default_credential_store(environment=env_name)
             backend_name = getattr(store, "backend_name", "secure_store")
+            auth_mode = str(payload.get("auth_mode") or "").strip().lower() or "oauth2"
+            if auth_mode not in {"oauth2", "adc"}:
+                raise AuthenticationError(
+                    f"Unsupported `auth_mode` `{auth_mode}` for Google OAuth (expected 'oauth2' or 'adc')."
+                )
             if operation == "account_status":
                 account_key = _resolve_account_key(payload, required=True)
                 _, tok = _load_account_token(store, payload)
+                if tok is None and auth_mode == "adc":
+                    meta, tok = _load_google_adc_token_bundle(
+                        account_key,
+                        environment=env_name,
+                        require_drive_scope=False,
+                    )
+                    backend_name = meta["credential_store_backend"]
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
                     "data": {
                         "authenticated": tok is not None,
+                        "auth_mode": auth_mode,
                         "os_user_id": os_user,
                         "provider_sub": tok.provider_sub if tok else None,
                         "account_email": (tok.account_email if tok else None),
@@ -279,6 +431,74 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                         "summary": tok.to_safe_summary() if tok else None,
                     },
                 }
+
+            if auth_mode == "adc":
+                if operation == "build_auth_url" or (
+                    operation == "authenticate" and payload.get("print_url_only")
+                ):
+                    raise AuthenticationError(
+                        "`--print-url-only` / `build_auth_url` applies only to PKCE `oauth2` mode; "
+                        "for `adc` mode run `gcloud auth application-default login`."
+                    )
+                if operation == "authenticate":
+                    account_key = _resolve_account_key(payload, required=True)
+                    meta, _ = _load_google_adc_token_bundle(
+                        account_key,
+                        environment=env_name,
+                        require_drive_scope=True,
+                    )
+                    return {
+                        "protocol_version": PROTOCOL_VERSION,
+                        "request_id": request_id,
+                        "status": "success",
+                        "data": {
+                            "authenticated": True,
+                            "auth_mode": "adc",
+                            "environment": env_name,
+                            "os_user_id": os_user,
+                            **meta,
+                        },
+                    }
+                if operation == "refresh":
+                    account_key = _resolve_account_key(payload, required=True)
+                    meta, _ = _load_google_adc_token_bundle(
+                        account_key,
+                        environment=env_name,
+                        require_drive_scope=True,
+                    )
+                    return {
+                        "protocol_version": PROTOCOL_VERSION,
+                        "request_id": request_id,
+                        "status": "success",
+                        "data": {
+                            "refreshed": True,
+                            "auth_mode": "adc",
+                            "environment": env_name,
+                            "os_user_id": os_user,
+                            **meta,
+                        },
+                    }
+                if operation == "revoke":
+                    account_key = _resolve_account_key(payload, required=True)
+                    matched_key, tok = _load_account_token(store, payload)
+                    if tok is not None:
+                        store.delete_token(matched_key or account_key)
+                    return {
+                        "protocol_version": PROTOCOL_VERSION,
+                        "request_id": request_id,
+                        "status": "success",
+                        "data": {
+                            "revoked": True,
+                            "auth_mode": "adc",
+                            "environment": env_name,
+                            "os_user_id": os_user,
+                            "provider_sub": (tok.provider_sub if tok else payload.get("account_sub")),
+                            "account_email": (tok.account_email if tok else None)
+                            or payload.get("account_email")
+                            or account_key,
+                            "note": "Cleared Cuprum ADC binding. Run `gcloud auth application-default revoke` to revoke host gcloud ADC tokens.",
+                        },
+                    }
 
             cfg = OAuth2ClientConfig.from_env(environment=env_name)
             flow = LoopbackOAuthFlow(cfg)
@@ -399,20 +619,42 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                 }
 
         if service == "google_drive":
-            store = _default_credential_store(environment=env_name)
+            auth_mode = str(payload.get("auth_mode") or "").strip().lower() or "oauth2"
+            if auth_mode not in {"oauth2", "adc"}:
+                raise AuthenticationError(
+                    f"Unsupported `auth_mode` `{auth_mode}` for Google Drive (expected 'oauth2' or 'adc')."
+                )
+            store: Any = _default_credential_store(environment=env_name)
             account_key = _resolve_account_key(payload, required=True)
-            matched_key, tok = _load_account_token(store, payload)
-            effective_profile = matched_key or account_key
             flow = None
-            try:
-                cfg = OAuth2ClientConfig.from_env(environment=env_name)
-                flow = LoopbackOAuthFlow(cfg)
-            except AuthenticationError:
+            if auth_mode == "adc":
+                store = _AdcCredentialStore(
+                    account_key,
+                    environment=env_name,
+                    require_drive_scope=True,
+                )
+                tok = store.load_token(account_key)
+                effective_profile = (tok.provider_sub or tok.account_email or account_key) if tok else account_key
                 cfg = None
+            else:
+                matched_key, tok = _load_account_token(store, payload)
+                effective_profile = matched_key or account_key
+                try:
+                    cfg = OAuth2ClientConfig.from_env(environment=env_name)
+                    flow = LoopbackOAuthFlow(cfg)
+                except AuthenticationError:
+                    cfg = None
 
             if operation == "open_picker":
                 if tok is None:
                     raise AuthenticationError("Authenticate with `cuprum auth login` before opening Google Picker.")
+                if auth_mode == "adc":
+                    raise AuthenticationError(
+                        "Google Picker requires browser OAuth2 with a verified GCP Client ID and Picker API key. "
+                        "In `adc` mode, authorize your Drive folder directly with "
+                        "`cuprum drive connect <folder_url> --account <email>` or "
+                        "`cuprum drive initialize <folder_url> --account <email>`."
+                    )
                 if tok.is_expired():
                     if flow is None or not tok.refresh_token:
                         raise TokenExpiredError("Access token expired before opening Google Picker.")
@@ -582,6 +824,40 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                         "config": res.config.to_safe_yaml_dict(),
                     },
                 }
+            if operation == "ensure_cuprum_folder":
+                folder_name = str(payload.get("folder_name") or "CUPRUM")
+                res = adapter.ensure_cuprum_workspace(
+                    folder_name=folder_name,
+                    verify_write=bool(payload.get("verify_write", True)),
+                    sync_projects=bool(payload.get("sync_projects", False)),
+                    sync_results=bool(payload.get("sync_results", False)),
+                )
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": {
+                        "connected": res.connected,
+                        "selection_method": "app_created",
+                        "environment": env_name,
+                        "os_user_id": os_user,
+                        "provider_sub": tok.provider_sub if tok else res.config.provider_sub,
+                        "account_email": (tok.account_email if tok else None) or res.config.account_email or account_key,
+                        "folder_id": res.config.folder_id,
+                        "folder_name": res.config.folder_name,
+                        "folder_url": res.config.folder_url,
+                        "cuprum_root_id": res.config.cuprum_root_id,
+                        "subfolders": res.config.subfolders,
+                        "can_read": res.config.capabilities.can_read,
+                        "can_create": res.config.capabilities.can_create,
+                        "can_update": res.config.capabilities.can_update,
+                        "can_delete": res.config.capabilities.can_delete,
+                        "trashed": False,
+                        "initialized_subfolders": res.initialized_subfolders,
+                        "message": res.message,
+                        "config": res.config.to_safe_yaml_dict(),
+                    },
+                }
             if operation == "upload_admin_config":
                 fid = str(payload.get("folder_id", ""))
                 admin_payload = payload.get("admin_config")
@@ -720,11 +996,26 @@ def handle_adapter_request(req: dict[str, Any]) -> dict[str, Any]:
                     tpu=payload.get("tpu"),
                     high_mem=bool(payload.get("high_mem", False)),
                 )
+                data_out: dict[str, Any] = {"session": asdict(session)}
+                if bool(payload.get("ensure_workspace", True)) and "exec" in cli.discover_capabilities():
+                    ws_dir = str(payload.get("workspace_dir") or "/content/CUPRUM")
+                    target_sess = None if session.session_name == "default" else session.session_name
+                    ws_info = cli.ensure_workspace_folder(ws_dir, session=target_sess)
+                    data_out["workspace"] = ws_info
                 return {
                     "protocol_version": PROTOCOL_VERSION,
                     "request_id": request_id,
                     "status": "success",
-                    "data": {"session": asdict(session)},
+                    "data": data_out,
+                }
+            if operation == "ensure_workspace":
+                ws_dir = str(payload.get("workspace_dir") or "/content/CUPRUM")
+                ws_info = cli.ensure_workspace_folder(ws_dir, session=payload.get("session_id"))
+                return {
+                    "protocol_version": PROTOCOL_VERSION,
+                    "request_id": request_id,
+                    "status": "success",
+                    "data": ws_info,
                 }
             if operation == "upload_file":
                 local_src = _assert_workspace_path_contained(Path(str(payload.get("local_path", ""))))

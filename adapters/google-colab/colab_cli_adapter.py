@@ -597,3 +597,57 @@ class GoogleColabCliAdapter:
         res = self._run_checked(cmd, timeout=30.0)
         if res.returncode != 0:
             raise ColabAdapterError(redact_sensitive_text(f"Colab stop failed: {res.stderr}"))
+
+    def ensure_workspace_folder(
+        self,
+        remote_dir: str = "/content/CUPRUM",
+        *,
+        session: str | None = None,
+    ) -> dict[str, Any]:
+        """Idempotently creates `/content/CUPRUM` and standard subdirectories inside a Colab runtime."""
+        import tempfile
+
+        clean_dir = remote_dir.strip() or "/content/CUPRUM"
+        if not re.fullmatch(r"/content/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", clean_dir):
+            raise ColabAdapterError(
+                f"Unsafe Colab workspace path `{clean_dir}`; must stay directly under `/content/`."
+            )
+        subfolders = [
+            f"{clean_dir}/projects",
+            f"{clean_dir}/manifests",
+            f"{clean_dir}/results",
+        ]
+        script_body = "\n".join(
+            [
+                "from pathlib import Path",
+                f"root = Path({json.dumps(clean_dir)})",
+                "for sub in ('projects', 'manifests', 'results'):",
+                "    (root / sub).mkdir(parents=True, exist_ok=True)",
+                "print(f'CUPRUM_COLAB_WORKSPACE_OK:{root}')",
+                "",
+            ]
+        )
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".py", prefix="cuprum_colab_ws_", encoding="utf-8", delete=False
+        ) as tf:
+            tf.write(script_body)
+            tmp_script = Path(tf.name)
+        try:
+            job = self.execute_script(tmp_script, session=session, timeout=60.0)
+        finally:
+            try:
+                tmp_script.unlink(missing_ok=True)
+            except OSError:
+                pass
+        if job.exit_code != 0:
+            raise ColabAdapterError(
+                redact_sensitive_text(
+                    f"Failed creating Colab workspace `{clean_dir}` (exit={job.exit_code}): {job.stderr or job.stdout}"
+                )
+            )
+        return {
+            "created": True,
+            "session": session or "default",
+            "workspace_dir": clean_dir,
+            "subfolders": subfolders,
+        }

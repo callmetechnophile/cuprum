@@ -2958,7 +2958,10 @@ impl CuprumEngine {
                     obj.entry("account_sub".to_string())
                         .or_insert_with(|| serde_json::Value::String(sub));
                 }
-                if service == "google_colab" && backend_is_adc {
+                if backend_is_adc
+                    && matches!(service, "google_colab" | "google_drive" | "google_oauth")
+                    && !(service == "google_oauth" && operation == "authenticate")
+                {
                     obj.entry("auth_mode".to_string())
                         .or_insert_with(|| serde_json::Value::String("adc".to_string()));
                 }
@@ -2980,7 +2983,10 @@ impl CuprumEngine {
                             obj.insert("account_sub".to_string(), serde_json::Value::String(sub));
                         }
                     }
-                    if service == "google_colab" && backend_is_adc {
+                    if backend_is_adc
+                        && matches!(service, "google_colab" | "google_drive" | "google_oauth")
+                        && !(service == "google_oauth" && operation == "authenticate")
+                    {
                         obj.entry("auth_mode".to_string())
                             .or_insert_with(|| serde_json::Value::String("adc".to_string()));
                     }
@@ -3181,31 +3187,77 @@ impl CuprumEngine {
                     }
                 }
             }
-        } else if service == "google_drive" && operation == "initialize_folder" {
-            if let (Some(fid), Some(root_id)) = (
-                resp.data.get("folder_id").and_then(|v| v.as_str()),
-                resp.data.get("cuprum_root_id").and_then(|v| v.as_str()),
-            ) {
-                let subfolders: HashMap<String, String> = resp
-                    .data
-                    .get("subfolders")
-                    .and_then(|v| serde_json::from_value(v.clone()).ok())
-                    .unwrap_or_default();
-                self.drive_store.initialize_folder(
-                    resp_env,
-                    resp.data.get("account_email").and_then(|v| v.as_str()),
-                    fid,
-                    root_id,
-                    &subfolders,
-                    resp.data
-                        .get("sync_projects")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false),
-                    resp.data
-                        .get("sync_results")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false),
-                )?;
+        } else if service == "google_drive"
+            && matches!(operation, "initialize_folder" | "ensure_cuprum_folder")
+        {
+            if let Some(fid) = resp.data.get("folder_id").and_then(|v| v.as_str()) {
+                let acct = resp.data.get("account_email").and_then(|v| v.as_str());
+                if operation == "ensure_cuprum_folder" {
+                    let fname = resp
+                        .data
+                        .get("folder_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("CUPRUM");
+                    let furl = resp
+                        .data
+                        .get("folder_url")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let sel_method = resp
+                        .data
+                        .get("selection_method")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("app_created");
+                    self.drive_store
+                        .select_folder(resp_env, acct, fid, fname, furl, sel_method)?;
+                    self.drive_store.validate_folder(
+                        resp_env,
+                        acct,
+                        fid,
+                        resp.data
+                            .get("can_read")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(true),
+                        resp.data
+                            .get("can_create")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(true),
+                        resp.data
+                            .get("can_update")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(true),
+                        resp.data
+                            .get("can_delete")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
+                        resp.data
+                            .get("trashed")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
+                    )?;
+                }
+                if let Some(root_id) = resp.data.get("cuprum_root_id").and_then(|v| v.as_str()) {
+                    let subfolders: HashMap<String, String> = resp
+                        .data
+                        .get("subfolders")
+                        .and_then(|v| serde_json::from_value(v.clone()).ok())
+                        .unwrap_or_default();
+                    self.drive_store.initialize_folder(
+                        resp_env,
+                        acct,
+                        fid,
+                        root_id,
+                        &subfolders,
+                        resp.data
+                            .get("sync_projects")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
+                        resp.data
+                            .get("sync_results")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
+                    )?;
+                }
             }
         } else if service == "google_drive" && operation == "sync_bidirectional" {
             let uploaded = resp
@@ -4788,6 +4840,166 @@ mod tests {
             art.exists(),
             "user output artifact must never be deleted by retention pruning"
         );
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn drive_adc_backend_propagates_auth_mode_to_google_drive_and_oauth() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-drive-adc-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let reg_db = tmp.join("cuprum.sqlite");
+        let reg_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("registry")
+            .join("data")
+            .join("electronics-tools.json");
+
+        let mut engine =
+            CuprumEngine::open(&reg_path, Some(&reg_db), StorageUsage::default()).unwrap();
+        engine
+            .drive_store
+            .auth_complete_with_identity(
+                "prod",
+                None,
+                "builder@example.com",
+                Some("sub-adc-1"),
+                true,
+                Some("Builder"),
+                &["https://www.googleapis.com/auth/drive".to_string()],
+                None,
+                true,
+                "gcloud_adc",
+            )
+            .unwrap();
+
+        struct RecordingAdcBridge {
+            seen: std::sync::Mutex<Vec<(String, String, serde_json::Value)>>,
+        }
+
+        impl ExternalAdapterBridge for RecordingAdcBridge {
+            fn invoke(
+                &self,
+                request: &ExternalAdapterRequest,
+                _timeout: Duration,
+            ) -> Result<ExternalAdapterResponse, ExternalAdapterError> {
+                self.seen.lock().unwrap().push((
+                    request.service.clone(),
+                    request.operation.clone(),
+                    request.payload.clone(),
+                ));
+                Ok(ExternalAdapterResponse {
+                    protocol_version: ADAPTER_PROTOCOL_VERSION.to_string(),
+                    request_id: request.request_id.clone(),
+                    status: "success".to_string(),
+                    data: serde_json::json!({
+                        "environment": "prod",
+                        "account_email": "builder@example.com",
+                        "provider_sub": "sub-adc-1",
+                        "authenticated": true
+                    }),
+                    error: None,
+                })
+            }
+        }
+
+        let bridge = RecordingAdcBridge {
+            seen: std::sync::Mutex::new(Vec::new()),
+        };
+
+        engine
+            .invoke_external_service(
+                &bridge,
+                "google_drive",
+                "list_files",
+                true,
+                serde_json::json!({ "folder_id": "folder_1" }),
+                Duration::from_secs(5),
+                1,
+            )
+            .unwrap();
+        engine
+            .invoke_external_service(
+                &bridge,
+                "google_oauth",
+                "refresh",
+                false,
+                serde_json::json!({}),
+                Duration::from_secs(5),
+                1,
+            )
+            .unwrap();
+        engine
+            .invoke_external_service(
+                &bridge,
+                "google_oauth",
+                "authenticate",
+                false,
+                serde_json::json!({ "account_email": "builder@example.com" }),
+                Duration::from_secs(5),
+                1,
+            )
+            .unwrap();
+
+        let recorded = bridge.seen.lock().unwrap();
+        assert_eq!(recorded[0].2["auth_mode"], "adc");
+        assert_eq!(recorded[0].2["account_email"], "builder@example.com");
+        assert_eq!(recorded[1].2["auth_mode"], "adc");
+        assert!(recorded[2].2.get("auth_mode").is_none());
+
+        // Also verify `ensure_cuprum_folder` persists folder binding & subfolders in SQLite
+        struct EnsureFolderBridge;
+        impl ExternalAdapterBridge for EnsureFolderBridge {
+            fn invoke(
+                &self,
+                request: &ExternalAdapterRequest,
+                _timeout: Duration,
+            ) -> Result<ExternalAdapterResponse, ExternalAdapterError> {
+                Ok(ExternalAdapterResponse {
+                    protocol_version: ADAPTER_PROTOCOL_VERSION.to_string(),
+                    request_id: request.request_id.clone(),
+                    status: "success".to_string(),
+                    data: serde_json::json!({
+                        "environment": "prod",
+                        "account_email": "builder@example.com",
+                        "provider_sub": "sub-adc-1",
+                        "folder_id": "fld_cuprum_auto",
+                        "folder_name": "CUPRUM",
+                        "folder_url": "https://drive.google.com/drive/folders/fld_cuprum_auto",
+                        "selection_method": "app_created",
+                        "cuprum_root_id": "fld_cuprum_auto",
+                        "subfolders": {
+                            "projects": "fld_proj",
+                            "results": "fld_res"
+                        },
+                        "can_read": true,
+                        "can_create": true,
+                        "can_update": true,
+                        "can_delete": true,
+                        "trashed": false
+                    }),
+                    error: None,
+                })
+            }
+        }
+        engine
+            .invoke_external_service(
+                &EnsureFolderBridge,
+                "google_drive",
+                "ensure_cuprum_folder",
+                true,
+                serde_json::json!({ "folder_name": "CUPRUM" }),
+                Duration::from_secs(5),
+                1,
+            )
+            .unwrap();
+        let sync_status = engine.drive_store.sync_status("prod").unwrap();
+        assert_eq!(sync_status.folder_id.as_deref(), Some("fld_cuprum_auto"));
+        assert!(sync_status.folder_validated);
+        assert!(sync_status.folder_initialized);
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

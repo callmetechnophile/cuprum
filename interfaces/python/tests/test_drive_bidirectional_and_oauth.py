@@ -300,3 +300,233 @@ def test_secrets_env_picker_fallback_and_wsl_browser_bridge(
     assert auth_mod.open_url_in_system_browser("https://accounts.google.com/o/oauth2/auth?state=s1")
     assert seen["cmd"][0] == "/mnt/c/powershell.exe"
     assert seen["input"] == "https://accounts.google.com/o/oauth2/auth?state=s1\n"
+
+
+def test_external_adapter_drive_adc_mode_scope_and_account_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+    import json
+    import urllib.request
+    sys.path.insert(0, str(ROOT_DIR / "adapters"))
+    import external_adapter  # noqa: E402
+    from google_drive_v3 import StatefulMockDriveBackend  # noqa: E402
+
+    store = WindowsDpapiCredentialStore(
+        tmp_path / "adc_creds", environment="prod", allow_linux_file_fallback=True
+    )
+    monkeypatch.setattr(external_adapter, "_default_credential_store", lambda environment="prod": store)
+
+    class FakeCreds:
+        token = "ya29.fake-adc-bearer-token"
+        refresh_token = "1//fake-refresh"
+        expiry = None
+
+        def refresh(self, _req: object) -> None:
+            return None
+
+    import google.auth  # type: ignore[import-untyped]
+    import google.auth.transport.requests  # type: ignore[import-untyped]
+
+    monkeypatch.setattr(google.auth, "default", lambda scopes=None: (FakeCreds(), "proj-1"))
+    monkeypatch.setattr(google.auth.transport.requests, "Request", lambda: object())
+
+    granted_scope_state = {"scope": "openid https://www.googleapis.com/auth/colaboratory"}
+
+    class FakeHttpResp:
+        def __init__(self, body: dict[str, object]) -> None:
+            self._buf = io.BytesIO(json.dumps(body).encode("utf-8"))
+
+        def read(self) -> bytes:
+            return self._buf.read()
+
+        def __enter__(self) -> FakeHttpResp:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    def fake_urlopen(req: object, timeout: float = 10.0) -> FakeHttpResp:  # noqa: ARG001
+        url = getattr(req, "full_url", str(req))
+        if "oauth2/v3/userinfo" in url:
+            return FakeHttpResp(
+                {
+                    "email": "builder@example.com",
+                    "sub": "sub-adc-1",
+                    "email_verified": True,
+                    "name": "Builder",
+                }
+            )
+        if "oauth2.googleapis.com/tokeninfo" in url:
+            return FakeHttpResp({"scope": granted_scope_state["scope"]})
+        raise AssertionError(f"Unexpected URL: {url}")
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+
+    # 1. Missing Drive scope must fail cleanly with actionable gcloud instruction
+    missing_scope = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-adc-1",
+            "service": "google_oauth",
+            "operation": "authenticate",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "auth_mode": "adc",
+            },
+        }
+    )
+    assert missing_scope["status"] == "error"
+    assert "gcloud auth application-default login" in missing_scope["error"]["message"]
+
+    # 2. With drive scope granted, ADC auth succeeds without writing tokens to DPAPI store
+    granted_scope_state["scope"] = (
+        "openid https://www.googleapis.com/auth/userinfo.email "
+        "https://www.googleapis.com/auth/colaboratory "
+        "https://www.googleapis.com/auth/drive"
+    )
+    ok_auth = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-adc-2",
+            "service": "google_oauth",
+            "operation": "authenticate",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "auth_mode": "adc",
+            },
+        }
+    )
+    assert ok_auth["status"] == "success"
+    assert ok_auth["data"]["authenticated"] is True
+    assert ok_auth["data"]["auth_mode"] == "adc"
+    assert ok_auth["data"]["credential_store_backend"] == "gcloud_adc"
+    assert ok_auth["data"]["provider_sub"] == "sub-adc-1"
+    assert store.load_token("builder@example.com") is None
+
+    # 3. Cross-account attempt is rejected
+    wrong_acct = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-adc-3",
+            "service": "google_oauth",
+            "operation": "authenticate",
+            "payload": {
+                "environment": "prod",
+                "account_email": "other@example.com",
+                "auth_mode": "adc",
+            },
+        }
+    )
+    assert wrong_acct["status"] == "error"
+    assert "builder@example.com" in wrong_acct["error"]["message"]
+
+    # 4. google_drive validate_folder works in ADC mode; open_picker returns direct-connect guidance
+    mock_backend = StatefulMockDriveBackend(default_user_email="builder@example.com")
+    mock_backend.add_folder("folder_adc_1", "Cuprum", owner_email="builder@example.com")
+    monkeypatch.setattr(external_adapter, "GoogleDriveV3Backend", lambda: mock_backend)
+    monkeypatch.setenv("CUPRUM_WORKSPACE_ROOT", str(tmp_path))
+
+    picker_res = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-adc-4",
+            "service": "google_drive",
+            "operation": "open_picker",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "auth_mode": "adc",
+            },
+        }
+    )
+    assert picker_res["status"] == "error"
+    assert "cuprum drive connect" in picker_res["error"]["message"]
+
+    conn_res = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-adc-5",
+            "service": "google_drive",
+            "operation": "validate_folder",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "account_sub": "sub-adc-1",
+                "auth_mode": "adc",
+                "folder_url": "https://drive.google.com/drive/folders/folder_adc_1",
+            },
+        }
+    )
+    assert conn_res["status"] == "success"
+    assert conn_res["data"]["connected"] is True
+    assert conn_res["data"]["folder_id"] == "folder_adc_1"
+
+
+def test_ensure_cuprum_folder_creates_and_reuses_app_owned_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sys.path.insert(0, str(ROOT_DIR / "adapters"))
+    import external_adapter  # noqa: E402
+    from google_drive_v3 import StatefulMockDriveBackend  # noqa: E402
+
+    store = WindowsDpapiCredentialStore(
+        tmp_path / "ensure_creds", environment="prod", allow_linux_file_fallback=True
+    )
+    store.save_token(
+        "builder@example.com",
+        OAuthTokenBundle(
+            access_token="ya29.fake-drive-file-token",
+            refresh_token="1//fake-refresh",
+            account_email="builder@example.com",
+            provider_sub="sub-ensure-1",
+            email_verified=True,
+        ),
+    )
+    monkeypatch.setattr(external_adapter, "_default_credential_store", lambda environment="prod": store)
+    mock_backend = StatefulMockDriveBackend(default_user_email="builder@example.com")
+    monkeypatch.setattr(external_adapter, "GoogleDriveV3Backend", lambda: mock_backend)
+    monkeypatch.setenv("CUPRUM_WORKSPACE_ROOT", str(tmp_path))
+
+    first = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-ens-1",
+            "service": "google_drive",
+            "operation": "ensure_cuprum_folder",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "folder_name": "CUPRUM",
+            },
+        }
+    )
+    assert first["status"] == "success"
+    assert first["data"]["connected"] is True
+    assert first["data"]["selection_method"] == "app_created"
+    assert first["data"]["folder_name"] == "CUPRUM"
+    fid = first["data"]["folder_id"]
+    assert first["data"]["cuprum_root_id"] == fid
+    assert "projects" in first["data"]["subfolders"]
+    assert "registry" in first["data"]["subfolders"]
+    assert "backups" in first["data"]["subfolders"]
+    saved_tok = store.load_token("builder@example.com")
+    assert saved_tok is not None and saved_tok.grants_folder_via_picker(fid)
+
+    second = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-ens-2",
+            "service": "google_drive",
+            "operation": "ensure_cuprum_folder",
+            "payload": {
+                "environment": "prod",
+                "account_email": "builder@example.com",
+                "folder_name": "CUPRUM",
+            },
+        }
+    )
+    assert second["status"] == "success"
+    assert second["data"]["folder_id"] == fid

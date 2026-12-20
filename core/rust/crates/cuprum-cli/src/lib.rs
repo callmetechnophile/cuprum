@@ -1307,23 +1307,77 @@ pub async fn run_cli(
             _ => endpoint.call("provision_plan", json!({})).await,
         },
         "auth" => match args.first().map(String::as_str) {
-            Some("login") => endpoint
-                .call(
-                    "adapter_external_op",
-                    json!({
-                        "service": "google_oauth",
-                        "operation": "authenticate",
-                        "idempotent": false,
-                        "timeout_secs": 180,
-                        "adapter_payload": {
-                            "account_email": flag_value(args, "--email"),
-                            "print_url_only": has_flag(args, "--print-url-only"),
-                            "open_browser": !has_flag(args, "--no-browser"),
-                            "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+            Some("login") => {
+                let print_only = has_flag(args, "--print-url-only");
+                let env_val = flag_value(args, "--env").unwrap_or_else(|| "prod".to_string());
+                let auth_mode = flag_value(args, "--mode").unwrap_or_else(|| "oauth2".to_string());
+                let email_arg = flag_value(args, "--email").or_else(|| flag_value(args, "--account"));
+                let mut auth_out = endpoint
+                    .call(
+                        "adapter_external_op",
+                        json!({
+                            "service": "google_oauth",
+                            "operation": "authenticate",
+                            "idempotent": false,
+                            "timeout_secs": 180,
+                            "adapter_payload": {
+                                "account_email": email_arg,
+                                "auth_mode": auth_mode,
+                                "print_url_only": print_only,
+                                "open_browser": !has_flag(args, "--no-browser"),
+                                "environment": env_val,
+                            }
+                        }),
+                    )
+                    .await?;
+                if !print_only && !has_flag(args, "--no-auto-folder") {
+                    let authed_email = auth_out
+                        .get("account_email")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    let authed_sub = auth_out
+                        .get("provider_sub")
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string);
+                    if let Some(acct) = authed_email {
+                        match endpoint
+                            .call(
+                                "adapter_external_op",
+                                json!({
+                                    "service": "google_drive",
+                                    "operation": "ensure_cuprum_folder",
+                                    "idempotent": true,
+                                    "timeout_secs": 60,
+                                    "adapter_payload": {
+                                        "account_email": acct,
+                                        "account_sub": authed_sub,
+                                        "auth_mode": auth_mode,
+                                        "environment": env_val,
+                                        "folder_name": flag_value(args, "--folder-name").unwrap_or_else(|| "CUPRUM".to_string()),
+                                        "verify_write": true,
+                                    }
+                                }),
+                            )
+                            .await
+                        {
+                            Ok(ws) => {
+                                if let Some(obj) = auth_out.as_object_mut() {
+                                    obj.insert("drive_workspace".to_string(), ws);
+                                }
+                            }
+                            Err(e) => {
+                                if let Some(obj) = auth_out.as_object_mut() {
+                                    obj.insert(
+                                        "drive_workspace_error".to_string(),
+                                        json!(e.to_string()),
+                                    );
+                                }
+                            }
                         }
-                    }),
-                )
-                .await,
+                    }
+                }
+                Ok(auth_out)
+            }
             Some("status") => endpoint
                 .call(
                     "auth_status",
@@ -1477,7 +1531,8 @@ pub async fn run_cli(
                         "idempotent": false,
                         "timeout_secs": 180,
                         "adapter_payload": {
-                            "account_email": flag_value(args, "--email"),
+                            "account_email": flag_value(args, "--email").or_else(|| flag_value(args, "--account")),
+                            "auth_mode": flag_value(args, "--mode").unwrap_or_else(|| "oauth2".to_string()),
                             "print_url_only": has_flag(args, "--print-url-only"),
                             "open_browser": !has_flag(args, "--no-browser"),
                             "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
@@ -1497,6 +1552,25 @@ pub async fn run_cli(
                             "account_email": flag_value(args, "--account"),
                             "open_browser": !has_flag(args, "--no-browser"),
                             "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                        }
+                    }),
+                )
+                .await,
+            Some("ensure") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_drive",
+                        "operation": "ensure_cuprum_folder",
+                        "idempotent": true,
+                        "timeout_secs": 60,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account").or_else(|| flag_value(args, "--email")),
+                            "environment": flag_value(args, "--env").unwrap_or_else(|| "prod".to_string()),
+                            "folder_name": flag_value(args, "--name").unwrap_or_else(|| "CUPRUM".to_string()),
+                            "verify_write": !has_flag(args, "--no-verify-write"),
+                            "sync_projects": has_flag(args, "--sync-projects"),
+                            "sync_results": has_flag(args, "--sync-results"),
                         }
                     }),
                 )
@@ -1578,7 +1652,7 @@ pub async fn run_cli(
                     )
                     .await
             }
-            _ => Err(CliError::Usage("Usage: cuprum drive <status|account|history|auth|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum drive <status|account|history|auth|ensure|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>".into())),
         },
         "colab" => match args.first().map(String::as_str) {
             Some("detect") => endpoint
@@ -1644,6 +1718,23 @@ pub async fn run_cli(
                             "gpu": flag_value(args, "--gpu"),
                             "tpu": flag_value(args, "--tpu"),
                             "high_mem": has_flag(args, "--high-mem"),
+                            "ensure_workspace": !has_flag(args, "--no-workspace"),
+                        }
+                    }),
+                )
+                .await,
+            Some("ensure-workspace") => endpoint
+                .call(
+                    "adapter_external_op",
+                    json!({
+                        "service": "google_colab",
+                        "operation": "ensure_workspace",
+                        "idempotent": true,
+                        "timeout_secs": 90,
+                        "adapter_payload": {
+                            "account_email": flag_value(args, "--account"),
+                            "session_id": flag_value(args, "--session"),
+                            "workspace_dir": flag_value(args, "--dir").unwrap_or_else(|| "/content/CUPRUM".to_string()),
                         }
                     }),
                 )
@@ -1780,7 +1871,7 @@ pub async fn run_cli(
                     }),
                 )
                 .await,
-            _ => Err(CliError::Usage("Usage: cuprum colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>".into())),
+            _ => Err(CliError::Usage("Usage: cuprum colab <detect|capabilities|auth|sessions|new|ensure-workspace|exec|notebook|upload|download|ls|logs|stop>".into())),
         },
         "register" => endpoint.call("registration_status", json!({})).await,
         "registration" => match args.first().map(String::as_str) {
@@ -2524,6 +2615,139 @@ mod tests {
 
         let _ = tx.send(true);
         let _ = tokio::time::timeout(std::time::Duration::from_secs(2), srv_handle).await;
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[tokio::test]
+    async fn drive_and_auth_login_forward_mode_adc_and_account_flags() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-cli-drive-adc-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let sock = tmp.join("cuprum.sock");
+        let listener = tokio::net::UnixListener::bind(&sock).unwrap();
+
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (stream, _) = listener.accept().await.unwrap();
+                let (reader, mut writer) = stream.into_split();
+                let mut lines = TokioBufReader::new(reader);
+                let mut line = String::new();
+                lines.read_line(&mut line).await.unwrap();
+                let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
+                let resp = IpcResponse {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    request_id: req.request_id,
+                    status: "ok".to_string(),
+                    data: Some(req.payload),
+                    error: None,
+                };
+                let mut out = serde_json::to_string(&resp).unwrap();
+                out.push('\n');
+                writer.write_all(out.as_bytes()).await.unwrap();
+            }
+        });
+
+        let endpoint = ClientEndpoint::UnixSocket(sock);
+        let auth_res = run_cli(
+            &[
+                "auth".into(),
+                "login".into(),
+                "--email".into(),
+                "builder@example.com".into(),
+                "--mode".into(),
+                "adc".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(auth_res["service"], "google_oauth");
+        assert_eq!(auth_res["operation"], "authenticate");
+        assert_eq!(
+            auth_res["adapter_payload"]["account_email"],
+            "builder@example.com"
+        );
+        assert_eq!(auth_res["adapter_payload"]["auth_mode"], "adc");
+
+        let drive_res = run_cli(
+            &[
+                "drive".into(),
+                "auth".into(),
+                "--account".into(),
+                "builder@example.com".into(),
+                "--mode".into(),
+                "adc".into(),
+            ],
+            Some(endpoint.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(drive_res["service"], "google_oauth");
+        assert_eq!(drive_res["operation"], "authenticate");
+        assert_eq!(
+            drive_res["adapter_payload"]["account_email"],
+            "builder@example.com"
+        );
+        assert_eq!(drive_res["adapter_payload"]["auth_mode"], "adc");
+
+        server.await.unwrap();
+
+        // Verify `drive ensure` and `colab ensure-workspace` IPC payloads
+        let listener2 = tokio::net::UnixListener::bind(tmp.join("cuprum2.sock")).unwrap();
+        let server2 = tokio::spawn(async move {
+            for _ in 0..2 {
+                let (stream, _) = listener2.accept().await.unwrap();
+                let (reader, mut writer) = stream.into_split();
+                let mut lines = TokioBufReader::new(reader);
+                let mut line = String::new();
+                lines.read_line(&mut line).await.unwrap();
+                let req: IpcRequest = serde_json::from_str(line.trim()).unwrap();
+                let resp = IpcResponse {
+                    protocol_version: PROTOCOL_VERSION.to_string(),
+                    request_id: req.request_id,
+                    status: "ok".to_string(),
+                    data: Some(req.payload),
+                    error: None,
+                };
+                let mut out = serde_json::to_string(&resp).unwrap();
+                out.push('\n');
+                writer.write_all(out.as_bytes()).await.unwrap();
+            }
+        });
+        let ep2 = ClientEndpoint::UnixSocket(tmp.join("cuprum2.sock"));
+        let ensure_drive = run_cli(
+            &[
+                "drive".into(),
+                "ensure".into(),
+                "--account".into(),
+                "builder@example.com".into(),
+            ],
+            Some(ep2.clone()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ensure_drive["service"], "google_drive");
+        assert_eq!(ensure_drive["operation"], "ensure_cuprum_folder");
+        assert_eq!(ensure_drive["adapter_payload"]["folder_name"], "CUPRUM");
+
+        let ensure_colab = run_cli(
+            &[
+                "colab".into(),
+                "ensure-workspace".into(),
+                "--account".into(),
+                "builder@example.com".into(),
+            ],
+            Some(ep2),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ensure_colab["service"], "google_colab");
+        assert_eq!(ensure_colab["operation"], "ensure_workspace");
+        assert_eq!(
+            ensure_colab["adapter_payload"]["workspace_dir"],
+            "/content/CUPRUM"
+        );
+        server2.await.unwrap();
+
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

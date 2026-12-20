@@ -268,3 +268,66 @@ def test_colab_081_parses_created_session_name_and_bracketed_sessions_list() -> 
 
     empty_adapter = GoogleColabCliAdapter(runner=LiveFormat081Runner(empty_sessions=True), auth_mode="adc")
     assert empty_adapter.list_sessions() == []
+
+
+def test_colab_create_session_and_ensure_workspace_creates_cuprum_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sys
+
+    sys.path.insert(0, str(ROOT_DIR / "adapters"))
+    import external_adapter  # noqa: E402
+    from colab_cli_adapter import CliResult  # noqa: E402
+
+    help_with_exec = (
+        "Usage: colab [OPTIONS] COMMAND [ARGS]...\n"
+        "│ --auth  <oauth2|adc>  Authentication strategy\n"
+        "│ sessions   List all active sessions\n"
+        "│ new        Create a new session\n"
+        "│ exec       Execute script\n"
+    )
+
+    class ExecRunner:
+        def __init__(self) -> None:
+            self.scripts: list[str] = []
+
+        def run(self, args: list[str], timeout: float = 60.0) -> CliResult:  # noqa: ARG002
+            if args[1:] == ["--help"] or args[1:] == ["exec", "--help"]:
+                return CliResult(0, help_with_exec, "")
+            if "new" in args:
+                return CliResult(0, "[colab] Creating session 'ws01'...\n", "")
+            if "exec" in args and "-f" in args:
+                script_file = Path(args[args.index("-f") + 1])
+                self.scripts.append(script_file.read_text(encoding="utf-8"))
+                return CliResult(0, "CUPRUM_COLAB_WORKSPACE_OK:/content/CUPRUM\n", "")
+            return CliResult(0, "", "")
+
+    runner = ExecRunner()
+    fake_cli = GoogleColabCliAdapter(runner=runner, account_id="builder@example.com", config_root=tmp_path)
+    monkeypatch.setattr(external_adapter, "GoogleColabCliAdapter", lambda **_kw: fake_cli)
+
+    created = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-colab-ws-1",
+            "service": "google_colab",
+            "operation": "create_session",
+            "payload": {"account_email": "builder@example.com", "name": "cuprum-ws"},
+        }
+    )
+    assert created["status"] == "success"
+    assert created["data"]["workspace"]["created"] is True
+    assert created["data"]["workspace"]["workspace_dir"] == "/content/CUPRUM"
+    assert any('Path("/content/CUPRUM")' in s and ".mkdir(parents=True, exist_ok=True)" in s for s in runner.scripts)
+
+    ensured = external_adapter.handle_adapter_request(
+        {
+            "protocol_version": "1.0",
+            "request_id": "r-colab-ws-2",
+            "service": "google_colab",
+            "operation": "ensure_workspace",
+            "payload": {"account_email": "builder@example.com", "session_id": "ws01"},
+        }
+    )
+    assert ensured["status"] == "success"
+    assert ensured["data"]["workspace_dir"] == "/content/CUPRUM"
