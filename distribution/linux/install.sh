@@ -148,11 +148,20 @@ esac
 
 echo "[1/9] Detected Linux '${PRETTY_NAME:-${DISTRO_ID}}' (id=${DISTRO_ID}, family=${DISTRO_FAMILY}, libc=${HOST_LIBC}) | Arch: ${ARCH}"
 
-# 3. Determine default & user-selected workspace path
-DEFAULT_WS="${HOME}/Cuprum"
+# 3. Resolve target non-root operator user & workspace path
+TARGET_USER="${SUDO_USER:-$(id -un)}"
+TARGET_HOME="${HOME}"
+if [[ -n "${SUDO_USER:-}" && "${TARGET_USER}" != "root" ]] && command -v getent >/dev/null 2>&1; then
+  RESOLVED_HOME="$(getent passwd "${TARGET_USER}" | cut -d: -f6 || true)"
+  if [[ -n "${RESOLVED_HOME}" ]]; then
+    TARGET_HOME="${RESOLVED_HOME}"
+  fi
+fi
+
+DEFAULT_WS="${TARGET_HOME}/Cuprum"
 if [[ -z "${WORKSPACE_ROOT}" ]]; then
-  if [[ -f "${HOME}/.config/cuprum/workspace_root" ]]; then
-    DEFAULT_WS="$(cat "${HOME}/.config/cuprum/workspace_root")"
+  if [[ -f "${TARGET_HOME}/.config/cuprum/workspace_root" ]]; then
+    DEFAULT_WS="$(cat "${TARGET_HOME}/.config/cuprum/workspace_root")"
   elif grep -qi "microsoft" /proc/version 2>/dev/null && [[ -d "/mnt/d" ]]; then
     DEFAULT_WS="/mnt/d/Electronics"
   fi
@@ -202,7 +211,53 @@ write_checkpoint "workspace_verified"
 
 # 5. Acquire & cryptographically verify release archive (fail-closed)
 WORK_TMP="$(mktemp -d)"
-trap 'rm -rf "${WORK_TMP}"' EXIT
+UPGRADE_ACTIVE=0
+INSTALL_COMPLETED=0
+ROLLBACK_DIR="${WORK_TMP}/rollback"
+
+cleanup_and_rollback() {
+  local exit_code=$?
+  if [[ "${exit_code}" -ne 0 && "${INSTALL_COMPLETED}" -eq 0 && "${UPGRADE_ACTIVE}" -eq 1 && -d "${ROLLBACK_DIR}" ]]; then
+    echo "WARNING: Upgrade/repair failed (exit ${exit_code}); rolling back to pre-upgrade state..." >&2
+    if [[ -d "${ROLLBACK_DIR}/bin_dir" ]]; then
+      for b in cuprum cuprumd; do
+        if [[ -f "${ROLLBACK_DIR}/bin_dir/${b}" ]]; then
+          if [[ -w "${BIN_DIR}" ]]; then
+            install -m 0755 "${ROLLBACK_DIR}/bin_dir/${b}" "${BIN_DIR}/${b}" || true
+          else
+            run_priv install -m 0755 "${ROLLBACK_DIR}/bin_dir/${b}" "${BIN_DIR}/${b}" || true
+          fi
+        fi
+      done
+    fi
+    if [[ -d "${ROLLBACK_DIR}/ws_bin" ]]; then
+      mkdir -p "${WORKSPACE_ROOT}/bin"
+      cp -a "${ROLLBACK_DIR}/ws_bin/." "${WORKSPACE_ROOT}/bin/" || true
+    fi
+    if [[ -f "${ROLLBACK_DIR}/installation.yaml" ]]; then
+      mkdir -p "${CONFIG_DIR}"
+      cp -a "${ROLLBACK_DIR}/installation.yaml" "${INSTALL_YAML}" || true
+    fi
+    if [[ -d "${ROLLBACK_DIR}/systemd" ]]; then
+      for u in cuprumd.service cuprum-version-check.service cuprum-version-check.timer; do
+        if [[ -f "${ROLLBACK_DIR}/systemd/${u}" ]]; then
+          if [[ -w "${SYSTEMD_DIR}" ]]; then
+            install -m 0644 "${ROLLBACK_DIR}/systemd/${u}" "${SYSTEMD_DIR}/${u}" || true
+          elif [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
+            run_priv install -m 0644 "${ROLLBACK_DIR}/systemd/${u}" "${SYSTEMD_DIR}/${u}" || true
+          fi
+        fi
+      done
+      if [[ "${SKIP_SYSTEMD}" -eq 0 && "$(ps -p 1 -o comm= 2>/dev/null || true)" == "systemd" ]]; then
+        run_priv systemctl daemon-reload || true
+        run_priv systemctl restart cuprumd.service || true
+      fi
+    fi
+    echo "Rollback completed cleanly; previous installation preserved." >&2
+  fi
+  rm -rf "${WORK_TMP}"
+}
+trap cleanup_and_rollback EXIT
 
 if [[ -z "${CERT_PATH}" && -n "${PINNED_RELEASE_CERT_PEM}" ]]; then
   CERT_PATH="${WORK_TMP}/pinned-release-cert.pem"
@@ -323,11 +378,11 @@ mkdir -p \
   "${WORKSPACE_ROOT}/results" \
   "${WORKSPACE_ROOT}/containers/storage" \
   "${WORKSPACE_ROOT}/containers/runroot" \
-  "${HOME}/.config/containers" \
-  "${HOME}/.config/cuprum"
+  "${TARGET_HOME}/.config/containers" \
+  "${TARGET_HOME}/.config/cuprum"
 
 if [[ "${WORKSPACE_ROOT}" != /mnt/* ]]; then
-  cat > "${HOME}/.config/containers/storage.conf" <<EOF
+  cat > "${TARGET_HOME}/.config/containers/storage.conf" <<EOF
 [storage]
 driver = "overlay"
 runroot = "${WORKSPACE_ROOT}/containers/runroot"
@@ -337,10 +392,36 @@ graphroot = "${WORKSPACE_ROOT}/containers/storage"
 mount_program = "/usr/bin/fuse-overlayfs"
 EOF
 fi
-printf '%s' "${WORKSPACE_ROOT}" > "${HOME}/.config/cuprum/workspace_root"
+printf '%s' "${WORKSPACE_ROOT}" > "${TARGET_HOME}/.config/cuprum/workspace_root"
+if [[ "${EUID:-$(id -u)}" -eq 0 && "${TARGET_USER}" != "root" ]]; then
+  chown -R "${TARGET_USER}:" "${TARGET_HOME}/.config/cuprum" "${TARGET_HOME}/.config/containers" 2>/dev/null || true
+fi
 write_checkpoint "runtime_configured"
 
-# 8. Extract & install verified binaries and registry files
+# 8. Snapshot pre-upgrade state for automatic rollback if upgrading/repairing
+if [[ -f "${INSTALL_YAML}" || -x "${BIN_DIR}/cuprum" ]]; then
+  UPGRADE_ACTIVE=1
+  PRE_UP_BAK="${WORKSPACE_ROOT}/backups/pre-upgrade-$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir -p "${ROLLBACK_DIR}/bin_dir" "${ROLLBACK_DIR}/ws_bin" "${ROLLBACK_DIR}/systemd" "${PRE_UP_BAK}"
+  for b in cuprum cuprumd; do
+    [[ -f "${BIN_DIR}/${b}" ]] && cp -a "${BIN_DIR}/${b}" "${ROLLBACK_DIR}/bin_dir/${b}" && cp -a "${BIN_DIR}/${b}" "${PRE_UP_BAK}/${b}"
+  done
+  if [[ -d "${WORKSPACE_ROOT}/bin" ]]; then
+    cp -a "${WORKSPACE_ROOT}/bin/." "${ROLLBACK_DIR}/ws_bin/" 2>/dev/null || true
+  fi
+  if [[ -f "${INSTALL_YAML}" ]]; then
+    cp -a "${INSTALL_YAML}" "${ROLLBACK_DIR}/installation.yaml"
+    cp -a "${INSTALL_YAML}" "${PRE_UP_BAK}/installation.yaml"
+  fi
+  for u in cuprumd.service cuprum-version-check.service cuprum-version-check.timer; do
+    if [[ -f "${SYSTEMD_DIR}/${u}" ]]; then
+      cp -a "${SYSTEMD_DIR}/${u}" "${ROLLBACK_DIR}/systemd/${u}"
+      cp -a "${SYSTEMD_DIR}/${u}" "${PRE_UP_BAK}/${u}"
+    fi
+  done
+fi
+
+# Extract & install verified binaries and registry files
 echo "[7/9] Installing Cuprum ${RELEASE_VER} binaries & registry into workspace..."
 EXTRACT_DIR="${WORK_TMP}/extracted"
 mkdir -p "${EXTRACT_DIR}"
@@ -420,7 +501,6 @@ installation:
 EOF
 
 # 10. Configure systemd daemon & 14-day metadata-only discovery timer (when enabled)
-TARGET_USER="${SUDO_USER:-$(id -un)}"
 if [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
   echo "[8/9] Configuring systemd units in '${SYSTEMD_DIR}'..."
   SVC_TMP="${WORK_TMP}/cuprumd.service"
@@ -446,6 +526,7 @@ Environment=CUPRUM_REGISTRY_PATH=${WORKSPACE_ROOT}/registry/data/electronics-too
 Environment=CUPRUM_SQLITE_PATH=${WORKSPACE_ROOT}/registry/cuprum.sqlite
 Environment=CUPRUM_SOCKET_PATH=/run/cuprum/cuprum.sock
 ExecStart=${BIN_DIR}/cuprumd
+ExecStartPost=/bin/sh -c 'i=0; while [ ! -S /run/cuprum/cuprum.sock ] && [ \$i -lt 60 ]; do sleep 0.25; i=\$((i+1)); done; test -S /run/cuprum/cuprum.sock'
 Restart=on-failure
 RestartSec=2
 
@@ -508,12 +589,43 @@ EOF
   fi
 fi
 
+# 10b. Configure shell profile integration (/etc/profile.d/cuprum.sh or CUPRUM_PROFILE_SCRIPT)
+PROFILE_SCRIPT="${CUPRUM_PROFILE_SCRIPT:-/etc/profile.d/cuprum.sh}"
+if [[ "${SKIP_SYSTEMD}" -eq 0 || -n "${CUPRUM_PROFILE_SCRIPT:-}" ]]; then
+  PROF_TMP="${WORK_TMP}/cuprum.profile.sh"
+  cat > "${PROF_TMP}" <<EOF
+# Managed by Cuprum installer; removed automatically by uninstall.sh
+export CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}"
+case ":\${PATH}:" in
+  *:"${BIN_DIR}":*) ;;
+  *) export PATH="${BIN_DIR}:\${PATH}" ;;
+esac
+EOF
+  PROF_DIR="$(dirname "${PROFILE_SCRIPT}")"
+  if { [[ -d "${PROF_DIR}" ]] && [[ -w "${PROF_DIR}" ]]; } || { [[ ! -e "${PROF_DIR}" ]] && mkdir -p "${PROF_DIR}" 2>/dev/null; }; then
+    install -m 0644 "${PROF_TMP}" "${PROFILE_SCRIPT}"
+  elif [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
+    run_priv install -d -m 0755 "${PROF_DIR}"
+    run_priv install -m 0644 "${PROF_TMP}" "${PROFILE_SCRIPT}"
+  fi
+fi
+
+# Ensure workspace ownership matches TARGET_USER when elevated
+if [[ "${EUID:-$(id -u)}" -eq 0 && "${TARGET_USER}" != "root" ]]; then
+  chown -R "${TARGET_USER}:" "${WORKSPACE_ROOT}" 2>/dev/null || true
+fi
+
 # 11. Health check
 echo "[9/9] Running Cuprum verification health checks..."
 if [[ "${SKIP_DOCTOR}" -eq 0 ]]; then
-  CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}" "${BIN_DIR}/cuprum" doctor >/dev/null
+  if [[ "${EUID:-$(id -u)}" -eq 0 && "${TARGET_USER}" != "root" ]]; then
+    runuser -u "${TARGET_USER}" -- env CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}" "${BIN_DIR}/cuprum" doctor >/dev/null
+  else
+    CUPRUM_WORKSPACE_ROOT="${WORKSPACE_ROOT}" "${BIN_DIR}/cuprum" doctor >/dev/null
+  fi
 fi
 
+INSTALL_COMPLETED=1
 rm -f "${CHECKPOINT_FILE}"
 
 echo ""

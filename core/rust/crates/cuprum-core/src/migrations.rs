@@ -16,6 +16,12 @@ pub enum MigrationError {
     Sqlite(#[from] rusqlite::Error),
     #[error("Registry error during legacy migration: {0}")]
     Registry(String),
+    #[error(
+        "Incompatible SQLite schema version `{found}` exceeds supported version `{supported}`"
+    )]
+    IncompatibleSchemaVersion { found: i64, supported: i64 },
+    #[error("SQLite integrity check failed: {0}")]
+    IntegrityFailed(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,10 +50,21 @@ pub fn backup_sqlite_before_migration(
     Ok(Some(backup_path))
 }
 
+pub fn verify_sqlite_quick_check(conn: &Connection) -> Result<(), MigrationError> {
+    let status: String = conn.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+    if !status.eq_ignore_ascii_case("ok") {
+        return Err(MigrationError::IntegrityFailed(status));
+    }
+    Ok(())
+}
+
 pub fn configure_sqlite_pragmas(conn: &Connection) -> Result<(), MigrationError> {
-    let _ = conn.execute_batch(
-        "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
-    );
+    conn.execute_batch(
+        "PRAGMA foreign_keys = ON;
+         PRAGMA busy_timeout = 5000;
+         PRAGMA journal_mode = WAL;
+         PRAGMA synchronous = NORMAL;",
+    )?;
     Ok(())
 }
 
@@ -56,7 +73,10 @@ pub fn apply_migrations(
     db_path: Option<&Path>,
     backups_dir: Option<&Path>,
 ) -> Result<MigrationReport, MigrationError> {
-    let _ = configure_sqlite_pragmas(conn);
+    if db_path.is_some_and(|p| p.metadata().map(|m| m.len() > 0).unwrap_or(false)) {
+        verify_sqlite_quick_check(conn)?;
+    }
+    configure_sqlite_pragmas(conn)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
             version INTEGER PRIMARY KEY,
@@ -69,6 +89,12 @@ pub fn apply_migrations(
         [],
         |r| r.get(0),
     )?;
+    if prev > CURRENT_SCHEMA_VERSION {
+        return Err(MigrationError::IncompatibleSchemaVersion {
+            found: prev,
+            supported: CURRENT_SCHEMA_VERSION,
+        });
+    }
 
     let mut backup = None;
     if prev < CURRENT_SCHEMA_VERSION {
@@ -543,4 +569,58 @@ pub fn migrate_legacy_installed_tools_from_registry(
     }
     tx.commit()?;
     Ok(migrated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_future_incompatible_schema_version_and_enforces_wal_and_fk_pragmas() {
+        let conn = Connection::open_in_memory().unwrap();
+        let rep = apply_migrations(&conn, None, None).unwrap();
+        assert_eq!(rep.current_version, CURRENT_SCHEMA_VERSION);
+        let jm: String = conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        let fk: i64 = conn
+            .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+            .unwrap();
+        let bt: i64 = conn
+            .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+            .unwrap();
+        assert!(!jm.is_empty());
+        assert_eq!(fk, 1);
+        assert_eq!(bt, 5000);
+
+        conn.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (999, 'future', '2099-01-01T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        let err = apply_migrations(&conn, None, None).expect_err("must reject schema > supported");
+        assert!(matches!(
+            err,
+            MigrationError::IncompatibleSchemaVersion { found: 999, .. }
+        ));
+    }
+
+    #[test]
+    fn rejects_corrupted_sqlite_file_without_modifying_bytes() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-mig-corrupt-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db = tmp.join("cuprum_state.sqlite");
+        let junk = b"CORRUPTED_NON_SQLITE_BYTES_0123456789_DO_NOT_OVERWRITE";
+        std::fs::write(&db, junk).unwrap();
+
+        let conn = Connection::open(&db).unwrap();
+        let err = apply_migrations(&conn, Some(&db), None).expect_err("corrupt file must fail");
+        drop(conn);
+        assert!(matches!(
+            err,
+            MigrationError::Sqlite(_) | MigrationError::IntegrityFailed(_)
+        ));
+        assert_eq!(std::fs::read(&db).unwrap(), junk);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

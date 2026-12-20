@@ -494,7 +494,7 @@ fn try_start_systemd_service(endpoint: &ClientEndpoint) -> Option<String> {
 
     if Path::new("/etc/systemd/system/cuprumd.service").exists()
         && Command::new("systemctl")
-            .args(["start", "cuprumd.service"])
+            .args(["--no-ask-password", "start", "cuprumd.service"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()

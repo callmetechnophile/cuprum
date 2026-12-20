@@ -22,6 +22,8 @@ pub enum RegistryError {
     ToolNotFound(String),
     #[error("category `{0}` not found in registry")]
     CategoryNotFound(String),
+    #[error("SQLite registry integrity check failed: {0}")]
+    DatabaseCorrupt(String),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -241,9 +243,25 @@ impl RegistryStore {
     ) -> Result<Self, RegistryError> {
         validate_invariants(&registry)?;
         let conn = match db_path {
-            Some(path) => Connection::open(path)?,
+            Some(path) => {
+                let had_data = path.metadata().map(|m| m.len() > 0).unwrap_or(false);
+                let c = Connection::open(path)?;
+                if had_data {
+                    let status: String = c.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+                    if !status.eq_ignore_ascii_case("ok") {
+                        return Err(RegistryError::DatabaseCorrupt(status));
+                    }
+                }
+                c
+            }
             None => Connection::open_in_memory()?,
         };
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA busy_timeout = 5000;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;",
+        )?;
         let store = Self { registry, conn };
         store.init_schema()?;
         store.sync_to_sqlite()?;
@@ -285,16 +303,29 @@ impl RegistryStore {
         let tx = self.conn.unchecked_transaction()?;
         for cat in &self.registry.categories {
             tx.execute(
-                "INSERT OR REPLACE INTO categories (category_id, category_name, description) VALUES (?1, ?2, ?3)",
+                "INSERT INTO categories (category_id, category_name, description) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(category_id) DO UPDATE SET
+                   category_name = excluded.category_name,
+                   description = excluded.description",
                 params![cat.category_id, cat.category_name, cat.description],
             )?;
             for tool in &cat.tools {
                 let payload = serde_json::to_string(tool)?;
                 tx.execute(
-                    "INSERT OR REPLACE INTO tools (
+                    "INSERT INTO tools (
                         tool_id, category_id, name, subcategory, purpose, license,
                         category_image, colab_compatibility, verification_status, payload_json
-                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                    ON CONFLICT(tool_id) DO UPDATE SET
+                      category_id = excluded.category_id,
+                      name = excluded.name,
+                      subcategory = excluded.subcategory,
+                      purpose = excluded.purpose,
+                      license = excluded.license,
+                      category_image = excluded.category_image,
+                      colab_compatibility = excluded.colab_compatibility,
+                      verification_status = excluded.verification_status,
+                      payload_json = excluded.payload_json",
                     params![
                         tool.tool_id,
                         cat.category_id,
@@ -486,5 +517,47 @@ mod tests {
                 .expect("query installed"),
             Some("2.8.0".to_string())
         );
+    }
+
+    #[test]
+    fn enforces_wal_foreign_keys_and_rejects_corrupted_sqlite_file() {
+        let tmp = std::env::temp_dir().join(format!(
+            "cuprum-reg-qual-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let db_path = tmp.join("cuprum.sqlite");
+
+        {
+            let store = RegistryStore::from_json_file(&manifest_path(), Some(&db_path)).unwrap();
+            let fk: i64 = store
+                .conn
+                .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+                .unwrap();
+            let jm: String = store
+                .conn
+                .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(fk, 1);
+            assert_eq!(jm.to_ascii_lowercase(), "wal");
+            // Verify repeated sync preserves FK integrity
+            store.sync_to_sqlite().unwrap();
+        }
+
+        let junk = b"CORRUPTED_REGISTRY_SQLITE_BYTES";
+        std::fs::write(&db_path, junk).unwrap();
+        let err = match RegistryStore::from_json_file(&manifest_path(), Some(&db_path)) {
+            Ok(_) => panic!("corrupted registry DB must fail cleanly"),
+            Err(e) => e,
+        };
+        assert!(matches!(
+            err,
+            RegistryError::Sqlite(_) | RegistryError::DatabaseCorrupt(_)
+        ));
+        assert_eq!(std::fs::read(&db_path).unwrap(), junk);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

@@ -9,6 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /opt/freertos-kernel \
     && curl -fsSL "https://github.com/FreeRTOS/FreeRTOS-Kernel/archive/refs/tags/${TOOL_VERSION}.tar.gz" -o /tmp/freertos.tar.gz \
     && tar -xzf /tmp/freertos.tar.gz -C /opt/freertos-kernel --strip-components=1 \
+    && mkdir -p /opt/freertos \
+    && ln -s /opt/freertos-kernel /opt/freertos/FreeRTOS-Kernel \
     && rm -f /tmp/freertos.tar.gz
 
 ENV FREERTOS_KERNEL_PATH=/opt/freertos-kernel

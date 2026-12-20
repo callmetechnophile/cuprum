@@ -1874,44 +1874,77 @@ impl ContainerManager {
         category_image: &str,
         tool_id: &str,
     ) -> (PathBuf, bool) {
-        let folder = Self::folder_for_category(category_image);
-        let per_tool = repo_root
-            .join("environments")
-            .join(folder)
-            .join("tools")
-            .join(format!("{tool_id}.Containerfile"));
-        if per_tool.is_file() {
-            (per_tool, true)
-        } else {
-            (
-                repo_root
-                    .join("environments")
+        let env_root = repo_root.join("environments");
+        let tool_alt = tool_id.replace('-', "_");
+        if let Some(folder) = Self::folder_for_category_opt(category_image) {
+            for candidate in [tool_id, tool_alt.as_str()] {
+                let per_tool = env_root
                     .join(folder)
-                    .join("Containerfile"),
-                false,
-            )
+                    .join("tools")
+                    .join(format!("{candidate}.Containerfile"));
+                if per_tool.is_file() {
+                    return (per_tool, true);
+                }
+            }
         }
+        // Per-tool registry entries (`localhost/cuprum-tool-<id>`) do not carry a
+        // category-level image name, so search every environment's `tools/` directory
+        // before falling back to a category Containerfile.
+        for dir in Self::all_environment_folders() {
+            for candidate in [tool_id, tool_alt.as_str()] {
+                let per_tool = env_root
+                    .join(dir)
+                    .join("tools")
+                    .join(format!("{candidate}.Containerfile"));
+                if per_tool.is_file() {
+                    return (per_tool, true);
+                }
+            }
+        }
+        let folder = Self::folder_for_category(category_image);
+        (env_root.join(folder).join("Containerfile"), false)
     }
 
-    fn folder_for_category(category_image: &str) -> &'static str {
+    fn all_environment_folders() -> &'static [&'static str] {
+        &[
+            "tcad",
+            "icdesign",
+            "fpga",
+            "pcb",
+            "embedded",
+            "programming_build",
+            "instrumentation",
+            "rf-dsp",
+            "aiml",
+            "infrastructure_devops",
+            "documentation",
+        ]
+    }
+
+    fn folder_for_category_opt(category_image: &str) -> Option<&'static str> {
         match category_image
             .trim_start_matches("localhost/")
             .split(':')
             .next()
             .unwrap_or("")
         {
-            "cuprum-tcad" => "tcad",
-            "cuprum-icdesign" => "icdesign",
-            "cuprum-fpga" => "fpga",
-            "cuprum-pcb" => "pcb",
-            "cuprum-embedded" => "embedded",
-            "cuprum-toolchain" => "programming_build",
-            "cuprum-instrumentation" => "instrumentation",
-            "cuprum-rf-dsp" => "rf-dsp",
-            "cuprum-aiml" => "aiml",
-            "cuprum-infra" => "infrastructure_devops",
-            _ => "documentation",
+            "cuprum-tcad" => Some("tcad"),
+            "cuprum-icdesign" => Some("icdesign"),
+            "cuprum-fpga" => Some("fpga"),
+            "cuprum-pcb" => Some("pcb"),
+            "cuprum-embedded" => Some("embedded"),
+            "cuprum-toolchain" => Some("programming_build"),
+            "cuprum-instrumentation" => Some("instrumentation"),
+            "cuprum-rf-dsp" => Some("rf-dsp"),
+            "cuprum-aiml" => Some("aiml"),
+            "cuprum-infra" => Some("infrastructure_devops"),
+            "cuprum-docs" | "cuprum-documentation" => Some("documentation"),
+            _ => None,
         }
+    }
+
+    fn folder_for_category(category_image: &str) -> &'static str {
+        Self::folder_for_category_opt(category_image).unwrap_or("documentation")
     }
 
     pub fn render_storage_conf(
@@ -2304,6 +2337,34 @@ mod tests {
         assert_eq!(image_ref, "localhost/cuprum-icdesign:latest");
         assert_eq!(resolved, expected);
         assert!(!is_per_tool);
+    }
+
+    #[test]
+    fn resolves_per_tool_containerfile_even_when_image_is_cuprum_tool_prefix() {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..");
+        for (cat_img, tool_id, expected_dir) in [
+            ("localhost/cuprum-tool-freertos", "freertos", "embedded"),
+            (
+                "localhost/cuprum-tool-rust-cargo",
+                "rust_cargo",
+                "programming_build",
+            ),
+            ("localhost/cuprum-tool-symbiyosys", "symbiyosys", "fpga"),
+        ] {
+            let expected = repo_root
+                .join("environments")
+                .join(expected_dir)
+                .join("tools")
+                .join(format!("{tool_id}.Containerfile"));
+            let (cf, is_per_tool) =
+                ContainerManager::resolve_containerfile_for_tool(&repo_root, cat_img, tool_id);
+            assert_eq!(cf, expected);
+            assert!(is_per_tool);
+        }
     }
 }
 

@@ -7871,7 +7871,7 @@
                 ],
                 "install_command": "buildah bud --network=host -f environments/embedded/tools/freertos.Containerfile -t localhost/cuprum-tool-freertos:latest environments/embedded/tools",
                 "update_command": "buildah bud --network=host --build-arg TOOL_VERSION=${TOOL_VERSION} -f environments/embedded/tools/freertos.Containerfile -t localhost/cuprum-tool-freertos:latest environments/embedded/tools",
-                "verification_command": "test -f /opt/freertos/FreeRTOS-Kernel/include/FreeRTOS.h"
+                "verification_command": "test -f /opt/freertos/FreeRTOS-Kernel/include/FreeRTOS.h && grep -m1 '#define tskKERNEL_VERSION_NUMBER' /opt/freertos/FreeRTOS-Kernel/include/task.h"
               }
             }
           },
@@ -7881,7 +7881,7 @@
             ],
             "colab_compatibility": "requires_validation",
             "entrypoint": null,
-            "verification_command": "test -f /opt/freertos/FreeRTOS-Kernel/include/FreeRTOS.h"
+            "verification_command": "test -f /opt/freertos/FreeRTOS-Kernel/include/FreeRTOS.h && grep -m1 '#define tskKERNEL_VERSION_NUMBER' /opt/freertos/FreeRTOS-Kernel/include/task.h"
           },
           "license": "MIT",
           "proprietary_restrictions": {

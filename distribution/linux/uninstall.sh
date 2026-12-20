@@ -149,13 +149,22 @@ rm -rf \
   "${WORKSPACE_ROOT}/interfaces" \
   "${WORKSPACE_ROOT}/environments" \
   "${WORKSPACE_ROOT}/dependencies" \
-  "${WORKSPACE_ROOT}/reports" \
-  "${HOME}/.config/cuprum"
+  "${WORKSPACE_ROOT}/reports"
+
+# Preserve credential keyring (`secrets.env`) and user auth profiles during safe uninstall;
+# remove only the workspace pointer unless --purge-data was explicitly confirmed.
+USER_CFG_DIR="${HOME}/.config/cuprum"
+if [[ -f "${USER_CFG_DIR}/workspace_root" ]]; then
+  RECORDED_WS="$(cat "${USER_CFG_DIR}/workspace_root" 2>/dev/null || true)"
+  if [[ "${RECORDED_WS}" == "${WORKSPACE_ROOT}" || "${PURGE_DATA}" -eq 1 ]]; then
+    rm -f "${USER_CFG_DIR}/workspace_root"
+  fi
+fi
 
 if [[ "${PURGE_DATA}" -eq 1 ]]; then
-  rm -rf "${WORKSPACE_ROOT}/projects" "${WORKSPACE_ROOT}/registry" "${WORKSPACE_ROOT}/metadata" "${WORKSPACE_ROOT}/backups" "${WORKSPACE_ROOT}/results"
+  rm -rf "${WORKSPACE_ROOT}/projects" "${WORKSPACE_ROOT}/registry" "${WORKSPACE_ROOT}/metadata" "${WORKSPACE_ROOT}/backups" "${WORKSPACE_ROOT}/results" "${USER_CFG_DIR}"
   echo "Cuprum uninstalled and user data purged under '${WORKSPACE_ROOT}'."
 else
   echo "Cuprum binaries and cache uninstalled cleanly."
-  echo "Preserved user data under '${WORKSPACE_ROOT}': projects/, registry/, metadata/, backups/, results/."
+  echo "Preserved user data under '${WORKSPACE_ROOT}': projects/, registry/, metadata/, backups/, results/ (and '${USER_CFG_DIR}/secrets.env' if present)."
 fi
