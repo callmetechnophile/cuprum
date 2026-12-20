@@ -354,68 +354,78 @@ A scheduler submission timeout is ambiguous: the scheduler may have accepted the
 
 ## 10. Implementation plan and exit criteria
 
-### H0 — Architecture contracts
-- Finalize Rust domain types and scheduler adapter contract.
-- Define agent identity/enrollment and versioned protocol.
-- Define cluster/node/workload schema and migration strategy.
-- Define security threat model and trust boundaries.
+The work is split into **nine independently reviewable implementation PRs**, H0 through H8. Each PR must preserve the existing workstation path and pass its own tests before the next dependent milestone is merged.
 
-**Exit:** reviewed ADRs, API schemas, state machine and threat model. No distributed runtime code yet.
+### H0 — Architecture contracts and threat model
+- Finalize Rust domain types, OpenPBS adapter contract, versioned controller/agent protocol and cluster manifest schema.
+- Define cluster/node/workload persistence entities and migration strategy.
+- Define agent identity, enrollment, certificate lifecycle, authorization and trust boundaries.
+- Record ADRs for controller authority, scheduler authority, failure behavior and compatibility policy.
 
-### H1 — Local resource and workload foundation
-- Expand local resource inventory with typed CPU/memory/GPU/storage fields.
-- Separate requested, allocated, observed, available and unknown.
-- Add tests for unit conversion, stale measurements and missing values.
+**Exit:** reviewed ADRs, schemas, state model and threat model. No distributed runtime code is claimed.
 
-**Exit:** deterministic, fixture-backed resource reports on x86_64 and ARM64 CI where available.
+### H1 — Host inventory and preflight
+- Implement read-only discovery for prepared Linux hosts, architecture, OS/kernel, CPU, memory, storage, network, cgroups, OpenPBS prerequisites and rootless Podman prerequisites.
+- Represent unavailable or stale measurements as unknown; do not infer capability from distribution name alone.
+- Add a versioned host inventory report and deterministic preflight diagnostics.
 
-### H2 — OpenPBS adapter
-- Implement OpenPBS capability/version discovery and safe CLI integration for `qsub`, `qstat`, `qdel`, `pbsnodes` and `qmgr`.
-- Submit/query/cancel/reconcile jobs on the new isolated OpenPBS cluster.
-- Preserve submitting-user identity, queue/accounting semantics and opaque PBS job IDs.
-- Add version-pinned parser fixtures and live integration tests.
+**Exit:** fixture-backed preflight on the declared x86_64/ARM64 and Linux support matrix; no host mutation.
 
-**Exit:** evidence for queued/running/completed/failed transitions, node states, cancellation, timeouts, ambiguous submit recovery and scheduler restart recovery.
+### H2 — OpenPBS single-host lab
+- Pin the initial OpenPBS release and supported host matrix.
+- Implement safe capability/version discovery and CLI adapter operations for `qsub`, `qstat`, `qdel`, `pbsnodes` and `qmgr`.
+- Submit, inspect, cancel and reconcile jobs on an isolated single-host lab.
+- Preserve submitting-user identity and opaque PBS job IDs; add parser fixtures and ambiguous-submit recovery.
 
-### H3 — Controller and node agent
-- Add controller service and separate node-agent binary.
-- Implement mTLS enrollment, heartbeat, inventory and bounded telemetry spool.
-- Test disconnection, certificate revocation, controller restart and node reboot.
+**Exit:** repeatable submit/query/cancel/reconcile tests, including scheduler restart and timeout recovery.
 
-**Exit:** multiple test nodes report reliable identity and resource snapshots; controller failure does not disrupt running scheduler jobs.
+### H3 — Multi-node OpenPBS cluster
+- Extend the lab to one control/server host and at least two execution hosts.
+- Configure and validate MOM registration, queues, vnode resources, host authorization and accounting.
+- Add node/job reconciliation and failure tests without introducing a Cuprum scheduler.
+
+**Exit:** multi-node jobs execute through OpenPBS; node loss, service restart and stale-state cases reconcile safely.
 
 ### H4 — Rootless Podman inside PBS allocations
-- Add a runtime adapter boundary and a Podman execution backend.
-- Install and qualify rootless Podman on every execution node; verify user namespace, subordinate ID, cgroup, storage and network prerequisites.
-- Generate PBS job scripts that enter the allocated job context and invoke Podman with a pinned image digest, explicit mounts, resource visibility and controlled networking.
-- Validate GPU device exposure, MPI/interconnect access, shared filesystem mounts and signal/cancellation behavior.
-- Reconcile PBS allocations with node-level observations.
+- Add a runtime adapter boundary and Podman backend invoked only inside an OpenPBS allocation as the submitting user.
+- Enforce digest-pinned images, declared mounts, explicit network policy, non-privileged containers and PBS-bounded CPU/memory.
+- Qualify subordinate IDs, user namespaces, cgroups, storage, networking, signals, walltime and cleanup.
+- Keep GPU/MPI/RDMA unsupported until the exact hardware and fabric profile passes qualification.
 
-**Exit:** reproducible CPU engineering workload runs on multiple execution nodes inside PBS allocations, followed by a GPU workload if the cluster has supported GPUs. Provenance includes PBS job ID, node allocation, image digest, tool version and artifact hashes.
+**Exit:** reproducible CPU workload across multiple execution nodes, with no rootful fallback and complete PBS/runtime provenance.
 
-### H5 — MCP read-only interface
-- Implement stdio local MCP first.
-- Add typed read-only cluster/resource/job tools.
-- Test with at least two independent MCP clients.
+### H5 — Controller and node agents
+- Implement the single-cluster controller service and separate node-agent binary.
+- Add mTLS enrollment/rotation/revocation, heartbeats, inventory reporting, bounded telemetry spool and idempotent command envelopes.
+- Keep local Unix-socket CLI/daemon IPC unchanged.
+- Test controller outage, agent disconnect, certificate revocation, node reboot and recovery.
 
-**Exit:** agents can inspect resources and jobs without access to secrets or arbitrary execution.
+**Exit:** multiple agents maintain authenticated identity and reliable inventory; controller failure does not disrupt scheduler-managed jobs.
 
-### H6 — Authorized AI mutations
-- Add workload estimation, validation and submission.
-- Add approval, quota, ACL, idempotency and audit enforcement.
-- Add cancellation only after safe scheduler reconciliation.
+### H6 — Resource accounting and provenance
+- Join requested workload resources, scheduler-confirmed allocations, observed usage and available capacity as distinct typed values.
+- Add durable resource samples with timestamps, source, quality and stale/unknown semantics.
+- Record PBS job ID, allocated nodes, runtime/image digest, tool version, source revision and artifact hashes.
+- Keep time-series telemetry in an appropriate metrics backend; do not turn transactional SQLite into a metrics database.
 
-**Exit:** adversarial tests prove unauthorized or malformed operations are rejected and every accepted mutation is auditable.
+**Exit:** integration tests prove no requested/allocated/observed conflation and provenance survives retries and controller restarts.
 
-### H7 — New-cluster bootstrap and deployment profiles
+### H7 — MCP interface: read-only first, then authorized mutations
+- Implement local stdio MCP tools for cluster, node, queue, job, resource and provenance inspection.
+- Add workload estimation/validation and submit/cancel only behind identity, ACL, quota, policy, idempotency, approval and audit enforcement.
+- Separate read and mutation permissions; redact secrets and bound tool outputs.
+- Test with at least two independent MCP clients and adversarial authorization cases.
+
+**Exit:** read-only inspection works without secret exposure; unauthorized mutations are rejected and every accepted mutation is auditable.
+
+### H8 — New-cluster bootstrap and deployment profiles
 - Add Workstation, HPC Client, HPC Controller and Compute Node Agent installation profiles.
-- Support bootstrap of a new OpenPBS cluster on already-installed, networked Linux hosts: designate the PBS server/login/control host and execution nodes; install matching OpenPBS packages; configure server/communication/scheduler services, MOM services, queues, vnode resources, host authorization and accounting; validate DNS/hostnames, time synchronization, firewall ports and shared storage prerequisites.
-- Install/configure rootless Podman per execution-node policy without enabling a shared privileged container daemon.
-- Provide preflight, plan, explicit administrator approval, apply, health-check, rollback and uninstall operations.
-- Keep OS imaging, firmware, switch/fabric configuration, IPAM, rack power and bare-metal provisioning out of Cuprum v1. Require prepared Linux hosts and an administrator-provided inventory/SSH or equivalent approved management channel.
-- Test upgrade, rollback, role transitions and data-preserving uninstall.
+- Bootstrap a new OpenPBS cluster only on prepared, networked Linux hosts using an administrator-provided inventory and approved management channel.
+- Provide preflight, rendered plan/diff, explicit administrator approval, staged apply, health checks, rollback and data-preserving uninstall.
+- Install rootless Podman per execution-node policy; never enable a shared privileged container daemon.
+- Keep OS imaging, firmware/BMC, switching, IPAM, rack power, bare-metal provisioning and distributed filesystem deployment out of v1.
 
-**Exit:** a disposable multi-node cluster can be bootstrapped from prepared hosts, passes OpenPBS health checks, runs a rootless Podman workload through PBS, survives controller restart and documents recovery. No claim of production readiness without a larger failure/security qualification.
+**Exit:** a disposable multi-node cluster can be installed, qualified, upgraded, rolled back and uninstalled; it submits a CPU workload through PBS and rootless Podman. Production readiness still requires broader security and failure qualification.
 
 ## 11. Build / integrate / cut
 
@@ -423,7 +433,7 @@ A scheduler submission timeout is ambiguous: the scheduler may have accepted the
 - Cuprum controller and node-agent contracts.
 - Resource inventory and telemetry quality model.
 - Scheduler-neutral workload model.
-- Slurm adapter.
+- OpenPBS adapter (first production target); Slurm/HTCondor remain deferred adapters.
 - Policy, authorization, audit and provenance.
 - MCP tool server and safe operation model.
 - Installer role/profile management.
