@@ -1,0 +1,26 @@
+{
+  "timestamp": 1766318400,
+  "pbs_version": "23.06.06",
+  "pbs_server": "pbs-lab-01.internal",
+  "nodes": {
+    "pbs-lab-01": {
+      "Mom": "pbs-lab-01.internal",
+      "ntype": "PBS",
+      "state": "free",
+      "pcpus": 16,
+      "resources_available": {
+        "arch": "linux",
+        "host": "pbs-lab-01.internal",
+        "mem": "33554432kb",
+        "ncpus": 16,
+        "ngpus": 0,
+        "vnode": "pbs-lab-01"
+      },
+      "resources_assigned": {
+        "mem": "0kb",
+        "ncpus": 0,
+        "ngpus": 0
+      }
+    }
+  }
+}
