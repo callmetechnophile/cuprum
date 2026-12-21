@@ -13,8 +13,10 @@ use cuprum_core::{
         redact_admin_config_for_display, AdminAppearance, AdminConfigError, AdminDrivePermissions,
         MAX_LOGO_UPLOAD_BYTES,
     },
-    ensure_no_secret_fields, CoreError, CuprumEngine, DriveSyncAuditRecord, DriveSyncEntryRecord,
-    ExternalAdapterError, IncomingConflictInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
+    declared_tool_capabilities, ensure_no_secret_fields, ActionRiskLevel, CoreError, CuprumEngine,
+    DriveSyncAuditRecord, DriveSyncEntryRecord, EvaluateMutationInput, ExternalAdapterError,
+    GrantApprovalInput, IncomingConflictInput, MutationMode, SubprocessPythonAdapter,
+    WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use jiff::Timestamp;
@@ -2867,6 +2869,259 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "mutation_mode_status" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            match guard.mutation_status(project) {
+                Ok(st) => {
+                    IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_mode_activate" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let approve = req
+                .payload
+                .get("approve")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let reason = req
+                .payload
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            match guard.activate_mutation_mode(approve, project, reason) {
+                Ok(st) => {
+                    IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_mode_deactivate" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let reason = req
+                .payload
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("cli_deactivate_to_normal");
+            match guard.set_mutation_mode_safeguard(project, MutationMode::Normal, reason) {
+                Ok(st) => {
+                    IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_mode_restrict" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let reason = req
+                .payload
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("emergency_restrict");
+            match guard.set_mutation_mode_safeguard(project, MutationMode::Restricted, reason) {
+                Ok(st) => {
+                    IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_grant_set" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let Some(principal) = req.payload.get("principal").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `principal`");
+            };
+            let Some(capability) = req.payload.get("capability").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `capability`");
+            };
+            let Some(risk_raw) = req.payload.get("max_risk").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `max_risk`");
+            };
+            let max_risk = match ActionRiskLevel::parse(risk_raw) {
+                Ok(r) => r,
+                Err(e) => {
+                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string());
+                }
+            };
+            let quota = req
+                .payload
+                .get("quota")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(100);
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            match guard.grant_mutation_capability(
+                project, principal, capability, max_risk, quota, expires_at,
+            ) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_grant_revoke" => {
+            let Some(grant_id) = req.payload.get("grant_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `grant_id`");
+            };
+            let reason = req
+                .payload
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("revoked_via_ipc");
+            match guard.revoke_mutation_grant(grant_id, reason) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "revoked": true, "grant_id": grant_id }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_grant_list" => {
+            let Some(project_id) = req.payload.get("project_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project_id`");
+            };
+            let principal = req.payload.get("principal").and_then(|v| v.as_str());
+            match guard.list_mutation_grants(principal, project_id) {
+                Ok(grants) => {
+                    IpcResponse::success(req_id, serde_json::to_value(grants).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_approval_grant" => {
+            let Some(approval_id) = req.payload.get("approval_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `approval_id`");
+            };
+            let Some(project_id) = req.payload.get("project_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project_id`");
+            };
+            let Some(capability) = req.payload.get("capability").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `capability`");
+            };
+            let Some(target_resource) = req.payload.get("target_resource").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Missing `target_resource`",
+                );
+            };
+            let risk_raw = req
+                .payload
+                .get("risk_level")
+                .and_then(|v| v.as_str())
+                .unwrap_or("high_impact");
+            let risk_level = match ActionRiskLevel::parse(risk_raw) {
+                Ok(r) => r,
+                Err(e) => {
+                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string());
+                }
+            };
+            let principal_id = req.payload.get("principal_id").and_then(|v| v.as_str());
+            let strong_auth_verified = req
+                .payload
+                .get("strong_auth_verified")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let default_exp = (Timestamp::now() + std::time::Duration::from_secs(900)).to_string();
+            let expires_at = req
+                .payload
+                .get("expires_at")
+                .and_then(|v| v.as_str())
+                .unwrap_or(&default_exp);
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.grant_mutation_approval(&GrantApprovalInput {
+                approval_id,
+                principal_id: principal_id.unwrap_or(&actor),
+                project_id,
+                capability,
+                target_resource,
+                risk_level,
+                approved_by: &actor,
+                strong_auth_verified,
+                expires_at,
+            }) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "approved": true, "approval_id": approval_id }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_evaluate_action" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let Some(action) = req.payload.get("action").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `action`");
+            };
+            let Some(capability) = req.payload.get("capability").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `capability`");
+            };
+            let Some(risk_raw) = req.payload.get("risk_level").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `risk_level`");
+            };
+            let risk_level = match ActionRiskLevel::parse(risk_raw) {
+                Ok(r) => r,
+                Err(e) => {
+                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string());
+                }
+            };
+            let auth_verified = req
+                .payload
+                .get("auth_verified")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let target = req
+                .payload
+                .get("target")
+                .and_then(|v| v.as_str())
+                .unwrap_or("unspecified");
+            let approval_id = req.payload.get("approval_id").and_then(|v| v.as_str());
+            let idempotency_key = req.payload.get("idempotency_key").and_then(|v| v.as_str());
+            let detail_for_audit = req
+                .payload
+                .get("detail_for_audit")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.evaluate_mutation(&EvaluateMutationInput {
+                actor: &actor,
+                auth_verified,
+                project_name_or_id: project,
+                action,
+                capability,
+                risk_level,
+                target,
+                approval_id,
+                idempotency_key,
+                detail_for_audit,
+            }) {
+                Ok(outcome) => {
+                    IpcResponse::success(req_id, serde_json::to_value(outcome).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_audit_list" => {
+            let project_id = req.payload.get("project_id").and_then(|v| v.as_str());
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(50);
+            match guard.list_mutation_audit_events(project_id, limit) {
+                Ok(ev) => {
+                    IpcResponse::success(req_id, serde_json::to_value(ev).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "mutation_declared_capabilities" => IpcResponse::success(
+            req_id,
+            serde_json::to_value(declared_tool_capabilities()).unwrap_or_default(),
+        ),
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -3627,6 +3882,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::Install(_) => "INSTALL_ERROR",
         CoreError::Backup(_) => "BACKUP_ERROR",
         CoreError::Project(_) => "PROJECT_ERROR",
+        CoreError::MutationPolicy(_) => "MUTATION_POLICY_DENIED",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",

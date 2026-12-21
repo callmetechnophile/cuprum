@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 13;
+pub const CURRENT_SCHEMA_VERSION: i64 = 14;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -684,6 +684,99 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(13);
+    }
+
+    if prev < 14 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS mutation_policy_state (
+                policy_scope TEXT PRIMARY KEY,
+                mode TEXT NOT NULL DEFAULT 'normal',
+                active_project_id TEXT REFERENCES projects(project_id) ON DELETE SET NULL,
+                policy_version INTEGER NOT NULL DEFAULT 1,
+                activated_by TEXT,
+                reason TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            );
+
+            INSERT OR IGNORE INTO mutation_policy_state (policy_scope, mode, active_project_id, policy_version, activated_by, reason, updated_at)
+            VALUES ('global', 'normal', NULL, 1, NULL, 'default read-only baseline', '1970-01-01T00:00:00Z');
+
+            CREATE TABLE IF NOT EXISTS mutation_grants (
+                grant_id TEXT PRIMARY KEY,
+                principal_id TEXT NOT NULL,
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                capability TEXT NOT NULL,
+                max_risk TEXT NOT NULL,
+                quota_remaining INTEGER NOT NULL,
+                granted_by TEXT NOT NULL,
+                policy_version INTEGER NOT NULL,
+                revoked_at TEXT,
+                revocation_reason TEXT,
+                expires_at TEXT,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS mutation_approvals (
+                approval_id TEXT PRIMARY KEY,
+                principal_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                target_resource TEXT NOT NULL,
+                risk_level TEXT NOT NULL,
+                approved_by TEXT NOT NULL,
+                strong_auth_verified INTEGER NOT NULL DEFAULT 0,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS mutation_idempotency (
+                idempotency_key TEXT PRIMARY KEY,
+                principal_id TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                decision TEXT NOT NULL,
+                outcome_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS mutation_audit_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                correlation_id TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                project_id TEXT NOT NULL,
+                requested_action TEXT NOT NULL,
+                capability TEXT NOT NULL,
+                risk_level TEXT NOT NULL,
+                policy_version INTEGER NOT NULL,
+                decision TEXT NOT NULL,
+                approval_id TEXT,
+                target TEXT NOT NULL,
+                idempotency_key TEXT,
+                outcome TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TRIGGER IF NOT EXISTS trg_mutation_audit_no_update
+            BEFORE UPDATE ON mutation_audit_events
+            BEGIN
+                SELECT RAISE(ABORT, 'mutation_audit_events is append-only');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS trg_mutation_audit_no_delete
+            BEFORE DELETE ON mutation_audit_events
+            BEGIN
+                SELECT RAISE(ABORT, 'mutation_audit_events is append-only');
+            END;
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (14, 'M1 mutation mode state, grants, approvals, idempotency, and append-only audit log', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(14);
     }
 
     Ok(MigrationReport {
