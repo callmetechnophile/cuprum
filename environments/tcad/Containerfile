@@ -1,5 +1,6 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.category="semiconductor_tcad" org.cuprum.image="cuprum-tcad"
+LABEL org.cuprum.schema="tool-pod-spec.schema.json" org.cuprum.schema_sha256="b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1" org.cuprum.category_pod_sha256="bffdfe8021f78f352656a0685b1eb998b70a3a0a98ff062f3af22b7491ef037f"
 
 ENV DEBIAN_FRONTEND=noninteractive
 # Official Debian 13 APT packages only (zero pip/npm). Elmer FEM, MOOSE, and OVITO have dedicated per-tool Containerfiles.

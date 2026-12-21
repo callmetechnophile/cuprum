@@ -1,5 +1,6 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.category="infrastructure_devops" org.cuprum.image="cuprum-infra"
+LABEL org.cuprum.schema="tool-pod-spec.schema.json" org.cuprum.schema_sha256="b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1" org.cuprum.category_pod_sha256="5a9b85d467d9620fa8f50e1ddfecad761e4692937e1099ae2ee01d28af81edb7"
 
 # Note: VS Code Server is managed automatically on the host via VS Code Desktop Remote - WSL and is not packaged by Cuprum.
 ENV DEBIAN_FRONTEND=noninteractive

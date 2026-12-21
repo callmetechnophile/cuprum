@@ -1,5 +1,6 @@
 FROM docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab
 LABEL org.cuprum.tool="k3s" org.cuprum.category="infrastructure_devops" org.cuprum.base_distro="alpine" org.cuprum.libc="musl"
+LABEL org.cuprum.schema="tool-pod-spec.schema.json" org.cuprum.schema_sha256="b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1" org.cuprum.pod_spec_sha256="ab96978d3b8530fe5b1d8a7810682df03e5e7d870aa291367229c703c7645a36" org.cuprum.pod_buildable="true"
 
 ARG TOOL_VERSION=v1.37.3+k3s1
 ARG TARGETARCH=amd64

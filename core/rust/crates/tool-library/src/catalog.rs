@@ -1,6 +1,6 @@
 use crate::tool_metadata::{
     CanonicalCatalogFile, CatalogToolRecord, CategoryEntry, CategoryIndexFile,
-    RepositoryConfigEntry, RepositoryMapFile,
+    RepositoryConfigEntry, RepositoryMapFile, ToolPodManifestsFile,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -210,5 +210,27 @@ impl ToolCatalog {
             .iter()
             .filter_map(|t| self.source_spec(&t.id).ok())
             .collect()
+    }
+
+    pub fn load_pod_manifests(repo_root: &Path) -> Result<ToolPodManifestsFile, CatalogError> {
+        let path = repo_root
+            .join("registry")
+            .join("catalog")
+            .join("pod-manifests.json");
+        let raw = std::fs::read_to_string(&path).map_err(|e| CatalogError::Io {
+            path: path.display().to_string(),
+            source: e,
+        })?;
+        serde_json::from_str(&raw).map_err(|e| CatalogError::Json {
+            path: path.display().to_string(),
+            source: e,
+        })
+    }
+
+    pub fn read_pod_schema_sha256(repo_root: &Path) -> Option<String> {
+        Self::load_pod_manifests(repo_root)
+            .ok()
+            .map(|m| m.schema_sha256)
+            .filter(|s| !s.is_empty())
     }
 }

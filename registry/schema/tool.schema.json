@@ -137,6 +137,57 @@
         "required_kernel_capabilities": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "size": {
+      "type": "object",
+      "properties": {
+        "download_mb": { "type": ["number", "null"] },
+        "installed_mb": { "type": ["number", "null"] },
+        "container_image_mb": { "type": ["number", "null"] },
+        "dependency_overhead_mb": { "type": ["number", "null"] },
+        "estimate_confidence": { "type": "string" },
+        "measurement_source": { "type": ["string", "null"] }
+      }
+    },
+    "runtime_requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "kind", "version_constraint", "resolved_version", "required"],
+        "properties": {
+          "name": { "type": "string" },
+          "kind": { "type": "string" },
+          "version_constraint": { "type": ["string", "null"] },
+          "resolved_version": { "type": ["string", "null"] },
+          "required": { "type": "boolean" }
+        }
+      }
+    },
+    "installation_conditions": {
+      "type": "object",
+      "required": ["method", "isolation_strategy", "preconditions", "requires_confirmation", "blocked_reason"],
+      "properties": {
+        "method": { "type": ["string", "null"] },
+        "isolation_strategy": { "type": "string" },
+        "preconditions": { "type": "array", "items": { "type": "string" } },
+        "requires_confirmation": { "type": "boolean" },
+        "blocked_reason": { "type": ["string", "null"] }
+      }
+    },
+    "pod_spec": {
+      "type": "object",
+      "required": ["pod_buildable", "image_ref", "containerfile_path", "base_image", "pod_spec_sha256"],
+      "properties": {
+        "pod_buildable": { "type": "boolean" },
+        "image_ref": { "type": ["string", "null"] },
+        "containerfile_path": { "type": ["string", "null"] },
+        "base_image": { "type": ["string", "null"] },
+        "apt_packages": { "type": "array" },
+        "venv_spec": { "type": ["object", "null"] },
+        "conda_packages": { "type": "array" },
+        "security_profile": { "type": "object" },
+        "pod_spec_sha256": { "type": "string" }
+      }
+    },
     "verification_status": {
       "type": "string",
       "enum": ["verified", "partially_verified", "requires_validation", "unsupported", "deprecated", "pending"]

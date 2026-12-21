@@ -228,6 +228,7 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         | "adapter_external_op"
         | "google_sync_now"
         | "registration_sync_drive"
+        | "schema_sync"
         | "auth_logout"
         | "auth_revoke" => requested
             .map(|s| Duration::from_secs(s.clamp(5, 300)))
@@ -239,6 +240,7 @@ fn effective_operation_timeout(req: &IpcRequest, base: Duration) -> Duration {
         | "app_update_overview"
         | "update_list"
         | "update_schedule"
+        | "schema_status"
         | "startup_notifications"
         | "library_list"
         | "library_inspect"
@@ -3158,6 +3160,21 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             }
             Err(e) => map_core_error(req_id, e),
         },
+        "schema_status" => match guard.schema_status() {
+            Ok(status) => IpcResponse::success(req_id, status),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "schema_sync" => {
+            let check_only = req
+                .payload
+                .get("check_only")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.schema_sync(check_only) {
+                Ok(out) => IpcResponse::success(req_id, out),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "startup_notifications" => match guard.startup_update_report() {
             Ok(report) => {
                 IpcResponse::success(req_id, serde_json::to_value(report).unwrap_or_default())

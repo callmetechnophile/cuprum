@@ -11,7 +11,8 @@ use crate::registry::{
 use crate::tool_metadata::{CatalogToolRecord, ToolEditionOption};
 pub use container_manager::{acquire_image_op_lock, acquire_image_op_lock_in, ImageOpLockGuard};
 use container_manager::{
-    validate_portable_containerfile, ContainerError, ContainerManager, LocalImageInfo,
+    validate_portable_containerfile, verify_containerfile_matches_schema, ContainerError,
+    ContainerManager, LocalImageInfo, StagedBuildSpec,
 };
 use environment_engine::{discover_architecture_report, ArchitecturePreflightGate, CanonicalArch};
 use jiff::Timestamp;
@@ -244,6 +245,8 @@ fn version_matches_target(measured: &str, requested: &str) -> bool {
         || m.starts_with(&format!("{r}."))
         || m.starts_with(&format!("{r}-"))
         || r.starts_with(&format!("{m}."))
+        || r.starts_with(&format!("{m}-"))
+        || r.starts_with(&format!("{m}+"))
     {
         return true;
     }
@@ -537,6 +540,25 @@ impl<'a> LiveContainerProvisioner<'a> {
                 });
             }
         }
+        if let Some(cond) = &tool.installation_conditions {
+            if let Some(reason) = cond.blocked_reason.as_deref() {
+                return Err(InstallationError::Incompatible {
+                    tool_id: tool.id.clone(),
+                    reasons: vec![reason.to_string()],
+                });
+            }
+        }
+        if let Some(pod) = &tool.pod_spec {
+            if !pod.pod_buildable {
+                return Err(InstallationError::Incompatible {
+                    tool_id: tool.id.clone(),
+                    reasons: vec![
+                        "Schema pod_spec marks this tool non-buildable (`pod_buildable=false`)."
+                            .to_string(),
+                    ],
+                });
+            }
+        }
         let default_arch = match target_arch_opt {
             Some(a) => a.clone(),
             None => CanonicalArch::parse(&discover_architecture_report(false).canonical_target),
@@ -561,9 +583,17 @@ impl<'a> LiveContainerProvisioner<'a> {
             .next()
             .unwrap_or("cuprum-tcad")
             .to_string();
-        let (cf, _is_per_tool) =
+        let (cf, is_per_tool) =
             ContainerManager::resolve_containerfile_for_tool(self.repo_root, &cat_image, &tool.id);
         validate_portable_containerfile(&cf, false)?;
+        let expected_pod_sha = tool.pod_spec.as_ref().map(|p| p.pod_spec_sha256.as_str());
+        let expected_schema_sha = ToolCatalog::read_pod_schema_sha256(self.repo_root);
+        verify_containerfile_matches_schema(
+            &cf,
+            expected_schema_sha.as_deref(),
+            expected_pod_sha,
+            is_per_tool,
+        )?;
         // Strict per-tool isolation: build/manage every tool under an isolated per-tool OCI ref so
         // sibling tools sharing a category Containerfile never clobber or poison each other.
         let image_base = format!("localhost/cuprum-tool-{}", tool.id.replace('_', "-"));
@@ -680,14 +710,26 @@ impl<'a> LiveContainerProvisioner<'a> {
                 }
             };
 
-            let (_plan, res, built_iid) = match self.containers.build_image_for_arch_staged(
-                &staged_ref,
-                &cf,
-                ctx,
-                &build_args,
-                Some(target_arch),
-                Duration::from_secs(1200),
-            ) {
+            let mut extra_labels: Vec<(&str, &str)> = Vec::new();
+            if let Some(s) = expected_schema_sha.as_deref() {
+                extra_labels.push(("org.cuprum.schema_sha256", s));
+            }
+            if let Some(p) = expected_pod_sha {
+                if !p.is_empty() {
+                    extra_labels.push(("org.cuprum.pod_spec_sha256", p));
+                }
+            }
+
+            let build_spec = StagedBuildSpec {
+                build_args: &build_args,
+                labels: &extra_labels,
+                target_arch: Some(target_arch),
+                timeout: Duration::from_secs(1200),
+            };
+            let (_plan, res, built_iid) = match self
+                .containers
+                .build_image_for_arch_staged_with_spec(&staged_ref, &cf, ctx, &build_spec)
+            {
                 Ok(v) => v,
                 Err(err) => return Err(rollback_or_cleanup(err.to_string(), false)),
             };
@@ -1518,7 +1560,7 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
 
     let mut prov_res = match provisioner.build_and_verify_tool_for_arch_locked(
         &effective_tool,
-        requested_ver.as_deref(),
+        target_version,
         host,
         lock_held,
     ) {
@@ -1578,7 +1620,7 @@ pub fn install_tool_with_options<P: ToolProvisioner>(
             effective_tool.verification_command.as_deref(),
             Some(raw_probe),
             0,
-            requested_ver.as_deref(),
+            target_version,
         )?;
         prov_res.installed_version = eval.installed_version;
         let axes = prov_res

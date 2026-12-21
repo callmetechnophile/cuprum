@@ -1,0 +1,1132 @@
+{
+  "schema_path": "registry/schema/tool-pod-spec.schema.json",
+  "schema_sha256": "b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1",
+  "generated_at": "2026-12-21T05:37:11.986590+00:00",
+  "total_tools": 137,
+  "categories": {
+    "semiconductor_tcad": {
+      "containerfile_path": "environments/tcad/Containerfile",
+      "category_pod_sha256": "bffdfe8021f78f352656a0685b1eb998b70a3a0a98ff062f3af22b7491ef037f",
+      "tool_ids": [
+        "gmsh",
+        "meshio",
+        "petsc",
+        "sundials",
+        "lammps",
+        "ase",
+        "quantum_espresso",
+        "gpaw",
+        "openmm",
+        "numpy",
+        "scipy",
+        "sympy",
+        "jupyterlab"
+      ]
+    },
+    "ic_design": {
+      "containerfile_path": "environments/icdesign/Containerfile",
+      "category_pod_sha256": "b2ff2f66b16784fcbc5ee73b7245f9ed11c382d54eecbf3611c5af6e37512105",
+      "tool_ids": [
+        "xschem",
+        "ngspice",
+        "klayout",
+        "iverilog",
+        "verilator",
+        "gtkwave"
+      ]
+    },
+    "fpga_rtl": {
+      "containerfile_path": "environments/fpga/Containerfile",
+      "category_pod_sha256": "1a4e600428d9bcddd262b16d4cb965870c258bc4e2ba4a8b2236316469580455",
+      "tool_ids": [
+        "yosys",
+        "abc",
+        "ghdl",
+        "z3",
+        "cocotb",
+        "nextpnr",
+        "icestorm",
+        "prjtrellis"
+      ]
+    },
+    "pcb_cad": {
+      "containerfile_path": "environments/pcb/Containerfile",
+      "category_pod_sha256": "9d56ac58747c559636a7d6ef213818cd76a9bd1c1499d649d7195ee9646c0e20",
+      "tool_ids": [
+        "kicad",
+        "skidl",
+        "freecad"
+      ]
+    },
+    "embedded_firmware": {
+      "containerfile_path": "environments/embedded/Containerfile",
+      "category_pod_sha256": "73c421e17123b35b72123b6fcfaf48e1f3137eae997dc1c2029148713537bab2",
+      "tool_ids": [
+        "gcc",
+        "clang_llvm",
+        "arm_gnu_toolchain",
+        "riscv_gnu_toolchain",
+        "gdb",
+        "openocd",
+        "pyocd",
+        "platformio_core",
+        "west",
+        "esptool",
+        "dfu_util",
+        "avrdude",
+        "qemu",
+        "simavr"
+      ]
+    },
+    "programming_build": {
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "category_pod_sha256": "da0e85235e1767b176e4636cd67c6f46d8c7c9a7a54d15ec5ad9353074251cd0",
+      "tool_ids": [
+        "python",
+        "go",
+        "java_jdk",
+        "nodejs",
+        "cmake",
+        "ninja",
+        "meson",
+        "make",
+        "llvm_mlir",
+        "gnu_binutils",
+        "gfortran",
+        "nasm",
+        "riscv_assembler",
+        "git"
+      ]
+    },
+    "instrumentation": {
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "category_pod_sha256": "d1a1ab44b455009aa62ebeeb7499ac64a03e31f84102fa1fd6174d7b97db3b2f",
+      "tool_ids": [
+        "sigrok",
+        "pulseview",
+        "pyvisa",
+        "pyserial",
+        "wireshark",
+        "usbutils",
+        "udev_tools",
+        "iperf3"
+      ]
+    },
+    "rf_dsp": {
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "category_pod_sha256": "3b2b93363d345910566257904541061f04403dd415927ab321816eccb5a52915",
+      "tool_ids": [
+        "gnuradio",
+        "gqrx",
+        "soapysdr",
+        "gr_osmosdr",
+        "liquid_dsp",
+        "gnu_octave",
+        "scikit_rf",
+        "python_sci_stack"
+      ]
+    },
+    "ai_ml": {
+      "containerfile_path": "environments/aiml/Containerfile",
+      "category_pod_sha256": "f0a1555bcc61df012078795f8fa3c63b6e9a9261d1d4f1c381f80f7a27b1cd27",
+      "tool_ids": [
+        "pytorch",
+        "onnxruntime",
+        "opencv",
+        "scikit_learn",
+        "hf_transformers",
+        "apache_tvm",
+        "jax"
+      ]
+    },
+    "infrastructure_devops": {
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "category_pod_sha256": "5a9b85d467d9620fa8f50e1ddfecad761e4692937e1099ae2ee01d28af81edb7",
+      "tool_ids": [
+        "podman",
+        "buildah",
+        "skopeo",
+        "openssh",
+        "ansible",
+        "prometheus",
+        "tmux",
+        "neovim"
+      ]
+    },
+    "documentation_data": {
+      "containerfile_path": "environments/documentation/Containerfile",
+      "category_pod_sha256": "bdd59fbe54f70b400f4c7f8a0f76cd6d961f46444841ba9ed8a9c85fe3ed4401",
+      "tool_ids": [
+        "pandoc",
+        "texlive",
+        "graphviz",
+        "libreoffice_headless",
+        "sqlite",
+        "postgresql_client",
+        "duckdb",
+        "dvc"
+      ]
+    }
+  },
+  "pods": {
+    "devsim": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-devsim:latest",
+      "containerfile_path": "environments/tcad/tools/devsim.Containerfile",
+      "isolation_strategy": "venv_in_pod",
+      "pod_spec_sha256": "4620203e4a31807907f003610df35218d1a593ae492bcf0a815941a09e51e91c"
+    },
+    "gmsh": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "6970a6fdbc662495a348e88d8b6f2dd6705bef7f3d24749cfceedb24e1ef0758"
+    },
+    "meshio": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "3900160350157e754c824534efc3c4c1c8f937225fb75d0bc20491aeb2d8e5e3"
+    },
+    "elmer_fem": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-elmer-fem:latest",
+      "containerfile_path": "environments/tcad/tools/elmer_fem.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "b910596b2015541c39ad2c7c6d38699ef0b37e2c1ed7809501c3996c129fea3e"
+    },
+    "moose": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-moose:latest",
+      "containerfile_path": "environments/tcad/tools/moose.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "de95840747ddfef79e8bd69ae29ba7442a88f55a4831e10d264b0f1ebd9d696e"
+    },
+    "petsc": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "0aeea69668ffaaa9ef4028489777286e032ec2ffe30dd1583529a3671346f6ad"
+    },
+    "sundials": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "6eb7e77a22e7e244c5a7d5adc208aafe6a62a8009cf53ffb8d46c6d9ae1012fe"
+    },
+    "lammps": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "686d7c543d51160904168b188bf8ae4271d5ebbbf5624207f27367ca01136cd9"
+    },
+    "ase": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "b92cd71ee8821a12ca62985dff5937bc976c506ff3d3f6757d776e3b39bfd7af"
+    },
+    "ovito": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-ovito:latest",
+      "containerfile_path": "environments/tcad/tools/ovito.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "3023e9319d36e986455549fa63cf89f0a3b3516a3ed69a0218b447f57f4699af"
+    },
+    "quantum_espresso": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "4925503ce40f3ab5fe81e4e47ba968453d78f4a40f98e95a12ccefe2ff2c34dc"
+    },
+    "gpaw": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "6e6de9caea13be5be3d630509dc4f1f86d74b6d4f02cf5c7059c67f2e59788a3"
+    },
+    "openmm": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "babbef00cee584f9de6ce0c2a5f68ae51e54c6619247204f1db69340dc51fcc3"
+    },
+    "numpy": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "1073fb137c66d7f9d4fac62f37a287642169e53c3911068e67b76e3e2beddb7d"
+    },
+    "scipy": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "4a4d272d306a4fb8b6ce9731bccaa8217d1fb13dbbb8902afc8dedf1b5c46cf7"
+    },
+    "sympy": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "0eec370bcd97dc6ff77f1a1e83ba54e70ef8fe6c9f5e158a38fffacc64c20cf4"
+    },
+    "jupyterlab": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tcad:latest",
+      "containerfile_path": "environments/tcad/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "44adffa3acd2baa81537da66167e6ceb88e91801ad2636c1f1fa8f7ae792ae9e"
+    },
+    "xschem": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-icdesign:latest",
+      "containerfile_path": "environments/icdesign/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "c82775f77f4acbc3123ba5958b07f6df1286c7193856cc82973c614dba391235"
+    },
+    "ngspice": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-icdesign:latest",
+      "containerfile_path": "environments/icdesign/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "8cd3cbc734e9a2f9dfd73347e98b1eb3ad6785f9b79a03cbcb3f887f4bace95a"
+    },
+    "magic_vlsi": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-magic-vlsi:latest",
+      "containerfile_path": "environments/icdesign/tools/magic_vlsi.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "38ebb464f713ae5e26463efd57ad4b46ee04df54c0b50945b34cbcafdc4d7d37"
+    },
+    "klayout": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-icdesign:latest",
+      "containerfile_path": "environments/icdesign/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "259d4eeb2bee8cb6963ea72727ef8908579945e37f1ecf2c46e55ed0efe248f9"
+    },
+    "netgen": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-netgen:latest",
+      "containerfile_path": "environments/icdesign/tools/netgen.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "6f98abd9a8e70af07b6e80992be7a79c4838e5ea2c95eddd4610e25969c0942e"
+    },
+    "openvaf": {
+      "pod_buildable": false,
+      "image_ref": null,
+      "containerfile_path": "environments/icdesign/tools/openvaf.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "80ccb4b5aebc2c5d195472b2643b3a577791e10957c2e900a96818430bb897e7"
+    },
+    "cace": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-cace:latest",
+      "containerfile_path": "environments/icdesign/tools/cace.Containerfile",
+      "isolation_strategy": "venv_in_pod",
+      "pod_spec_sha256": "2846df440a051113fb9f4c626778fd6cff24e3a04d1f03682abe45d6eaa613c9"
+    },
+    "iverilog": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-icdesign:latest",
+      "containerfile_path": "environments/icdesign/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "335f5e94864cc875d821edb34f575b9787adffa37d9ffaa9046c2d4268c1ec92"
+    },
+    "verilator": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-icdesign:latest",
+      "containerfile_path": "environments/icdesign/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "c18a3a04450007e54591480b2883bc8367115a467f05076dac1471c0b69c3378"
+    },
+    "gtkwave": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-icdesign:latest",
+      "containerfile_path": "environments/icdesign/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "b6461a6b8e0b30a0c782fb1a57d01a5b7747bc0ea53a9aff65dcc8f0d5e8bc60"
+    },
+    "sky130_pdk": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-sky130-pdk:latest",
+      "containerfile_path": "environments/icdesign/tools/sky130_pdk.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "51c92465a4a1426162ff61766b9b4caa6c1f1a2300db3863301da85724ef1a47"
+    },
+    "gf180mcu_pdk": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-gf180mcu-pdk:latest",
+      "containerfile_path": "environments/icdesign/tools/gf180mcu_pdk.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "8b74549c3d0fb2f11a8c0499af24e1d8e3a05392eda84f20cdffc30891a51489"
+    },
+    "asap7_pdk": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-asap7-pdk:latest",
+      "containerfile_path": "environments/icdesign/tools/asap7_pdk.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "cceacd66775df727e2b618570b2e99af11293291dc466012b463c071c8a0209d"
+    },
+    "openroad_flow_scripts": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-openroad-flow-scripts:latest",
+      "containerfile_path": "environments/icdesign/tools/openroad_flow_scripts.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "23a94cee953f25e8ccda101b78f1fb413343d0f770da79dd0dd730b0118cd0a4"
+    },
+    "yosys": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "d6513b9fa7b974e22c7c713adf5ba26f1e519c419e4169e264b6ee451e9f5b28"
+    },
+    "abc": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "e182fc09286b97fce74f032fa2bcbd682568d6e51e9694b561f1b659db37a57c"
+    },
+    "ghdl": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "b0d3ffdbb26079265cee80df284cd5f7ac1bf189935b83598f8bbca71ab71730"
+    },
+    "surelog": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-surelog:latest",
+      "containerfile_path": "environments/fpga/tools/surelog.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "9d8ef0977d7d840e57fb616fc0330cd4305bdb3fd7992f8964c7e40e7571f6a0"
+    },
+    "verible": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-verible:latest",
+      "containerfile_path": "environments/fpga/tools/verible.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "90bc27c8a9374727a192c57f5cce241b876542eca4697cff745aee334dc943b1"
+    },
+    "symbiyosys": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-symbiyosys:latest",
+      "containerfile_path": "environments/fpga/tools/symbiyosys.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "b767b305df64c531b140cdc7ce98a8cde90b72265dfba53be0036e1cecc266d7"
+    },
+    "z3": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "5564868a72553d8829490aa67764d0512c0df5293652881056d04555d1f29b9e"
+    },
+    "opensta": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-opensta:latest",
+      "containerfile_path": "environments/fpga/tools/opensta.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "0d9927f8f95f1db9429845c256bc8e5fb7a0426352af5cc43546192833f02ea5"
+    },
+    "openroad": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-openroad:latest",
+      "containerfile_path": "environments/fpga/tools/openroad.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "80191ee77af104988cd3319d7497d1a25d009593fc6dafbc015d7eb124d81910"
+    },
+    "cocotb": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "c501fa7978540a8e79a95551706f42385889f2284bc759f5a5bd76e5c2f73e31"
+    },
+    "nextpnr": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "3920f6d540c4484433a6300440e8d46f33ce3fed90cc7dd4e88438e31bcd88de"
+    },
+    "icestorm": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "44bea78b220b63dc57c233330ab0d49d1a9b55f429c3924b3ec3e1a155c26e83"
+    },
+    "prjtrellis": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-fpga:latest",
+      "containerfile_path": "environments/fpga/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "4b71ef6dcf64566bfb227d702fa5f03bb00e063ab093201fd0068c547928e13a"
+    },
+    "prjxray": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-prjxray:latest",
+      "containerfile_path": "environments/fpga/tools/prjxray.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "7caf9b23fde5bb59fa343cc980bb4b2307fbea1f2b68d55e6f586bbf1dc8b934"
+    },
+    "kicad": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-pcb:latest",
+      "containerfile_path": "environments/pcb/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "0168e2b4abe38e3ab88b2c3c6da6f18b6a2a303afddd270d77e9e2cb9c0fb498"
+    },
+    "kikit": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-kikit:latest",
+      "containerfile_path": "environments/pcb/tools/kikit.Containerfile",
+      "isolation_strategy": "venv_in_pod",
+      "pod_spec_sha256": "da148d4a98c3b9868adaebbcc6feb955d4089ca39d322641028af7fd7ca958ad"
+    },
+    "skidl": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-pcb:latest",
+      "containerfile_path": "environments/pcb/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "9610f038297bee57fc7ae124cd3299db7a984155f8acb1fb94a73d76eb3379d0"
+    },
+    "gerbonara": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-gerbonara:latest",
+      "containerfile_path": "environments/pcb/tools/gerbonara.Containerfile",
+      "isolation_strategy": "venv_in_pod",
+      "pod_spec_sha256": "b47185b65c4b2c74c47ae448ec2607d505424ca872dfaba0b126c11277bcbfa8"
+    },
+    "flatcam": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-flatcam:latest",
+      "containerfile_path": "environments/pcb/tools/flatcam.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "868c93722b4035326320dc14a3081a185e6e23c868496b01712d811bab8131e8"
+    },
+    "freecad": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-pcb:latest",
+      "containerfile_path": "environments/pcb/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "58f8b1ff7a9e35896e3393c07c09691658cbfd0e8daa6456a49b157f97bd211c"
+    },
+    "openems": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-openems:latest",
+      "containerfile_path": "environments/pcb/tools/openems.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "1b1ef4ef3a149293364669c0e7a1e6a2f1c259fbf0f3a35b008bd852dd04df16"
+    },
+    "qucs_s": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-qucs-s:latest",
+      "containerfile_path": "environments/pcb/tools/qucs_s.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "3aca9bd9330b5f99329e2870de29834fe05247f18aff9919beeedaed052d2a9f"
+    },
+    "librepcb": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-librepcb:latest",
+      "containerfile_path": "environments/pcb/tools/librepcb.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "58ad3bda6df5a1102466014725634f4f4a18cdd207add194892a59edbe1fbc6b"
+    },
+    "pcb_tools": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-pcb-tools:latest",
+      "containerfile_path": "environments/pcb/tools/pcb_tools.Containerfile",
+      "isolation_strategy": "venv_in_pod",
+      "pod_spec_sha256": "121690a9aa4b4c982d2a28a4b2d13be46435d75ce503e5a83d1813345174a357"
+    },
+    "gcc": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "3554d81c01ef5ddde7a0525c7bdcf0a1df1294a223222d2cc5f543a77860e52d"
+    },
+    "clang_llvm": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "1a7bfa0b0412dd071f83e69201ae0535ce9d88e57fda891fce7404b796847836"
+    },
+    "arm_gnu_toolchain": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "72aaf31e355dc5b3ad8085fba8bcd9c1c3cd47725014f674a6c33dbcbc944823"
+    },
+    "riscv_gnu_toolchain": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "7635e1c956b36ccd930ad2f76fd8eb031ccd5b7bb7a1f4801358691c14cd8370"
+    },
+    "gdb": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "e6ad283f2e6f83790e53d4bc6430db51e6f4446597e7a4cabc582b37645a6972"
+    },
+    "openocd": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "ae3d6a7b9fb0bc5f0ee82e1e8ebe1f808f8dcc70fb77eabff6f7b33ec6ef3eb9"
+    },
+    "pyocd": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "cb50ae42b3aaa5d0df5d5d09f9c1b31fdd8d283dc685a24ecb840ef2dc824cca"
+    },
+    "probe_rs": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-probe-rs:latest",
+      "containerfile_path": "environments/embedded/tools/probe_rs.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "ad69feba71cb31659d8e212b533e4181386be21de5224881a1d36293d25c00fa"
+    },
+    "esp_idf": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-esp-idf:latest",
+      "containerfile_path": "environments/embedded/tools/esp_idf.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "f4ed5f8ebe4c2ac287c9400e399c0f2445ee494c5823f3665d058ee90c801a17"
+    },
+    "zephyr_rtos": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-zephyr-rtos:latest",
+      "containerfile_path": "environments/embedded/tools/zephyr_rtos.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "0e1dd33f2f25546ff01ea3956a1a6f99050be3227e8fafff42a67991a0ce3817"
+    },
+    "freertos": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-freertos:latest",
+      "containerfile_path": "environments/embedded/tools/freertos.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "2b979a3d9134fd3d4ac5b1b0817c0760da42aa9c3707b10262de6eb58b4cd15f"
+    },
+    "platformio_core": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "dc9f9e46c7fe3f09fb0d2197fec45787b4d2d425e21c2f69ee74eabafa1d1620"
+    },
+    "west": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "ae5e3518912ba43efe3d3229cfb11419983f480098f6420499028b471a16d062"
+    },
+    "esptool": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "7fc6d29eb04fc44aabba3c7794a70a619fff01a12ed44c0d84d5b8fae3f208d7"
+    },
+    "dfu_util": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "77ecf995f69e08d7891aa1310b9457c2a6300c7220bf2ee7f59f04af97342c1f"
+    },
+    "avrdude": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "56f08216fda9d89661bb5b8b42abf6b6fe8f30ce572cf3536f17d90bea1413dc"
+    },
+    "renode": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-renode:latest",
+      "containerfile_path": "environments/embedded/tools/renode.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "f76c1cd19af0a9b8dd78d1ae6233f6612f13538dbb9158fc2e513b28117065d4"
+    },
+    "qemu": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "6ee4720e260c0d1f9dd93d4243742d09aabe7a6dace7d3ad5d266a836c8e06bc"
+    },
+    "simavr": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-embedded:latest",
+      "containerfile_path": "environments/embedded/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "3eb4359a6b53f13f82b83413fea19cbae0e57a6b8812485c5d5766324eff8be3"
+    },
+    "python": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "7e67c925e8952969c812b248002fa0d5de049c3c3e8bddca900b44f5df9925e5"
+    },
+    "rust_cargo": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-rust-cargo:latest",
+      "containerfile_path": "environments/programming_build/tools/rust_cargo.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "99805c918631bb6a88ef8a0f0df0075a0ee884b85ae55cde5ee07f7e1c6a2653"
+    },
+    "go": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "4ed5dd8a61db8db5a105e59c4d474d966986d97c8782af53af06015673745fce"
+    },
+    "java_jdk": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "86de1d5c6e37bddc03708d7f09c6b4da7c2a69d79b73a128dcad935980c1168e"
+    },
+    "nodejs": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "b8ab02c695cf35da381d46f14a2e40b10ca444fc07ffa7fffb42c0b1e682b857"
+    },
+    "cmake": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "0b8e25c3006e098a81c77a5de2ab706c9e6861181e8c9776a213e71c39d7db63"
+    },
+    "ninja": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "2a02d1d566c5fb155ee33c3cdbd7002ffb338ee28b4bcfb48eba8586a39db128"
+    },
+    "meson": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "c5c57e1a3dd300dcbe751ee59dbf7f47f5ab8ad06c16712022d4f8a75ae6df14"
+    },
+    "make": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "75737b6614e49a705b818055793adc9d41666951d90b65d5cf8526e5560e4af0"
+    },
+    "llvm_mlir": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "2531d63bc611a523580a2dba8e79c977f900e99197554b90ef9746d3fb07c2cc"
+    },
+    "gnu_binutils": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "b71f1dc34e6f33c81031ce495ffe3bac0180f62dd1ed5d30bd148ba8c06313c1"
+    },
+    "gfortran": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "4897ef0a1cf3c7ea14b5459d46b74d76e1797052cb431d05a2d66bdaa3d8e923"
+    },
+    "nasm": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "729b749df6336087a53b0b7300077879567b9394c5425c1a65ce9aa0ebb8459a"
+    },
+    "riscv_assembler": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "548b86c714e2a42bf9b7951ad924acec2cabc3c320651ea49e5310c63d163469"
+    },
+    "git": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-toolchain:latest",
+      "containerfile_path": "environments/programming_build/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "8c3ef0dbb31188695a4a551a239a79c7b6f5e40384a3f563aa7edbec5cd35e39"
+    },
+    "sigrok": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "9966eb97cc966221bc1e69921ccb17c53b5df9d4cdc16ce07a813ef343fbe007"
+    },
+    "pulseview": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "fb9fe1b84322e277adccaa764f7296d98279096ccea7cee851a26697ab5a34d7"
+    },
+    "openhtf": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-openhtf:latest",
+      "containerfile_path": "environments/instrumentation/tools/openhtf.Containerfile",
+      "isolation_strategy": "venv_in_pod",
+      "pod_spec_sha256": "76fe6b6da92d993a27811fb0c4219695cb9ddd93cf0b5f08a53e95f0bcccb7c4"
+    },
+    "pyvisa": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "caaec8f758766c7f2d1a6105230d9b245fa452e92767a02c91060836c01ee04e"
+    },
+    "pyserial": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "aa3fc792ca6456e66dbd16c244501fbb39db7c8f5f39bc570d5edad251ed4697"
+    },
+    "saleae_logic": {
+      "pod_buildable": false,
+      "image_ref": null,
+      "containerfile_path": null,
+      "isolation_strategy": "external_manual",
+      "pod_spec_sha256": "14176cd9226aac3cc38e826e847edf3039d83e9b137aedeaef42c5b5da99531e"
+    },
+    "wireshark": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "1fe2911d2047b81ecccd2e171ef999b0dc7f2a57d0a44bf15df521e5e29aef95"
+    },
+    "usbutils": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "d61f072c2086dba4d314c3891767fa2466b34d67745bc391b7195e36a3f7ce37"
+    },
+    "udev_tools": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "7f680080254f45ce21088bebc69b57b99ca4b3accd4d51ff53ead344ef7d9bab"
+    },
+    "iperf3": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-instrumentation:latest",
+      "containerfile_path": "environments/instrumentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "67dbe9a8b84f40760f4a0ee8d462513230a32b4279ae283869c2688061ee0514"
+    },
+    "gnuradio": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "27d2b149195c74d851301edaaeb247d710e64917c52e870e0ea7a62fcd0206e6"
+    },
+    "gqrx": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "1e7baad513089b599b1bacfbcd739acfb9a3af218574cc4b3190c6c3df8f6754"
+    },
+    "soapysdr": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "0c67110a3a10de94f495d87bdcc07012c5cfc15f28bb945c672b2be02f14330d"
+    },
+    "gr_osmosdr": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "32a215960b6b3cce18bb1ebef5c39ce145d88aa97e3547146b7619d0e9e4d714"
+    },
+    "liquid_dsp": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "d39af87f881fc1d9b58e3cd198e95a320422f5e88645a924293d5d080ddd1c64"
+    },
+    "gnu_octave": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "92738b263c6e440d35914f14d6d93ebe5813832b9d2d39797f93d3065fa51e18"
+    },
+    "scikit_rf": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "cf948f88a29615ca779ea3f54b80d71a8bc48981f708d828cf95928fd71da89c"
+    },
+    "python_sci_stack": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-rf-dsp:latest",
+      "containerfile_path": "environments/rf-dsp/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "0b4b3851065b7027f0d0adc31abea61b4bc931b0c0fe1b8bc17d6263732c3344"
+    },
+    "pytorch": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-aiml:latest",
+      "containerfile_path": "environments/aiml/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "73e3338be0d05e5862e4f3b8c7f28f390b2e53e505667ba3e69396beea53174d"
+    },
+    "onnxruntime": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-aiml:latest",
+      "containerfile_path": "environments/aiml/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "741584ec56b6c38146ea2a2fe0a44730f989d419df14863ebe619a0794a6cc16"
+    },
+    "litert": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-litert:latest",
+      "containerfile_path": "environments/aiml/tools/litert.Containerfile",
+      "isolation_strategy": "venv_in_pod",
+      "pod_spec_sha256": "71ba8e3a441a230d3526d068a07f60374a5a0efaa393b5049ef1bb6cccc6123d"
+    },
+    "opencv": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-aiml:latest",
+      "containerfile_path": "environments/aiml/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "af06d0581709f919a68cee8e43e2b889b268b62753177ed2909b9826341cdb3b"
+    },
+    "scikit_learn": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-aiml:latest",
+      "containerfile_path": "environments/aiml/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "d7e8ac61018accc32c611f5e018c12e578c0d21a43caad70920c8af6e26d266c"
+    },
+    "hf_transformers": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-aiml:latest",
+      "containerfile_path": "environments/aiml/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "b8cc513efb830bbd4aa9e7dc894825eb002c901393615f9572982425417e1c68"
+    },
+    "apache_tvm": {
+      "pod_buildable": false,
+      "image_ref": null,
+      "containerfile_path": null,
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "8518dc3e7ad1c2d4938c7d0297a2349ce307af20d45a88f1a2a0fae02575b75b"
+    },
+    "llama_cpp": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-llama-cpp:latest",
+      "containerfile_path": "environments/aiml/tools/llama_cpp.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "a179122a53c803d548f098571f33dcf1ee1565aa37d5920582d8d498c24202b9"
+    },
+    "jax": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-aiml:latest",
+      "containerfile_path": "environments/aiml/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "49125b3e6fce42d011ae2f3b722af04b237b17ae67b333648fb9f8b44a056001"
+    },
+    "podman": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "344f71f42f663a5cd3e9fa757b3c3682918642953deeca3c60f229a97757c34d"
+    },
+    "buildah": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "10b390cb053c9b40da0c0a22d0d54106c6d6f366dff265592a59b1d32c17b258"
+    },
+    "skopeo": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "cb24cc2eabca1bb24a4daabb1318e620614400791ab3cd4be372b0686578bb8f"
+    },
+    "openssh": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "f7ac20d8a93c88cf4820e51a3fb3a42db89946c1bdf7e9f1064ddd4bfbe9fd43"
+    },
+    "ansible": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "f31fe364cc648ee7fa4b547d80102e43d9b133b067fe22be39eaaea568a45712"
+    },
+    "opentofu": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-opentofu:latest",
+      "containerfile_path": "environments/infrastructure_devops/tools/opentofu.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "26ea03cb6a3ce5e9f0e0af70cae17f8d32b8af4f41590f58af772b2c863ea3cc"
+    },
+    "k3s": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-k3s:latest",
+      "containerfile_path": "environments/infrastructure_devops/tools/k3s.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "ab96978d3b8530fe5b1d8a7810682df03e5e7d870aa291367229c703c7645a36"
+    },
+    "prometheus": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "565c47b1d37b07981e7a2b36b732982ee1bd7a24213c82fa9238b8c52ecbfc2d"
+    },
+    "grafana": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-grafana:latest",
+      "containerfile_path": "environments/infrastructure_devops/tools/grafana.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "a21bf7aa1f1cb1ae13402a0b514ce81507b6bb1314995fe09b21db0e2a6a7853"
+    },
+    "tmux": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "c92d094a6855885096944ab158a8077c47644ad248baecdcea7ac9521238baaa"
+    },
+    "neovim": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-infra:latest",
+      "containerfile_path": "environments/infrastructure_devops/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "853bb44c19a763e7055dd107e312a779db8f46b14036bc0cecb9833c942c8efe"
+    },
+    "pandoc": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "f06237d137418139772846af7cab5002a1f4ab069cf78438530d7c4f9d4e8ec2"
+    },
+    "texlive": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "417a1b982de1fd2a6d248163c4505109c3d4d97a847fb9c0f34d7688c743b4a6"
+    },
+    "typst": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-typst:latest",
+      "containerfile_path": "environments/documentation/tools/typst.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "5995617aa96f3c7d5ede7d70b30ee566a2a53ab7c4e8c7b95f7e55851a040e3b"
+    },
+    "graphviz": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "f3ea0ac05228877555d07c53c7adf7d361d43c57c28eaf125b911466e4f73a49"
+    },
+    "mermaid_cli": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-tool-mermaid-cli:latest",
+      "containerfile_path": "environments/documentation/tools/mermaid_cli.Containerfile",
+      "isolation_strategy": "per_tool_pod",
+      "pod_spec_sha256": "c615f60cc62925714bb3b6e70c7b1f225de357250a65cca73f76d62e9f501b1a"
+    },
+    "libreoffice_headless": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "e97a3b1899f8b9486a7047e8521e0c928de0508755fdf42cb1c0f8cc5195581d"
+    },
+    "sqlite": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "9d9bb04a28f69e486ba6b3ed1eabdb64e3b9df9b21ba08412db3be788453b01a"
+    },
+    "postgresql_client": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "0b66f1059831921d6467618404017d49f22b026c47107228cd0a6c796ccaed71"
+    },
+    "duckdb": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "c74bb84a400247e32593892eb0f33efcbec0e883f684c7ad96404514c3c3762e"
+    },
+    "dvc": {
+      "pod_buildable": true,
+      "image_ref": "localhost/cuprum-docs:latest",
+      "containerfile_path": "environments/documentation/Containerfile",
+      "isolation_strategy": "category_pod",
+      "pod_spec_sha256": "15c2489d3fa467e12f76951b940871a086051a43a79ecf55a6f2d2c2e7c8f98d"
+    }
+  }
+}

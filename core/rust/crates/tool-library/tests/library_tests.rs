@@ -154,12 +154,19 @@ fn catalog_has_137_unique_tools_multi_category_mapping_and_excludes_external() {
 #[test]
 fn on_demand_install_reuses_matching_image_and_digest_without_building() {
     let catalog = ToolCatalog::load_from_repo_root(&repo_root()).unwrap();
+    let yosys_ver = catalog
+        .get_tool("yosys")
+        .unwrap()
+        .version
+        .latest_available_version
+        .as_deref()
+        .unwrap_or("0.52");
     let conn = Connection::open_in_memory().unwrap();
     ensure_library_schema(&conn).unwrap();
     seed_installed(
         &conn,
         "yosys",
-        "0.52",
+        yosys_ver,
         "localhost/cuprum-fpga:latest",
         "sha256:fpga1",
     );

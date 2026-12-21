@@ -222,6 +222,9 @@
             },
             "estimate_confidence": {
               "$ref": "#/$defs/estimateConfidence"
+            },
+            "measurement_source": {
+              "type": ["string", "null"]
             }
           }
         },
@@ -468,6 +471,18 @@
         },
         "platform_requirements": {
           "$ref": "#/$defs/platformRequirements"
+        },
+        "runtime_requirements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/runtimeRequirement"
+          }
+        },
+        "installation_conditions": {
+          "$ref": "#/$defs/installationConditions"
+        },
+        "pod_spec": {
+          "$ref": "#/$defs/podSpec"
         }
       }
     },
@@ -549,6 +564,112 @@
         "required_kernel_capabilities": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "packagePin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": ["string", "null"] }
+      }
+    },
+    "runtimeRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "version_constraint", "resolved_version", "required"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["tool", "apt", "pip", "conda", "system_lib", "kernel_cap", "oci_base"]
+        },
+        "version_constraint": { "type": ["string", "null"] },
+        "resolved_version": { "type": ["string", "null"] },
+        "required": { "type": "boolean" }
+      }
+    },
+    "installationConditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "isolation_strategy",
+        "preconditions",
+        "requires_confirmation",
+        "blocked_reason"
+      ],
+      "properties": {
+        "method": { "type": ["string", "null"] },
+        "isolation_strategy": {
+          "type": "string",
+          "enum": ["per_tool_pod", "category_pod", "venv_in_pod", "external_manual"]
+        },
+        "preconditions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "requires_confirmation": { "type": "boolean" },
+        "blocked_reason": { "type": ["string", "null"] }
+      }
+    },
+    "podSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pod_buildable",
+        "image_ref",
+        "containerfile_path",
+        "base_image",
+        "apt_packages",
+        "venv_spec",
+        "conda_packages",
+        "security_profile",
+        "pod_spec_sha256"
+      ],
+      "properties": {
+        "pod_buildable": { "type": "boolean" },
+        "image_ref": { "type": ["string", "null"] },
+        "containerfile_path": { "type": ["string", "null"] },
+        "base_image": { "type": ["string", "null"] },
+        "apt_packages": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/packagePin" }
+        },
+        "venv_spec": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["venv_name", "venv_path", "packages"],
+          "properties": {
+            "venv_name": { "type": "string", "minLength": 1 },
+            "venv_path": { "type": "string", "minLength": 1 },
+            "packages": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/packagePin" }
+            }
+          }
+        },
+        "conda_packages": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/packagePin" }
+        },
+        "security_profile": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rootless", "cap_drop_all", "no_new_privileges", "network_mode", "privileged"],
+          "properties": {
+            "rootless": { "type": "boolean" },
+            "cap_drop_all": { "type": "boolean" },
+            "no_new_privileges": { "type": "boolean" },
+            "network_mode": { "type": "string", "enum": ["none", "bridge"] },
+            "privileged": { "type": "boolean" }
+          }
+        },
+        "pod_spec_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         }
       }
     }

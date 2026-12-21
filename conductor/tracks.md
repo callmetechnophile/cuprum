@@ -24,3 +24,5 @@
 | [x] | p1-engineering-qualification_20261220 | P1 Engineering Execution Programme (P1.1–P1.9) | 2026-12-20 | 2026-12-20 |
 | [x] | p0-release-security_20261220 | P0.2 Production-Grade Release Engineering & P0.3 Security Hardening | 2026-12-20 | 2026-12-20 |
 | [x] | python-venv-tool-installs_20261221 | Isolated `<TOOL_CATEGORY>-<TOOL_NAME>` Virtual Environments & OCI Containerfiles for Python-Only Tools | 2026-12-21 | 2026-12-21 |
+| [x] | verify-55-level2-apt-tools_20261221 | Live Ephemeral Container Verification & Post-Test Uninstall of 55 Level-2 APT Tools | 2026-12-21 | 2026-12-21 |
+| [x] | schema-driven-pods-and-updates_20261221 | Schema-Driven Tool Requirements Table, Pod Generation & Automated Schema-to-Requirements Sync | 2026-12-21 | 2026-12-21 |

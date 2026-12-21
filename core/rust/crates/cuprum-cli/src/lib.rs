@@ -411,6 +411,7 @@ Commands:
                                   Inspect or install an individual engineering tool
   update check|list|inspect|all|history|schedule|<tool>
                                   Metadata-only discovery & authorized tool updates
+  schema status | sync [--check]  Inspect JSON pod schema drift or sync tool requirements & pods
   notifications [--banner]        Inspect startup update availability banner
   query <search>                  Search registry tools
   resolve <tool_id>...            Resolve topological dependency order
@@ -2033,8 +2034,61 @@ pub async fn run_cli(
                 "Usage: cuprum release verify --manifest <path> [--signature <path>] --artifact <path> --arch <amd64|arm64> [--cert <pem>] [--version <ver>] [--cosign-bundle <path>] [--require-provenance] [--allow-unsigned-dev]".into(),
             )),
         },
+        "schema" => match args.first().map(String::as_str) {
+            Some("status") => match endpoint.call("schema_status", json!({})).await {
+                Ok(v) => Ok(v),
+                Err(CliError::IpcConnection(_)) => {
+                    let repo = resolve_repo_root_for_cli();
+                    cuprum_core::inspect_repo_schema_status(&repo).map_err(|e| CliError::Rpc {
+                        code: "SCHEMA_STATUS_FAILED".to_string(),
+                        message: e.to_string(),
+                    })
+                }
+                Err(e) => Err(e),
+            },
+            Some("sync") => {
+                let check_only = has_flag(args, "--check");
+                match endpoint
+                    .call("schema_sync", json!({ "check_only": check_only }))
+                    .await
+                {
+                    Ok(v) => Ok(v),
+                    Err(CliError::IpcConnection(_)) => {
+                        let repo = resolve_repo_root_for_cli();
+                        cuprum_core::run_repo_schema_sync(&repo, check_only).map_err(|e| {
+                            CliError::Rpc {
+                                code: "SCHEMA_SYNC_FAILED".to_string(),
+                                message: e.to_string(),
+                            }
+                        })
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum schema <status|sync [--check]>".into(),
+            )),
+        },
         other => Err(CliError::Usage(format!("Unknown command `{other}`\n\n{}", usage_text()))),
     }
+}
+
+pub fn resolve_repo_root_for_cli() -> PathBuf {
+    if let Ok(explicit) = std::env::var("CUPRUM_REPO_ROOT") {
+        let p = PathBuf::from(explicit);
+        if p.join("registry/data/electronics-tools.json").exists() {
+            return p;
+        }
+    }
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    if cwd.join("registry/data/electronics-tools.json").exists() {
+        return cwd;
+    }
+    let ws = cuprum_core::WorkspaceLayoutConfig::discover_default().workspace_root;
+    if ws.join("registry/data/electronics-tools.json").exists() {
+        return ws;
+    }
+    cwd
 }
 
 pub fn is_local_profile_registered() -> bool {

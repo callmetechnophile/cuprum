@@ -1,5 +1,6 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.category="ic_design" org.cuprum.image="cuprum-icdesign"
+LABEL org.cuprum.schema="tool-pod-spec.schema.json" org.cuprum.schema_sha256="b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1" org.cuprum.category_pod_sha256="b2ff2f66b16784fcbc5ee73b7245f9ed11c382d54eecbf3611c5af6e37512105"
 
 ENV DEBIAN_FRONTEND=noninteractive
 # Debian 13 APT base for IC design; upstream Magic VLSI, Netgen LVS, OpenVAF, PDKs, and ORFS use dedicated per-tool Containerfiles.

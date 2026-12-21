@@ -1,5 +1,6 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.tool="ovito" org.cuprum.category="semiconductor_tcad"
+LABEL org.cuprum.schema="tool-pod-spec.schema.json" org.cuprum.schema_sha256="b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1" org.cuprum.pod_spec_sha256="3023e9319d36e986455549fa63cf89f0a3b3516a3ed69a0218b447f57f4699af" org.cuprum.pod_buildable="true"
 
 ARG OVITO_PACKAGE=ovito-basic
 ARG TOOL_VERSION=3.18.0

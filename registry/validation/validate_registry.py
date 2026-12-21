@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -14,9 +15,11 @@ from jsonschema import Draft202012Validator
 ROOT_DIR = Path(__file__).resolve().parents[2]
 REGISTRY_DIR = Path(__file__).resolve().parents[1]
 SCHEMA_PATH = REGISTRY_DIR / "schema" / "tool-registry.schema.json"
+POD_SCHEMA_PATH = REGISTRY_DIR / "schema" / "tool-pod-spec.schema.json"
 DATA_DIR = REGISTRY_DIR / "data"
 PROCEDURES_DOC = ROOT_DIR / "docs" / "tool-library" / "installation-procedures.md"
 COMMANDS_DOC = ROOT_DIR / "docs" / "tool-library" / "installation-commands.md"
+REQUIREMENTS_TABLE_DOC = ROOT_DIR / "docs" / "tool-library" / "tool-requirements-table.md"
 
 FORBIDDEN_EXTERNAL_TOOLS = {"ansys", "comsol"}
 FORBIDDEN_INSTALL_PATTERNS = (
@@ -137,6 +140,27 @@ def validate_registry() -> list[str]:
                 f"{catalog_doc.get('total_tools')} vs {len(canonical_ids)}"
             )
 
+    pod_catalog_path = REGISTRY_DIR / "catalog" / "tool-pods.json"
+    if POD_SCHEMA_PATH.is_file():
+        pod_schema_bytes = POD_SCHEMA_PATH.read_bytes()
+        expected_pod_schema_sha = hashlib.sha256(pod_schema_bytes).hexdigest()
+        pod_schema = json.loads(pod_schema_bytes.decode("utf-8"))
+        Draft202012Validator.check_schema(pod_schema)
+        if pod_catalog_path.is_file():
+            pod_doc = load_json(pod_catalog_path)
+            pod_validator = Draft202012Validator(pod_schema)
+            for err in sorted(pod_validator.iter_errors(pod_doc), key=lambda e: list(e.path)):
+                path_str = ".".join(str(p) for p in err.path) or "<root>"
+                errors.append(f"tool-pods.json schema error at {path_str}: {err.message}")
+            if pod_doc.get("schema_sha256") != expected_pod_schema_sha:
+                errors.append(
+                    "catalog/tool-pods.json schema_sha256 mismatch against tool-pod-spec.schema.json "
+                    f"({pod_doc.get('schema_sha256')} != {expected_pod_schema_sha}); run sync_schema_updates.py"
+                )
+            pod_ids = [t.get("tool_id") for t in pod_doc.get("tools", [])]
+            if set(pod_ids) != canonical_ids or len(pod_ids) != len(canonical_ids):
+                errors.append("catalog/tool-pods.json tool_ids mismatch against canonical registry")
+
     report_path = REGISTRY_DIR / "reports" / "verification-report.json"
     if report_path.is_file():
         report_doc = load_json(report_path)
@@ -239,6 +263,25 @@ def validate_installation_docs_and_containers(tools_doc: dict[str, Any] | None =
             joined = " ".join(row.values())
             if _has_forbidden_install_cmd(joined):
                 errors.append(f"Forbidden unisolated pip/npm command in installation-commands.md for '{tid}'")
+
+    if REQUIREMENTS_TABLE_DOC.is_file():
+        req_rows, req_errs = _parse_markdown_table(REQUIREMENTS_TABLE_DOC, 9, "tool-requirements-table.md")
+        errors.extend(req_errs)
+        if req_rows:
+            req_ids = [r["Tool ID"].strip("`") for r in req_rows]
+            if set(req_ids) != set(tools_by_id) or len(req_ids) != len(tools_by_id):
+                errors.append(
+                    f"tool-requirements-table.md tool count/IDs mismatch: {len(req_ids)} vs {len(tools_by_id)}"
+                )
+            for row in req_rows:
+                tid = row["Tool ID"].strip("`")
+                tool = tools_by_id.get(tid)
+                if tool and "pod_spec" in tool:
+                    exp_sha = tool["pod_spec"]["pod_spec_sha256"][:12]
+                    if f"sha:{exp_sha}" not in row["Pod Image & Schema Hash"]:
+                        errors.append(
+                            f"tool-requirements-table.md stale pod_spec hash for '{tid}': expected sha:{exp_sha}"
+                        )
 
     env_dir = ROOT_DIR / "environments"
     nonportable_flag_re = re.compile(r"-(?:march|mtune)=native\b", re.IGNORECASE)

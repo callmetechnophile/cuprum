@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -38,6 +39,12 @@ def export_catalog() -> dict[str, Any]:
     tools_raw = json.loads((ROOT / "data" / "electronics-tools.json").read_text(encoding="utf-8"))
     cats_raw = json.loads((ROOT / "data" / "categories.json").read_text(encoding="utf-8"))
     tool_schema = json.loads((ROOT / "schema" / "tool.schema.json").read_text(encoding="utf-8"))
+    pod_schema_path = ROOT / "schema" / "tool-pod-spec.schema.json"
+    pod_schema_bytes = pod_schema_path.read_bytes()
+    pod_schema_sha256 = hashlib.sha256(pod_schema_bytes).hexdigest()
+    pod_schema = json.loads(pod_schema_bytes.decode("utf-8"))
+    Draft202012Validator.check_schema(pod_schema)
+    pod_validator = Draft202012Validator(pod_schema)
     validator = Draft202012Validator(tool_schema)
 
     # Multi-category lookup preserving all associations from categories.json
@@ -50,6 +57,7 @@ def export_catalog() -> dict[str, Any]:
                 cat_map[tid].append(cid)
 
     catalog_tools: list[dict[str, Any]] = []
+    tool_pod_records: list[dict[str, Any]] = []
     repositories_index: dict[str, Any] = {}
     dependencies_index: dict[str, Any] = {}
     source_verification_rows: dict[str, Any] = {}
@@ -150,6 +158,7 @@ def export_catalog() -> dict[str, Any]:
                 "cuprum-rf-dsp": "rf-dsp",
                 "cuprum-aiml": "aiml",
                 "cuprum-infra": "infrastructure_devops",
+                "cuprum-docs": "documentation",
                 "cuprum-documentation": "documentation",
             }
             if tid.lower() in {"ansys", "comsol"} or any(
@@ -239,12 +248,94 @@ def export_catalog() -> dict[str, Any]:
                 "verification_command": t["execution"].get("verification_command"),
                 "editions": t.get("editions", []),
                 "platform_requirements": preqs,
+                "size": t.get("size", {}),
+                "runtime_requirements": t.get("runtime_requirements", []),
+                "installation_conditions": t.get("installation_conditions", {}),
+                "pod_spec": t.get("pod_spec", {}),
             }
             errors = list(validator.iter_errors(record))
             if errors:
                 raise ValueError(f"Schema validation error for {tid}: {errors[0].message}")
 
             catalog_tools.append(record)
+
+            inst_cond = t["installation_conditions"]
+            pod_sp = t["pod_spec"]
+            pod_record = {
+                "tool_id": tid,
+                "name": t["name"],
+                "category": primary_cid,
+                "subcategory": t["subcategory"],
+                "repo_link": {
+                    "repository": repo_url,
+                    "official_website": t["sources"].get("official_website"),
+                    "documentation": t["sources"].get("documentation"),
+                    "package_source": pkg_src,
+                    "is_official_upstream": bool(t["sources"].get("is_official_upstream")),
+                },
+                "version": {
+                    "latest_stable": t["version"].get("latest_stable"),
+                    "pinned_version": t["version"].get("pinned_version"),
+                    "verification_status": vstatus,
+                },
+                "running_requirements": {
+                    "base_os": preqs.get("container_base_distro", "debian"),
+                    "base_image": preqs.get("container_base_image")
+                    or t["container"].get("base_image")
+                    or "docker.io/library/debian:trixie-slim",
+                    "libc": preqs.get("required_libc", "glibc"),
+                    "architectures": t["hardware_requirements"].get("architecture", ["amd64"]),
+                    "runtime_dependencies": t.get("runtime_requirements", []),
+                    "hardware": {
+                        "minimum_cpu_cores": t["hardware_requirements"].get("minimum_cpu_cores"),
+                        "recommended_ram_mb": t["hardware_requirements"].get("recommended_ram_mb"),
+                        "gpu_required": bool(t["hardware_requirements"].get("gpu_required", False)),
+                        "gpu_backend": t["hardware_requirements"].get("gpu_backend"),
+                        "cuda_version": t["hardware_requirements"].get("cuda_version"),
+                        "gui_required": bool(t["container"].get("gui_required", False)),
+                        "hardware_access": list(t["container"].get("hardware_access", [])),
+                    },
+                },
+                "installation_conditions": {
+                    "method": inst_cond["method"],
+                    "isolation_strategy": inst_cond["isolation_strategy"],
+                    "preconditions": inst_cond["preconditions"],
+                    "license": t.get("license"),
+                    "is_proprietary": bool(prop.get("is_proprietary", False)),
+                    "redistribution_allowed": bool(prop.get("redistribution_allowed", True)),
+                    "requires_confirmation": bool(inst_cond.get("requires_confirmation", True)),
+                    "install_command": t["installation"].get("install_command"),
+                    "update_command": t["installation"].get("update_command"),
+                    "uninstall_command": t["installation"].get("uninstall_command"),
+                    "verification_command": t["execution"].get("verification_command"),
+                    "blocked_reason": inst_cond.get("blocked_reason"),
+                },
+                "size": {
+                    "download_mb": t["size"].get("download_mb"),
+                    "installed_mb": t["size"].get("installed_mb"),
+                    "container_image_mb": t["size"].get("container_image_mb"),
+                    "dependency_overhead_mb": t["size"].get("dependency_overhead_mb"),
+                    "estimate_confidence": t["size"].get("estimate_confidence", "unknown"),
+                    "measurement_source": t["size"].get("measurement_source"),
+                },
+                "pod_spec": {
+                    "pod_buildable": bool(pod_sp["pod_buildable"]),
+                    "image_ref": pod_sp["image_ref"],
+                    "containerfile_path": pod_sp["containerfile_path"],
+                    "base_image": pod_sp["base_image"],
+                    "apt_packages": pod_sp.get("apt_packages", []),
+                    "venv_spec": pod_sp.get("venv_spec"),
+                    "conda_packages": pod_sp.get("conda_packages", []),
+                    "system_libraries": t.get("system_libraries", []),
+                    "entrypoint": t["execution"].get("entrypoint"),
+                    "workdir": "/workspace",
+                    "volumes": list(t["container"].get("volumes", ["/workspace:/workspace"])),
+                    "env": list(t["container"].get("environment_variables", [])),
+                    "security_profile": pod_sp["security_profile"],
+                    "pod_spec_sha256": pod_sp["pod_spec_sha256"],
+                },
+            }
+            tool_pod_records.append(pod_record)
             repositories_index[tid] = {
                 "id": tid,
                 "discovery_adapter": discovery_adapter,
@@ -314,6 +405,21 @@ def export_catalog() -> dict[str, Any]:
             indent=2,
         )
         + "\n",
+        encoding="utf-8",
+    )
+    tool_pods_doc = {
+        "$schema": "../schema/tool-pod-spec.schema.json",
+        "schema_version": "1.0.0",
+        "schema_sha256": pod_schema_sha256,
+        "generated_at": now,
+        "total_tools": len(tool_pod_records),
+        "tools": tool_pod_records,
+    }
+    pod_errors = list(pod_validator.iter_errors(tool_pods_doc))
+    if pod_errors:
+        raise ValueError(f"tool-pods.json schema validation error: {pod_errors[0].message}")
+    (ROOT / "catalog" / "tool-pods.json").write_text(
+        json.dumps(tool_pods_doc, indent=2) + "\n",
         encoding="utf-8",
     )
     (ROOT / "catalog" / "categories.json").write_text(

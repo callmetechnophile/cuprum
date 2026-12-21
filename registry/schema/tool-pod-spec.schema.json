@@ -1,0 +1,336 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schemas/tool-pod-spec.schema.json",
+  "title": "Cuprum Schema-Driven Tool Requirements & Pod Specification",
+  "description": "Authoritative JSON Schema Draft 2020-12 defining every tool's running requirements with versions, installation conditions, sizes, repo links, and schema-derived OCI pod build specifications.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "$schema",
+    "schema_version",
+    "schema_sha256",
+    "generated_at",
+    "total_tools",
+    "tools"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "schema_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "total_tools": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/toolPodRecord"
+      }
+    }
+  },
+  "$defs": {
+    "packagePin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": ["string", "null"] }
+      }
+    },
+    "runtimeRequirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind", "version_constraint", "resolved_version", "required"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["tool", "apt", "pip", "conda", "system_lib", "kernel_cap", "oci_base"]
+        },
+        "version_constraint": { "type": ["string", "null"] },
+        "resolved_version": { "type": ["string", "null"] },
+        "required": { "type": "boolean" }
+      }
+    },
+    "toolPodRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tool_id",
+        "name",
+        "category",
+        "subcategory",
+        "repo_link",
+        "version",
+        "running_requirements",
+        "installation_conditions",
+        "size",
+        "pod_spec"
+      ],
+      "properties": {
+        "tool_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "name": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "subcategory": { "type": "string", "minLength": 1 },
+        "repo_link": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "official_website",
+            "documentation",
+            "package_source",
+            "is_official_upstream"
+          ],
+          "properties": {
+            "repository": { "type": ["string", "null"], "format": "uri" },
+            "official_website": { "type": ["string", "null"], "format": "uri" },
+            "documentation": { "type": ["string", "null"], "format": "uri" },
+            "package_source": { "type": ["string", "null"] },
+            "is_official_upstream": { "type": "boolean" }
+          }
+        },
+        "version": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["latest_stable", "pinned_version", "verification_status"],
+          "properties": {
+            "latest_stable": { "type": ["string", "null"] },
+            "pinned_version": { "type": ["string", "null"] },
+            "verification_status": {
+              "type": "string",
+              "enum": ["verified", "partially_verified", "requires_validation", "unverified"]
+            }
+          }
+        },
+        "running_requirements": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "base_os",
+            "base_image",
+            "libc",
+            "architectures",
+            "runtime_dependencies",
+            "hardware"
+          ],
+          "properties": {
+            "base_os": { "type": "string", "minLength": 1 },
+            "base_image": { "type": "string", "minLength": 1 },
+            "libc": { "type": "string", "enum": ["glibc", "musl", "any"] },
+            "architectures": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "enum": ["amd64", "arm64", "386", "armhf", "armv6", "armel", "noarch", "all"]
+              }
+            },
+            "runtime_dependencies": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/runtimeRequirement" }
+            },
+            "hardware": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "minimum_cpu_cores",
+                "recommended_ram_mb",
+                "gpu_required",
+                "gpu_backend",
+                "cuda_version",
+                "gui_required",
+                "hardware_access"
+              ],
+              "properties": {
+                "minimum_cpu_cores": { "type": ["integer", "null"], "minimum": 1 },
+                "recommended_ram_mb": { "type": ["integer", "null"], "minimum": 64 },
+                "gpu_required": { "type": "boolean" },
+                "gpu_backend": { "type": ["string", "null"] },
+                "cuda_version": { "type": ["string", "null"] },
+                "gui_required": { "type": "boolean" },
+                "hardware_access": {
+                  "type": "array",
+                  "items": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        "installation_conditions": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "method",
+            "isolation_strategy",
+            "preconditions",
+            "license",
+            "is_proprietary",
+            "redistribution_allowed",
+            "requires_confirmation",
+            "install_command",
+            "update_command",
+            "uninstall_command",
+            "verification_command",
+            "blocked_reason"
+          ],
+          "properties": {
+            "method": {
+              "type": "string",
+              "enum": [
+                "apt",
+                "venv",
+                "source",
+                "binary",
+                "conda",
+                "oci",
+                "git",
+                "cargo",
+                "rustup",
+                "vendor_installer"
+              ]
+            },
+            "isolation_strategy": {
+              "type": "string",
+              "enum": ["per_tool_pod", "category_pod", "venv_in_pod", "external_manual"]
+            },
+            "preconditions": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "license": { "type": ["string", "null"] },
+            "is_proprietary": { "type": "boolean" },
+            "redistribution_allowed": { "type": "boolean" },
+            "requires_confirmation": { "type": "boolean" },
+            "install_command": { "type": ["string", "null"] },
+            "update_command": { "type": ["string", "null"] },
+            "uninstall_command": { "type": ["string", "null"] },
+            "verification_command": { "type": ["string", "null"] },
+            "blocked_reason": { "type": ["string", "null"] }
+          }
+        },
+        "size": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "download_mb",
+            "installed_mb",
+            "container_image_mb",
+            "dependency_overhead_mb",
+            "estimate_confidence",
+            "measurement_source"
+          ],
+          "properties": {
+            "download_mb": { "type": ["number", "null"], "minimum": 0 },
+            "installed_mb": { "type": ["number", "null"], "minimum": 0 },
+            "container_image_mb": { "type": ["number", "null"], "minimum": 0 },
+            "dependency_overhead_mb": { "type": ["number", "null"], "minimum": 0 },
+            "estimate_confidence": {
+              "type": "string",
+              "enum": ["high", "medium", "low", "unknown"]
+            },
+            "measurement_source": { "type": ["string", "null"] }
+          }
+        },
+        "pod_spec": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pod_buildable",
+            "image_ref",
+            "containerfile_path",
+            "base_image",
+            "apt_packages",
+            "venv_spec",
+            "conda_packages",
+            "system_libraries",
+            "entrypoint",
+            "workdir",
+            "volumes",
+            "env",
+            "security_profile",
+            "pod_spec_sha256"
+          ],
+          "properties": {
+            "pod_buildable": { "type": "boolean" },
+            "image_ref": { "type": ["string", "null"] },
+            "containerfile_path": { "type": ["string", "null"] },
+            "base_image": { "type": ["string", "null"] },
+            "apt_packages": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/packagePin" }
+            },
+            "venv_spec": {
+              "type": ["object", "null"],
+              "additionalProperties": false,
+              "required": ["venv_name", "venv_path", "packages"],
+              "properties": {
+                "venv_name": { "type": "string", "minLength": 1 },
+                "venv_path": { "type": "string", "minLength": 1 },
+                "packages": {
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/packagePin" }
+                }
+              }
+            },
+            "conda_packages": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/packagePin" }
+            },
+            "system_libraries": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "entrypoint": { "type": ["string", "null"] },
+            "workdir": { "type": "string", "minLength": 1 },
+            "volumes": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "env": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "security_profile": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rootless",
+                "cap_drop_all",
+                "no_new_privileges",
+                "network_mode",
+                "privileged"
+              ],
+              "properties": {
+                "rootless": { "type": "boolean" },
+                "cap_drop_all": { "type": "boolean" },
+                "no_new_privileges": { "type": "boolean" },
+                "network_mode": { "type": "string", "enum": ["none", "bridge"] },
+                "privileged": { "type": "boolean" }
+              }
+            },
+            "pod_spec_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

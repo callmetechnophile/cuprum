@@ -11,6 +11,8 @@ DATA_PATH = ROOT_DIR / "registry" / "data" / "electronics-tools.json"
 CATALOG_PATH = ROOT_DIR / "registry" / "catalog" / "tools.json"
 PROCEDURES_PATH = ROOT_DIR / "docs" / "tool-library" / "installation-procedures.md"
 COMMANDS_PATH = ROOT_DIR / "docs" / "tool-library" / "installation-commands.md"
+POD_CATALOG_PATH = ROOT_DIR / "registry" / "catalog" / "tool-pods.json"
+REQUIREMENTS_TABLE_PATH = ROOT_DIR / "docs" / "tool-library" / "tool-requirements-table.md"
 
 
 def _md_cell(value: Any) -> str:
@@ -218,7 +220,100 @@ def generate_docs() -> tuple[int, int]:
 
     PROCEDURES_PATH.write_text("\n".join(proc_lines) + "\n", encoding="utf-8")
     COMMANDS_PATH.write_text("\n".join(cmd_lines) + "\n", encoding="utf-8")
+    if POD_CATALOG_PATH.is_file():
+        generate_requirements_table()
     return count, len(proc_lines)
+
+
+def _format_runtime_reqs(reqs: dict[str, Any]) -> str:
+    hw = reqs["hardware"]
+    parts: list[str] = [
+        f"base=`{reqs['base_os']}` (`{reqs['libc']}`, arch `{','.join(reqs['architectures'])}`)"
+    ]
+    if hw.get("minimum_cpu_cores") or hw.get("recommended_ram_mb") or hw.get("gpu_required") or hw.get("gui_required") or hw.get("hardware_access"):
+        hw_bits: list[str] = []
+        if hw.get("minimum_cpu_cores"):
+            hw_bits.append(f"{hw['minimum_cpu_cores']} vCPU")
+        if hw.get("recommended_ram_mb"):
+            hw_bits.append(f"{hw['recommended_ram_mb']} MB RAM")
+        if hw.get("gpu_required") or hw.get("gpu_backend"):
+            hw_bits.append(f"GPU({hw.get('gpu_backend') or 'required'})")
+        if hw.get("gui_required"):
+            hw_bits.append("GUI")
+        if hw.get("hardware_access"):
+            hw_bits.append(f"HW({','.join(hw['hardware_access'])})")
+        parts.append("hw=" + "/".join(hw_bits))
+    for dep in reqs.get("runtime_dependencies", []):
+        if dep["kind"] == "oci_base":
+            continue
+        ver = dep.get("resolved_version") or dep.get("version_constraint") or "unpinned"
+        parts.append(f"`{dep['kind']}:{dep['name']}@{ver}`")
+    return "; ".join(parts)
+
+
+def _format_size(sz: dict[str, Any]) -> str:
+    dl = f"{sz['download_mb']} MB" if sz.get("download_mb") is not None else "n/a"
+    inst = f"{sz['installed_mb']} MB" if sz.get("installed_mb") is not None else "n/a"
+    img = f"{sz['container_image_mb']} MB" if sz.get("container_image_mb") is not None else "n/a"
+    deps = f"{sz['dependency_overhead_mb']} MB" if sz.get("dependency_overhead_mb") is not None else "n/a"
+    src = sz.get("measurement_source") or "unmeasured"
+    return f"DL `{dl}` / Inst `{inst}` / Img `{img}` / Deps `{deps}` (`{sz.get('estimate_confidence', 'unknown')}`, `{src}`)"
+
+
+def generate_requirements_table() -> int:
+    pod_doc = json.loads(POD_CATALOG_PATH.read_text(encoding="utf-8"))
+    lines = [
+        "# Cuprum Master Tool Requirements, Installation Conditions, Sizes & Pod Schema Table",
+        "",
+        f"- **Authoritative Schema:** [tool-pod-spec.schema.json](../../registry/schema/tool-pod-spec.schema.json) (`schema_version={pod_doc['schema_version']}`, `schema_sha256={pod_doc['schema_sha256'][:12]}`)",
+        f"- **Canonical Manifest:** [tool-pods.json](../../registry/catalog/tool-pods.json) (`total_tools={pod_doc['total_tools']}`)",
+        "- **Rule:** Every pod Containerfile and requirement update is derived deterministically from this schema (`registry/validation/generate_pods_from_schema.py` & `sync_schema_updates.py`).",
+        "",
+        "| Tool ID | Name | Category | Version (`status`) | Running Requirements (All with Versions) | Installation Conditions | Size (DL / Inst / Img / Deps) | Repo / Upstream Link | Pod Image & Schema Hash |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    for tool in pod_doc.get("tools", []):
+        tid = tool["tool_id"]
+        ver = tool["version"]
+        cond = tool["installation_conditions"]
+        rl = tool["repo_link"]
+        pod = tool["pod_spec"]
+
+        ver_str = f"`{ver.get('latest_stable') or 'unpinned'}` (`{ver['verification_status']}`)"
+        cond_bits = [
+            f"method=`{cond['method']}`",
+            f"isolation=`{cond['isolation_strategy']}`",
+            f"license=`{_md_cell(cond.get('license'))}`",
+            *cond.get("preconditions", []),
+        ]
+        if cond.get("blocked_reason"):
+            cond_bits.append(f"**BLOCKED**: {_md_cell(cond['blocked_reason'])}")
+        cond_str = "; ".join(cond_bits)
+
+        repo_url = rl.get("repository") or rl.get("official_website") or rl.get("package_source") or "N/A"
+        if str(repo_url).startswith(("http://", "https://")):
+            repo_str = f"[{repo_url}]({repo_url})"
+        else:
+            repo_str = _md_cell(repo_url)
+
+        pod_str = (
+            f"`{pod['image_ref'] or 'manual-host'}` (`{pod['containerfile_path'] or 'none'}`, `sha:{pod['pod_spec_sha256'][:12]}`)"
+        )
+        row = [
+            f"`{tid}`",
+            _md_cell(tool["name"]),
+            _md_cell(tool["category"]),
+            ver_str,
+            _md_cell(_format_runtime_reqs(tool["running_requirements"])),
+            _md_cell(cond_str),
+            _md_cell(_format_size(tool["size"])),
+            repo_str,
+            pod_str,
+        ]
+        lines.append("| " + " | ".join(row) + " |")
+
+    REQUIREMENTS_TABLE_PATH.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return len(pod_doc.get("tools", []))
 
 
 if __name__ == "__main__":

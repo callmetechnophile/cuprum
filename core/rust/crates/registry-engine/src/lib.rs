@@ -68,6 +68,12 @@ pub struct ToolRecord {
     pub editions: Vec<ToolEditionOption>,
     #[serde(default)]
     pub platform_requirements: Option<PlatformRequirementsSpec>,
+    #[serde(default)]
+    pub runtime_requirements: Vec<RuntimeRequirementSpec>,
+    #[serde(default)]
+    pub installation_conditions: Option<InstallationConditionsSpec>,
+    #[serde(default)]
+    pub pod_spec: Option<ToolPodSpec>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -136,6 +142,84 @@ pub struct SizeInfo {
     pub container_image_mb: Option<f64>,
     pub dependency_overhead_mb: Option<f64>,
     pub estimate_confidence: String,
+    #[serde(default)]
+    pub measurement_source: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeRequirementSpec {
+    pub name: String,
+    pub kind: String,
+    #[serde(default)]
+    pub version_constraint: Option<String>,
+    #[serde(default)]
+    pub resolved_version: Option<String>,
+    #[serde(default)]
+    pub required: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstallationConditionsSpec {
+    #[serde(default)]
+    pub method: Option<String>,
+    pub isolation_strategy: String,
+    #[serde(default)]
+    pub preconditions: Vec<String>,
+    #[serde(default)]
+    pub requires_confirmation: bool,
+    #[serde(default)]
+    pub blocked_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackagePinSpec {
+    pub name: String,
+    #[serde(default)]
+    pub version: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VenvPodSpec {
+    pub venv_name: String,
+    pub venv_path: String,
+    #[serde(default)]
+    pub packages: Vec<PackagePinSpec>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PodSecurityProfileSpec {
+    #[serde(default)]
+    pub rootless: bool,
+    #[serde(default)]
+    pub cap_drop_all: bool,
+    #[serde(default)]
+    pub no_new_privileges: bool,
+    #[serde(default)]
+    pub network_mode: String,
+    #[serde(default)]
+    pub privileged: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolPodSpec {
+    #[serde(default)]
+    pub pod_buildable: bool,
+    #[serde(default)]
+    pub image_ref: Option<String>,
+    #[serde(default)]
+    pub containerfile_path: Option<String>,
+    #[serde(default)]
+    pub base_image: Option<String>,
+    #[serde(default)]
+    pub apt_packages: Vec<PackagePinSpec>,
+    #[serde(default)]
+    pub venv_spec: Option<VenvPodSpec>,
+    #[serde(default)]
+    pub conda_packages: Vec<PackagePinSpec>,
+    #[serde(default)]
+    pub security_profile: PodSecurityProfileSpec,
+    #[serde(default)]
+    pub pod_spec_sha256: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

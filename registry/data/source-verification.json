@@ -53,34 +53,34 @@
       "notes": "Live verified in Debian 13 rootless Podman via official INL channel https://conda.software.inl.gov/public (moose=2026.11.27)."
     },
     "petsc": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://petsc.org",
       "repository": "https://gitlab.com/petsc/petsc",
       "is_official_upstream": true,
       "license": "BSD-2-Clause",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT petsc-dev=3.22.5+dfsg1-2 (`pkg-config --modversion PETSc` -> 3.22.5)."
     },
     "sundials": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://computing.llnl.gov/projects/sundials",
       "repository": "https://github.com/llnl/sundials",
       "is_official_upstream": true,
       "license": "BSD-3-Clause",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT libsundials-dev=7.1.1+dfsg1-10."
     },
     "lammps": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.lammps.org",
       "repository": "https://github.com/lammps/lammps",
       "is_official_upstream": true,
       "license": "GPL-2.0-only",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT lammps=20250204+dfsg.1-2 (`lmp -h`)."
     },
     "ase": {
       "status": "verified",
@@ -103,14 +103,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via official Conda channel https://conda.ovito.org (OVITO Basic 3.18.0 MIT default; OVITO Pro commercial edition gated by user license). Zero pip."
     },
     "quantum_espresso": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.quantum-espresso.org",
       "repository": "https://github.com/QEF/q-e",
       "is_official_upstream": false,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Primary development is hosted on GitLab; GitHub QEF/q-e is an official mirror."
+      "notes": "Live verified in Debian 13 rootless Podman via APT quantum-espresso=6.7-3+b1 (`which pw.x`); primary upstream on GitLab, GitHub QEF/q-e is an official mirror."
     },
     "gpaw": {
       "status": "verified",
@@ -173,24 +173,24 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "xschem": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/StefanSchippers/xschem",
       "is_official_upstream": true,
       "license": "GPL-3.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT xschem=3.4.4-1 (`xschem --version` -> XSCHEM V3.4.4)."
     },
     "ngspice": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://ngspice.sourceforge.io",
       "repository": "https://github.com/ngspice/ngspice",
       "is_official_upstream": false,
       "license": "BSD-3-Clause",
       "is_proprietary": false,
-      "notes": "Primary repo hosted on SourceForge (ngspice/ngspice); GitHub is an official mirror."
+      "notes": "Live verified in Debian 13 rootless Podman via APT ngspice=44.2+ds-1 (`ngspice --version` -> ngspice-44.2); primary repo hosted on SourceForge."
     },
     "magic_vlsi": {
       "status": "verified",
@@ -203,14 +203,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via autotools C build of RTimothyEdwards/magic 8.3.715."
     },
     "klayout": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.klayout.de",
       "repository": "https://github.com/KLayout/klayout",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT klayout=0.30.0-1+b1 (`klayout -v` -> KLayout 0.30.0)."
     },
     "netgen": {
       "status": "verified",
@@ -243,34 +243,34 @@
       "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\ic_design-cace via isolated venv /opt/cuprum/venvs/ic_design-cace (cace==2.13.0 + python3-tk)."
     },
     "iverilog": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/steveicarus/iverilog",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT iverilog=12.0-2+b1 (`iverilog -V` -> Icarus Verilog version 12.0)."
     },
     "verilator": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.veripool.org/verilator/",
       "repository": "https://github.com/verilator/verilator",
       "is_official_upstream": true,
       "license": "LGPL-3.0-only OR Artistic-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT verilator=5.032-1+b2 (`verilator --version` -> Verilator 5.032)."
     },
     "gtkwave": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/gtkwave/gtkwave",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gtkwave=3.3.121-1 (`gtkwave --version`)."
     },
     "sky130_pdk": {
       "status": "verified",
@@ -313,34 +313,34 @@
       "notes": "Live verified in Debian 13 rootless Podman via digest-pinned docker.io/openroad/orfs."
     },
     "yosys": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://yosyshq.net/yosys/",
       "repository": "https://github.com/YosysHQ/yosys",
       "is_official_upstream": true,
       "license": "ISC",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT yosys=0.52-2 (`yosys -V` -> Yosys 0.52)."
     },
     "abc": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/berkeley-abc/abc",
       "is_official_upstream": true,
       "license": "BSD-style / MIT-compatible",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT yosys-abc=0.52-2 (`yosys-abc -c version`)."
     },
     "ghdl": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://ghdl.github.io/ghdl/",
       "repository": "https://github.com/ghdl/ghdl",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT ghdl=5.0.1+dfsg-1+b1 (`ghdl --version`)."
     },
     "surelog": {
       "status": "verified",
@@ -373,14 +373,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via YosysHQ/sby v0.71 make install with Debian APT yosys+z3 (SBY v0.71 Yosys 0.52 Z3 4.13.3)."
     },
     "z3": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/Z3Prover/z3",
       "is_official_upstream": true,
       "license": "MIT",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT z3=4.13.3-1 (`z3 --version` -> Z3 version 4.13.3)."
     },
     "opensta": {
       "status": "verified",
@@ -413,34 +413,34 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "nextpnr": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/YosysHQ/nextpnr",
       "is_official_upstream": true,
       "license": "ISC",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT nextpnr-ice40=0.7-1+b2 (`nextpnr-ice40 --version`)."
     },
     "icestorm": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/YosysHQ/icestorm",
       "is_official_upstream": true,
       "license": "ISC",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT fpga-icestorm=0~20250207git7fbf8c0+dfsg1-1 (`icebox_vlog -h`)."
     },
     "prjtrellis": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/YosysHQ/prjtrellis",
       "is_official_upstream": true,
       "license": "ISC (Database CC0-1.0)",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT fpga-trellis=1.4-2+b4 (`ecppack --version`)."
     },
     "prjxray": {
       "status": "verified",
@@ -453,14 +453,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via litex-hub::prjxray-tools + f4pga/prjxray-db."
     },
     "kicad": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.kicad.org",
       "repository": "https://gitlab.com/kicad/code/kicad",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT kicad=9.0.2+dfsg-1 (`kicad-cli --version` -> 9.0.2)."
     },
     "kikit": {
       "status": "verified",
@@ -503,14 +503,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via Bitbucket jpcgt/flatcam Beta with conda-forge runtime (python=3.11, numpy=1.26, shapely=1.8, ortools-python); zero pip."
     },
     "freecad": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.freecad.org",
       "repository": "https://github.com/FreeCAD/FreeCAD",
       "is_official_upstream": true,
       "license": "LGPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT freecad=1.0.0+dfsg-8+deb13u3 (`freecadcmd --version` -> FreeCAD 1.0.0)."
     },
     "openems": {
       "status": "verified",
@@ -553,64 +553,64 @@
       "notes": "Live verified in Debian 13 rootless Podman & local D:\\Packages\\venvs\\pcb_cad-pcb_tools via isolated venv /opt/cuprum/venvs/pcb_cad-pcb_tools (pcb-tools==0.1.6, RS-274X parse verified)."
     },
     "gcc": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://gcc.gnu.org/",
       "repository": "https://gcc.gnu.org/git/gcc.git",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gcc=4:14.2.0-1 g++=4:14.2.0-1 (`gcc --version` -> gcc 14.2.0)."
     },
     "clang_llvm": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://clang.llvm.org/",
       "repository": "https://github.com/llvm/llvm-project",
       "is_official_upstream": true,
       "license": "Apache-2.0 WITH LLVM-exception",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT clang=1:19.0-63 lld=1:19.0-63 (`clang --version` -> Debian clang version 19.1.7)."
     },
     "arm_gnu_toolchain": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://developer.arm.com/Tools-and-Software/Arm-GNU-Toolchain",
       "repository": null,
       "is_official_upstream": true,
       "license": "GPL-3.0 / LGPL / Newlib",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gcc-arm-none-eabi=15:14.2.rel1-1 (`arm-none-eabi-gcc --version` -> 14.2.1)."
     },
     "riscv_gnu_toolchain": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later / GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gcc-riscv64-unknown-elf=14.2.0+19 (`riscv64-unknown-elf-gcc --version` -> 14.2.0)."
     },
     "gdb": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.gnu.org/software/gdb/",
       "repository": "https://sourceware.org/git/binutils-gdb.git",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gdb-multiarch=16.3-1 (`gdb-multiarch --version` -> 16.3)."
     },
     "openocd": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://openocd.org",
       "repository": "https://github.com/openocd-org/openocd",
       "is_official_upstream": false,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Primary upstream git hosted at review.openocd.org; GitHub openocd-org/openocd is official mirror."
+      "notes": "Live verified in Debian 13 rootless Podman via APT openocd=0.12.0-3+b2 (`openocd --version` -> 0.12.0); primary upstream on review.openocd.org, GitHub is official mirror."
     },
     "pyocd": {
       "status": "verified",
@@ -693,24 +693,24 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "dfu_util": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://dfu-util.sourceforge.net/",
       "repository": "https://git.code.sf.net/p/dfu-util/dfu-util",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT dfu-util=0.11-3 (`dfu-util --version` -> 0.11)."
     },
     "avrdude": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/avrdudes/avrdude",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT avrdude=7.1+dfsg-3+b2 (`avrdude -?`)."
     },
     "renode": {
       "status": "verified",
@@ -723,24 +723,24 @@
       "notes": "Live verified in Debian 13 rootless Podman via official Renode v1.17.1 portable tarball."
     },
     "qemu": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.qemu.org",
       "repository": "https://github.com/qemu/qemu",
       "is_official_upstream": false,
       "license": "GPL-2.0-only",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT qemu-system=1:10.0.13+ds-0+deb13u1 (`qemu-system-arm --version` -> 10.0.13)."
     },
     "simavr": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/buserror/simavr",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live probed in Debian 13 rootless Podman via APT simavr=1.6+dfsg-3+b3 (`simavr --list-cores` prints Supported AVR cores; upstream exits 1 without a .hex file)."
     },
     "python": {
       "status": "verified",
@@ -763,154 +763,154 @@
       "notes": "Live verified in Debian 13 rootless Podman via rustup-init (rustc 1.100.1 / cargo 1.100.1)."
     },
     "go": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://go.dev",
       "repository": "https://github.com/golang/go",
       "is_official_upstream": false,
       "license": "BSD-3-Clause",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT golang-go=2:1.24~2 (`go version` -> go1.24.4)."
     },
     "java_jdk": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://openjdk.org",
       "repository": "https://github.com/openjdk/jdk",
       "is_official_upstream": true,
       "license": "GPL-2.0-only WITH Classpath-exception-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT default-jdk=2:1.21-76 (`javac -version` -> 21.0.13.1)."
     },
     "nodejs": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://nodejs.org",
       "repository": "https://github.com/nodejs/node",
       "is_official_upstream": true,
       "license": "MIT",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT nodejs=20.19.2+dfsg-1+deb13u3 (`node --version` -> v20.19.2)."
     },
     "cmake": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://cmake.org/",
       "repository": "https://gitlab.kitware.com/cmake/cmake",
       "is_official_upstream": true,
       "license": "BSD-3-Clause",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT cmake=3.31.6-2 (`cmake --version` -> 3.31.6)."
     },
     "ninja": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://ninja-build.org/",
       "repository": "https://github.com/ninja-build/ninja",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT ninja-build=1.12.1-1 (`ninja --version` -> 1.12.1)."
     },
     "meson": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://mesonbuild.com/",
       "repository": "https://github.com/mesonbuild/meson",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT meson=1.7.0-1 (`meson --version` -> 1.7.0)."
     },
     "make": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.gnu.org/software/make/",
       "repository": null,
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT make=4.4.1-2 (`make --version` -> GNU Make 4.4.1)."
     },
     "llvm_mlir": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://mlir.llvm.org",
       "repository": "https://github.com/llvm/llvm-project",
       "is_official_upstream": true,
       "license": "Apache-2.0 WITH LLVM-exception",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT mlir-19-tools=1:19.1.7-3+b1 (`mlir-opt-19 --version` -> Debian LLVM 19.1.7)."
     },
     "gnu_binutils": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.gnu.org/software/binutils/",
       "repository": "https://sourceware.org/git/binutils-gdb.git",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT binutils=2.44-3 (`ld --version` -> 2.44)."
     },
     "gfortran": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://gcc.gnu.org/fortran/",
       "repository": "https://gcc.gnu.org/git/gcc.git",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later WITH GCC-exception-3.1",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gfortran=4:14.2.0-1 (`gfortran --version` -> 14.2.0)."
     },
     "nasm": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.nasm.us/",
       "repository": "https://github.com/netwide-assembler/nasm",
       "is_official_upstream": true,
       "license": "BSD-2-Clause",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT nasm=2.16.03-1 (`nasm --version` -> 2.16.03)."
     },
     "riscv_assembler": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/riscv-collab/riscv-gnu-toolchain",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT binutils-riscv64-unknown-elf=2.44-3+7+b1 (`riscv64-unknown-elf-as --version` -> 2.44)."
     },
     "git": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://git-scm.com",
       "repository": "https://github.com/git/git",
       "is_official_upstream": true,
       "license": "GPL-2.0-only",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT git=1:2.47.3-0+deb13u1 (`git --version` -> 2.47.3)."
     },
     "sigrok": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://sigrok.org",
       "repository": "https://github.com/sigrokproject/sigrok-cli",
       "is_official_upstream": false,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT sigrok-cli=0.7.2-1+b2 (`sigrok-cli --version` -> 0.7.2)."
     },
     "pulseview": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://sigrok.org/wiki/PulseView",
       "repository": "https://github.com/sigrokproject/pulseview",
       "is_official_upstream": false,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT pulseview=0.4.2-3+b4 (`QT_QPA_PLATFORM=offscreen pulseview --version` -> PulseView 0.4.2)."
     },
     "openhtf": {
       "status": "verified",
@@ -953,104 +953,104 @@
       "notes": "Free-of-charge proprietary vendor binary; requires host GUI, USB hardware, and manual vendor download from https://www.saleae.com/downloads (hardware USB capture unverified offline)."
     },
     "wireshark": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.wireshark.org",
       "repository": "https://github.com/wireshark/wireshark",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT tshark/wireshark=4.4.19-0+deb13u1 (`tshark --version` -> 4.4.19)."
     },
     "usbutils": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usbutils.git/",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT usbutils=1:018-2 (`lsusb --version` -> 018)."
     },
     "udev_tools": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/systemd/systemd",
       "is_official_upstream": true,
       "license": "LGPL-2.1-or-later / GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT udev=257.13-1~deb13u1 (`udevadm --version` -> 257)."
     },
     "iperf3": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/esnet/iperf",
       "is_official_upstream": true,
       "license": "BSD-3-Clause-LBNL",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT iperf3=3.18-2+deb13u2 (`iperf3 --version` -> iperf 3.18)."
     },
     "gnuradio": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.gnuradio.org",
       "repository": "https://github.com/gnuradio/gnuradio",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gnuradio=3.10.12.0-1 (`gnuradio-config-info --version` -> 3.10.12.0)."
     },
     "gqrx": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.gqrx.dk",
       "repository": "https://github.com/gqrx-sdr/gqrx",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gqrx-sdr=2.17.6-2+b2 (`LC_ALL=C.UTF-8 QT_QPA_PLATFORM=offscreen gqrx -h` -> Gqrx 2.17.6)."
     },
     "soapysdr": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/pothosware/SoapySDR",
       "is_official_upstream": true,
       "license": "BSL-1.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT soapysdr-tools=0.8.1-5+b2 (`SoapySDRUtil --info`)."
     },
     "gr_osmosdr": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/osmocom/gr-osmosdr",
       "is_official_upstream": false,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT gr-osmosdr=0.2.6-4."
     },
     "liquid_dsp": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://liquidsdr.org",
       "repository": "https://github.com/jgaeddert/liquid-dsp",
       "is_official_upstream": true,
       "license": "MIT",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT libliquid-dev=1.7.0-1."
     },
     "gnu_octave": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://octave.org",
       "repository": "https://hg.octave.org/octave",
       "is_official_upstream": true,
       "license": "GPL-3.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT octave=9.4.0-1 (`octave-cli --version` -> GNU Octave, version 9.4.0)."
     },
     "scikit_rf": {
       "status": "verified",
@@ -1163,44 +1163,44 @@
       "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
     },
     "podman": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://podman.io",
       "repository": "https://github.com/containers/podman",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT podman=5.4.2+ds1-2+b2 (`podman --version` -> 5.4.2)."
     },
     "buildah": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://buildah.io",
       "repository": "https://github.com/containers/buildah",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT buildah=1.39.3+ds1-1+b7 (`buildah --version` -> 1.39.3)."
     },
     "skopeo": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/containers/skopeo",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT skopeo=1.18.0+ds1-1+b5 (`skopeo --version` -> 1.18.0)."
     },
     "openssh": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.openssh.com",
       "repository": "https://github.com/openssh/openssh-portable",
       "is_official_upstream": false,
       "license": "BSD-style",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT openssh-client=1:10.0p1-7+deb13u4 (`ssh -V` -> OpenSSH_10.0p2)."
     },
     "ansible": {
       "status": "verified",
@@ -1233,14 +1233,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via official k3s-io/k3s release binary."
     },
     "prometheus": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://prometheus.io",
       "repository": "https://github.com/prometheus/prometheus",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT prometheus=2.53.3+ds1-2 (`prometheus --version` -> 2.53.3)."
     },
     "grafana": {
       "status": "verified",
@@ -1253,44 +1253,44 @@
       "notes": "Live verified in Debian 13 rootless Podman via official Grafana OSS 13.4.0 .deb + .sha256."
     },
     "tmux": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": null,
       "repository": "https://github.com/tmux/tmux",
       "is_official_upstream": true,
       "license": "ISC",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT tmux=3.5a-3 (`tmux -V` -> tmux 3.5a)."
     },
     "neovim": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://neovim.io",
       "repository": "https://github.com/neovim/neovim",
       "is_official_upstream": true,
       "license": "Apache-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT neovim=0.10.4-8+deb13u1 (`nvim --version` -> NVIM v0.10.4)."
     },
     "pandoc": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://pandoc.org",
       "repository": "https://github.com/jgm/pandoc",
       "is_official_upstream": true,
       "license": "GPL-2.0-or-later",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT pandoc=3.1.11.1+ds-2 (`pandoc --version` -> 3.1.11.1)."
     },
     "texlive": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://tug.org/texlive/",
       "repository": null,
       "is_official_upstream": true,
       "license": "LPPL / GPL / Collection",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT texlive-latex-recommended=2024.20250309-1 (`pdflatex --version` -> pdfTeX 3.141592653-2.6-1.40.26)."
     },
     "typst": {
       "status": "verified",
@@ -1303,14 +1303,14 @@
       "notes": "Live verified in Debian 13 rootless Podman via official typst-x86_64-unknown-linux-musl.tar.xz (typst 0.15.1)."
     },
     "graphviz": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://graphviz.org",
       "repository": "https://gitlab.com/graphviz/graphviz",
       "is_official_upstream": true,
       "license": "EPL-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT graphviz=2.42.4-3 (`dot -V` -> graphviz 2.42.4)."
     },
     "mermaid_cli": {
       "status": "verified",
@@ -1323,34 +1323,34 @@
       "notes": "Live verified in Debian 13 rootless Podman via digest-pinned ghcr.io/mermaid-js/mermaid-cli/mermaid-cli OCI image (mmdc 12.0.0); eliminates npm and Node >=22 host conflict."
     },
     "libreoffice_headless": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.libreoffice.org",
       "repository": "https://git.libreoffice.org/core",
       "is_official_upstream": true,
       "license": "MPL-2.0",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT libreoffice-nogui=4:26.8.3.1-0+deb13u1 (`soffice --version` -> LibreOffice 26.8.3.1)."
     },
     "sqlite": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.sqlite.org",
       "repository": null,
       "is_official_upstream": true,
       "license": "Public Domain",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT sqlite3=3.46.1-7+deb13u2 (`sqlite3 --version` -> 3.46.1)."
     },
     "postgresql_client": {
-      "status": "partially_verified",
+      "status": "verified",
       "last_checked": "2026-12-13T01:35:00+05:30",
       "official_website": "https://www.postgresql.org",
       "repository": "https://git.postgresql.org/git/postgresql.git",
       "is_official_upstream": true,
       "license": "PostgreSQL",
       "is_proprietary": false,
-      "notes": "Repository and license verified via web lookup; version tag and binary sizes require container runtime validation."
+      "notes": "Live verified in Debian 13 rootless Podman via APT postgresql-client=17+278+deb13u1 (`psql --version` -> 17.12)."
     },
     "duckdb": {
       "status": "verified",

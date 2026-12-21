@@ -1,5 +1,6 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.tool="grafana" org.cuprum.category="infrastructure_devops"
+LABEL org.cuprum.schema="tool-pod-spec.schema.json" org.cuprum.schema_sha256="b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1" org.cuprum.pod_spec_sha256="a21bf7aa1f1cb1ae13402a0b514ce81507b6bb1314995fe09b21db0e2a6a7853" org.cuprum.pod_buildable="true"
 
 ARG TOOL_VERSION=13.4.0
 ARG GRAFANA_BUILD=47910217634

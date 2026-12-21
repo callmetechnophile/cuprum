@@ -1,0 +1,1003 @@
+{
+  "_meta": {
+    "base_image": "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0",
+    "base_image_mb": 77.5,
+    "base_image_bytes": 81265866
+  },
+  "apt_tools": {
+    "abc": {
+      "packages": {
+        "yosys-abc": "0.52-2"
+      },
+      "download_mb": 4.72,
+      "installed_mb": 12.62,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 90.12
+    },
+    "ansible": {
+      "packages": {
+        "ansible-core": "2.19.11-0+deb13u1"
+      },
+      "download_mb": 15.26,
+      "installed_mb": 8.28,
+      "dependency_overhead_mb": 46.23,
+      "container_image_mb": 132.01
+    },
+    "arm_gnu_toolchain": {
+      "packages": {
+        "gcc-arm-none-eabi": "15:14.2.rel1-1"
+      },
+      "download_mb": 59.52,
+      "installed_mb": 508.87,
+      "dependency_overhead_mb": 22.26,
+      "container_image_mb": 608.63
+    },
+    "ase": {
+      "packages": {
+        "python3-ase": "3.24.0-1"
+      },
+      "download_mb": 82.69,
+      "installed_mb": 10.24,
+      "dependency_overhead_mb": 303.27,
+      "container_image_mb": 391.01
+    },
+    "avrdude": {
+      "packages": {
+        "avrdude": "7.1+dfsg-3+b2"
+      },
+      "download_mb": 0.68,
+      "installed_mb": 1.57,
+      "dependency_overhead_mb": 1.53,
+      "container_image_mb": 80.6
+    },
+    "buildah": {
+      "packages": {
+        "buildah": "1.39.3+ds1-1+b7"
+      },
+      "download_mb": 52.79,
+      "installed_mb": 125.87,
+      "dependency_overhead_mb": 79.78,
+      "container_image_mb": 283.15
+    },
+    "clang_llvm": {
+      "packages": {
+        "clang": "1:19.0-63",
+        "lld": "1:19.0-63"
+      },
+      "download_mb": 84.73,
+      "installed_mb": 0.04,
+      "dependency_overhead_mb": 405.2,
+      "container_image_mb": 482.74
+    },
+    "cmake": {
+      "packages": {
+        "cmake": "3.31.6-2"
+      },
+      "download_mb": 20.24,
+      "installed_mb": 40.05,
+      "dependency_overhead_mb": 31.25,
+      "container_image_mb": 148.8
+    },
+    "dfu_util": {
+      "packages": {
+        "dfu-util": "0.11-3"
+      },
+      "download_mb": 0.1,
+      "installed_mb": 0.15,
+      "dependency_overhead_mb": 0.15,
+      "container_image_mb": 77.8
+    },
+    "esptool": {
+      "packages": {
+        "esptool": "4.7.0+dfsg-0.1"
+      },
+      "download_mb": 2.2,
+      "installed_mb": 1.28,
+      "dependency_overhead_mb": 8.1,
+      "container_image_mb": 86.88
+    },
+    "freecad": {
+      "packages": {
+        "freecad": "1.0.0+dfsg-8+deb13u3"
+      },
+      "download_mb": 374.31,
+      "installed_mb": 0.11,
+      "dependency_overhead_mb": 1570.47,
+      "container_image_mb": 1648.08
+    },
+    "gcc": {
+      "packages": {
+        "gcc": "4:14.2.0-1",
+        "g++": "4:14.2.0-1"
+      },
+      "download_mb": 71.85,
+      "installed_mb": 0.05,
+      "dependency_overhead_mb": 264.57,
+      "container_image_mb": 342.12
+    },
+    "gdb": {
+      "packages": {
+        "gdb-multiarch": "16.3-1"
+      },
+      "download_mb": 21.22,
+      "installed_mb": 37.07,
+      "dependency_overhead_mb": 45.96,
+      "container_image_mb": 160.53
+    },
+    "gfortran": {
+      "packages": {
+        "gfortran": "4:14.2.0-1"
+      },
+      "download_mb": 70.82,
+      "installed_mb": 0.01,
+      "dependency_overhead_mb": 250.67,
+      "container_image_mb": 328.18
+    },
+    "ghdl": {
+      "packages": {
+        "ghdl": "5.0.1+dfsg-1+b1"
+      },
+      "download_mb": 2.21,
+      "installed_mb": 0.01,
+      "dependency_overhead_mb": 8.44,
+      "container_image_mb": 85.95
+    },
+    "git": {
+      "packages": {
+        "git": "1:2.47.3-0+deb13u1"
+      },
+      "download_mb": 22.51,
+      "installed_mb": 48.0,
+      "dependency_overhead_mb": 65.38,
+      "container_image_mb": 190.88
+    },
+    "gmsh": {
+      "packages": {
+        "gmsh": "4.13.1+ds1-6"
+      },
+      "download_mb": 101.54,
+      "installed_mb": 0.09,
+      "dependency_overhead_mb": 424.03,
+      "container_image_mb": 501.62
+    },
+    "gnu_binutils": {
+      "packages": {
+        "binutils": "2.44-3"
+      },
+      "download_mb": 5.24,
+      "installed_mb": 1.05,
+      "dependency_overhead_mb": 28.56,
+      "container_image_mb": 107.11
+    },
+    "gnu_octave": {
+      "packages": {
+        "octave": "9.4.0-1"
+      },
+      "download_mb": 127.92,
+      "installed_mb": 38.96,
+      "dependency_overhead_mb": 472.03,
+      "container_image_mb": 588.49
+    },
+    "gnuradio": {
+      "packages": {
+        "gnuradio": "3.10.12.0-1"
+      },
+      "download_mb": 212.11,
+      "installed_mb": 22.88,
+      "dependency_overhead_mb": 922.64,
+      "container_image_mb": 1023.02
+    },
+    "go": {
+      "packages": {
+        "golang-go": "2:1.24~2"
+      },
+      "download_mb": 47.59,
+      "installed_mb": 0.07,
+      "dependency_overhead_mb": 246.34,
+      "container_image_mb": 323.91
+    },
+    "gpaw": {
+      "packages": {
+        "gpaw": "25.1.0-1+b1"
+      },
+      "download_mb": 220.23,
+      "installed_mb": 7.85,
+      "dependency_overhead_mb": 672.27,
+      "container_image_mb": 757.62
+    },
+    "gqrx": {
+      "packages": {
+        "gqrx-sdr": "2.17.6-2+b2"
+      },
+      "download_mb": 99.23,
+      "installed_mb": 2.21,
+      "dependency_overhead_mb": 393.5,
+      "container_image_mb": 473.21
+    },
+    "gr_osmosdr": {
+      "packages": {
+        "gr-osmosdr": "0.2.6-4"
+      },
+      "download_mb": 41.47,
+      "installed_mb": 0.71,
+      "dependency_overhead_mb": 162.77,
+      "container_image_mb": 240.98
+    },
+    "graphviz": {
+      "packages": {
+        "graphviz": "2.42.4-3"
+      },
+      "download_mb": 20.56,
+      "installed_mb": 3.05,
+      "dependency_overhead_mb": 58.72,
+      "container_image_mb": 139.27
+    },
+    "gtkwave": {
+      "packages": {
+        "gtkwave": "3.3.121-1"
+      },
+      "download_mb": 36.11,
+      "installed_mb": 4.71,
+      "dependency_overhead_mb": 140.79,
+      "container_image_mb": 223.0
+    },
+    "icestorm": {
+      "packages": {
+        "fpga-icestorm": "0~20250207git7fbf8c0+dfsg1-1"
+      },
+      "download_mb": 5.09,
+      "installed_mb": 3.62,
+      "dependency_overhead_mb": 15.05,
+      "container_image_mb": 96.17
+    },
+    "iperf3": {
+      "packages": {
+        "iperf3": "3.18-2+deb13u2"
+      },
+      "download_mb": 0.34,
+      "installed_mb": 0.09,
+      "dependency_overhead_mb": 0.73,
+      "container_image_mb": 78.32
+    },
+    "iverilog": {
+      "packages": {
+        "iverilog": "12.0-2+b1"
+      },
+      "download_mb": 1.95,
+      "installed_mb": 6.86,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 84.36
+    },
+    "java_jdk": {
+      "packages": {
+        "default-jdk": "2:1.21-76"
+      },
+      "download_mb": 205.13,
+      "installed_mb": 0.01,
+      "dependency_overhead_mb": 631.11,
+      "container_image_mb": 708.62
+    },
+    "jupyterlab": {
+      "packages": {
+        "jupyterlab": "4.0.11+ds1+~cs11.25.27-7"
+      },
+      "download_mb": 178.1,
+      "installed_mb": 101.16,
+      "dependency_overhead_mb": 1049.63,
+      "container_image_mb": 1228.29
+    },
+    "kicad": {
+      "packages": {
+        "kicad": "9.0.2+dfsg-1"
+      },
+      "download_mb": 175.36,
+      "installed_mb": 160.44,
+      "dependency_overhead_mb": 592.48,
+      "container_image_mb": 830.42
+    },
+    "klayout": {
+      "packages": {
+        "klayout": "0.30.0-1+b1"
+      },
+      "download_mb": 137.43,
+      "installed_mb": 210.29,
+      "dependency_overhead_mb": 377.87,
+      "container_image_mb": 665.66
+    },
+    "lammps": {
+      "packages": {
+        "lammps": "20250204+dfsg.1-2"
+      },
+      "download_mb": 166.73,
+      "installed_mb": 0.06,
+      "dependency_overhead_mb": 769.63,
+      "container_image_mb": 847.19
+    },
+    "libreoffice_headless": {
+      "packages": {
+        "libreoffice-nogui": "4:26.8.3.1-0+deb13u1"
+      },
+      "download_mb": 138.53,
+      "installed_mb": 0.07,
+      "dependency_overhead_mb": 462.08,
+      "container_image_mb": 539.65
+    },
+    "liquid_dsp": {
+      "packages": {
+        "libliquid-dev": "1.7.0-1"
+      },
+      "download_mb": 1.8,
+      "installed_mb": 3.35,
+      "dependency_overhead_mb": 3.89,
+      "container_image_mb": 84.74
+    },
+    "llvm_mlir": {
+      "packages": {
+        "mlir-19-tools": "1:19.1.7-3+b1",
+        "llvm-dev": "1:19.0-63"
+      },
+      "download_mb": 169.06,
+      "installed_mb": 300.83,
+      "dependency_overhead_mb": 691.96,
+      "container_image_mb": 1070.29
+    },
+    "make": {
+      "packages": {
+        "make": "4.4.1-2"
+      },
+      "download_mb": 0.44,
+      "installed_mb": 1.72,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 79.22
+    },
+    "meshio": {
+      "packages": {
+        "python3-meshio": "7.0.0-really-5.3.5-6+deb13u1"
+      },
+      "download_mb": 12.47,
+      "installed_mb": 0.63,
+      "dependency_overhead_mb": 53.89,
+      "container_image_mb": 132.02
+    },
+    "meson": {
+      "packages": {
+        "meson": "1.7.0-1"
+      },
+      "download_mb": 1.93,
+      "installed_mb": 3.84,
+      "dependency_overhead_mb": 6.2,
+      "container_image_mb": 87.54
+    },
+    "nasm": {
+      "packages": {
+        "nasm": "2.16.03-1"
+      },
+      "download_mb": 0.4,
+      "installed_mb": 3.29,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 80.79
+    },
+    "neovim": {
+      "packages": {
+        "neovim": "0.10.4-8+deb13u1"
+      },
+      "download_mb": 7.32,
+      "installed_mb": 7.61,
+      "dependency_overhead_mb": 26.75,
+      "container_image_mb": 111.86
+    },
+    "nextpnr": {
+      "packages": {
+        "nextpnr-ice40": "0.7-1+b2"
+      },
+      "download_mb": 33.98,
+      "installed_mb": 2.42,
+      "dependency_overhead_mb": 235.97,
+      "container_image_mb": 315.89
+    },
+    "ngspice": {
+      "packages": {
+        "ngspice": "44.2+ds-1"
+      },
+      "download_mb": 9.31,
+      "installed_mb": 28.3,
+      "dependency_overhead_mb": 12.75,
+      "container_image_mb": 118.55
+    },
+    "ninja": {
+      "packages": {
+        "ninja-build": "1.12.1-1"
+      },
+      "download_mb": 0.14,
+      "installed_mb": 0.39,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 77.89
+    },
+    "nodejs": {
+      "packages": {
+        "nodejs": "20.19.2+dfsg-1+deb13u3"
+      },
+      "download_mb": 22.99,
+      "installed_mb": 2.31,
+      "dependency_overhead_mb": 97.96,
+      "container_image_mb": 177.77
+    },
+    "numpy": {
+      "packages": {
+        "python3-numpy": "1:2.2.4+ds-1"
+      },
+      "download_mb": 8.27,
+      "installed_mb": 27.0,
+      "dependency_overhead_mb": 11.58,
+      "container_image_mb": 116.08
+    },
+    "onnxruntime": {
+      "packages": {
+        "python3-onnxruntime": "1.21.0+dfsg-1"
+      },
+      "download_mb": 32.36,
+      "installed_mb": 20.16,
+      "dependency_overhead_mb": 140.07,
+      "container_image_mb": 237.73
+    },
+    "opencv": {
+      "packages": {
+        "python3-opencv": "4.10.0+dfsg-5"
+      },
+      "download_mb": 262.18,
+      "installed_mb": 9.01,
+      "dependency_overhead_mb": 1086.63,
+      "container_image_mb": 1173.14
+    },
+    "openmm": {
+      "packages": {
+        "python3-openmm": "8.1.2+dfsg-11"
+      },
+      "download_mb": 15.87,
+      "installed_mb": 78.11,
+      "dependency_overhead_mb": 45.06,
+      "container_image_mb": 200.67
+    },
+    "openocd": {
+      "packages": {
+        "openocd": "0.12.0-3+b2"
+      },
+      "download_mb": 4.37,
+      "installed_mb": 8.85,
+      "dependency_overhead_mb": 9.69,
+      "container_image_mb": 96.04
+    },
+    "openssh": {
+      "packages": {
+        "openssh-client": "1:10.0p1-7+deb13u4"
+      },
+      "download_mb": 1.91,
+      "installed_mb": 4.89,
+      "dependency_overhead_mb": 2.98,
+      "container_image_mb": 85.37
+    },
+    "pandoc": {
+      "packages": {
+        "pandoc": "3.1.11.1+ds-2"
+      },
+      "download_mb": 25.8,
+      "installed_mb": 189.09,
+      "dependency_overhead_mb": 1.68,
+      "container_image_mb": 268.27
+    },
+    "petsc": {
+      "packages": {
+        "petsc-dev": "3.22.5+dfsg1-2"
+      },
+      "download_mb": 251.35,
+      "installed_mb": 0.03,
+      "dependency_overhead_mb": 1019.02,
+      "container_image_mb": 1096.55
+    },
+    "podman": {
+      "packages": {
+        "podman": "5.4.2+ds1-2+b2"
+      },
+      "download_mb": 47.17,
+      "installed_mb": 83.57,
+      "dependency_overhead_mb": 103.0,
+      "container_image_mb": 264.07
+    },
+    "postgresql_client": {
+      "packages": {
+        "postgresql-client": "17+278+deb13u1"
+      },
+      "download_mb": 10.5,
+      "installed_mb": 0.02,
+      "dependency_overhead_mb": 63.69,
+      "container_image_mb": 141.21
+    },
+    "prjtrellis": {
+      "packages": {
+        "fpga-trellis": "1.4-2+b4"
+      },
+      "download_mb": 2.19,
+      "installed_mb": 1.66,
+      "dependency_overhead_mb": 81.13,
+      "container_image_mb": 160.29
+    },
+    "prometheus": {
+      "packages": {
+        "prometheus": "2.53.3+ds1-2"
+      },
+      "download_mb": 33.23,
+      "installed_mb": 85.91,
+      "dependency_overhead_mb": 107.56,
+      "container_image_mb": 270.97
+    },
+    "pulseview": {
+      "packages": {
+        "pulseview": "0.4.2-3+b4"
+      },
+      "download_mb": 79.39,
+      "installed_mb": 2.54,
+      "dependency_overhead_mb": 323.29,
+      "container_image_mb": 403.33
+    },
+    "pyocd": {
+      "packages": {
+        "python3-pyocd": "0.36.0-2.1"
+      },
+      "download_mb": 14.01,
+      "installed_mb": 17.62,
+      "dependency_overhead_mb": 14.32,
+      "container_image_mb": 109.44
+    },
+    "pyserial": {
+      "packages": {
+        "python3-serial": "3.5-2"
+      },
+      "download_mb": 0.08,
+      "installed_mb": 0.45,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 77.95
+    },
+    "python": {
+      "packages": {
+        "python3": "3.13.5-1"
+      },
+      "download_mb": 0.03,
+      "installed_mb": 0.08,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 77.58
+    },
+    "python_sci_stack": {
+      "packages": {
+        "python3-numpy": "1:2.2.4+ds-1",
+        "python3-scipy": "1.15.3-1",
+        "python3-sympy": "1.13.3-5",
+        "python3-matplotlib": "3.10.1+dfsg1-4",
+        "python3-pandas": "2.2.3+dfsg-9"
+      },
+      "download_mb": 87.48,
+      "installed_mb": 197.31,
+      "dependency_overhead_mb": 147.87,
+      "container_image_mb": 422.68
+    },
+    "pytorch": {
+      "packages": {
+        "python3-torch": "2.6.0+dfsg-7"
+      },
+      "download_mb": 179.3,
+      "installed_mb": 65.23,
+      "dependency_overhead_mb": 821.89,
+      "container_image_mb": 964.62
+    },
+    "pyvisa": {
+      "packages": {
+        "python3-pyvisa": "1.14.1-1",
+        "python3-pyvisa-py": "0.7.2-1"
+      },
+      "download_mb": 0.27,
+      "installed_mb": 1.16,
+      "dependency_overhead_mb": 0.5,
+      "container_image_mb": 79.16
+    },
+    "qemu": {
+      "packages": {
+        "qemu-system": "1:10.0.13+ds-0+deb13u1"
+      },
+      "download_mb": 109.25,
+      "installed_mb": 0.1,
+      "dependency_overhead_mb": 524.54,
+      "container_image_mb": 602.14
+    },
+    "quantum_espresso": {
+      "packages": {
+        "quantum-espresso": "6.7-3+b1"
+      },
+      "download_mb": 116.25,
+      "installed_mb": 274.77,
+      "dependency_overhead_mb": 293.91,
+      "container_image_mb": 646.18
+    },
+    "riscv_assembler": {
+      "packages": {
+        "binutils-riscv64-unknown-elf": "2.44-3+7+b1"
+      },
+      "download_mb": 2.79,
+      "installed_mb": 19.92,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 97.42
+    },
+    "riscv_gnu_toolchain": {
+      "packages": {
+        "gcc-riscv64-unknown-elf": "14.2.0+19"
+      },
+      "download_mb": 62.3,
+      "installed_mb": 352.08,
+      "dependency_overhead_mb": 23.47,
+      "container_image_mb": 453.05
+    },
+    "scikit_learn": {
+      "packages": {
+        "python3-sklearn": "1.4.2+dfsg-8"
+      },
+      "download_mb": 31.09,
+      "installed_mb": 12.04,
+      "dependency_overhead_mb": 138.69,
+      "container_image_mb": 228.23
+    },
+    "scipy": {
+      "packages": {
+        "python3-scipy": "1.15.3-1"
+      },
+      "download_mb": 23.89,
+      "installed_mb": 72.71,
+      "dependency_overhead_mb": 38.64,
+      "container_image_mb": 188.85
+    },
+    "sigrok": {
+      "packages": {
+        "sigrok-cli": "0.7.2-1+b2"
+      },
+      "download_mb": 5.07,
+      "installed_mb": 0.19,
+      "dependency_overhead_mb": 15.97,
+      "container_image_mb": 93.66
+    },
+    "simavr": {
+      "packages": {
+        "simavr": "1.6+dfsg-3+b3"
+      },
+      "download_mb": 0.26,
+      "installed_mb": 0.04,
+      "dependency_overhead_mb": 2.09,
+      "container_image_mb": 79.63
+    },
+    "skopeo": {
+      "packages": {
+        "skopeo": "1.18.0+ds1-1+b5"
+      },
+      "download_mb": 23.63,
+      "installed_mb": 26.16,
+      "dependency_overhead_mb": 79.13,
+      "container_image_mb": 182.79
+    },
+    "soapysdr": {
+      "packages": {
+        "soapysdr-tools": "0.8.1-5+b2",
+        "libsoapysdr-dev": "0.8.1-5+b2"
+      },
+      "download_mb": 0.19,
+      "installed_mb": 0.33,
+      "dependency_overhead_mb": 0.4,
+      "container_image_mb": 78.23
+    },
+    "sqlite": {
+      "packages": {
+        "sqlite3": "3.46.1-7+deb13u2",
+        "libsqlite3-dev": "3.46.1-7+deb13u2"
+      },
+      "download_mb": 9.93,
+      "installed_mb": 3.89,
+      "dependency_overhead_mb": 23.93,
+      "container_image_mb": 105.32
+    },
+    "sundials": {
+      "packages": {
+        "libsundials-dev": "7.1.1+dfsg1-10"
+      },
+      "download_mb": 275.6,
+      "installed_mb": 16.78,
+      "dependency_overhead_mb": 1160.22,
+      "container_image_mb": 1254.5
+    },
+    "sympy": {
+      "packages": {
+        "python3-sympy": "1.13.3-5"
+      },
+      "download_mb": 4.35,
+      "installed_mb": 25.81,
+      "dependency_overhead_mb": 1.93,
+      "container_image_mb": 105.24
+    },
+    "texlive": {
+      "packages": {
+        "texlive-latex-recommended": "2024.20250309-1"
+      },
+      "download_mb": 71.39,
+      "installed_mb": 25.49,
+      "dependency_overhead_mb": 217.5,
+      "container_image_mb": 320.49
+    },
+    "tmux": {
+      "packages": {
+        "tmux": "3.5a-3"
+      },
+      "download_mb": 0.86,
+      "installed_mb": 1.18,
+      "dependency_overhead_mb": 1.15,
+      "container_image_mb": 79.83
+    },
+    "udev_tools": {
+      "packages": {
+        "udev": "257.13-1~deb13u1"
+      },
+      "download_mb": 6.46,
+      "installed_mb": 10.0,
+      "dependency_overhead_mb": 16.62,
+      "container_image_mb": 104.12
+    },
+    "usbutils": {
+      "packages": {
+        "usbutils": "1:018-2"
+      },
+      "download_mb": 0.13,
+      "installed_mb": 0.32,
+      "dependency_overhead_mb": 0.15,
+      "container_image_mb": 77.97
+    },
+    "verilator": {
+      "packages": {
+        "verilator": "5.032-1+b2"
+      },
+      "download_mb": 91.86,
+      "installed_mb": 32.38,
+      "dependency_overhead_mb": 330.96,
+      "container_image_mb": 440.84
+    },
+    "wireshark": {
+      "packages": {
+        "tshark": "4.4.19-0+deb13u1",
+        "wireshark": "4.4.19-0+deb13u1"
+      },
+      "download_mb": 155.62,
+      "installed_mb": 11.04,
+      "dependency_overhead_mb": 613.31,
+      "container_image_mb": 701.85
+    },
+    "xschem": {
+      "packages": {
+        "xschem": "3.4.4-1"
+      },
+      "download_mb": 18.25,
+      "installed_mb": 16.75,
+      "dependency_overhead_mb": 20.06,
+      "container_image_mb": 114.31
+    },
+    "yosys": {
+      "packages": {
+        "yosys": "0.52-2"
+      },
+      "download_mb": 11.74,
+      "installed_mb": 25.15,
+      "dependency_overhead_mb": 17.22,
+      "container_image_mb": 119.87
+    },
+    "z3": {
+      "packages": {
+        "z3": "4.13.3-1"
+      },
+      "download_mb": 8.17,
+      "installed_mb": 26.5,
+      "dependency_overhead_mb": 0.0,
+      "container_image_mb": 104.0
+    }
+  },
+  "non_apt_sizes": {
+    "devsim": {
+      "download_mb": 5.27,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "pypi-json-api (devsim==2.13.1)"
+    },
+    "cace": {
+      "download_mb": 0.28,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "pypi-json-api (cace==2.13.0)"
+    },
+    "kikit": {
+      "download_mb": 0.25,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "pypi-json-api (kikit==1.8.1)"
+    },
+    "gerbonara": {
+      "download_mb": 1.04,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "pypi-json-api (gerbonara==1.6.3)"
+    },
+    "pcb_tools": {
+      "download_mb": 0.07,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "pypi-json-api (pcb-tools==0.1.6)"
+    },
+    "openhtf": {
+      "download_mb": 0.68,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "pypi-json-api (openhtf==1.6.3)"
+    },
+    "litert": {
+      "download_mb": 19.48,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "pypi-json-api (ai-edge-litert==2.5.0)"
+    },
+    "openroad": {
+      "download_mb": 1660.52,
+      "installed_mb": null,
+      "container_image_mb": 1660.52,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "high",
+      "measurement_source": "skopeo-inspect-manifest-layers"
+    },
+    "openroad_flow_scripts": {
+      "download_mb": 1660.52,
+      "installed_mb": null,
+      "container_image_mb": 1660.52,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "high",
+      "measurement_source": "skopeo-inspect-manifest-layers"
+    },
+    "esp_idf": {
+      "download_mb": 2381.24,
+      "installed_mb": null,
+      "container_image_mb": 2381.24,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "high",
+      "measurement_source": "skopeo-inspect-manifest-layers"
+    },
+    "zephyr_rtos": {
+      "download_mb": 7464.51,
+      "installed_mb": null,
+      "container_image_mb": 7464.51,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "high",
+      "measurement_source": "skopeo-inspect-manifest-layers"
+    },
+    "mermaid_cli": {
+      "download_mb": 564.53,
+      "installed_mb": null,
+      "container_image_mb": 564.53,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "high",
+      "measurement_source": "skopeo-inspect-manifest-layers"
+    },
+    "typst": {
+      "download_mb": 16.65,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "http-head-content-length"
+    },
+    "verible": {
+      "download_mb": 16.76,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "http-head-content-length"
+    },
+    "k3s": {
+      "download_mb": 77.87,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "http-head-content-length"
+    },
+    "opentofu": {
+      "download_mb": 33.5,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "http-head-content-length"
+    },
+    "grafana": {
+      "download_mb": 391.75,
+      "installed_mb": null,
+      "container_image_mb": null,
+      "dependency_overhead_mb": null,
+      "estimate_confidence": "medium",
+      "measurement_source": "http-head-content-length"
+    }
+  },
+  "live12_apt": {
+    "arm_gnu_toolchain": {
+      "dpkg": "gcc-arm-none-eabi=15:14.2.rel1-1",
+      "rc": 0,
+      "output": "arm-none-eabi-gcc (15:14.2.rel1-1) 14.2.1 20241119 Copyright (C) 2024 Free Software Foundation, Inc. This is free software; see the source for copying conditions.  There is NO"
+    },
+    "clang_llvm": {
+      "dpkg": "clang=1:19.0-63 lld=1:19.0-63",
+      "rc": 0,
+      "output": "Debian clang version 19.1.7 (3+b1) Target: x86_64-pc-linux-gnu Thread model: posix"
+    },
+    "cmake": {
+      "dpkg": "cmake=3.31.6-2",
+      "rc": 0,
+      "output": "cmake version 3.31.6  CMake suite maintained and supported by Kitware (kitware.com/cmake)."
+    },
+    "gcc": {
+      "dpkg": "g++=4:14.2.0-1 gcc=4:14.2.0-1",
+      "rc": 0,
+      "output": "gcc (Debian 14.2.0-19) 14.2.0 Copyright (C) 2024 Free Software Foundation, Inc. This is free software; see the source for copying conditions.  There is NO"
+    },
+    "git": {
+      "dpkg": "git=1:2.47.3-0+deb13u1",
+      "rc": 0,
+      "output": "git version 2.47.3"
+    },
+    "gnu_octave": {
+      "dpkg": "octave=9.4.0-1",
+      "rc": 0,
+      "output": "GNU Octave, version 9.4.0 Copyright (C) 1993-2024 The Octave Project Developers. This is free software; see the source code for copying conditions."
+    },
+    "iverilog": {
+      "dpkg": "iverilog=12.0-2+b1",
+      "rc": 0,
+      "output": "Icarus Verilog version 12.0 (stable) ()  Copyright (c) 2000-2021 Stephen Williams (steve@icarus.com)"
+    },
+    "ngspice": {
+      "dpkg": "ngspice=44.2+ds-1",
+      "rc": 0,
+      "output": "****** ** ngspice-44.2 : Circuit level simulation program ** Compiled with KLU Direct Linear Solver"
+    },
+    "ninja": {
+      "dpkg": "ninja-build=1.12.1-1",
+      "rc": 0,
+      "output": "1.12.1"
+    },
+    "verilator": {
+      "dpkg": "verilator=5.032-1+b2",
+      "rc": 0,
+      "output": "Verilator 5.032 2025-01-01 rev (Debian 5.032-1+b2)"
+    },
+    "yosys": {
+      "dpkg": "yosys=0.52-2",
+      "rc": 0,
+      "output": "Yosys 0.52 (git sha1 fee39a3284c90249e1d9684cf6944ffbbcbb8f90)"
+    },
+    "z3": {
+      "dpkg": "z3=4.13.3-1",
+      "rc": 0,
+      "output": "Z3 version 4.13.3 - 64 bit"
+    }
+  }
+}

@@ -3921,6 +3921,36 @@ impl CuprumEngine {
         Ok(rep)
     }
 
+    pub fn schema_status(&self) -> Result<serde_json::Value, CoreError> {
+        inspect_repo_schema_status(&self.repo_root)
+    }
+
+    pub fn schema_sync(&self, check_only: bool) -> Result<serde_json::Value, CoreError> {
+        let res = run_repo_schema_sync(&self.repo_root, check_only)?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            if res["synced"].as_bool() == Some(true) {
+                "info"
+            } else {
+                "warning"
+            },
+            "schema-automation",
+            if check_only {
+                "schema_sync_checked"
+            } else {
+                "schema_sync_applied"
+            },
+            &format!(
+                "Schema sync ({}) completed: synced={}",
+                if check_only { "check" } else { "apply" },
+                res["synced"].as_bool().unwrap_or(false)
+            ),
+            &res,
+        );
+        Ok(res)
+    }
+
     pub fn update_history(&self, limit: usize) -> Result<Vec<ToolUpdateHistoryRow>, CoreError> {
         Ok(list_update_history(&self.state_conn, limit)?)
     }
@@ -3952,6 +3982,106 @@ impl CuprumEngine {
     pub fn ignore_update_version(&self, tool_id: &str, version: &str) -> Result<(), CoreError> {
         Ok(ignore_tool_version(&self.state_conn, tool_id, version)?)
     }
+}
+
+pub fn inspect_repo_schema_status(repo_root: &Path) -> Result<serde_json::Value, CoreError> {
+    let schema_path = repo_root
+        .join("registry")
+        .join("schema")
+        .join("tool-pod-spec.schema.json");
+    let live_schema_sha256 = compute_sha256_file(&schema_path)?;
+    let manifests = ToolCatalog::load_pod_manifests(repo_root)?;
+    let schema_matches_manifest = manifests.schema_sha256 == live_schema_sha256;
+
+    let mut drifted_containerfiles: Vec<String> = Vec::new();
+    for (tid, entry) in &manifests.pods {
+        let Some(cf_rel) = entry.containerfile_path.as_deref() else {
+            continue;
+        };
+        let cf_path = repo_root.join(cf_rel);
+        if !cf_path.is_file() {
+            drifted_containerfiles.push(cf_rel.to_string());
+            continue;
+        }
+        let labels = container_manager::parse_containerfile_schema_labels(&cf_path);
+        if labels.schema_sha256.as_deref() != Some(live_schema_sha256.as_str()) {
+            drifted_containerfiles.push(cf_rel.to_string());
+            continue;
+        }
+        if cf_rel.contains("/tools/")
+            && labels.pod_spec_sha256.as_deref() != Some(entry.pod_spec_sha256.as_str())
+        {
+            drifted_containerfiles.push(format!("{cf_rel} ({tid})"));
+        }
+    }
+    drifted_containerfiles.sort();
+    drifted_containerfiles.dedup();
+
+    let sync_status_path = repo_root
+        .join("registry")
+        .join("reports")
+        .join("schema-sync-status.json");
+    let last_synced_at = std::fs::read_to_string(&sync_status_path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| {
+            v.get("synced_at")
+                .and_then(|x| x.as_str())
+                .map(String::from)
+        });
+
+    let in_sync = schema_matches_manifest && drifted_containerfiles.is_empty();
+    Ok(serde_json::json!({
+        "schema_path": schema_path.display().to_string(),
+        "live_schema_sha256": live_schema_sha256,
+        "manifest_schema_sha256": manifests.schema_sha256,
+        "schema_matches_manifest": schema_matches_manifest,
+        "total_tools": manifests.total_tools,
+        "drifted_containerfiles": drifted_containerfiles,
+        "pod_rebuild_required": !in_sync,
+        "in_sync": in_sync,
+        "last_synced_at": last_synced_at,
+    }))
+}
+
+pub fn run_repo_schema_sync(
+    repo_root: &Path,
+    check_only: bool,
+) -> Result<serde_json::Value, CoreError> {
+    let script = repo_root
+        .join("registry")
+        .join("validation")
+        .join("sync_schema_updates.py");
+    if !script.is_file() {
+        return Err(ContainerError::InvalidContainerfile(
+            script.display().to_string(),
+            "Missing sync_schema_updates.py script".to_string(),
+        )
+        .into());
+    }
+    let py = if Path::new("/opt/cuprum/venv/bin/python").is_file() {
+        "/opt/cuprum/venv/bin/python"
+    } else {
+        "python3"
+    };
+    let flag = if check_only { "--check" } else { "--apply" };
+    let res = container_manager::execute_command_with_timeout(
+        py,
+        &[script.display().to_string(), flag.to_string()],
+        Some(repo_root),
+        &[],
+        std::time::Duration::from_secs(120),
+    )?;
+    let status = inspect_repo_schema_status(repo_root)?;
+    let synced = res.exit_code == 0 && status["in_sync"].as_bool() == Some(true);
+    Ok(serde_json::json!({
+        "mode": if check_only { "check" } else { "apply" },
+        "synced": synced,
+        "exit_code": res.exit_code,
+        "stdout": res.stdout.trim(),
+        "stderr": res.stderr.trim(),
+        "status": status,
+    }))
 }
 
 #[cfg(test)]
@@ -5002,5 +5132,19 @@ mod tests {
         assert!(sync_status.folder_initialized);
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn inspect_repo_schema_status_reports_in_sync_for_repo_pods() {
+        let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..");
+        let status = inspect_repo_schema_status(&repo_root).expect("schema status");
+        assert_eq!(status["total_tools"].as_u64(), Some(137));
+        assert_eq!(status["schema_matches_manifest"].as_bool(), Some(true));
+        assert_eq!(status["in_sync"].as_bool(), Some(true));
+        assert_eq!(status["pod_rebuild_required"].as_bool(), Some(false));
     }
 }

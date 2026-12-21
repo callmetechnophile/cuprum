@@ -1,5 +1,6 @@
 FROM docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
 LABEL org.cuprum.tool="llama_cpp" org.cuprum.category="ai_ml"
+LABEL org.cuprum.schema="tool-pod-spec.schema.json" org.cuprum.schema_sha256="b3116305cd03e5d2ebc6d792a1382dfded5ac27a28e8909f425845f4c34d6cd1" org.cuprum.pod_spec_sha256="a179122a53c803d548f098571f33dcf1ee1565aa37d5920582d8d498c24202b9" org.cuprum.pod_buildable="true"
 
 ARG TOOL_VERSION=b13267
 ENV DEBIAN_FRONTEND=noninteractive

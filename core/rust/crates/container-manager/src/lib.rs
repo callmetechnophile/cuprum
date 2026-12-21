@@ -49,6 +49,14 @@ pub struct ResourceLimits {
     pub cpu_cores: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct StagedBuildSpec<'a> {
+    pub build_args: &'a [(&'a str, &'a str)],
+    pub labels: &'a [(&'a str, &'a str)],
+    pub target_arch: Option<&'a CanonicalArch>,
+    pub timeout: Duration,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LocalImageInfo {
     pub image_name: String,
@@ -671,6 +679,90 @@ pub fn validate_portable_containerfile(
     Ok(warnings)
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContainerfileSchemaLabels {
+    pub schema_sha256: Option<String>,
+    pub pod_spec_sha256: Option<String>,
+    pub category_pod_sha256: Option<String>,
+    pub pod_buildable: Option<bool>,
+}
+
+fn extract_label_attr(line: &str, key: &str) -> Option<String> {
+    let needle = format!("{key}=\"");
+    let pos = line.find(&needle)?;
+    let rest = &line[pos + needle.len()..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_string())
+}
+
+pub fn parse_containerfile_schema_labels(path: &Path) -> ContainerfileSchemaLabels {
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return ContainerfileSchemaLabels::default();
+    };
+    let mut out = ContainerfileSchemaLabels::default();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if !trimmed.starts_with("LABEL ") {
+            continue;
+        }
+        if let Some(v) = extract_label_attr(trimmed, "org.cuprum.schema_sha256") {
+            out.schema_sha256 = Some(v);
+        }
+        if let Some(v) = extract_label_attr(trimmed, "org.cuprum.pod_spec_sha256") {
+            out.pod_spec_sha256 = Some(v);
+        }
+        if let Some(v) = extract_label_attr(trimmed, "org.cuprum.category_pod_sha256") {
+            out.category_pod_sha256 = Some(v);
+        }
+        if let Some(v) = extract_label_attr(trimmed, "org.cuprum.pod_buildable") {
+            out.pod_buildable = match v.as_str() {
+                "true" => Some(true),
+                "false" => Some(false),
+                _ => None,
+            };
+        }
+    }
+    out
+}
+
+/// Validates a Containerfile's portability AND ensures any schema/pod hashes match expected schema provenance.
+pub fn verify_containerfile_matches_schema(
+    path: &Path,
+    expected_schema_sha256: Option<&str>,
+    expected_pod_sha256: Option<&str>,
+    is_per_tool: bool,
+) -> Result<ContainerfileSchemaLabels, ContainerError> {
+    let _ = validate_portable_containerfile(path, false)?;
+    let labels = parse_containerfile_schema_labels(path);
+    if let (Some(exp_schema), Some(got_schema)) =
+        (expected_schema_sha256, labels.schema_sha256.as_deref())
+    {
+        if exp_schema != got_schema {
+            return Err(ContainerError::InvalidContainerfile(
+                path.display().to_string(),
+                format!(
+                    "Containerfile org.cuprum.schema_sha256 `{got_schema}` drifted from schema `{exp_schema}`; run `cuprum schema sync`."
+                ),
+            ));
+        }
+    }
+    if is_per_tool {
+        if let (Some(exp_pod), Some(got_pod)) =
+            (expected_pod_sha256, labels.pod_spec_sha256.as_deref())
+        {
+            if !exp_pod.is_empty() && exp_pod != got_pod {
+                return Err(ContainerError::InvalidContainerfile(
+                    path.display().to_string(),
+                    format!(
+                        "Containerfile org.cuprum.pod_spec_sha256 `{got_pod}` drifted from schema pod_spec `{exp_pod}`; run `cuprum schema sync`."
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(labels)
+}
+
 #[derive(Debug, Default)]
 pub struct ContainerManager {
     active_category_images: HashSet<String>,
@@ -1244,6 +1336,27 @@ impl ContainerManager {
         target_arch: Option<&CanonicalArch>,
         timeout: Duration,
     ) -> Result<(Vec<String>, ProcessExecutionResult, Option<String>), ContainerError> {
+        let spec = StagedBuildSpec {
+            build_args,
+            labels: &[],
+            target_arch,
+            timeout,
+        };
+        self.build_image_for_arch_staged_with_spec(
+            image_or_category,
+            containerfile,
+            context_dir,
+            &spec,
+        )
+    }
+
+    pub fn build_image_for_arch_staged_with_spec(
+        &self,
+        image_or_category: &str,
+        containerfile: &Path,
+        context_dir: &Path,
+        spec: &StagedBuildSpec<'_>,
+    ) -> Result<(Vec<String>, ProcessExecutionResult, Option<String>), ContainerError> {
         let warnings = validate_containerfile(containerfile)?;
         let image_ref = if image_or_category.contains('/') || image_or_category.contains(':') {
             image_or_category.to_string()
@@ -1270,7 +1383,7 @@ impl ContainerManager {
             "--iidfile".to_string(),
             iid_path.display().to_string(),
         ];
-        if let Some(arch) = target_arch {
+        if let Some(arch) = spec.target_arch {
             let (Some(oci_arch), Some(oci_plat)) = (arch.debian_arch(), arch.oci_platform()) else {
                 return Err(ContainerError::ArchitectureMismatch {
                     target: image_ref,
@@ -1285,8 +1398,12 @@ impl ContainerManager {
             args.push("--build-arg".to_string());
             args.push(format!("TARGETARCH={oci_arch}"));
         }
-        for (k, v) in build_args {
+        for (k, v) in spec.build_args {
             args.push("--build-arg".to_string());
+            args.push(format!("{k}={v}"));
+        }
+        for (k, v) in spec.labels {
+            args.push("--label".to_string());
             args.push(format!("{k}={v}"));
         }
         args.extend([
@@ -1296,7 +1413,8 @@ impl ContainerManager {
             image_ref,
             context_dir.display().to_string(),
         ]);
-        let res = execute_command_with_timeout("buildah", &args, Some(context_dir), &[], timeout);
+        let res =
+            execute_command_with_timeout("buildah", &args, Some(context_dir), &[], spec.timeout);
         let built_iid = std::fs::read_to_string(&iid_path)
             .ok()
             .and_then(|s| normalize_sha256_id(&s));
@@ -2919,6 +3037,33 @@ mod p1_2_process_regression_tests {
         }
         assert_eq!(res.stdout.trim(), "CLEAN");
         let _ = mgr;
+    }
+
+    #[test]
+    fn schema_labels_parse_and_detect_containerfile_drift() {
+        let cf = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("environments")
+            .join("pcb")
+            .join("tools")
+            .join("kikit.Containerfile");
+        let labels = parse_containerfile_schema_labels(&cf);
+        let schema_sha = labels.schema_sha256.clone().expect("schema_sha256 label");
+        let pod_sha = labels
+            .pod_spec_sha256
+            .clone()
+            .expect("pod_spec_sha256 label");
+        assert_eq!(labels.pod_buildable, Some(true));
+        assert!(
+            verify_containerfile_matches_schema(&cf, Some(&schema_sha), Some(&pod_sha), true,)
+                .is_ok()
+        );
+        let drifted =
+            verify_containerfile_matches_schema(&cf, Some(&"0".repeat(64)), Some(&pod_sha), true);
+        assert!(drifted.is_err());
     }
 }
 

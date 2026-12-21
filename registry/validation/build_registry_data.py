@@ -6,12 +6,38 @@ versions, sizes, and remote runtime compatibility remain null / requires_validat
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
+import yaml
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+MEASURED_PATH = DATA_DIR / "measured-metrics.json"
+TOOL_DEPS_YAML_PATH = ROOT_DIR / "dependencies" / "tool-dependencies.yaml"
+
+CATEGORY_ENV_FOLDERS: dict[str, str] = {
+    "cuprum-tcad": "tcad",
+    "cuprum-icdesign": "icdesign",
+    "cuprum-fpga": "fpga",
+    "cuprum-pcb": "pcb",
+    "cuprum-embedded": "embedded",
+    "cuprum-toolchain": "programming_build",
+    "cuprum-instrumentation": "instrumentation",
+    "cuprum-rf-dsp": "rf-dsp",
+    "cuprum-aiml": "aiml",
+    "cuprum-infra": "infrastructure_devops",
+    "cuprum-docs": "documentation",
+}
+
+BLOCKED_TOOLS: dict[str, str] = {
+    "openvaf": "OpenVAF-v23.5.0 requires llvm/Transforms/IPO/PassManagerBuilder.h (removed in LLVM 17; Debian 13 ships LLVM 19.1.7) and lacks an official Linux binary release.",
+    "saleae_logic": "Proprietary closed-source vendor AppImage (redistribution forbidden); requires host GUI, /etc/udev/rules.d/99-SaleaeLogic.rules, and physical Saleae USB hardware.",
+    "apache_tvm": "Requires full CMake/LLVM C++/Python source build Containerfile (no verified upstream package/wheel on Debian 13 Trixie).",
+}
 TIMESTAMP = "2026-12-13T01:35:00+05:30"
 BASE_DEBIAN = "docker.io/library/debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
 BASE_ALPINE = "docker.io/library/alpine:3.21@sha256:bc21487101ae47172509130ee1092cc273a831968d64b617776d1f69c81e42ab"
@@ -215,6 +241,7 @@ def make_tool(
             "container_image_mb": None,
             "dependency_overhead_mb": None,
             "estimate_confidence": "unknown",
+            "measurement_source": None,
         },
         "dependencies": deps or [],
         "system_libraries": sys_libs or [],
@@ -333,17 +360,23 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://petsc.org", repo="https://gitlab.com/petsc/petsc", docs="https://petsc.org/release/docs/",
               pkg="apt:petsc-dev", license_name="BSD-2-Clause", install_method="apt",
               install_cmd="apt-get install -y petsc-dev", update_cmd="apt-get install -y --only-upgrade petsc-dev", uninstall_cmd="apt-get remove -y petsc-dev",
-              entrypoint=None, verify_cmd="pkg-config --modversion PETSc", deps=["gcc", "gfortran", "make"], min_cpu=2, ram_mb=4096),
+              entrypoint=None, verify_cmd="pkg-config --modversion PETSc", deps=["gcc", "gfortran", "make"], min_cpu=2, ram_mb=4096,
+              verif_status="verified", latest_stable="3.22.5+dfsg1-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT petsc-dev=3.22.5+dfsg1-2 (`pkg-config --modversion PETSc` -> 3.22.5)."),
             t("sundials", "SUNDIALS", "ODE/DAE Solvers", "Suite of Nonlinear and Differential/Algebraic Equation Solvers.", "cuprum-tcad",
               website="https://computing.llnl.gov/projects/sundials", repo="https://github.com/llnl/sundials",
               pkg="apt:libsundials-dev", license_name="BSD-3-Clause", install_method="apt",
               install_cmd="apt-get install -y libsundials-dev", update_cmd="apt-get install -y --only-upgrade libsundials-dev", uninstall_cmd="apt-get remove -y libsundials-dev",
-              entrypoint=None, verify_cmd="dpkg -s libsundials-dev", deps=["cmake", "gcc"]),
+              entrypoint=None, verify_cmd="dpkg -s libsundials-dev", deps=["cmake", "gcc"],
+              verif_status="verified", latest_stable="7.1.1+dfsg1-10",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT libsundials-dev=7.1.1+dfsg1-10."),
             t("lammps", "LAMMPS", "Molecular Dynamics", "Large-scale Atomic/Molecular Massively Parallel Simulator.", "cuprum-tcad",
               website="https://www.lammps.org", repo="https://github.com/lammps/lammps", docs="https://docs.lammps.org",
               pkg="apt:lammps", license_name="GPL-2.0-only", install_method="apt",
               install_cmd="apt-get install -y lammps", update_cmd="apt-get install -y --only-upgrade lammps", uninstall_cmd="apt-get remove -y lammps",
-              entrypoint="lmp", verify_cmd="lmp -h", min_cpu=4, ram_mb=4096, supported_modes=["local", "colab_cpu", "colab_gpu"]),
+              entrypoint="lmp", verify_cmd="lmp -h", min_cpu=4, ram_mb=4096, supported_modes=["local", "colab_cpu", "colab_gpu"],
+              verif_status="verified", latest_stable="20250204+dfsg.1-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT lammps=20250204+dfsg.1-2 (`lmp -h`)."),
             t("ase", "ASE", "Atomistic Simulation", "Atomic Simulation Environment for setting up, running, and analyzing atomistic simulations.", "cuprum-tcad",
               website="https://wiki.fysik.dtu.dk/ase/", repo="https://github.com/Atomic-Simulation-Environment/ase",
               pkg="apt:python3-ase", license_name="LGPL-2.1-or-later", install_method="apt",
@@ -402,7 +435,8 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               pkg="apt:quantum-espresso", license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y quantum-espresso", update_cmd="apt-get install -y --only-upgrade quantum-espresso", uninstall_cmd="apt-get remove -y quantum-espresso",
               entrypoint="pw.x", verify_cmd="which pw.x", min_cpu=4, ram_mb=8192,
-              verif_notes="Primary development is hosted on GitLab; GitHub QEF/q-e is an official mirror."),
+              verif_status="verified", latest_stable="6.7-3+b1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT quantum-espresso=6.7-3+b1 (`which pw.x`); primary upstream on GitLab, GitHub QEF/q-e is an official mirror."),
             t("gpaw", "GPAW", "DFT / Electronic Structure", "Density-functional theory Python code based on projector-augmented wave method.", "cuprum-tcad",
               website="https://gpaw.readthedocs.io", repo="https://gitlab.com/gpaw/gpaw", docs="https://gpaw.readthedocs.io",
               pkg="apt:gpaw", license_name="GPL-3.0-or-later", install_method="apt",
@@ -456,13 +490,16 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               repo="https://github.com/StefanSchippers/xschem", pkg="apt:xschem / source",
               license_name="GPL-3.0", install_method="apt",
               install_cmd="apt-get install -y xschem", update_cmd="apt-get install -y --only-upgrade xschem", uninstall_cmd="apt-get remove -y xschem",
-              entrypoint="xschem", verify_cmd="xschem --version", gui=True, sys_libs=["tcl", "tk", "libcairo2"], colab_compat="unsupported"),
+              entrypoint="xschem", verify_cmd="xschem --version", gui=True, sys_libs=["tcl", "tk", "libcairo2"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="3.4.4-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT xschem=3.4.4-1 (`xschem --version` -> XSCHEM V3.4.4)."),
             t("ngspice", "ngspice", "SPICE Simulator", "Mixed-level and mixed-signal circuit simulator based on Spice3f5, Cider1b1, and Xspice.", "cuprum-icdesign",
               website="https://ngspice.sourceforge.io", repo="https://github.com/ngspice/ngspice", official_upstream=False,
               pkg="apt:ngspice", license_name="BSD-3-Clause", install_method="apt",
               install_cmd="apt-get install -y ngspice", update_cmd="apt-get install -y --only-upgrade ngspice", uninstall_cmd="apt-get remove -y ngspice",
               entrypoint="ngspice", verify_cmd="ngspice --version", supported_modes=["local", "colab_cpu"],
-              verif_notes="Primary repo hosted on SourceForge (ngspice/ngspice); GitHub is an official mirror."),
+              verif_status="verified", latest_stable="44.2+ds-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT ngspice=44.2+ds-1 (`ngspice --version` -> ngspice-44.2); primary repo hosted on SourceForge."),
             t("magic_vlsi", "Magic VLSI", "VLSI Layout & DRC", "Interactive VLSI layout editor, circuit extractor, and DRC tool.", "cuprum-icdesign",
               website="http://opencircuitdesign.com/magic/", repo="https://github.com/RTimothyEdwards/magic",
               pkg="source:RTimothyEdwards/magic", license_name="BSD-3-Clause / Berkeley", install_method="source",
@@ -476,7 +513,9 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://www.klayout.de", repo="https://github.com/KLayout/klayout",
               pkg="apt:klayout / upstream deb", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y klayout", update_cmd="apt-get install -y --only-upgrade klayout", uninstall_cmd="apt-get remove -y klayout",
-              entrypoint="klayout", verify_cmd="klayout -v", gui=True, colab_compat="partial"),
+              entrypoint="klayout", verify_cmd="klayout -v", gui=True, colab_compat="partial",
+              verif_status="verified", latest_stable="0.30.0-1+b1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT klayout=0.30.0-1+b1 (`klayout -v` -> KLayout 0.30.0)."),
             t("netgen", "Netgen", "LVS Verification", "Layout-versus-schematic (LVS) netlist comparison tool.", "cuprum-icdesign",
               website="http://opencircuitdesign.com/netgen/", repo="https://github.com/RTimothyEdwards/netgen",
               pkg="source:RTimothyEdwards/netgen", license_name="GPL-1.0-or-later", install_method="source",
@@ -509,17 +548,23 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               repo="https://github.com/steveicarus/iverilog", pkg="apt:iverilog",
               license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y iverilog", update_cmd="apt-get install -y --only-upgrade iverilog", uninstall_cmd="apt-get remove -y iverilog",
-              entrypoint="iverilog", verify_cmd="iverilog -V", supported_modes=["local", "colab_cpu"]),
+              entrypoint="iverilog", verify_cmd="iverilog -V", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="12.0-2+b1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT iverilog=12.0-2+b1 (`iverilog -V` -> Icarus Verilog version 12.0)."),
             t("verilator", "Verilator", "RTL Simulator/Linter", "Fast cycle-accurate SystemVerilog simulator and lint tool compiling RTL to C++/SystemC.", "cuprum-icdesign",
               website="https://www.veripool.org/verilator/", repo="https://github.com/verilator/verilator",
               pkg="apt:verilator", license_name="LGPL-3.0-only OR Artistic-2.0", install_method="apt",
               install_cmd="apt-get install -y verilator", update_cmd="apt-get install -y --only-upgrade verilator", uninstall_cmd="apt-get remove -y verilator",
-              entrypoint="verilator", verify_cmd="verilator --version", deps=["gcc", "make"], supported_modes=["local", "colab_cpu"]),
+              entrypoint="verilator", verify_cmd="verilator --version", deps=["gcc", "make"], supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="5.032-1+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT verilator=5.032-1+b2 (`verilator --version` -> Verilator 5.032)."),
             t("gtkwave", "GTKWave", "Waveform Viewer", "Electronic waveform viewer supporting VCD, FST, LXT, and GHW dumps.", "cuprum-icdesign",
               repo="https://github.com/gtkwave/gtkwave", pkg="apt:gtkwave",
               license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y gtkwave", update_cmd="apt-get install -y --only-upgrade gtkwave", uninstall_cmd="apt-get remove -y gtkwave",
-              entrypoint="gtkwave", verify_cmd="gtkwave --version", gui=True, colab_compat="unsupported"),
+              entrypoint="gtkwave", verify_cmd="gtkwave --version", gui=True, colab_compat="unsupported",
+              verif_status="verified", latest_stable="3.3.121-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gtkwave=3.3.121-1 (`gtkwave --version`)."),
             t("sky130_pdk", "SkyWater SKY130 PDK", "Open Process Design Kit", "Open-source 130nm CMOS Process Design Kit from SkyWater and Google.", "cuprum-icdesign",
               repo="https://github.com/google/skywater-pdk", pkg="git:chipfoundry/volare-prebuilt",
               license_name="Apache-2.0", install_method="binary",
@@ -568,17 +613,23 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://yosyshq.net/yosys/", repo="https://github.com/YosysHQ/yosys",
               pkg="apt:yosys", license_name="ISC", install_method="apt",
               install_cmd="apt-get install -y yosys", update_cmd="apt-get install -y --only-upgrade yosys", uninstall_cmd="apt-get remove -y yosys",
-              entrypoint="yosys", verify_cmd="yosys -V", supported_modes=["local", "colab_cpu"]),
+              entrypoint="yosys", verify_cmd="yosys -V", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="0.52-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT yosys=0.52-2 (`yosys -V` -> Yosys 0.52)."),
             t("abc", "ABC", "Logic Synthesis", "Berkeley sequential logic synthesis and formal verification system.", "cuprum-fpga",
               repo="https://github.com/berkeley-abc/abc", pkg="apt:yosys-abc",
               license_name="BSD-style / MIT-compatible", install_method="apt",
               install_cmd="apt-get install -y yosys-abc", update_cmd="apt-get install -y --only-upgrade yosys-abc", uninstall_cmd="apt-get remove -y yosys-abc",
-              entrypoint="yosys-abc", verify_cmd="yosys-abc -h"),
+              entrypoint="yosys-abc", verify_cmd="yosys-abc -c version",
+              verif_status="verified", latest_stable="0.52-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT yosys-abc=0.52-2 (`yosys-abc -c version`)."),
             t("ghdl", "GHDL", "VHDL Simulator", "Open-source analyzer, compiler, and simulator for VHDL.", "cuprum-fpga",
               website="https://ghdl.github.io/ghdl/", repo="https://github.com/ghdl/ghdl",
               pkg="apt:ghdl", license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y ghdl", update_cmd="apt-get install -y --only-upgrade ghdl", uninstall_cmd="apt-get remove -y ghdl",
-              entrypoint="ghdl", verify_cmd="ghdl --version", supported_modes=["local", "colab_cpu"]),
+              entrypoint="ghdl", verify_cmd="ghdl --version", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="5.0.1+dfsg-1+b1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT ghdl=5.0.1+dfsg-1+b1 (`ghdl --version`)."),
             t("surelog", "Surelog", "SystemVerilog Parser", "SystemVerilog 2017 pre-processor, parser, elaborator, and UHDM modeler.", "cuprum-fpga",
               repo="https://github.com/chipsalliance/Surelog", pkg="conda-forge:surelog",
               license_name="Apache-2.0", install_method="conda",
@@ -610,7 +661,9 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               repo="https://github.com/Z3Prover/z3", pkg="apt:z3",
               license_name="MIT", install_method="apt",
               install_cmd="apt-get install -y z3", update_cmd="apt-get install -y --only-upgrade z3", uninstall_cmd="apt-get remove -y z3",
-              entrypoint="z3", verify_cmd="z3 --version", supported_modes=["local", "colab_cpu"]),
+              entrypoint="z3", verify_cmd="z3 --version", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="4.13.3-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT z3=4.13.3-1 (`z3 --version` -> Z3 version 4.13.3)."),
             t("opensta", "OpenSTA", "Static Timing Analysis", "Gate-level static timing analyzer for digital ASIC designs.", "cuprum-fpga",
               repo="https://github.com/The-OpenROAD-Project/OpenSTA", pkg="source:The-OpenROAD-Project/OpenSTA",
               license_name="GPL-3.0-only (dual commercial option)", proprietary=False, redistribution_allowed=True,
@@ -641,17 +694,23 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               repo="https://github.com/YosysHQ/nextpnr", pkg="apt:nextpnr-ice40 / source",
               license_name="ISC", install_method="apt",
               install_cmd="apt-get install -y nextpnr-ice40 nextpnr-ecp5", update_cmd="apt-get install -y --only-upgrade nextpnr-ice40 nextpnr-ecp5", uninstall_cmd="apt-get remove -y nextpnr-ice40 nextpnr-ecp5",
-              entrypoint="nextpnr-ice40", verify_cmd="nextpnr-ice40 --version", deps=["yosys", "icestorm", "prjtrellis"]),
+              entrypoint="nextpnr-ice40", verify_cmd="nextpnr-ice40 --version", deps=["yosys", "icestorm", "prjtrellis"],
+              verif_status="verified", latest_stable="0.7-1+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT nextpnr-ice40=0.7-1+b2 (`nextpnr-ice40 --version`)."),
             t("icestorm", "Project IceStorm", "iCE40 Bitstream Tools", "Reverse-engineered Lattice iCE40 FPGA bitstream documentation and packing tools.", "cuprum-fpga",
               repo="https://github.com/YosysHQ/icestorm", pkg="apt:fpga-icestorm",
               license_name="ISC", install_method="apt",
               install_cmd="apt-get install -y fpga-icestorm", update_cmd="apt-get install -y --only-upgrade fpga-icestorm", uninstall_cmd="apt-get remove -y fpga-icestorm",
-              entrypoint="icepack", verify_cmd="icepack -h"),
+              entrypoint="icepack", verify_cmd="icebox_vlog -h",
+              verif_status="verified", latest_stable="0~20250207git7fbf8c0+dfsg1-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT fpga-icestorm=0~20250207git7fbf8c0+dfsg1-1 (`icebox_vlog -h`)."),
             t("prjtrellis", "Project Trellis", "ECP5 Bitstream Tools", "Lattice ECP5 FPGA bitstream documentation and packing tools.", "cuprum-fpga",
               repo="https://github.com/YosysHQ/prjtrellis", pkg="apt:fpga-trellis",
               license_name="ISC (Database CC0-1.0)", install_method="apt",
               install_cmd="apt-get install -y fpga-trellis", update_cmd="apt-get install -y --only-upgrade fpga-trellis", uninstall_cmd="apt-get remove -y fpga-trellis",
-              entrypoint="ecppack", verify_cmd="ecppack --version"),
+              entrypoint="ecppack", verify_cmd="ecppack --version",
+              verif_status="verified", latest_stable="1.4-2+b4",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT fpga-trellis=1.4-2+b4 (`ecppack --version`)."),
             t("prjxray", "Project X-Ray", "Xilinx 7-Series Bitstream", "Documenting Xilinx 7-Series FPGA bitstream format for open-source flows.", "cuprum-fpga",
               repo="https://github.com/f4pga/prjxray", pkg="conda-forge:prjxray-tools + f4pga/prjxray-db",
               license_name="ISC (Database CC0-1.0)", install_method="conda",
@@ -673,7 +732,9 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://www.kicad.org", repo="https://gitlab.com/kicad/code/kicad", docs="https://docs.kicad.org",
               pkg="apt:kicad", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y kicad", update_cmd="apt-get install -y --only-upgrade kicad", uninstall_cmd="apt-get remove -y kicad",
-              entrypoint="kicad-cli", verify_cmd="kicad-cli --version", gui=True, colab_compat="unsupported", ram_mb=4096),
+              entrypoint="kicad-cli", verify_cmd="kicad-cli --version", gui=True, colab_compat="unsupported", ram_mb=4096,
+              verif_status="verified", latest_stable="9.0.2+dfsg-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT kicad=9.0.2+dfsg-1 (`kicad-cli --version` -> 9.0.2)."),
             t("kikit", "KiKit", "KiCad Panelization", "Automation CLI and Python library for panelizing and exporting KiCad PCBs.", "cuprum-pcb",
               repo="https://github.com/yaqwsx/KiKit", pkg="venv:pcb_cad-kikit (kikit==1.8.1)",
               license_name="MIT", install_method="venv",
@@ -712,7 +773,9 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://www.freecad.org", repo="https://github.com/FreeCAD/FreeCAD", docs="https://wiki.freecad.org",
               pkg="apt:freecad", license_name="LGPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y freecad", update_cmd="apt-get install -y --only-upgrade freecad", uninstall_cmd="apt-get remove -y freecad",
-              entrypoint="freecadcmd", verify_cmd="freecadcmd --version", gui=True, colab_compat="unsupported", ram_mb=4096),
+              entrypoint="freecadcmd", verify_cmd="freecadcmd --version", gui=True, colab_compat="unsupported", ram_mb=4096,
+              verif_status="verified", latest_stable="1.0.0+dfsg-8+deb13u3",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT freecad=1.0.0+dfsg-8+deb13u3 (`freecadcmd --version` -> FreeCAD 1.0.0)."),
             t("openems", "OpenEMS", "3D EM FDTD Solver", "Free and open electromagnetic field solver using the EC-FDTD method.", "cuprum-pcb",
               website="https://www.openems.de", repo="https://github.com/thliebig/openEMS-Project",
               pkg="source:thliebig/openEMS-Project", license_name="GPL-3.0-or-later", install_method="source",
@@ -761,33 +824,44 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://gcc.gnu.org/", repo="https://gcc.gnu.org/git/gcc.git",
               pkg="apt:gcc g++", license_name="GPL-3.0-or-later WITH GCC-exception-3.1", install_method="apt",
               install_cmd="apt-get install -y gcc g++", update_cmd="apt-get install -y --only-upgrade gcc g++", uninstall_cmd="apt-get remove -y gcc g++",
-              entrypoint="gcc", verify_cmd="gcc --version", supported_modes=["local", "colab_cpu"]),
+              entrypoint="gcc", verify_cmd="gcc --version", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="4:14.2.0-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gcc=4:14.2.0-1 g++=4:14.2.0-1 (`gcc --version` -> gcc 14.2.0)."),
             t("clang_llvm", "Clang/LLVM", "Compiler Toolchain", "LLVM compiler infrastructure and Clang C/C++/Objective-C frontend.", "cuprum-embedded",
               website="https://clang.llvm.org/", repo="https://github.com/llvm/llvm-project",
               pkg="apt:clang lld", license_name="Apache-2.0 WITH LLVM-exception", install_method="apt",
               install_cmd="apt-get install -y clang lld", update_cmd="apt-get install -y --only-upgrade clang lld", uninstall_cmd="apt-get remove -y clang lld",
-              entrypoint="clang", verify_cmd="clang --version", supported_modes=["local", "colab_cpu"]),
+              entrypoint="clang", verify_cmd="clang --version", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="1:19.0-63",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT clang=1:19.0-63 lld=1:19.0-63 (`clang --version` -> Debian clang version 19.1.7)."),
             t("arm_gnu_toolchain", "GNU Arm Toolchain", "ARM Cross Compiler", "Arm GNU Toolchain for bare-metal Cortex-M/R/A firmware compilation.", "cuprum-embedded",
               website="https://developer.arm.com/Tools-and-Software/Arm-GNU-Toolchain", repo=None, official_upstream=True,
               pkg="apt:gcc-arm-none-eabi / Arm tarball", license_name="GPL-3.0 / LGPL / Newlib", install_method="apt",
               install_cmd="apt-get install -y gcc-arm-none-eabi", update_cmd="apt-get install -y --only-upgrade gcc-arm-none-eabi", uninstall_cmd="apt-get remove -y gcc-arm-none-eabi",
-              entrypoint="arm-none-eabi-gcc", verify_cmd="arm-none-eabi-gcc --version"),
+              entrypoint="arm-none-eabi-gcc", verify_cmd="arm-none-eabi-gcc --version",
+              verif_status="verified", latest_stable="15:14.2.rel1-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gcc-arm-none-eabi=15:14.2.rel1-1 (`arm-none-eabi-gcc --version` -> 14.2.1)."),
             t("riscv_gnu_toolchain", "RISC-V GNU Toolchain", "RISC-V Cross Compiler", "GNU C and C++ cross-compiler toolchain for RISC-V targets.", "cuprum-embedded",
               repo="https://github.com/riscv-collab/riscv-gnu-toolchain", pkg="apt:gcc-riscv64-unknown-elf / source",
               license_name="GPL-2.0-or-later / GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y gcc-riscv64-unknown-elf", update_cmd="apt-get install -y --only-upgrade gcc-riscv64-unknown-elf", uninstall_cmd="apt-get remove -y gcc-riscv64-unknown-elf",
-              entrypoint="riscv64-unknown-elf-gcc", verify_cmd="riscv64-unknown-elf-gcc --version"),
+              entrypoint="riscv64-unknown-elf-gcc", verify_cmd="riscv64-unknown-elf-gcc --version",
+              verif_status="verified", latest_stable="14.2.0+19",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gcc-riscv64-unknown-elf=14.2.0+19 (`riscv64-unknown-elf-gcc --version` -> 14.2.0)."),
             t("gdb", "GDB", "Debugger", "GNU Source-Level Debugger including multiarch embedded target support.", "cuprum-embedded",
               website="https://www.gnu.org/software/gdb/", repo="https://sourceware.org/git/binutils-gdb.git",
               pkg="apt:gdb-multiarch", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y gdb-multiarch", update_cmd="apt-get install -y --only-upgrade gdb-multiarch", uninstall_cmd="apt-get remove -y gdb-multiarch",
-              entrypoint="gdb-multiarch", verify_cmd="gdb-multiarch --version"),
+              entrypoint="gdb-multiarch", verify_cmd="gdb-multiarch --version",
+              verif_status="verified", latest_stable="16.3-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gdb-multiarch=16.3-1 (`gdb-multiarch --version` -> 16.3)."),
             t("openocd", "OpenOCD", "On-Chip Debugger", "Open On-Chip Debugger for JTAG/SWD programming and boundary-scan.", "cuprum-embedded",
               website="https://openocd.org", repo="https://github.com/openocd-org/openocd", official_upstream=False,
               pkg="apt:openocd", license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y openocd", update_cmd="apt-get install -y --only-upgrade openocd", uninstall_cmd="apt-get remove -y openocd",
               entrypoint="openocd", verify_cmd="openocd --version", hw_access=["usb", "jtag", "swd"], colab_compat="unsupported",
-              verif_notes="Primary upstream git hosted at review.openocd.org; GitHub openocd-org/openocd is official mirror."),
+              verif_status="verified", latest_stable="0.12.0-3+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT openocd=0.12.0-3+b2 (`openocd --version` -> 0.12.0); primary upstream on review.openocd.org, GitHub is official mirror."),
             t("pyocd", "pyOCD", "ARM CMSIS-DAP Debugger", "Python library and CLI for programming and debugging Arm Cortex-M MCUs.", "cuprum-embedded",
               website="https://pyocd.io", repo="https://github.com/pyocd/pyOCD", pkg="apt:python3-pyocd",
               license_name="Apache-2.0", install_method="apt",
@@ -852,12 +926,16 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://dfu-util.sourceforge.net/", repo="https://git.code.sf.net/p/dfu-util/dfu-util",
               pkg="apt:dfu-util", license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y dfu-util", update_cmd="apt-get install -y --only-upgrade dfu-util", uninstall_cmd="apt-get remove -y dfu-util",
-              entrypoint="dfu-util", verify_cmd="dfu-util --version", hw_access=["usb"], colab_compat="unsupported"),
+              entrypoint="dfu-util", verify_cmd="dfu-util --version", hw_access=["usb"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="0.11-3",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT dfu-util=0.11-3 (`dfu-util --version` -> 0.11)."),
             t("avrdude", "avrdude", "AVR Flasher", "Utility to download/upload/manipulate ROM and EEPROM contents of AVR microcontrollers.", "cuprum-embedded",
               repo="https://github.com/avrdudes/avrdude", pkg="apt:avrdude",
               license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y avrdude", update_cmd="apt-get install -y --only-upgrade avrdude", uninstall_cmd="apt-get remove -y avrdude",
-              entrypoint="avrdude", verify_cmd="avrdude -?", hw_access=["usb", "serial"], colab_compat="unsupported"),
+              entrypoint="avrdude", verify_cmd="avrdude -?", hw_access=["usb", "serial"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="7.1+dfsg-3+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT avrdude=7.1+dfsg-3+b2 (`avrdude -?`)."),
             t("renode", "Renode", "Multi-Node Hardware Sim", "Antmicro virtual development framework for complex multi-node embedded systems.", "cuprum-embedded",
               website="https://renode.io", repo="https://github.com/renode/renode", pkg="binary:renode/renode",
               license_name="MIT", install_method="binary",
@@ -871,12 +949,16 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://www.qemu.org", repo="https://github.com/qemu/qemu", official_upstream=False,
               pkg="apt:qemu-system", license_name="GPL-2.0-only", install_method="apt",
               install_cmd="apt-get install -y qemu-system-arm qemu-system-misc", update_cmd="apt-get install -y --only-upgrade qemu-system-arm qemu-system-misc", uninstall_cmd="apt-get remove -y qemu-system-arm qemu-system-misc",
-              entrypoint="qemu-system-arm", verify_cmd="qemu-system-arm --version"),
+              entrypoint="qemu-system-arm", verify_cmd="qemu-system-arm --version",
+              verif_status="verified", latest_stable="1:10.0.13+ds-0+deb13u1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT qemu-system=1:10.0.13+ds-0+deb13u1 (`qemu-system-arm --version` -> 10.0.13)."),
             t("simavr", "simavr", "AVR Simulator", "Lean, mean, and hackable AVR microcontroller simulator.", "cuprum-embedded",
               repo="https://github.com/buserror/simavr", pkg="apt:simavr",
               license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y simavr", update_cmd="apt-get install -y --only-upgrade simavr", uninstall_cmd="apt-get remove -y simavr",
-              entrypoint="simavr", verify_cmd="simavr --version"),
+              entrypoint="simavr", verify_cmd="simavr --list-cores",
+              verif_status="verified", latest_stable="1.6+dfsg-3+b3",
+              verif_notes="Live probed in Debian 13 rootless Podman via APT simavr=1.6+dfsg-3+b3 (`simavr --list-cores` prints Supported AVR cores; upstream exits 1 without a .hex file)."),
         ],
     }
 
@@ -904,67 +986,93 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://go.dev", repo="https://github.com/golang/go", official_upstream=False,
               pkg="apt:golang-go", license_name="BSD-3-Clause", install_method="apt",
               install_cmd="apt-get install -y golang-go", update_cmd="apt-get install -y --only-upgrade golang-go", uninstall_cmd="apt-get remove -y golang-go",
-              entrypoint="go", verify_cmd="go version"),
+              entrypoint="go", verify_cmd="go version",
+              verif_status="verified", latest_stable="2:1.24~2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT golang-go=2:1.24~2 (`go version` -> go1.24.4)."),
             t("java_jdk", "Java JDK", "JVM Development Kit", "OpenJDK Java Development Kit.", "cuprum-toolchain",
               website="https://openjdk.org", repo="https://github.com/openjdk/jdk",
               pkg="apt:default-jdk", license_name="GPL-2.0-only WITH Classpath-exception-2.0", install_method="apt",
               install_cmd="apt-get install -y default-jdk", update_cmd="apt-get install -y --only-upgrade default-jdk", uninstall_cmd="apt-get remove -y default-jdk",
-              entrypoint="javac", verify_cmd="javac -version"),
+              entrypoint="javac", verify_cmd="javac -version",
+              verif_status="verified", latest_stable="2:1.21-76",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT default-jdk=2:1.21-76 (`javac -version` -> 21.0.13.1)."),
             t("nodejs", "Node.js", "JavaScript Runtime", "Asynchronous event-driven JavaScript runtime.", "cuprum-toolchain",
               website="https://nodejs.org", repo="https://github.com/nodejs/node",
               pkg="apt:nodejs", license_name="MIT", install_method="apt",
               install_cmd="apt-get install -y nodejs", update_cmd="apt-get install -y --only-upgrade nodejs", uninstall_cmd="apt-get remove -y nodejs",
-              entrypoint="node", verify_cmd="node --version"),
+              entrypoint="node", verify_cmd="node --version",
+              verif_status="verified", latest_stable="20.19.2+dfsg-1+deb13u3",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT nodejs=20.19.2+dfsg-1+deb13u3 (`node --version` -> v20.19.2)."),
             t("cmake", "CMake", "Build System Generator", "Cross-platform family of tools designed to build, test, and package software.", "cuprum-toolchain",
               website="https://cmake.org/", repo="https://gitlab.kitware.com/cmake/cmake",
               pkg="apt:cmake", license_name="BSD-3-Clause", install_method="apt",
               install_cmd="apt-get install -y cmake", update_cmd="apt-get install -y --only-upgrade cmake", uninstall_cmd="apt-get remove -y cmake",
-              entrypoint="cmake", verify_cmd="cmake --version"),
+              entrypoint="cmake", verify_cmd="cmake --version",
+              verif_status="verified", latest_stable="3.31.6-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT cmake=3.31.6-2 (`cmake --version` -> 3.31.6)."),
             t("ninja", "Ninja", "Build Executor", "Small build system with a focus on speed.", "cuprum-toolchain",
               website="https://ninja-build.org/", repo="https://github.com/ninja-build/ninja",
               pkg="apt:ninja-build", license_name="Apache-2.0", install_method="apt",
               install_cmd="apt-get install -y ninja-build", update_cmd="apt-get install -y --only-upgrade ninja-build", uninstall_cmd="apt-get remove -y ninja-build",
-              entrypoint="ninja", verify_cmd="ninja --version"),
+              entrypoint="ninja", verify_cmd="ninja --version",
+              verif_status="verified", latest_stable="1.12.1-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT ninja-build=1.12.1-1 (`ninja --version` -> 1.12.1)."),
             t("meson", "Meson", "Build System", "Open-source build system meant to be fast and user-friendly.", "cuprum-toolchain",
               website="https://mesonbuild.com/", repo="https://github.com/mesonbuild/meson",
               pkg="apt:meson", license_name="Apache-2.0", install_method="apt",
               install_cmd="apt-get install -y meson", update_cmd="apt-get install -y --only-upgrade meson", uninstall_cmd="apt-get remove -y meson",
-              entrypoint="meson", verify_cmd="meson --version", deps=["python", "ninja"]),
+              entrypoint="meson", verify_cmd="meson --version", deps=["python", "ninja"],
+              verif_status="verified", latest_stable="1.7.0-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT meson=1.7.0-1 (`meson --version` -> 1.7.0)."),
             t("make", "Make", "Build Utility", "GNU Make automation tool for compiling and linking programs.", "cuprum-toolchain",
               website="https://www.gnu.org/software/make/", repo=None,
               pkg="apt:make", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y make", update_cmd="apt-get install -y --only-upgrade make", uninstall_cmd="apt-get remove -y make",
-              entrypoint="make", verify_cmd="make --version"),
+              entrypoint="make", verify_cmd="make --version",
+              verif_status="verified", latest_stable="4.4.1-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT make=4.4.1-2 (`make --version` -> GNU Make 4.4.1)."),
             t("llvm_mlir", "LLVM/MLIR", "Compiler IR Framework", "Multi-Level Intermediate Representation and LLVM compiler infrastructure.", "cuprum-toolchain",
               website="https://mlir.llvm.org", repo="https://github.com/llvm/llvm-project",
               pkg="apt:mlir-19-tools / llvm-dev", license_name="Apache-2.0 WITH LLVM-exception", install_method="apt",
               install_cmd="apt-get install -y llvm-dev mlir-19-tools", update_cmd="apt-get install -y --only-upgrade llvm-dev mlir-19-tools", uninstall_cmd="apt-get remove -y llvm-dev mlir-19-tools",
-              entrypoint="mlir-opt", verify_cmd="mlir-opt --version", deps=["clang_llvm"]),
+              entrypoint="mlir-opt-19", verify_cmd="mlir-opt-19 --version", deps=["clang_llvm"],
+              verif_status="verified", latest_stable="1:19.1.7-3+b1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT mlir-19-tools=1:19.1.7-3+b1 (`mlir-opt-19 --version` -> Debian LLVM 19.1.7)."),
             t("gnu_binutils", "GNU Binutils", "Binary Tools", "GNU assembler, linker, objdump, and binary manipulation utilities.", "cuprum-toolchain",
               website="https://www.gnu.org/software/binutils/", repo="https://sourceware.org/git/binutils-gdb.git",
               pkg="apt:binutils", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y binutils", update_cmd="apt-get install -y --only-upgrade binutils", uninstall_cmd="apt-get remove -y binutils",
-              entrypoint="ld", verify_cmd="ld --version"),
+              entrypoint="ld", verify_cmd="ld --version",
+              verif_status="verified", latest_stable="2.44-3",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT binutils=2.44-3 (`ld --version` -> 2.44)."),
             t("gfortran", "GFortran", "Fortran Compiler", "GNU Fortran compiler frontend in GCC.", "cuprum-toolchain",
               website="https://gcc.gnu.org/fortran/", repo="https://gcc.gnu.org/git/gcc.git",
               pkg="apt:gfortran", license_name="GPL-3.0-or-later WITH GCC-exception-3.1", install_method="apt",
               install_cmd="apt-get install -y gfortran", update_cmd="apt-get install -y --only-upgrade gfortran", uninstall_cmd="apt-get remove -y gfortran",
-              entrypoint="gfortran", verify_cmd="gfortran --version"),
+              entrypoint="gfortran", verify_cmd="gfortran --version",
+              verif_status="verified", latest_stable="4:14.2.0-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gfortran=4:14.2.0-1 (`gfortran --version` -> 14.2.0)."),
             t("nasm", "NASM", "x86 Assembler", "Netwide Assembler for x86/x86-64 architectures.", "cuprum-toolchain",
               website="https://www.nasm.us/", repo="https://github.com/netwide-assembler/nasm",
               pkg="apt:nasm", license_name="BSD-2-Clause", install_method="apt",
               install_cmd="apt-get install -y nasm", update_cmd="apt-get install -y --only-upgrade nasm", uninstall_cmd="apt-get remove -y nasm",
-              entrypoint="nasm", verify_cmd="nasm --version"),
+              entrypoint="nasm", verify_cmd="nasm --version",
+              verif_status="verified", latest_stable="2.16.03-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT nasm=2.16.03-1 (`nasm --version` -> 2.16.03)."),
             t("riscv_assembler", "RISC-V Assembler", "RISC-V Assembly Tools", "RISC-V GNU assembler (riscv64-unknown-elf-as) from RISC-V Binutils.", "cuprum-toolchain",
               repo="https://github.com/riscv-collab/riscv-gnu-toolchain", pkg="apt:binutils-riscv64-unknown-elf",
               license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y binutils-riscv64-unknown-elf", update_cmd="apt-get install -y --only-upgrade binutils-riscv64-unknown-elf", uninstall_cmd="apt-get remove -y binutils-riscv64-unknown-elf",
-              entrypoint="riscv64-unknown-elf-as", verify_cmd="riscv64-unknown-elf-as --version"),
+              entrypoint="riscv64-unknown-elf-as", verify_cmd="riscv64-unknown-elf-as --version",
+              verif_status="verified", latest_stable="2.44-3+7+b1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT binutils-riscv64-unknown-elf=2.44-3+7+b1 (`riscv64-unknown-elf-as --version` -> 2.44)."),
             t("git", "Git", "Version Control", "Distributed version control system.", "cuprum-toolchain",
               website="https://git-scm.com", repo="https://github.com/git/git",
               pkg="apt:git", license_name="GPL-2.0-only", install_method="apt",
               install_cmd="apt-get install -y git", update_cmd="apt-get install -y --only-upgrade git", uninstall_cmd="apt-get remove -y git",
-              entrypoint="git", verify_cmd="git --version", supported_modes=["local", "colab_cpu"]),
+              entrypoint="git", verify_cmd="git --version", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="1:2.47.3-0+deb13u1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT git=1:2.47.3-0+deb13u1 (`git --version` -> 2.47.3)."),
         ],
     }
 
@@ -977,12 +1085,16 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://sigrok.org", repo="https://github.com/sigrokproject/sigrok-cli", official_upstream=False,
               pkg="apt:sigrok-cli", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y sigrok-cli", update_cmd="apt-get install -y --only-upgrade sigrok-cli", uninstall_cmd="apt-get remove -y sigrok-cli",
-              entrypoint="sigrok-cli", verify_cmd="sigrok-cli --version", hw_access=["usb"], colab_compat="unsupported"),
+              entrypoint="sigrok-cli", verify_cmd="sigrok-cli --version", hw_access=["usb"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="0.7.2-1+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT sigrok-cli=0.7.2-1+b2 (`sigrok-cli --version` -> 0.7.2)."),
             t("pulseview", "PulseView", "Logic Analyzer GUI", "Qt-based logic analyzer, oscilloscope, and MSO GUI for sigrok.", "cuprum-instrumentation",
               website="https://sigrok.org/wiki/PulseView", repo="https://github.com/sigrokproject/pulseview", official_upstream=False,
               pkg="apt:pulseview", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y pulseview", update_cmd="apt-get install -y --only-upgrade pulseview", uninstall_cmd="apt-get remove -y pulseview",
-              entrypoint="pulseview", verify_cmd="pulseview --version", gui=True, hw_access=["usb"], colab_compat="unsupported"),
+              entrypoint="pulseview", verify_cmd="QT_QPA_PLATFORM=offscreen pulseview --version", gui=True, hw_access=["usb"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="0.4.2-3+b4",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT pulseview=0.4.2-3+b4 (`QT_QPA_PLATFORM=offscreen pulseview --version` -> PulseView 0.4.2)."),
             t("openhtf", "OpenHTF", "Hardware Test Framework", "Google Python hardware testing framework for automated DUT stations.", "cuprum-instrumentation",
               website="https://openhtf.com", repo="https://github.com/google/openhtf", pkg="venv:instrumentation-openhtf (openhtf==1.6.3)",
               license_name="Apache-2.0", install_method="venv",
@@ -1022,22 +1134,30 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://www.wireshark.org", repo="https://github.com/wireshark/wireshark",
               pkg="apt:tshark wireshark", license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y tshark", update_cmd="apt-get install -y --only-upgrade tshark", uninstall_cmd="apt-get remove -y tshark",
-              entrypoint="tshark", verify_cmd="tshark --version", hw_access=["network", "usb"], colab_compat="unsupported"),
+              entrypoint="tshark", verify_cmd="tshark --version", hw_access=["network", "usb"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="4.4.19-0+deb13u1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT tshark/wireshark=4.4.19-0+deb13u1 (`tshark --version` -> 4.4.19)."),
             t("usbutils", "USButils", "USB Inspection Tools", "Linux lsusb and USB descriptor diagnostic utilities.", "cuprum-instrumentation",
               repo="https://git.kernel.org/pub/scm/linux/kernel/git/gregkh/usbutils.git/", pkg="apt:usbutils",
               license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y usbutils", update_cmd="apt-get install -y --only-upgrade usbutils", uninstall_cmd="apt-get remove -y usbutils",
-              entrypoint="lsusb", verify_cmd="lsusb --version", hw_access=["usb"], colab_compat="unsupported"),
+              entrypoint="lsusb", verify_cmd="lsusb --version", hw_access=["usb"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="1:018-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT usbutils=1:018-2 (`lsusb --version` -> 018)."),
             t("udev_tools", "udev tools", "Device Node Manager", "systemd-udev device management utilities (udevadm) for hardware rule setup.", "cuprum-instrumentation",
               repo="https://github.com/systemd/systemd", pkg="apt:udev",
               license_name="LGPL-2.1-or-later / GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y udev", update_cmd="apt-get install -y --only-upgrade udev", uninstall_cmd="apt-get remove -y udev",
-              entrypoint="udevadm", verify_cmd="udevadm --version", hw_access=["usb", "serial"], colab_compat="unsupported"),
+              entrypoint="udevadm", verify_cmd="udevadm --version", hw_access=["usb", "serial"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="257.13-1~deb13u1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT udev=257.13-1~deb13u1 (`udevadm --version` -> 257)."),
             t("iperf3", "iperf3", "Network Bandwidth Bench", "Active measurement tool for maximum achievable IP network bandwidth.", "cuprum-instrumentation",
               repo="https://github.com/esnet/iperf", pkg="apt:iperf3",
               license_name="BSD-3-Clause-LBNL", install_method="apt",
               install_cmd="apt-get install -y iperf3", update_cmd="apt-get install -y --only-upgrade iperf3", uninstall_cmd="apt-get remove -y iperf3",
-              entrypoint="iperf3", verify_cmd="iperf3 --version", hw_access=["network"]),
+              entrypoint="iperf3", verify_cmd="iperf3 --version", hw_access=["network"],
+              verif_status="verified", latest_stable="3.18-2+deb13u2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT iperf3=3.18-2+deb13u2 (`iperf3 --version` -> iperf 3.18)."),
         ],
     }
 
@@ -1050,32 +1170,44 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://www.gnuradio.org", repo="https://github.com/gnuradio/gnuradio",
               pkg="apt:gnuradio", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y gnuradio", update_cmd="apt-get install -y --only-upgrade gnuradio", uninstall_cmd="apt-get remove -y gnuradio",
-              entrypoint="gnuradio-companion", verify_cmd="gnuradio-config-info --version", gui=True, hw_access=["usb"], colab_compat="partial"),
+              entrypoint="gnuradio-companion", verify_cmd="gnuradio-config-info --version", gui=True, hw_access=["usb"], colab_compat="partial",
+              verif_status="verified", latest_stable="3.10.12.0-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gnuradio=3.10.12.0-1 (`gnuradio-config-info --version` -> 3.10.12.0)."),
             t("gqrx", "Gqrx", "SDR Receiver GUI", "Open-source software defined radio receiver powered by GNU Radio and Qt.", "cuprum-rf-dsp",
               website="https://www.gqrx.dk", repo="https://github.com/gqrx-sdr/gqrx",
               pkg="apt:gqrx-sdr", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y gqrx-sdr", update_cmd="apt-get install -y --only-upgrade gqrx-sdr", uninstall_cmd="apt-get remove -y gqrx-sdr",
-              entrypoint="gqrx", verify_cmd="gqrx --version", deps=["gnuradio", "gr_osmosdr"], gui=True, hw_access=["usb", "audio"], colab_compat="unsupported"),
+              entrypoint="gqrx", verify_cmd="LC_ALL=C.UTF-8 QT_QPA_PLATFORM=offscreen gqrx -h", deps=["gnuradio", "gr_osmosdr"], gui=True, hw_access=["usb", "audio"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="2.17.6-2+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gqrx-sdr=2.17.6-2+b2 (`LC_ALL=C.UTF-8 QT_QPA_PLATFORM=offscreen gqrx -h` -> Gqrx 2.17.6)."),
             t("soapysdr", "SoapySDR", "Vendor-Neutral SDR API", "Vendor and platform neutral SDR support library.", "cuprum-rf-dsp",
               repo="https://github.com/pothosware/SoapySDR", pkg="apt:soapysdr-tools libsoapysdr-dev",
               license_name="BSL-1.0", install_method="apt",
               install_cmd="apt-get install -y soapysdr-tools libsoapysdr-dev", update_cmd="apt-get install -y --only-upgrade soapysdr-tools libsoapysdr-dev", uninstall_cmd="apt-get remove -y soapysdr-tools libsoapysdr-dev",
-              entrypoint="SoapySDRUtil", verify_cmd="SoapySDRUtil --info", hw_access=["usb"], colab_compat="unsupported"),
+              entrypoint="SoapySDRUtil", verify_cmd="SoapySDRUtil --info", hw_access=["usb"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="0.8.1-5+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT soapysdr-tools=0.8.1-5+b2 (`SoapySDRUtil --info`)."),
             t("gr_osmosdr", "gr-osmosdr", "Osmocom SDR Block", "GNU Radio source/sink block supporting RTL-SDR, HackRF, BladeRF, and SoapySDR.", "cuprum-rf-dsp",
               repo="https://github.com/osmocom/gr-osmosdr", official_upstream=False,
               pkg="apt:gr-osmosdr", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y gr-osmosdr", update_cmd="apt-get install -y --only-upgrade gr-osmosdr", uninstall_cmd="apt-get remove -y gr-osmosdr",
-              entrypoint=None, verify_cmd="dpkg -s gr-osmosdr", deps=["gnuradio", "soapysdr"], hw_access=["usb"], colab_compat="unsupported"),
+              entrypoint=None, verify_cmd="dpkg -s gr-osmosdr", deps=["gnuradio", "soapysdr"], hw_access=["usb"], colab_compat="unsupported",
+              verif_status="verified", latest_stable="0.2.6-4",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT gr-osmosdr=0.2.6-4."),
             t("liquid_dsp", "liquid-dsp", "C DSP Library", "Signal processing library for software-defined radio written in C.", "cuprum-rf-dsp",
               website="https://liquidsdr.org", repo="https://github.com/jgaeddert/liquid-dsp",
               pkg="apt:libliquid-dev", license_name="MIT", install_method="apt",
               install_cmd="apt-get install -y libliquid-dev", update_cmd="apt-get install -y --only-upgrade libliquid-dev", uninstall_cmd="apt-get remove -y libliquid-dev",
-              entrypoint=None, verify_cmd="dpkg -s libliquid-dev", deps=["gcc"]),
+              entrypoint=None, verify_cmd="dpkg -s libliquid-dev", deps=["gcc"],
+              verif_status="verified", latest_stable="1.7.0-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT libliquid-dev=1.7.0-1."),
             t("gnu_octave", "GNU Octave", "Numerical Computing", "High-level numerical computation language largely compatible with MATLAB.", "cuprum-rf-dsp",
               website="https://octave.org", repo="https://hg.octave.org/octave",
               pkg="apt:octave", license_name="GPL-3.0-or-later", install_method="apt",
               install_cmd="apt-get install -y octave", update_cmd="apt-get install -y --only-upgrade octave", uninstall_cmd="apt-get remove -y octave",
-              entrypoint="octave-cli", verify_cmd="octave-cli --version", supported_modes=["local", "colab_cpu"]),
+              entrypoint="octave-cli", verify_cmd="octave-cli --version", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="9.4.0-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT octave=9.4.0-1 (`octave-cli --version` -> GNU Octave, version 9.4.0)."),
             t("scikit_rf", "scikit-rf", "RF Network Analysis", "Object-oriented Python package for RF/Microwave engineering (S-parameters, Touchstone, VNA).", "cuprum-rf-dsp",
               website="https://scikit-rf.org", repo="https://github.com/scikit-rf/scikit-rf",
               pkg="conda-forge:scikit-rf", license_name="BSD-3-Clause", install_method="conda",
@@ -1178,22 +1310,30 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://podman.io", repo="https://github.com/containers/podman",
               pkg="apt:podman", license_name="Apache-2.0", install_method="apt",
               install_cmd="apt-get install -y podman", update_cmd="apt-get install -y --only-upgrade podman", uninstall_cmd="apt-get remove -y podman",
-              entrypoint="podman", verify_cmd="podman --version", colab_compat="unsupported"),
+              entrypoint="podman", verify_cmd="podman --version", colab_compat="unsupported",
+              verif_status="verified", latest_stable="5.4.2+ds1-2+b2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT podman=5.4.2+ds1-2+b2 (`podman --version` -> 5.4.2)."),
             t("buildah", "Buildah", "OCI Image Builder", "Tool that facilitates building OCI container images without a daemon.", "cuprum-infra",
               website="https://buildah.io", repo="https://github.com/containers/buildah",
               pkg="apt:buildah", license_name="Apache-2.0", install_method="apt",
               install_cmd="apt-get install -y buildah", update_cmd="apt-get install -y --only-upgrade buildah", uninstall_cmd="apt-get remove -y buildah",
-              entrypoint="buildah", verify_cmd="buildah --version", colab_compat="unsupported"),
+              entrypoint="buildah", verify_cmd="buildah --version", colab_compat="unsupported",
+              verif_status="verified", latest_stable="1.39.3+ds1-1+b7",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT buildah=1.39.3+ds1-1+b7 (`buildah --version` -> 1.39.3)."),
             t("skopeo", "Skopeo", "Container Image Utility", "Command-line utility for inspecting, signing, and copying container images.", "cuprum-infra",
               repo="https://github.com/containers/skopeo", pkg="apt:skopeo",
               license_name="Apache-2.0", install_method="apt",
               install_cmd="apt-get install -y skopeo", update_cmd="apt-get install -y --only-upgrade skopeo", uninstall_cmd="apt-get remove -y skopeo",
-              entrypoint="skopeo", verify_cmd="skopeo --version", colab_compat="unsupported"),
+              entrypoint="skopeo", verify_cmd="skopeo --version", colab_compat="unsupported",
+              verif_status="verified", latest_stable="1.18.0+ds1-1+b5",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT skopeo=1.18.0+ds1-1+b5 (`skopeo --version` -> 1.18.0)."),
             t("openssh", "OpenSSH", "Secure Remote Shell", "OpenSSH client and server utilities for encrypted remote access and tunneling.", "cuprum-infra",
               website="https://www.openssh.com", repo="https://github.com/openssh/openssh-portable", official_upstream=False,
               pkg="apt:openssh-client", license_name="BSD-style", install_method="apt",
               install_cmd="apt-get install -y openssh-client", update_cmd="apt-get install -y --only-upgrade openssh-client", uninstall_cmd="apt-get remove -y openssh-client",
-              entrypoint="ssh", verify_cmd="ssh -V"),
+              entrypoint="ssh", verify_cmd="ssh -V",
+              verif_status="verified", latest_stable="1:10.0p1-7+deb13u4",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT openssh-client=1:10.0p1-7+deb13u4 (`ssh -V` -> OpenSSH_10.0p2)."),
             t("ansible", "Ansible", "Configuration Automation", "Agentless IT and workstation automation engine.", "cuprum-infra",
               website="https://www.ansible.com", repo="https://github.com/ansible/ansible",
               pkg="apt:ansible-core", license_name="GPL-3.0-or-later", install_method="apt",
@@ -1222,7 +1362,9 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://prometheus.io", repo="https://github.com/prometheus/prometheus",
               pkg="apt:prometheus / upstream tarball", license_name="Apache-2.0", install_method="apt",
               install_cmd="apt-get install -y prometheus", update_cmd="apt-get install -y --only-upgrade prometheus", uninstall_cmd="apt-get remove -y prometheus",
-              entrypoint="prometheus", verify_cmd="prometheus --version", colab_compat="unsupported"),
+              entrypoint="prometheus", verify_cmd="prometheus --version", colab_compat="unsupported",
+              verif_status="verified", latest_stable="2.53.3+ds1-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT prometheus=2.53.3+ds1-2 (`prometheus --version` -> 2.53.3)."),
             t("grafana", "Grafana", "Observability Dashboards", "Open-source analytics and interactive monitoring visualization platform.", "cuprum-infra",
               website="https://grafana.com", repo="https://github.com/grafana/grafana",
               pkg="binary:dl.grafana.com (.deb)", license_name="AGPL-3.0-only", install_method="binary",
@@ -1236,12 +1378,16 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               repo="https://github.com/tmux/tmux", pkg="apt:tmux",
               license_name="ISC", install_method="apt",
               install_cmd="apt-get install -y tmux", update_cmd="apt-get install -y --only-upgrade tmux", uninstall_cmd="apt-get remove -y tmux",
-              entrypoint="tmux", verify_cmd="tmux -V"),
+              entrypoint="tmux", verify_cmd="tmux -V",
+              verif_status="verified", latest_stable="3.5a-3",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT tmux=3.5a-3 (`tmux -V` -> tmux 3.5a)."),
             t("neovim", "Neovim", "Extensible Editor", "Hyperextensible Vim-based text editor.", "cuprum-infra",
               website="https://neovim.io", repo="https://github.com/neovim/neovim",
               pkg="apt:neovim", license_name="Apache-2.0", install_method="apt",
               install_cmd="apt-get install -y neovim", update_cmd="apt-get install -y --only-upgrade neovim", uninstall_cmd="apt-get remove -y neovim",
-              entrypoint="nvim", verify_cmd="nvim --version"),
+              entrypoint="nvim", verify_cmd="nvim --version",
+              verif_status="verified", latest_stable="0.10.4-8+deb13u1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT neovim=0.10.4-8+deb13u1 (`nvim --version` -> NVIM v0.10.4)."),
         ],
     }
 
@@ -1254,12 +1400,16 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://pandoc.org", repo="https://github.com/jgm/pandoc",
               pkg="apt:pandoc", license_name="GPL-2.0-or-later", install_method="apt",
               install_cmd="apt-get install -y pandoc", update_cmd="apt-get install -y --only-upgrade pandoc", uninstall_cmd="apt-get remove -y pandoc",
-              entrypoint="pandoc", verify_cmd="pandoc --version"),
+              entrypoint="pandoc", verify_cmd="pandoc --version",
+              verif_status="verified", latest_stable="3.1.11.1+ds-2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT pandoc=3.1.11.1+ds-2 (`pandoc --version` -> 3.1.11.1)."),
             t("texlive", "TeX Live", "LaTeX Typesetting", "Comprehensive TeX/LaTeX document production system.", "cuprum-docs",
               website="https://tug.org/texlive/", repo=None,
               pkg="apt:texlive-latex-recommended", license_name="LPPL / GPL / Collection", install_method="apt",
               install_cmd="apt-get install -y texlive-latex-recommended", update_cmd="apt-get install -y --only-upgrade texlive-latex-recommended", uninstall_cmd="apt-get remove -y texlive-latex-recommended",
-              entrypoint="pdflatex", verify_cmd="pdflatex --version"),
+              entrypoint="pdflatex", verify_cmd="pdflatex --version",
+              verif_status="verified", latest_stable="2024.20250309-1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT texlive-latex-recommended=2024.20250309-1 (`pdflatex --version` -> pdfTeX 3.141592653-2.6-1.40.26)."),
             t("typst", "Typst", "Modern Typesetting", "Fast markup-based typesetting system written in Rust.", "cuprum-docs",
               website="https://typst.app", repo="https://github.com/typst/typst",
               pkg="binary:typst/typst", license_name="Apache-2.0", install_method="binary",
@@ -1273,7 +1423,9 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://graphviz.org", repo="https://gitlab.com/graphviz/graphviz",
               pkg="apt:graphviz", license_name="EPL-2.0", install_method="apt",
               install_cmd="apt-get install -y graphviz", update_cmd="apt-get install -y --only-upgrade graphviz", uninstall_cmd="apt-get remove -y graphviz",
-              entrypoint="dot", verify_cmd="dot -V"),
+              entrypoint="dot", verify_cmd="dot -V",
+              verif_status="verified", latest_stable="2.42.4-3",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT graphviz=2.42.4-3 (`dot -V` -> graphviz 2.42.4)."),
             t("mermaid_cli", "Mermaid CLI", "Diagram Renderer", "Command-line interface for rendering Mermaid diagrams to SVG/PNG/PDF via official OCI image.", "cuprum-docs",
               repo="https://github.com/mermaid-js/mermaid-cli", pkg="oci:ghcr.io/mermaid-js/mermaid-cli/mermaid-cli",
               license_name="MIT", install_method="oci",
@@ -1287,17 +1439,23 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
               website="https://www.libreoffice.org", repo="https://git.libreoffice.org/core",
               pkg="apt:libreoffice-nogui", license_name="MPL-2.0", install_method="apt",
               install_cmd="apt-get install -y libreoffice-nogui", update_cmd="apt-get install -y --only-upgrade libreoffice-nogui", uninstall_cmd="apt-get remove -y libreoffice-nogui",
-              entrypoint="soffice --headless", verify_cmd="soffice --version"),
+              entrypoint="soffice --headless", verify_cmd="soffice --version",
+              verif_status="verified", latest_stable="4:26.8.3.1-0+deb13u1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT libreoffice-nogui=4:26.8.3.1-0+deb13u1 (`soffice --version` -> LibreOffice 26.8.3.1)."),
             t("sqlite", "SQLite", "Embedded SQL Database", "Self-contained, serverless, zero-configuration transactional SQL database engine.", "cuprum-docs",
               website="https://www.sqlite.org", repo=None,
               pkg="apt:sqlite3 libsqlite3-dev", license_name="Public Domain", install_method="apt",
               install_cmd="apt-get install -y sqlite3 libsqlite3-dev", update_cmd="apt-get install -y --only-upgrade sqlite3 libsqlite3-dev", uninstall_cmd="apt-get remove -y sqlite3 libsqlite3-dev",
-              entrypoint="sqlite3", verify_cmd="sqlite3 --version", supported_modes=["local", "colab_cpu"]),
+              entrypoint="sqlite3", verify_cmd="sqlite3 --version", supported_modes=["local", "colab_cpu"],
+              verif_status="verified", latest_stable="3.46.1-7+deb13u2",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT sqlite3=3.46.1-7+deb13u2 (`sqlite3 --version` -> 3.46.1)."),
             t("postgresql_client", "PostgreSQL Client", "Database Client CLI", "PostgreSQL interactive terminal (psql) and client utilities.", "cuprum-docs",
               website="https://www.postgresql.org", repo="https://git.postgresql.org/git/postgresql.git",
               pkg="apt:postgresql-client", license_name="PostgreSQL", install_method="apt",
               install_cmd="apt-get install -y postgresql-client", update_cmd="apt-get install -y --only-upgrade postgresql-client", uninstall_cmd="apt-get remove -y postgresql-client",
-              entrypoint="psql", verify_cmd="psql --version"),
+              entrypoint="psql", verify_cmd="psql --version",
+              verif_status="verified", latest_stable="17+278+deb13u1",
+              verif_notes="Live verified in Debian 13 rootless Podman via APT postgresql-client=17+278+deb13u1 (`psql --version` -> 17.12)."),
             t("duckdb", "DuckDB", "Analytical SQL Database", "In-process analytical SQL database management system.", "cuprum-docs",
               website="https://duckdb.org", repo="https://github.com/duckdb/duckdb",
               pkg="conda-forge:python-duckdb", license_name="MIT", install_method="conda",
@@ -1319,7 +1477,279 @@ def build_categories() -> tuple[list[dict[str, Any]], dict[str, list[str]]]:
         "fpga_rtl": ["verilator", "iverilog", "openroad"],
         "infrastructure_devops": ["git"],
     }
+    enrich_tools_with_schema_metadata(categories)
     return categories, cross_refs
+
+
+def _parse_pkg_constraint(spec: str) -> tuple[str, str | None]:
+    for op in ("==", ">=", "<=", "~=", "!="):
+        if op in spec:
+            name, ver = spec.split(op, 1)
+            return name.strip(), f"{op}{ver.strip()}"
+    if "=" in spec and not spec.startswith(("apt:", "pypi:", "conda")):
+        name, ver = spec.split("=", 1)
+        return name.strip(), ver.strip() or None
+    return spec.strip(), None
+
+
+def enrich_tools_with_schema_metadata(categories: list[dict[str, Any]]) -> None:
+    measured: dict[str, Any] = {}
+    if MEASURED_PATH.is_file():
+        measured = json.loads(MEASURED_PATH.read_text(encoding="utf-8"))
+    apt_measured: dict[str, Any] = measured.get("apt_tools", {})
+    non_apt_sizes: dict[str, Any] = measured.get("non_apt_sizes", {})
+
+    deps_yaml_tools: dict[str, Any] = {}
+    if TOOL_DEPS_YAML_PATH.is_file():
+        deps_yaml_tools = (yaml.safe_load(TOOL_DEPS_YAML_PATH.read_text(encoding="utf-8")) or {}).get("tools", {})
+
+    tool_versions: dict[str, str | None] = {
+        tool["tool_id"]: tool["version"].get("latest_stable")
+        for cat in categories
+        for tool in cat["tools"]
+    }
+
+    for cat in categories:
+        cat_id = cat["category_id"]
+        for tool in cat["tools"]:
+            tid = tool["tool_id"]
+            method = tool["container"].get("installation_method") or "apt"
+            dy = deps_yaml_tools.get(tid, {})
+
+            if tid in apt_measured:
+                m = apt_measured[tid]
+                tool["size"] = {
+                    "download_mb": m.get("download_mb"),
+                    "installed_mb": m.get("installed_mb"),
+                    "container_image_mb": m.get("container_image_mb"),
+                    "dependency_overhead_mb": m.get("dependency_overhead_mb"),
+                    "estimate_confidence": "high",
+                    "measurement_source": "debian-trixie-python3-apt",
+                }
+            elif tid in non_apt_sizes:
+                m = non_apt_sizes[tid]
+                tool["size"] = {
+                    "download_mb": m.get("download_mb"),
+                    "installed_mb": m.get("installed_mb"),
+                    "container_image_mb": m.get("container_image_mb"),
+                    "dependency_overhead_mb": m.get("dependency_overhead_mb"),
+                    "estimate_confidence": m.get("estimate_confidence", "medium"),
+                    "measurement_source": m.get("measurement_source"),
+                }
+            else:
+                tool["size"]["measurement_source"] = (
+                    "blocked-unmeasured" if tid in BLOCKED_TOOLS else "unmeasured"
+                )
+
+            cat_img = tool["container"]["category_image"]
+            folder = CATEGORY_ENV_FOLDERS.get(cat_img, "documentation")
+            per_tool_cf = ROOT_DIR / "environments" / folder / "tools" / f"{tid}.Containerfile"
+            cat_cf = ROOT_DIR / "environments" / folder / "Containerfile"
+            prop = tool.get("proprietary_restrictions", {})
+            non_redist = bool(prop.get("is_proprietary") and not prop.get("redistribution_allowed", True))
+            if non_redist or tid in BLOCKED_TOOLS or not tool["installation"].get("install_command"):
+                pod_buildable = False
+                image_ref = None
+                cf_rel = str(per_tool_cf.relative_to(ROOT_DIR)).replace("\\", "/") if per_tool_cf.is_file() else None
+            elif per_tool_cf.is_file():
+                pod_buildable = True
+                image_ref = f"localhost/cuprum-tool-{tid.replace('_', '-')}:latest"
+                cf_rel = str(per_tool_cf.relative_to(ROOT_DIR)).replace("\\", "/")
+            else:
+                pod_buildable = True
+                image_ref = f"localhost/{cat_img}:latest"
+                cf_rel = str(cat_cf.relative_to(ROOT_DIR)).replace("\\", "/") if cat_cf.is_file() else None
+
+            runtime_reqs: list[dict[str, Any]] = []
+            preqs = tool.get("platform_requirements") or {}
+            base_image = tool["container"].get("base_image") or preqs.get("container_base_image") or BASE_DEBIAN
+            base_distro = preqs.get("container_base_distro") or "debian"
+            base_ver = base_image.split(":", 1)[1] if ":" in base_image else "latest"
+            runtime_reqs.append({
+                "name": base_distro,
+                "kind": "oci_base",
+                "version_constraint": base_image,
+                "resolved_version": base_ver.split("@", 1)[0],
+                "required": True,
+            })
+
+            for dep_tid in tool.get("dependencies", []):
+                runtime_reqs.append({
+                    "name": dep_tid,
+                    "kind": "tool",
+                    "version_constraint": None,
+                    "resolved_version": tool_versions.get(dep_tid),
+                    "required": True,
+                })
+
+            apt_pins: list[dict[str, Any]] = []
+            apt_pkg_versions = (apt_measured.get(tid) or {}).get("packages", {})
+            raw_apt_list = list(dy.get("apt_packages") or [])
+            if not raw_apt_list and apt_pkg_versions:
+                raw_apt_list = list(apt_pkg_versions.keys())
+            for ap in raw_apt_list:
+                rver = apt_pkg_versions.get(ap)
+                apt_pins.append({"name": ap, "version": rver})
+                runtime_reqs.append({
+                    "name": ap,
+                    "kind": "apt",
+                    "version_constraint": f"={rver}" if rver and rver != "NONE" else None,
+                    "resolved_version": rver if rver and rver != "NONE" else None,
+                    "required": True,
+                })
+            for pname, pver in apt_pkg_versions.items():
+                if pname not in raw_apt_list:
+                    rver = pver if pver and pver != "NONE" else None
+                    apt_pins.append({"name": pname, "version": rver})
+                    runtime_reqs.append({
+                        "name": pname,
+                        "kind": "apt",
+                        "version_constraint": f"={rver}" if rver else None,
+                        "resolved_version": rver,
+                        "required": True,
+                    })
+
+            venv_spec = None
+            if method == "venv":
+                venv_name = f"{cat_id}-{tid}"
+                pkg_src = tool["sources"].get("package_source") or ""
+                pip_pins: list[dict[str, Any]] = []
+                m_pip = re.search(r"\(([^)]+)\)", pkg_src)
+                if m_pip:
+                    for part in m_pip.group(1).split(","):
+                        pname, pcon = _parse_pkg_constraint(part.strip())
+                        rver = tool["version"].get("latest_stable")
+                        pip_pins.append({"name": pname, "version": rver})
+                        runtime_reqs.append({
+                            "name": pname,
+                            "kind": "pip",
+                            "version_constraint": pcon or (f"=={rver}" if rver else None),
+                            "resolved_version": rver,
+                            "required": True,
+                        })
+                if not pip_pins:
+                    rver = tool["version"].get("latest_stable")
+                    pip_pins.append({"name": tid.replace("_", "-"), "version": rver})
+                    runtime_reqs.append({
+                        "name": tid.replace("_", "-"),
+                        "kind": "pip",
+                        "version_constraint": f"=={rver}" if rver else None,
+                        "resolved_version": rver,
+                        "required": True,
+                    })
+                venv_spec = {
+                    "venv_name": venv_name,
+                    "venv_path": f"/opt/cuprum/venvs/{venv_name}",
+                    "packages": pip_pins,
+                }
+
+            conda_pins: list[dict[str, Any]] = []
+            for cp in list(dy.get("conda_packages") or []):
+                cname, ccon = _parse_pkg_constraint(str(cp))
+                rver = ccon or tool["version"].get("latest_stable")
+                conda_pins.append({"name": cname, "version": rver})
+                runtime_reqs.append({
+                    "name": cname,
+                    "kind": "conda",
+                    "version_constraint": ccon,
+                    "resolved_version": rver,
+                    "required": True,
+                })
+
+            sys_libs = list(dict.fromkeys(list(tool.get("system_libraries") or []) + list(dy.get("system_libraries") or [])))
+            for sl in sys_libs:
+                runtime_reqs.append({
+                    "name": sl,
+                    "kind": "system_lib",
+                    "version_constraint": None,
+                    "resolved_version": "debian-13",
+                    "required": True,
+                })
+
+            for cap in preqs.get("required_kernel_capabilities", []):
+                runtime_reqs.append({
+                    "name": cap,
+                    "kind": "kernel_cap",
+                    "version_constraint": None,
+                    "resolved_version": "host-kernel",
+                    "required": True,
+                })
+
+            isolation = (
+                "external_manual"
+                if non_redist
+                else (
+                    "venv_in_pod"
+                    if method == "venv"
+                    else ("per_tool_pod" if per_tool_cf.is_file() else "category_pod")
+                )
+            )
+            arches = tool["hardware_requirements"].get("architecture", ["amd64"])
+            preconditions = [
+                f"os=linux ({preqs.get('required_libc', 'glibc')})",
+                f"arch={','.join(arches)}",
+                "runtime=rootless-podman+buildah",
+            ]
+            if tool["container"].get("gui_required"):
+                preconditions.append("gui=X11/Wayland socket or headless offscreen/Xvfb")
+            if tool["hardware_requirements"].get("gpu_required"):
+                preconditions.append(
+                    f"gpu={tool['hardware_requirements'].get('gpu_backend') or 'required'}"
+                )
+            if tool["container"].get("hardware_access"):
+                preconditions.append(
+                    f"device_access={','.join(tool['container']['hardware_access'])} (explicit grant)"
+                )
+            if non_redist:
+                preconditions.append("license=proprietary_no_redistribution (manual host install)")
+            if tool.get("editions"):
+                preconditions.append("edition_selection_required")
+
+            blocked_reason = BLOCKED_TOOLS.get(tid)
+            install_conditions = {
+                "method": method,
+                "isolation_strategy": isolation,
+                "preconditions": preconditions,
+                "requires_confirmation": True,
+                "blocked_reason": blocked_reason,
+            }
+
+            pod_core = {
+                "tool_id": tid,
+                "pod_buildable": pod_buildable,
+                "image_ref": image_ref,
+                "containerfile_path": cf_rel,
+                "base_image": base_image if pod_buildable else None,
+                "apt_packages": apt_pins,
+                "venv_spec": venv_spec,
+                "conda_packages": conda_pins,
+                "runtime_requirements": runtime_reqs,
+                "installation_conditions": install_conditions,
+                "security_profile": {
+                    "rootless": True,
+                    "cap_drop_all": True,
+                    "no_new_privileges": True,
+                    "network_mode": "none",
+                    "privileged": bool(tool["container"].get("privileged", False)),
+                },
+            }
+            pod_sha = hashlib.sha256(
+                json.dumps(pod_core, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest()
+
+            tool["runtime_requirements"] = runtime_reqs
+            tool["installation_conditions"] = install_conditions
+            tool["pod_spec"] = {
+                "pod_buildable": pod_core["pod_buildable"],
+                "image_ref": pod_core["image_ref"],
+                "containerfile_path": pod_core["containerfile_path"],
+                "base_image": pod_core["base_image"],
+                "apt_packages": apt_pins,
+                "venv_spec": venv_spec,
+                "conda_packages": conda_pins,
+                "security_profile": pod_core["security_profile"],
+                "pod_spec_sha256": pod_sha,
+            }
 
 
 def main() -> None:

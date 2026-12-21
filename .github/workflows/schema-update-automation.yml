@@ -1,0 +1,89 @@
+name: Cuprum Schema-Driven Pod & Requirements Automation
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "registry/schema/**"
+      - "registry/data/**"
+      - "registry/validation/**"
+      - "dependencies/tool-dependencies.yaml"
+      - ".github/workflows/schema-update-automation.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "registry/schema/**"
+      - "registry/data/**"
+      - "registry/validation/**"
+      - "dependencies/tool-dependencies.yaml"
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: cuprum-schema-sync-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  schema-sync-gate:
+    name: Validate Schema, Pod Specs & Tool Requirements Sync
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
+
+      - name: Set up Python environment
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install locked validation dependencies
+        run: |
+          python3 -m venv /tmp/cuprum-schema-venv
+          /tmp/cuprum-schema-venv/bin/pip install --no-cache-dir jsonschema==4.26.0 PyYAML==6.0.2 pytest==8.3.4
+
+      - name: Run Schema-to-Requirements Sync (PR check vs automated sync apply)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            /tmp/cuprum-schema-venv/bin/python registry/validation/sync_schema_updates.py --check
+            /tmp/cuprum-schema-venv/bin/python registry/validation/generate_pods_from_schema.py --check
+          else
+            /tmp/cuprum-schema-venv/bin/python registry/validation/sync_schema_updates.py --apply
+            /tmp/cuprum-schema-venv/bin/python registry/validation/sync_schema_updates.py --check
+          fi
+          /tmp/cuprum-schema-venv/bin/python registry/validation/validate_registry.py
+
+      - name: Run schema & pod automation tests
+        run: |
+          /tmp/cuprum-schema-venv/bin/python -m pytest -ra tests/test_schema_pod_automation.py
+
+      - name: Upload schema sync status report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schema-sync-status
+          path: |
+            registry/reports/schema-sync-status.json
+            registry/catalog/pod-manifests.json

@@ -1,3 +1,4 @@
+use registry_engine::{InstallationConditionsSpec, RuntimeRequirementSpec, SizeInfo, ToolPodSpec};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use version_discovery_engine::{DiscoveryAdapterKind, ToolSourceSpec};
@@ -90,6 +91,42 @@ pub struct CatalogToolRecord {
     pub architecture_artifacts: HashMap<String, ArchitectureArtifactEntry>,
     #[serde(default)]
     pub platform_requirements: Option<CatalogPlatformRequirements>,
+    #[serde(default)]
+    pub size: Option<SizeInfo>,
+    #[serde(default)]
+    pub runtime_requirements: Vec<RuntimeRequirementSpec>,
+    #[serde(default)]
+    pub installation_conditions: Option<InstallationConditionsSpec>,
+    #[serde(default)]
+    pub pod_spec: Option<ToolPodSpec>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ToolPodManifestEntry {
+    #[serde(default)]
+    pub pod_buildable: bool,
+    #[serde(default)]
+    pub image_ref: Option<String>,
+    #[serde(default)]
+    pub containerfile_path: Option<String>,
+    #[serde(default)]
+    pub isolation_strategy: String,
+    #[serde(default)]
+    pub pod_spec_sha256: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ToolPodManifestsFile {
+    #[serde(default)]
+    pub schema_path: String,
+    #[serde(default)]
+    pub schema_sha256: String,
+    #[serde(default)]
+    pub generated_at: String,
+    #[serde(default)]
+    pub total_tools: usize,
+    #[serde(default)]
+    pub pods: HashMap<String, ToolPodManifestEntry>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
