@@ -29,6 +29,24 @@ pub struct AgentEnrollmentParams<'a> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterSummary {
+    pub cluster_id: Uuid,
+    pub cluster_name: String,
+    pub ca_fingerprint_sha256: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditEventView {
+    pub id: i64,
+    pub cluster_id: Uuid,
+    pub event_type: String,
+    pub actor: String,
+    pub detail: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NodeControllerView {
     pub node_id: Uuid,
     pub cluster_id: Uuid,
@@ -653,5 +671,135 @@ impl ControllerStore {
             params![command_id.to_string(), status_str],
         )?;
         Ok(())
+    }
+
+    pub fn list_clusters(&self) -> Result<Vec<ClusterSummary>, ControlPlaneError> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT cluster_id, cluster_name, ca_fingerprint_sha256, created_at
+             FROM clusters ORDER BY created_at ASC",
+        )?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut out = Vec::with_capacity(rows.len());
+        for (cid_s, name, fp, created_at) in rows {
+            let cluster_id = Uuid::parse_str(&cid_s)
+                .map_err(|_| ControlPlaneError::Auth("invalid cluster_id UUID".into()))?;
+            out.push(ClusterSummary {
+                cluster_id,
+                cluster_name: name,
+                ca_fingerprint_sha256: fp,
+                created_at,
+            });
+        }
+        Ok(out)
+    }
+
+    pub fn get_node_capability_json(
+        &self,
+        node_id: Uuid,
+    ) -> Result<Option<(u64, String, String)>, ControlPlaneError> {
+        let conn = self.conn.lock().unwrap();
+        let row = conn
+            .query_row(
+                "SELECT capability_generation, inventory_json, updated_at
+                 FROM node_capabilities WHERE node_id = ?1",
+                params![node_id.to_string()],
+                |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
+        Ok(row.map(|(g, j, ts)| (g.max(0) as u64, j, ts)))
+    }
+
+    pub fn record_audit_event(
+        &self,
+        cluster_id: Uuid,
+        event_type: &str,
+        actor: &str,
+        detail: &str,
+        now: Timestamp,
+    ) -> Result<(), ControlPlaneError> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO audit_events (cluster_id, event_type, actor, detail, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                cluster_id.to_string(),
+                event_type,
+                actor,
+                detail,
+                now.to_string(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_audit_events(
+        &self,
+        cluster_id: Option<Uuid>,
+        limit: usize,
+    ) -> Result<Vec<AuditEventView>, ControlPlaneError> {
+        let conn = self.conn.lock().unwrap();
+        let cap = i64::try_from(limit.clamp(1, 500)).unwrap_or(500);
+        let mapper = |r: &rusqlite::Row<'_>| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+            ))
+        };
+        let rows: Vec<_> = match cluster_id {
+            Some(cid) => {
+                let mut stmt = conn.prepare(
+                    "SELECT id, cluster_id, event_type, actor, detail, created_at
+                     FROM audit_events WHERE cluster_id = ?1 ORDER BY id DESC LIMIT ?2",
+                )?;
+                let collected = stmt
+                    .query_map(params![cid.to_string(), cap], mapper)?
+                    .collect::<Result<Vec<_>, _>>()?;
+                collected
+            }
+            None => {
+                let mut stmt = conn.prepare(
+                    "SELECT id, cluster_id, event_type, actor, detail, created_at
+                     FROM audit_events ORDER BY id DESC LIMIT ?1",
+                )?;
+                let collected = stmt
+                    .query_map(params![cap], mapper)?
+                    .collect::<Result<Vec<_>, _>>()?;
+                collected
+            }
+        };
+        let mut out = Vec::with_capacity(rows.len());
+        for (id, cid_s, event_type, actor, detail, created_at) in rows {
+            let cid = Uuid::parse_str(&cid_s)
+                .map_err(|_| ControlPlaneError::Auth("invalid audit cluster_id UUID".into()))?;
+            out.push(AuditEventView {
+                id,
+                cluster_id: cid,
+                event_type,
+                actor,
+                detail,
+                created_at,
+            });
+        }
+        Ok(out)
     }
 }

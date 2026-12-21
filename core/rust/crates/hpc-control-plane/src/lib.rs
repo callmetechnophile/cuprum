@@ -7,6 +7,7 @@
 pub mod accounting;
 pub mod agent;
 pub mod controller;
+pub mod mcp;
 pub mod mtls;
 pub mod store;
 

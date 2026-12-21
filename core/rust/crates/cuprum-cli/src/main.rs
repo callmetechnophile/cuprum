@@ -86,22 +86,23 @@ async fn main() {
     match cuprum_cli::run_cli(&args, None).await {
         Ok(val) => {
             // Non-blocking startup notification banner on interactive terminal (or explicit flag/env)
-            let show_banner = args.iter().any(|a| a == "--banner")
-                || std::env::var("CUPRUM_SHOW_STARTUP_BANNER").as_deref() == Ok("1")
-                || (std::io::stderr().is_terminal()
-                    && !args.iter().any(|a| {
-                        matches!(
-                            a.as_str(),
-                            "--help"
-                                | "-h"
-                                | "--version"
-                                | "-V"
-                                | "version"
-                                | "shutdown"
-                                | "notifications"
-                                | "update"
-                        )
-                    }));
+            let show_banner = !args.windows(2).any(|w| w[0] == "hpc" && w[1] == "mcp")
+                && (args.iter().any(|a| a == "--banner")
+                    || std::env::var("CUPRUM_SHOW_STARTUP_BANNER").as_deref() == Ok("1")
+                    || (std::io::stderr().is_terminal()
+                        && !args.iter().any(|a| {
+                            matches!(
+                                a.as_str(),
+                                "--help"
+                                    | "-h"
+                                    | "--version"
+                                    | "-V"
+                                    | "version"
+                                    | "shutdown"
+                                    | "notifications"
+                                    | "update"
+                            )
+                        })));
 
             if show_banner {
                 if let Some(report) = val.get("formatted_report").and_then(|v| v.as_str()) {
@@ -144,6 +145,9 @@ async fn main() {
                 }
             }
 
+            if val.get("stdio_raw_completed").and_then(|v| v.as_bool()) == Some(true) {
+                return;
+            }
             if let Some(help) = val.get("help").and_then(|v| v.as_str()) {
                 write_stdout_line(help);
             } else {
