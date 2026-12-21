@@ -1,0 +1,47 @@
+{
+  "timestamp": 1766320120,
+  "pbs_version": "23.06.06",
+  "pbs_server": "pbs-ctrl.internal",
+  "nodes": {
+    "pbs-exec-01": {
+      "Mom": "pbs-exec-01.internal",
+      "ntype": "PBS",
+      "state": "job-busy",
+      "pcpus": 16,
+      "jobs": ["301.pbs-ctrl.internal/0"],
+      "resources_available": {
+        "arch": "linux",
+        "host": "pbs-exec-01.internal",
+        "mem": "67108864kb",
+        "ncpus": 16,
+        "ngpus": 0,
+        "vnode": "pbs-exec-01"
+      },
+      "resources_assigned": {
+        "mem": "16777216kb",
+        "ncpus": 8,
+        "ngpus": 0
+      }
+    },
+    "pbs-exec-02": {
+      "Mom": "pbs-exec-02.internal",
+      "ntype": "PBS",
+      "state": "down,offline,state-unknown",
+      "pcpus": 16,
+      "jobs": ["301.pbs-ctrl.internal/1"],
+      "resources_available": {
+        "arch": "linux",
+        "host": "pbs-exec-02.internal",
+        "mem": "67108864kb",
+        "ncpus": 16,
+        "ngpus": 0,
+        "vnode": "pbs-exec-02"
+      },
+      "resources_assigned": {
+        "mem": "16777216kb",
+        "ncpus": 8,
+        "ngpus": 0
+      }
+    }
+  }
+}

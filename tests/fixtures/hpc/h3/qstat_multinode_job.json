@@ -1,0 +1,46 @@
+{
+  "timestamp": 1766320050,
+  "pbs_version": "23.06.06",
+  "pbs_server": "pbs-ctrl.internal",
+  "Jobs": {
+    "301.pbs-ctrl.internal": {
+      "Job_Name": "cuprum_multinode_verilator",
+      "Job_Owner": "engineer01@pbs-ctrl.internal",
+      "job_state": "R",
+      "queue": "workq",
+      "exec_vnode": "(pbs-exec-01:ncpus=8:mem=16777216kb)+(pbs-exec-02:ncpus=8:mem=16777216kb)",
+      "Variable_List": {
+        "CUPRUM_IDEMPOTENCY_KEY": "sub-20261221-h3-multi-01",
+        "CUPRUM_WORKLOAD_ID": "44444444-4444-4444-8444-444444444501"
+      },
+      "Resource_List": {
+        "ncpus": 16,
+        "mem": "32gb",
+        "ngpus": 0,
+        "nodect": 2,
+        "walltime": "02:00:00"
+      },
+      "resources_used": {
+        "ncpus": 16,
+        "mem": "8388608kb",
+        "walltime": "00:04:10"
+      }
+    },
+    "302.pbs-ctrl.internal": {
+      "Job_Name": "cuprum_queued_after_restart",
+      "Job_Owner": "engineer01@pbs-ctrl.internal",
+      "job_state": "Q",
+      "queue": "workq",
+      "Variable_List": {
+        "CUPRUM_IDEMPOTENCY_KEY": "sub-20261221-h3-queued-02",
+        "CUPRUM_WORKLOAD_ID": "44444444-4444-4444-8444-444444444502"
+      },
+      "Resource_List": {
+        "ncpus": 4,
+        "mem": "4gb",
+        "ngpus": 0,
+        "walltime": "00:30:00"
+      }
+    }
+  }
+}

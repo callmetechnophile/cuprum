@@ -1,0 +1,36 @@
+# Disposable 3-node OpenPBS 23.06.06 lab topology for Cuprum H3 (1 server/sched + 2 MOMs)
+services:
+  pbs-ctrl:
+    build:
+      context: ../openpbs-single-host
+    hostname: pbs-ctrl.internal
+    volumes:
+      - ./pbs-ctrl.conf:/etc/pbs.conf:ro
+    networks:
+      - cuprum-pbs-lab
+
+  pbs-exec-01:
+    build:
+      context: ../openpbs-single-host
+    hostname: pbs-exec-01.internal
+    depends_on:
+      - pbs-ctrl
+    volumes:
+      - ./pbs-mom.conf:/etc/pbs.conf:ro
+    networks:
+      - cuprum-pbs-lab
+
+  pbs-exec-02:
+    build:
+      context: ../openpbs-single-host
+    hostname: pbs-exec-02.internal
+    depends_on:
+      - pbs-ctrl
+    volumes:
+      - ./pbs-mom.conf:/etc/pbs.conf:ro
+    networks:
+      - cuprum-pbs-lab
+
+networks:
+  cuprum-pbs-lab:
+    driver: bridge

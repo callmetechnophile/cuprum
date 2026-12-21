@@ -510,6 +510,11 @@ pub fn map_pbs_job_state(
             let comment_lc = comment.unwrap_or("").to_ascii_lowercase();
             if comment_lc.contains("deleted") || comment_lc.contains("cancel") {
                 HpcJobState::Cancelled
+            } else if comment_lc.contains("node failure")
+                || comment_lc.contains("node failed")
+                || comment_lc.contains("mom lost")
+            {
+                HpcJobState::NodeFailed
             } else if comment_lc.contains("walltime")
                 && (comment_lc.contains("exceeded") || comment_lc.contains("killed"))
             {
@@ -726,6 +731,348 @@ impl<R: PbsCommandRunner> OpenPbsAdapter<R> {
         )?;
         parse_qstat_jobs_json(&out.stdout)
     }
+
+    /// Inspects a multi-node OpenPBS cluster (`pbsnodes`, queues, `qmgr print server`) read-only.
+    pub fn check_multinode_cluster(
+        &self,
+        min_execution_nodes: usize,
+    ) -> Result<ClusterHealthReport, ContractError> {
+        let nodes_out = self.run_checked(
+            "pbsnodes",
+            &["-a".to_string(), "-F".to_string(), "json".to_string()],
+        )?;
+        let nodes = parse_pbsnodes_status_json(&nodes_out.stdout)?;
+        let queues = self.list_partitions_or_queues()?;
+        let server_attrs = self.inspect_qmgr_readonly(&QmgrPrintTarget::Server)?;
+
+        let scheduling_enabled = server_attrs
+            .get("scheduling")
+            .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+        let accounting_history_enabled = server_attrs
+            .get("job_history_enable")
+            .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+
+        let healthy_nodes: Vec<&MultinodeNodeStatus> = nodes.iter().filter(|n| n.healthy).collect();
+        let down_nodes: Vec<String> = nodes
+            .iter()
+            .filter(|n| !n.healthy)
+            .map(|n| n.name.clone())
+            .collect();
+        let active_queue_present = queues.iter().any(|q| q.enabled && q.started);
+
+        let mut diagnostics = Vec::new();
+        if healthy_nodes.len() < min_execution_nodes {
+            diagnostics.push(format!(
+                "Only {} healthy execution MOM(s) available; minimum required is {}",
+                healthy_nodes.len(),
+                min_execution_nodes
+            ));
+        }
+        if !down_nodes.is_empty() {
+            diagnostics.push(format!(
+                "Unhealthy/unreachable execution node(s): {}",
+                down_nodes.join(", ")
+            ));
+        }
+        if !scheduling_enabled {
+            diagnostics.push("OpenPBS `scheduling` attribute is not True".to_string());
+        }
+        if !accounting_history_enabled {
+            diagnostics.push(
+                "OpenPBS `job_history_enable` is not True; post-completion reconciliation will miss finished jobs".to_string(),
+            );
+        }
+        if !active_queue_present {
+            diagnostics.push("No enabled and started OpenPBS queue found".to_string());
+        }
+
+        let status = if !scheduling_enabled || !active_queue_present || nodes.is_empty() {
+            ClusterCheckStatus::Blocked
+        } else if !down_nodes.is_empty()
+            || healthy_nodes.len() < min_execution_nodes
+            || !accounting_history_enabled
+        {
+            ClusterCheckStatus::Degraded
+        } else {
+            ClusterCheckStatus::Healthy
+        };
+
+        Ok(ClusterHealthReport {
+            authoritative_scheduler: "openpbs".to_string(),
+            cuprum_placement_override: false,
+            status,
+            min_execution_nodes,
+            healthy_node_count: healthy_nodes.len(),
+            total_node_count: nodes.len(),
+            scheduling_enabled,
+            accounting_history_enabled,
+            nodes,
+            diagnostics,
+        })
+    }
+
+    /// Reconciles OpenPBS jobs (`qstat -x`) against current MOM health (`pbsnodes`) to detect node loss & stale states.
+    pub fn reconcile_cluster_state(
+        &self,
+        known_keys: &[SubmissionIdempotencyKey],
+    ) -> Result<ClusterReconciliationReport, ContractError> {
+        let jobs = self.query_all_jobs_parsed()?;
+        let nodes_out = self.run_checked(
+            "pbsnodes",
+            &["-a".to_string(), "-F".to_string(), "json".to_string()],
+        )?;
+        let nodes = parse_pbsnodes_status_json(&nodes_out.stdout)?;
+        let unhealthy_map: BTreeMap<String, NodeRuntimeState> = nodes
+            .iter()
+            .filter(|n| !n.healthy)
+            .map(|n| (n.name.clone(), n.state))
+            .collect();
+
+        let key_filter: Option<BTreeSet<&str>> = if known_keys.is_empty() {
+            None
+        } else {
+            Some(
+                known_keys
+                    .iter()
+                    .map(SubmissionIdempotencyKey::as_str)
+                    .collect(),
+            )
+        };
+
+        let mut findings = Vec::new();
+        for job in jobs {
+            if let Some(ref wanted) = key_filter {
+                let matches = job
+                    .idempotency_key
+                    .as_deref()
+                    .is_some_and(|k| wanted.contains(k));
+                if !matches {
+                    continue;
+                }
+            }
+            let failed_vnodes: Vec<String> = job
+                .exec_vnodes
+                .iter()
+                .filter(|v| unhealthy_map.contains_key(*v))
+                .cloned()
+                .collect();
+
+            let (reconciled_state, stale_node_loss, reason) =
+                if !job.normalized_state.is_terminal() && !failed_vnodes.is_empty() {
+                    (
+                        HpcJobState::NodeFailed,
+                        true,
+                        Some(format!(
+                            "Assigned execution node(s) degraded/lost while job in state `{}`: {}",
+                            job.normalized_state,
+                            failed_vnodes.join(", ")
+                        )),
+                    )
+                } else {
+                    (job.normalized_state, false, None)
+                };
+
+            findings.push(ReconciledJobFinding {
+                pbs_job_id: job.pbs_job_id,
+                idempotency_key: job.idempotency_key,
+                raw_pbs_state: job.raw_state,
+                reported_state: job.normalized_state,
+                reconciled_state,
+                assigned_vnodes: job.exec_vnodes,
+                stale_node_loss,
+                reason,
+            });
+        }
+
+        Ok(ClusterReconciliationReport {
+            authoritative_scheduler: "openpbs".to_string(),
+            nodes,
+            jobs: findings,
+        })
+    }
+}
+
+/// Multi-node MOM runtime state derived from `pbsnodes -a -F json` (`H3`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeRuntimeState {
+    Free,
+    JobBusy,
+    Offline,
+    Down,
+    StaleUnknown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MultinodeNodeStatus {
+    pub name: String,
+    pub mom_host: Option<String>,
+    pub state: NodeRuntimeState,
+    pub raw_state: String,
+    pub healthy: bool,
+    pub cpus_available: u32,
+    pub cpus_assigned: u32,
+    pub memory_mb_available: u64,
+    pub memory_mb_assigned: u64,
+    pub jobs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClusterCheckStatus {
+    Healthy,
+    Degraded,
+    Blocked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterHealthReport {
+    pub authoritative_scheduler: String,
+    pub cuprum_placement_override: bool,
+    pub status: ClusterCheckStatus,
+    pub min_execution_nodes: usize,
+    pub healthy_node_count: usize,
+    pub total_node_count: usize,
+    pub scheduling_enabled: bool,
+    pub accounting_history_enabled: bool,
+    pub nodes: Vec<MultinodeNodeStatus>,
+    pub diagnostics: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReconciledJobFinding {
+    pub pbs_job_id: String,
+    pub idempotency_key: Option<String>,
+    pub raw_pbs_state: String,
+    pub reported_state: HpcJobState,
+    pub reconciled_state: HpcJobState,
+    pub assigned_vnodes: Vec<String>,
+    pub stale_node_loss: bool,
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClusterReconciliationReport {
+    pub authoritative_scheduler: String,
+    pub nodes: Vec<MultinodeNodeStatus>,
+    pub jobs: Vec<ReconciledJobFinding>,
+}
+
+/// Parses multi-node `pbsnodes -a -F json` output into rich MOM runtime statuses (`H3`).
+pub fn parse_pbsnodes_status_json(raw: &str) -> Result<Vec<MultinodeNodeStatus>, ContractError> {
+    let root: Value = serde_json::from_str(raw)
+        .map_err(|e| ContractError::Scheduler(format!("invalid `pbsnodes -a -F json`: {e}")))?;
+    let Some(nodes_val) = root.get("nodes") else {
+        return Ok(Vec::new());
+    };
+    let nodes_map = nodes_val.as_object().ok_or_else(|| {
+        ContractError::Scheduler("`pbsnodes -a -F json` field `nodes` must be an object".into())
+    })?;
+
+    let mut out = Vec::with_capacity(nodes_map.len());
+    for (vnode_name, entry) in nodes_map {
+        let obj = entry.as_object().ok_or_else(|| {
+            ContractError::Scheduler(format!("vnode `{vnode_name}` entry must be a JSON object"))
+        })?;
+        let raw_state = obj
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or("state-unknown")
+            .to_string();
+        let lower_state = raw_state.to_ascii_lowercase();
+        let state = if lower_state.contains("down") {
+            NodeRuntimeState::Down
+        } else if lower_state.contains("offline") {
+            NodeRuntimeState::Offline
+        } else if lower_state.contains("unknown") {
+            NodeRuntimeState::StaleUnknown
+        } else if lower_state.contains("job-busy") || lower_state.contains("job-exclusive") {
+            NodeRuntimeState::JobBusy
+        } else if lower_state.contains("free") {
+            NodeRuntimeState::Free
+        } else {
+            NodeRuntimeState::StaleUnknown
+        };
+        let healthy = matches!(state, NodeRuntimeState::Free | NodeRuntimeState::JobBusy);
+
+        let res_avail = obj.get("resources_available").and_then(Value::as_object);
+        let res_assigned = obj.get("resources_assigned").and_then(Value::as_object);
+
+        let cpus_available = res_avail
+            .and_then(|r| r.get("ncpus"))
+            .and_then(Value::as_u64)
+            .or_else(|| obj.get("pcpus").and_then(Value::as_u64))
+            .unwrap_or(0) as u32;
+        let cpus_assigned = res_assigned
+            .and_then(|r| r.get("ncpus"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0) as u32;
+
+        let memory_mb_available = res_avail
+            .and_then(|r| r.get("mem"))
+            .and_then(parse_pbs_memory_bytes)
+            .unwrap_or(0)
+            / (1024 * 1024);
+        let memory_mb_assigned = res_assigned
+            .and_then(|r| r.get("mem"))
+            .and_then(parse_pbs_memory_bytes)
+            .unwrap_or(0)
+            / (1024 * 1024);
+
+        let jobs = obj
+            .get("jobs")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(ToString::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        out.push(MultinodeNodeStatus {
+            name: vnode_name.clone(),
+            mom_host: obj
+                .get("Mom")
+                .and_then(Value::as_str)
+                .map(ToString::to_string),
+            state,
+            raw_state,
+            healthy,
+            cpus_available,
+            cpus_assigned,
+            memory_mb_available,
+            memory_mb_assigned,
+            jobs,
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+
+/// Parses `qmgr -c "print node @default"` output cleanly into per-node attribute maps (`H3`).
+pub fn parse_qmgr_nodes_attributes(raw: &str) -> BTreeMap<String, BTreeMap<String, String>> {
+    let mut nodes: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("create node ") {
+            let name = rest.trim();
+            if !name.is_empty() {
+                nodes.entry(name.to_string()).or_default();
+            }
+        } else if let Some(rest) = trimmed.strip_prefix("set node ") {
+            if let Some((left, val)) = rest.split_once('=') {
+                let mut parts = left.split_whitespace();
+                if let (Some(node_name), Some(attr)) = (parts.next(), parts.next()) {
+                    nodes
+                        .entry(node_name.to_string())
+                        .or_default()
+                        .insert(attr.to_string(), val.trim().to_string());
+                }
+            }
+        }
+    }
+    nodes
 }
 
 impl<R: PbsCommandRunner> SchedulerAdapter for OpenPbsAdapter<R> {
@@ -991,6 +1338,16 @@ mod tests {
         include_str!("../../../../../tests/fixtures/hpc/h2/malformed_qstat.json");
     const FIX_AMBIGUOUS: &str =
         include_str!("../../../../../tests/fixtures/hpc/h2/ambiguous_timeout_reconcile.json");
+    const FIX_H3_NODES_OK: &str =
+        include_str!("../../../../../tests/fixtures/hpc/h3/pbsnodes_multinode_healthy.json");
+    const FIX_H3_NODE_DOWN: &str =
+        include_str!("../../../../../tests/fixtures/hpc/h3/pbsnodes_node_down.json");
+    const FIX_H3_JOB_MULTI: &str =
+        include_str!("../../../../../tests/fixtures/hpc/h3/qstat_multinode_job.json");
+    const FIX_H3_QMGR_NODES: &str =
+        include_str!("../../../../../tests/fixtures/hpc/h3/qmgr_multinode_nodes.txt");
+    const FIX_H3_RESTART: &str =
+        include_str!("../../../../../tests/fixtures/hpc/h3/reconcile_service_restart.json");
 
     type RecordedCall = (String, Vec<String>, Option<String>);
 
@@ -1231,5 +1588,85 @@ mod tests {
                 "intruder"
             )
             .is_err());
+    }
+
+    #[test]
+    fn multinode_cluster_check_and_exec_vnode_span_verified() {
+        let runner = ScriptedRunner::new(
+            "engineer01",
+            vec![
+                ("pbsnodes", ScriptedRunner::ok_out(FIX_H3_NODES_OK)),
+                ("qstat", ScriptedRunner::ok_out(FIX_QUEUES)),
+                ("qmgr", ScriptedRunner::ok_out(FIX_QMGR)),
+                ("qstat", ScriptedRunner::ok_out(FIX_H3_JOB_MULTI)),
+            ],
+        );
+        let adapter = OpenPbsAdapter::new(runner, OpenPbsAdapterConfig::default());
+
+        let health = adapter.check_multinode_cluster(2).unwrap();
+        assert_eq!(health.status, ClusterCheckStatus::Healthy);
+        assert!(!health.cuprum_placement_override);
+        assert_eq!(health.healthy_node_count, 2);
+        assert!(health.accounting_history_enabled);
+
+        let alloc = adapter
+            .get_allocation(&SchedulerJobId("301.pbs-ctrl.internal".into()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            alloc.assigned_vnodes,
+            vec!["pbs-exec-01".to_string(), "pbs-exec-02".to_string()]
+        );
+        assert_eq!(alloc.allocated_resources.cpu_cores.value, Some(16));
+
+        let qmgr_nodes = parse_qmgr_nodes_attributes(FIX_H3_QMGR_NODES);
+        assert_eq!(
+            qmgr_nodes
+                .get("pbs-exec-02")
+                .and_then(|m| m.get("Mom"))
+                .map(String::as_str),
+            Some("pbs-exec-02.internal")
+        );
+    }
+
+    #[test]
+    fn multinode_node_loss_and_service_restart_reconcile_safely() {
+        let runner = ScriptedRunner::new(
+            "engineer01",
+            vec![
+                // Node-loss while job 301 is still listed Running -> must flag NodeFailed
+                ("qstat", ScriptedRunner::ok_out(FIX_H3_JOB_MULTI)),
+                ("pbsnodes", ScriptedRunner::ok_out(FIX_H3_NODE_DOWN)),
+                // Service restart reconciliation -> job 301 finished with NodeFailed, job 302 running
+                ("qstat", ScriptedRunner::ok_out(FIX_H3_RESTART)),
+                ("pbsnodes", ScriptedRunner::ok_out(FIX_H3_NODES_OK)),
+            ],
+        );
+        let adapter = OpenPbsAdapter::new(runner, OpenPbsAdapterConfig::default());
+
+        let loss_report = adapter
+            .reconcile_cluster_state(&[
+                SubmissionIdempotencyKey::new("sub-20261221-h3-multi-01").unwrap()
+            ])
+            .unwrap();
+        assert_eq!(loss_report.jobs.len(), 1);
+        assert_eq!(loss_report.jobs[0].reported_state, HpcJobState::Running);
+        assert_eq!(
+            loss_report.jobs[0].reconciled_state,
+            HpcJobState::NodeFailed
+        );
+        assert!(loss_report.jobs[0].stale_node_loss);
+
+        let restart_report = adapter.reconcile_cluster_state(&[]).unwrap();
+        assert_eq!(restart_report.jobs.len(), 2);
+        assert_eq!(
+            restart_report.jobs[0].reconciled_state,
+            HpcJobState::NodeFailed
+        );
+        assert_eq!(
+            restart_report.jobs[1].reconciled_state,
+            HpcJobState::Running
+        );
+        assert!(!restart_report.jobs[1].stale_node_loss);
     }
 }

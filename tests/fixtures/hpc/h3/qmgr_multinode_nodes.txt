@@ -1,0 +1,12 @@
+#
+# Create nodes and set their properties.
+#
+create node pbs-exec-01
+set node pbs-exec-01 Mom = pbs-exec-01.internal
+set node pbs-exec-01 resources_available.ncpus = 16
+set node pbs-exec-01 resources_available.mem = 67108864kb
+#
+create node pbs-exec-02
+set node pbs-exec-02 Mom = pbs-exec-02.internal
+set node pbs-exec-02 resources_available.ncpus = 16
+set node pbs-exec-02 resources_available.mem = 67108864kb
