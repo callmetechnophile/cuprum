@@ -206,3 +206,16 @@ Before publication:
 - Whether pod data is stored under the user's workspace or a separately configured data root.
 
 **Release rule:** Lite and Server are APT packaging profiles. Pods are separately selected workloads. APT package installation must never be treated as consent to install or execute every engineering tool.
+
+
+## 11. Initial engineering pod: mech-sim-tools
+
+The first expanded engineering pod is mech-sim-tools, covering the official Ansys/PyAnsys Python ecosystem for mechanical, fluids, electronics, optics, multiphysics, meshing, post-processing, optimization, materials, and digital-engineering workflows.
+
+The detailed catalog, profile breakdown, external product/license boundaries, security requirements, and acceptance criteria are maintained in [docs/pods/mech-sim-tools.md](../pods/mech-sim-tools.md).
+
+This pod is installed independently. Lite and Server must include only its catalog metadata, not its Python environments or Ansys dependencies. The pod must use profile-specific, version-pinned package locks rather than installing the entire PyAnsys metapackage by default.
+
+Ansys solver binaries and license entitlements are external dependencies. Installing PyAnsys clients does not install or license the corresponding solver. Unsupported platform/product combinations must be reported as unavailable rather than implied to work in a Linux container.
+
+**Status:** Catalog and architecture specification only. No pod image, package lock, installer integration, solver connectivity, or licensed simulation test is implemented by this documentation change.
