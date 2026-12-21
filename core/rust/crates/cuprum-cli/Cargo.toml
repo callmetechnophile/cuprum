@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 cuprum-core = { path = "../cuprum-core" }
 environment-engine = { path = "../environment-engine" }
+hpc-contracts = { path = "../hpc-contracts" }
 ipc-server = { path = "../ipc-server" }
 registration-server = { path = "../registration-server" }
 registry-engine = { path = "../registry-engine" }

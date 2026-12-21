@@ -7,9 +7,11 @@ compile_error!(
 
 pub mod architecture;
 pub mod hardware;
+pub mod hpc_preflight;
 pub mod linux_platform;
 pub use architecture::*;
 pub use hardware::*;
+pub use hpc_preflight::*;
 pub use linux_platform::*;
 
 use serde::{Deserialize, Serialize};

@@ -1,0 +1,152 @@
+{
+  "schema_version": "hpc.v1",
+  "read_only": true,
+  "collected_at": "2026-12-21T12:00:00Z",
+  "target_role": "control",
+  "host_identity": {
+    "hostname": "pbs-ctrl-01.internal",
+    "machine_id_sha256": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    "boot_id": "77777777-7777-4777-8777-777777777777",
+    "probe_permission_errors": []
+  },
+  "platform": {
+    "os_distro": "debian",
+    "os_version": "13",
+    "distro_family": "debian_like",
+    "kernel_release": "6.12.12-amd64",
+    "kernel_arch": "amd64",
+    "userspace_arch": "amd64",
+    "abi": "gnu",
+    "libc_kind": "glibc",
+    "libc_version": "2.41",
+    "init_system": "systemd",
+    "tier": "tier1_tested",
+    "is_wsl2": false
+  },
+  "compute": {
+    "logical_cpus": {
+      "value": 32,
+      "quality": "measured",
+      "unit": "cores",
+      "measured_at": "2026-12-21T12:00:00Z",
+      "source": "os"
+    },
+    "physical_cores": {
+      "value": 16,
+      "quality": "measured",
+      "unit": "cores",
+      "measured_at": "2026-12-21T12:00:00Z",
+      "source": "os"
+    },
+    "numa_nodes": {
+      "value": 2,
+      "quality": "measured",
+      "unit": "nodes",
+      "measured_at": "2026-12-21T12:00:00Z",
+      "source": "sysfs"
+    },
+    "memory_total": {
+      "value": 137438953472,
+      "quality": "measured",
+      "unit": "bytes",
+      "measured_at": "2026-12-21T12:00:00Z",
+      "source": "/proc/meminfo"
+    },
+    "memory_available": {
+      "value": 120259084288,
+      "quality": "measured",
+      "unit": "bytes",
+      "measured_at": "2026-12-21T12:00:00Z",
+      "source": "/proc/meminfo"
+    },
+    "swap_total": {
+      "value": 8589934592,
+      "quality": "measured",
+      "unit": "bytes",
+      "measured_at": "2026-12-21T12:00:00Z",
+      "source": "/proc/meminfo"
+    },
+    "gpu_devices_detected": 0
+  },
+  "storage": [
+    {
+      "path": "/var/lib/cuprum",
+      "storage_class": "local_block",
+      "filesystem_type": "ext4",
+      "total_bytes": {
+        "value": 1099511627776,
+        "quality": "measured",
+        "unit": "bytes",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "statvfs"
+      },
+      "available_bytes": {
+        "value": 879609302220,
+        "quality": "measured",
+        "unit": "bytes",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "statvfs"
+      },
+      "readable": true,
+      "writable_by_mode": true,
+      "controller_db_eligible": true
+    }
+  ],
+  "network": {
+    "hostname_resolvable": "available",
+    "interfaces": [
+      {
+        "name": "eth0",
+        "operstate": "up",
+        "has_ipv4": true,
+        "has_ipv6": true
+      }
+    ],
+    "time_sync": {
+      "service": "chronyd",
+      "synchronized": "available",
+      "detail": "stratum 2 synced"
+    }
+  },
+  "security_and_cgroups": {
+    "cgroup_version": "v2",
+    "user_namespaces": "available",
+    "subuid_subgid": "available",
+    "lsm_mode": "apparmor",
+    "seccomp": "available"
+  },
+  "podman": {
+    "installed": true,
+    "version": "5.4.0",
+    "rootless_capable": "available",
+    "storage_driver": "overlay",
+    "overlayfs": "available",
+    "fuse_overlayfs": "available",
+    "status": "pass",
+    "diagnostics": []
+  },
+  "openpbs": {
+    "qsub_present": true,
+    "qstat_present": true,
+    "pbsnodes_present": true,
+    "pbs_conf_present": true,
+    "pbs_version": "23.06.06",
+    "pbs_server": "pbs-ctrl-01.internal",
+    "role_hints": ["server", "client"],
+    "status": "pass",
+    "diagnostics": []
+  },
+  "preflight": {
+    "overall_status": "ready",
+    "checks": [
+      {
+        "id": "os_platform",
+        "category": "platform",
+        "status": "pass",
+        "quality": "measured",
+        "summary": "debian 13 (amd64, glibc 2.41) evaluated as tier1_tested",
+        "remediation": null
+      }
+    ]
+  }
+}
