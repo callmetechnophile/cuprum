@@ -159,6 +159,7 @@ dependencies = [
  "thiserror",
  "tool-library",
  "transfer-manager",
+ "ureq",
  "uuid",
  "version-discovery-engine",
  "workload-analyzer",

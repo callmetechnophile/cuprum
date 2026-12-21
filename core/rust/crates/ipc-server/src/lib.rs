@@ -16,7 +16,7 @@ use cuprum_core::{
     declared_tool_capabilities, ensure_no_secret_fields, ActionRiskLevel, CoreError, CuprumEngine,
     DriveSyncAuditRecord, DriveSyncEntryRecord, EvaluateMutationInput, ExternalAdapterError,
     GrantApprovalInput, GraphEntityKind, GraphExportBundle, IncomingConflictInput, MutationMode,
-    SubprocessPythonAdapter, WorkspaceLayoutConfig,
+    ProviderKind, SetAgentPreferenceInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use jiff::Timestamp;
@@ -3239,6 +3239,239 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "agent_credential_add" => {
+            let Some(prov_raw) = req.payload.get("provider").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `provider`");
+            };
+            let prov = match ProviderKind::parse(prov_raw) {
+                Ok(p) => p,
+                Err(e) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string()),
+            };
+            let Some(api_key) = req.payload.get("api_key").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `api_key`");
+            };
+            let label = req
+                .payload
+                .get("label")
+                .and_then(|v| v.as_str())
+                .unwrap_or("default");
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            match guard.agent_credential_add(prov, label, api_key, expires_at) {
+                Ok(meta) => {
+                    IpcResponse::success(req_id, serde_json::to_value(meta).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_credential_list" => {
+            let provider = match req.payload.get("provider").and_then(|v| v.as_str()) {
+                Some(raw) if !raw.trim().is_empty() => match ProviderKind::parse(raw) {
+                    Ok(p) => Some(p),
+                    Err(e) => {
+                        return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string());
+                    }
+                },
+                _ => None,
+            };
+            match guard.agent_credential_list(provider) {
+                Ok(list) => {
+                    IpcResponse::success(req_id, serde_json::json!({ "credentials": list }))
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_credential_validate" => {
+            let Some(credential_id) = req.payload.get("credential_id").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `credential_id`");
+            };
+            match guard.agent_credential_validate(credential_id) {
+                Ok(meta) => {
+                    IpcResponse::success(req_id, serde_json::to_value(meta).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_credential_rotate" => {
+            let Some(credential_id) = req.payload.get("credential_id").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `credential_id`");
+            };
+            let Some(api_key) = req.payload.get("api_key").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `api_key`");
+            };
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            match guard.agent_credential_rotate(credential_id, api_key, expires_at) {
+                Ok(meta) => {
+                    IpcResponse::success(req_id, serde_json::to_value(meta).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_credential_revoke" => {
+            let Some(credential_id) = req.payload.get("credential_id").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `credential_id`");
+            };
+            match guard.agent_credential_revoke(credential_id) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "revoked": true, "credential_id": credential_id }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_preference_set" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let Some(prov_raw) = req.payload.get("provider").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `provider`");
+            };
+            let prov = match ProviderKind::parse(prov_raw) {
+                Ok(p) => p,
+                Err(e) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string()),
+            };
+            let Some(model_id) = req.payload.get("model_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `model_id`");
+            };
+            let credential_id = req.payload.get("credential_id").and_then(|v| v.as_str());
+            let allowed_providers = req
+                .payload
+                .get("allowed_providers")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let allowed_models = req
+                .payload
+                .get("allowed_models")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let max_output_tokens = req
+                .payload
+                .get("max_output_tokens")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as u32)
+                .unwrap_or(2048);
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.agent_preference_set(&SetAgentPreferenceInput {
+                actor: &actor,
+                project_name_or_id: project,
+                provider: prov,
+                model_id,
+                credential_id,
+                allowed_providers,
+                allowed_models,
+                max_output_tokens,
+            }) {
+                Ok(pref) => {
+                    IpcResponse::success(req_id, serde_json::to_value(pref).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_preference_get" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            match guard.agent_preference_get(project) {
+                Ok(pref) => {
+                    IpcResponse::success(req_id, serde_json::to_value(pref).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_session_create" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let Some(prov_raw) = req.payload.get("provider").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `provider`");
+            };
+            let prov = match ProviderKind::parse(prov_raw) {
+                Ok(p) => p,
+                Err(e) => return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string()),
+            };
+            let Some(model_id) = req.payload.get("model_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `model_id`");
+            };
+            let Some(credential_id) = req.payload.get("credential_id").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `credential_id`");
+            };
+            match guard.agent_session_create(project, prov, model_id, credential_id) {
+                Ok(sess) => {
+                    IpcResponse::success(req_id, serde_json::to_value(sess).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_session_invoke" => {
+            let Some(session_id) = req.payload.get("session_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `session_id`");
+            };
+            let Some(prompt) = req.payload.get("prompt").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `prompt`");
+            };
+            let base_url = req.payload.get("base_url").and_then(|v| v.as_str());
+            let max_context_nodes = req
+                .payload
+                .get("max_context_nodes")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(16);
+            let timeout_ms = req
+                .payload
+                .get("timeout_ms")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(15_000);
+            let auth_verified = req
+                .payload
+                .get("auth_verified")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.agent_session_invoke(
+                session_id,
+                prompt,
+                base_url,
+                max_context_nodes,
+                timeout_ms,
+                auth_verified,
+            ) {
+                Ok(res) => {
+                    IpcResponse::success(req_id, serde_json::to_value(res).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_session_cancel" => {
+            let Some(session_id) = req.payload.get("session_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `session_id`");
+            };
+            match guard.agent_session_cancel(session_id) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "cancelled": true, "session_id": session_id }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "agent_session_logs" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(50);
+            match guard.agent_session_logs(project, limit) {
+                Ok(logs) => IpcResponse::success(req_id, serde_json::json!({ "events": logs })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -4001,6 +4234,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::Project(_) => "PROJECT_ERROR",
         CoreError::MutationPolicy(_) => "MUTATION_POLICY_DENIED",
         CoreError::GraphContext(_) => "GRAPH_CONTEXT_ERROR",
+        CoreError::AgentGateway(_) => "AGENT_GATEWAY_ERROR",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",

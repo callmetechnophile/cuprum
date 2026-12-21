@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 15;
+pub const CURRENT_SCHEMA_VERSION: i64 = 16;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -851,6 +851,86 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(15);
+    }
+
+    if prev < 16 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS agent_credentials (
+                credential_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT '',
+                masked_preview TEXT NOT NULL,
+                key_sha256 TEXT NOT NULL,
+                encrypted_envelope_json TEXT NOT NULL,
+                key_reference TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                validated_at TEXT,
+                rotated_from_id TEXT,
+                revoked_at TEXT,
+                expires_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_preferences (
+                scope_key TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
+                provider TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                credential_id TEXT REFERENCES agent_credentials(credential_id) ON DELETE SET NULL,
+                allowed_providers_json TEXT NOT NULL DEFAULT '[]',
+                allowed_models_json TEXT NOT NULL DEFAULT '[]',
+                max_output_tokens INTEGER NOT NULL DEFAULT 2048,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_sessions (
+                session_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                provider TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                credential_id TEXT NOT NULL REFERENCES agent_credentials(credential_id),
+                status TEXT NOT NULL DEFAULT 'active',
+                cancelled INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS agent_provenance_log (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL REFERENCES agent_sessions(session_id) ON DELETE CASCADE,
+                project_id TEXT NOT NULL,
+                owner_user_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                prompt_sha256 TEXT NOT NULL,
+                context_node_ids_json TEXT NOT NULL DEFAULT '[]',
+                tool_calls_json TEXT NOT NULL DEFAULT '[]',
+                input_tokens INTEGER NOT NULL DEFAULT 0,
+                output_tokens INTEGER NOT NULL DEFAULT 0,
+                estimated_cost_usd REAL NOT NULL DEFAULT 0.0,
+                status TEXT NOT NULL,
+                error_detail TEXT,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_agent_creds_owner_provider
+                ON agent_credentials(owner_user_id, provider, status);
+            CREATE INDEX IF NOT EXISTS idx_agent_prov_project
+                ON agent_provenance_log(project_id, created_at);
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (16, 'M3 provider-neutral agent gateway encrypted credentials, preferences, sessions, and provenance', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(16);
     }
 
     Ok(MigrationReport {
