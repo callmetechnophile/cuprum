@@ -13,10 +13,11 @@ use cuprum_core::{
         redact_admin_config_for_display, AdminAppearance, AdminConfigError, AdminDrivePermissions,
         MAX_LOGO_UPLOAD_BYTES,
     },
-    declared_tool_capabilities, ensure_no_secret_fields, ActionRiskLevel, CoreError, CuprumEngine,
-    DriveSyncAuditRecord, DriveSyncEntryRecord, EvaluateMutationInput, ExternalAdapterError,
-    GrantApprovalInput, GraphEntityKind, GraphExportBundle, IncomingConflictInput, MutationMode,
-    ProviderKind, SetAgentPreferenceInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
+    declared_tool_capabilities, ensure_no_secret_fields, format_human_config, ActionRiskLevel,
+    CoreError, CuprumEngine, DriveSyncAuditRecord, DriveSyncEntryRecord, EvaluateMutationInput,
+    ExternalAdapterError, GrantApprovalInput, GraphEntityKind, GraphExportBundle,
+    IncomingConflictInput, LocalSystemConfigReport, MutationMode, ProviderKind,
+    SetAgentPreferenceInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use jiff::Timestamp;
@@ -3472,6 +3473,68 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "device_list" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            match guard.device_list(project) {
+                Ok(devs) => IpcResponse::success(req_id, serde_json::json!({ "devices": devs })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "device_config_inspect" => {
+            let human = req
+                .payload
+                .get("human")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            match guard.device_config_inspect() {
+                Ok(rep) => {
+                    if human {
+                        IpcResponse::success(
+                            req_id,
+                            serde_json::json!({
+                                "human_summary": format_human_config(&rep),
+                                "report": rep,
+                            }),
+                        )
+                    } else {
+                        IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default())
+                    }
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "device_register_remote" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            let Some(inv_val) = req.payload.get("inventory") else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `inventory`");
+            };
+            let inv: LocalSystemConfigReport = match serde_json::from_value(inv_val.clone()) {
+                Ok(i) => i,
+                Err(e) => {
+                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string());
+                }
+            };
+            match guard.device_register_remote(project, inv, expires_at) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "device_prune_stale" => match guard.device_prune_stale() {
+            Ok(pruned) => IpcResponse::success(req_id, serde_json::json!({ "pruned": pruned })),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "device_sync_graph" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            match guard.device_sync_graph(project) {
+                Ok(synced) => IpcResponse::success(req_id, serde_json::json!({ "synced": synced })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -4235,6 +4298,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::MutationPolicy(_) => "MUTATION_POLICY_DENIED",
         CoreError::GraphContext(_) => "GRAPH_CONTEXT_ERROR",
         CoreError::AgentGateway(_) => "AGENT_GATEWAY_ERROR",
+        CoreError::DeviceRegistry(_) => "DEVICE_REGISTRY_ERROR",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",

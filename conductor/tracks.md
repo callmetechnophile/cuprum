@@ -39,3 +39,4 @@
 | [x] | mutation-m1-policy-engine_20261221 | PR #23 (M1): Mutation Mode Policy and Authorization Engine | 2026-12-21 | 2026-12-21 |
 | [x] | mutation-m2-graph-context_20261221 | PR #24 (M2): Graph-Backed Project Context Engine | 2026-12-21 | 2026-12-21 |
 | [x] | mutation-m3-agent-gateway_20261221 | PR #25 (M3): Provider-Neutral Agent Gateway & Context Interface | 2026-12-21 | 2026-12-21 |
+| [x] | mutation-m4-device-discovery_20261221 | PR #26 (M4): Hardware Inventory & Connected-Device Registry | 2026-12-21 | 2026-12-21 |
