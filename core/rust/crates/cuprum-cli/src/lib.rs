@@ -438,8 +438,8 @@ Commands:
                                   External Google Drive adapter commands via Rust core
   colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>
                                   External Google Colab CLI adapter commands via Rust core
-  hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance> ...
-                                  Read-only Linux host inventory/preflight, OpenPBS, accounting & provenance queries"
+  hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance|mcp> ...
+                                  Read-only Linux host inventory/preflight, OpenPBS, accounting, provenance & stdio MCP interface"
 }
 
 pub async fn run_cli(
@@ -1335,8 +1335,67 @@ pub async fn run_cli(
                     }),
                 }
             }
+            Some("mcp") => {
+                use hpc_control_plane::accounting::AccountingLedger;
+                use hpc_control_plane::mcp::{
+                    load_registry_if_present, LocalLabOpenPbsAdapter, McpAuthStore, McpServer,
+                    McpServerConfig, MAX_MCP_TOOL_OUTPUT_BYTES,
+                };
+                use hpc_control_plane::store::ControllerStore;
+                use scheduler_engine::openpbs::OpenPbsAdapter;
+
+                let usage = "Usage: cuprum hpc mcp --db <sqlite_path> --cluster-id <uuid> --client-id <uuid> [--registry <json>] [--mock-openpbs]";
+                let db_path = flag_value(args, "--db").ok_or_else(|| CliError::Usage(usage.into()))?;
+                let cluster_id = flag_value(args, "--cluster-id")
+                    .and_then(|s| uuid::Uuid::parse_str(&s).ok())
+                    .ok_or_else(|| CliError::Usage(usage.into()))?;
+                let client_id = flag_value(args, "--client-id")
+                    .and_then(|s| uuid::Uuid::parse_str(&s).ok())
+                    .ok_or_else(|| CliError::Usage(usage.into()))?;
+                let reg_path = flag_value(args, "--registry").map(std::path::PathBuf::from);
+                let mock_openpbs = has_flag(args, "--mock-openpbs");
+
+                let map_mcp_err = |e: hpc_control_plane::ControlPlaneError| CliError::Rpc {
+                    code: "HPC_MCP_ERROR".to_string(),
+                    message: e.to_string(),
+                };
+                let db = std::path::Path::new(&db_path);
+                let store = ControllerStore::open(db).map_err(map_mcp_err)?;
+                let accounting = AccountingLedger::open(db).map_err(map_mcp_err)?;
+                let auth = McpAuthStore::open(db).map_err(map_mcp_err)?;
+                let registry = load_registry_if_present(reg_path.as_deref());
+                let config = McpServerConfig {
+                    active_client_id: client_id,
+                    default_cluster_id: cluster_id,
+                    max_output_bytes: MAX_MCP_TOOL_OUTPUT_BYTES,
+                };
+                let stdin = std::io::BufReader::new(std::io::stdin().lock());
+                let stdout = std::io::BufWriter::new(std::io::stdout().lock());
+                if mock_openpbs {
+                    let server = McpServer {
+                        store,
+                        accounting,
+                        auth,
+                        scheduler: LocalLabOpenPbsAdapter::new(),
+                        registry,
+                        config,
+                    };
+                    server.serve_stdio(stdin, stdout).map_err(map_mcp_err)?;
+                } else {
+                    let server = McpServer {
+                        store,
+                        accounting,
+                        auth,
+                        scheduler: OpenPbsAdapter::system_default(),
+                        registry,
+                        config,
+                    };
+                    server.serve_stdio(stdin, stdout).map_err(map_mcp_err)?;
+                }
+                Ok(json!({ "stdio_raw_completed": true }))
+            }
             _ => Err(CliError::Usage(
-                "Usage: cuprum hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance> ...".into(),
+                "Usage: cuprum hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance|mcp> ...".into(),
             )),
         },
         "config" => match args.first().map(String::as_str) {
