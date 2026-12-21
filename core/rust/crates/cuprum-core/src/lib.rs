@@ -10,6 +10,7 @@ pub mod backup;
 pub mod config;
 pub mod drive;
 pub mod external_adapter;
+pub mod graph_context;
 pub mod installer;
 pub mod migrations;
 pub mod mutation_policy;
@@ -44,6 +45,12 @@ pub use external_adapter::{
     invoke_with_rust_retry_policy, is_permitted_external_operation, validate_adapter_response,
     ExternalAdapterBridge, ExternalAdapterError, ExternalAdapterRequest, ExternalAdapterResponse,
     SubprocessPythonAdapter, ADAPTER_PROTOCOL_VERSION,
+};
+pub use graph_context::{
+    ConflictOutcome, FactKind, GraphContextBackend, GraphContextError, GraphContextStatus,
+    GraphEdgeRecord, GraphEntityKind, GraphExportBundle, GraphNodeRecord, GraphReconcileReport,
+    GraphTraversalResult, SqliteGraphContextStore, UpsertGraphEdgeInput, UpsertGraphNodeInput,
+    GRAPH_SCHEMA_VERSION,
 };
 pub use installer::{
     ensure_tool_installed, ensure_tool_installed_for_arch, get_tool_installation,
@@ -343,6 +350,8 @@ pub enum CoreError {
     Project(#[from] ProjectError),
     #[error(transparent)]
     MutationPolicy(#[from] MutationPolicyError),
+    #[error(transparent)]
+    GraphContext(#[from] GraphContextError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3105,6 +3114,97 @@ impl CuprumEngine {
             &actor,
             project_id,
         )?)
+    }
+
+    pub fn context_status(
+        &self,
+        project_name_or_id: Option<&str>,
+    ) -> Result<GraphContextStatus, CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.status(&actor, project_name_or_id)?)
+    }
+
+    pub fn context_reconcile(
+        &self,
+        project_name_or_id: Option<&str>,
+    ) -> Result<GraphReconcileReport, CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.reconcile_project(&actor, project_name_or_id, &self.registry, &self.layout)?)
+    }
+
+    pub fn context_query(
+        &self,
+        project_name_or_id: Option<&str>,
+        entity_kind: Option<GraphEntityKind>,
+        label_contains: Option<&str>,
+        include_stale: bool,
+        limit: usize,
+    ) -> Result<Vec<GraphNodeRecord>, CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.query_nodes(
+            &actor,
+            project_name_or_id,
+            entity_kind,
+            label_contains,
+            include_stale,
+            limit,
+        )?)
+    }
+
+    pub fn context_traverse(
+        &self,
+        project_name_or_id: Option<&str>,
+        start_node_id: &str,
+        max_depth: usize,
+        rel_type_filter: Option<&str>,
+    ) -> Result<GraphTraversalResult, CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.traverse(
+            &actor,
+            project_name_or_id,
+            start_node_id,
+            max_depth,
+            rel_type_filter,
+        )?)
+    }
+
+    pub fn context_tombstone(
+        &self,
+        project_name_or_id: &str,
+        node_id: &str,
+    ) -> Result<(), CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.tombstone_node(&actor, project_name_or_id, node_id)?)
+    }
+
+    pub fn context_purge(&self, project_name_or_id: &str) -> Result<u64, CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.purge_expired_and_tombstoned(&actor, project_name_or_id)?)
+    }
+
+    pub fn context_export(
+        &self,
+        project_name_or_id: Option<&str>,
+    ) -> Result<GraphExportBundle, CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.export_project_bundle(&actor, project_name_or_id)?)
+    }
+
+    pub fn context_import(
+        &self,
+        project_name_or_id: Option<&str>,
+        bundle: &GraphExportBundle,
+    ) -> Result<u64, CoreError> {
+        let actor = current_rust_os_user_id();
+        let store = SqliteGraphContextStore::new(&self.state_conn);
+        Ok(store.import_project_bundle(&actor, project_name_or_id, bundle)?)
     }
 
     pub fn inspect_provision(&self) -> Result<DebianProvisionStatus, CoreError> {
