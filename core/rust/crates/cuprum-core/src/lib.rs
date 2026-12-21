@@ -6,6 +6,7 @@ compile_error!(
 );
 
 pub mod admin_config;
+pub mod agent_gateway;
 pub mod backup;
 pub mod config;
 pub mod drive;
@@ -30,6 +31,17 @@ pub use admin_config::{
     AdminGoogleConfig, AdminProfile, AdminRegistrationMeta, AdminStoragePaths, AdminStorageSection,
     LogoImageFormat, StoredLogoResult, ADMIN_SCHEMA_VERSION, DOB_PRIVACY_EXPLANATION,
     MAX_LOGO_UPLOAD_BYTES,
+};
+pub use agent_gateway::{
+    add_agent_credential, cancel_agent_session, create_agent_session,
+    get_effective_agent_preference, invoke_agent_session, list_agent_credentials,
+    list_agent_provenance, mask_secret_preview, revoke_agent_credential, rotate_agent_credential,
+    set_agent_preference, validate_agent_credential, AgentAdapterOutput, AgentContextRequest,
+    AgentContextSnippet, AgentCredentialMetadata, AgentGatewayError, AgentInvocationResult,
+    AgentPreferenceRecord, AgentProvenanceEntry, AgentProviderAdapter, AgentSessionRecord,
+    AgentToolOutcome, CancellationHandle, InvokeAgentSessionInput, MockBehavior,
+    MockProviderAdapter, ModelCapabilities, OpenAiCompatibleAdapter, ProviderKind,
+    SetAgentPreferenceInput, TokenCostUsage, TypedAgentToolCall,
 };
 pub use backup::{
     compute_sha256_bytes, compute_sha256_file, create_session_backup, list_backups,
@@ -352,6 +364,8 @@ pub enum CoreError {
     MutationPolicy(#[from] MutationPolicyError),
     #[error(transparent)]
     GraphContext(#[from] GraphContextError),
+    #[error(transparent)]
+    AgentGateway(#[from] AgentGatewayError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3205,6 +3219,192 @@ impl CuprumEngine {
         let actor = current_rust_os_user_id();
         let store = SqliteGraphContextStore::new(&self.state_conn);
         Ok(store.import_project_bundle(&actor, project_name_or_id, bundle)?)
+    }
+
+    pub fn agent_credential_add(
+        &self,
+        provider: ProviderKind,
+        label: &str,
+        raw_secret: &str,
+        expires_at: Option<&str>,
+    ) -> Result<AgentCredentialMetadata, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(add_agent_credential(
+            &self.state_conn,
+            &self.key_store,
+            &actor,
+            provider,
+            label,
+            raw_secret,
+            expires_at,
+        )?)
+    }
+
+    pub fn agent_credential_list(
+        &self,
+        provider: Option<ProviderKind>,
+    ) -> Result<Vec<AgentCredentialMetadata>, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(list_agent_credentials(&self.state_conn, &actor, provider)?)
+    }
+
+    pub fn agent_credential_validate(
+        &self,
+        credential_id: &str,
+    ) -> Result<AgentCredentialMetadata, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(validate_agent_credential(
+            &self.state_conn,
+            &self.key_store,
+            &actor,
+            credential_id,
+            None,
+        )?)
+    }
+
+    pub fn agent_credential_rotate(
+        &self,
+        old_credential_id: &str,
+        new_raw_secret: &str,
+        expires_at: Option<&str>,
+    ) -> Result<AgentCredentialMetadata, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(rotate_agent_credential(
+            &self.state_conn,
+            &self.key_store,
+            &actor,
+            old_credential_id,
+            new_raw_secret,
+            expires_at,
+        )?)
+    }
+
+    pub fn agent_credential_revoke(&self, credential_id: &str) -> Result<(), CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(revoke_agent_credential(
+            &self.state_conn,
+            &actor,
+            credential_id,
+        )?)
+    }
+
+    pub fn agent_preference_set(
+        &self,
+        input: &SetAgentPreferenceInput<'_>,
+    ) -> Result<AgentPreferenceRecord, CoreError> {
+        Ok(set_agent_preference(&self.state_conn, input)?)
+    }
+
+    pub fn agent_preference_get(
+        &self,
+        project_name_or_id: Option<&str>,
+    ) -> Result<Option<AgentPreferenceRecord>, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(get_effective_agent_preference(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
+        )?)
+    }
+
+    pub fn agent_session_create(
+        &self,
+        project_name_or_id: Option<&str>,
+        provider: ProviderKind,
+        model_id: &str,
+        credential_id: &str,
+    ) -> Result<AgentSessionRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(create_agent_session(
+            &self.state_conn,
+            &self.key_store,
+            &actor,
+            project_name_or_id,
+            provider,
+            model_id,
+            credential_id,
+        )?)
+    }
+
+    pub fn agent_session_cancel(&self, session_id: &str) -> Result<(), CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(cancel_agent_session(&self.state_conn, &actor, session_id)?)
+    }
+
+    pub fn agent_session_invoke(
+        &self,
+        session_id: &str,
+        prompt: &str,
+        base_url_override: Option<&str>,
+        max_context_nodes: usize,
+        timeout_ms: u64,
+        auth_verified: bool,
+    ) -> Result<AgentInvocationResult, CoreError> {
+        let actor = current_rust_os_user_id();
+        let prov_raw: String = self
+            .state_conn
+            .query_row(
+                "SELECT provider FROM agent_sessions WHERE session_id = ?1 AND owner_user_id = ?2",
+                rusqlite::params![session_id, actor],
+                |r| r.get(0),
+            )
+            .map_err(|e| AgentGatewayError::AccessDenied(format!("session unavailable: {e}")))?;
+        let prov = ProviderKind::parse(&prov_raw)?;
+        let cancel = CancellationHandle::new();
+        let req_in = InvokeAgentSessionInput {
+            actor: &actor,
+            session_id,
+            prompt,
+            max_context_nodes,
+            timeout_ms,
+            max_retries: 2,
+            auth_verified,
+        };
+        if prov == ProviderKind::MockTest {
+            let mock = MockProviderAdapter::new(
+                ProviderKind::MockTest,
+                MockBehavior::Success {
+                    reply: "agent-gateway-ok".into(),
+                    tool_calls: Vec::new(),
+                },
+            );
+            Ok(invoke_agent_session(
+                &self.state_conn,
+                &self.key_store,
+                &mock,
+                &req_in,
+                &cancel,
+            )?)
+        } else {
+            let base = base_url_override.unwrap_or(match prov {
+                ProviderKind::OpenAi => "https://api.openai.com/v1",
+                ProviderKind::Anthropic => "https://api.anthropic.com/v1",
+                ProviderKind::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai",
+                ProviderKind::LocalOllama | ProviderKind::MockTest => "http://127.0.0.1:11434/v1",
+            });
+            let http = OpenAiCompatibleAdapter::new(prov, base);
+            Ok(invoke_agent_session(
+                &self.state_conn,
+                &self.key_store,
+                &http,
+                &req_in,
+                &cancel,
+            )?)
+        }
+    }
+
+    pub fn agent_session_logs(
+        &self,
+        project_name_or_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<AgentProvenanceEntry>, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(list_agent_provenance(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
+            limit,
+        )?)
     }
 
     pub fn inspect_provision(&self) -> Result<DebianProvisionStatus, CoreError> {

@@ -846,6 +846,301 @@ pub fn parse_context_cli_args(args: &[String]) -> Result<Option<ContextCliAction
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentCliAction {
+    CredsAdd {
+        provider: String,
+        label: String,
+        api_key: String,
+    },
+    CredsList {
+        provider: Option<String>,
+    },
+    CredsValidate {
+        credential_id: String,
+    },
+    CredsRotate {
+        credential_id: String,
+        api_key: String,
+    },
+    CredsRevoke {
+        credential_id: String,
+    },
+    Select {
+        project: Option<String>,
+        provider: String,
+        model_id: String,
+        credential_id: Option<String>,
+    },
+    SessionStart {
+        project: Option<String>,
+        provider: String,
+        model_id: String,
+        credential_id: String,
+    },
+    Invoke {
+        session_id: String,
+        prompt: String,
+    },
+    Cancel {
+        session_id: String,
+    },
+    Logs {
+        project: Option<String>,
+        limit: usize,
+    },
+}
+
+pub fn parse_agent_cli_args(args: &[String]) -> Result<Option<AgentCliAction>, CliError> {
+    if args.is_empty() || args[0] != "agent" {
+        return Ok(None);
+    }
+    let usage = "Usage: cuprum agent creds <add|list|validate|rotate|revoke> | select | session | invoke | cancel | logs [flags]";
+    let Some(sub) = args.get(1).map(|s| s.as_str()) else {
+        return Err(CliError::Usage(usage.into()));
+    };
+    let rest = &args[2..];
+    match sub {
+        "creds" => {
+            let Some(op) = rest.first().map(|s| s.as_str()) else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            let flags = &rest[1..];
+            match op {
+                "add" => {
+                    let mut provider = None;
+                    let mut label = "default".to_string();
+                    let mut api_key = None;
+                    let mut idx = 0;
+                    while idx < flags.len() {
+                        match flags[idx].as_str() {
+                            "--provider" if idx + 1 < flags.len() => {
+                                provider = Some(flags[idx + 1].clone());
+                                idx += 2;
+                            }
+                            "--label" if idx + 1 < flags.len() => {
+                                label = flags[idx + 1].clone();
+                                idx += 2;
+                            }
+                            "--key" if idx + 1 < flags.len() => {
+                                api_key = Some(flags[idx + 1].clone());
+                                idx += 2;
+                            }
+                            _ => return Err(CliError::Usage(usage.into())),
+                        }
+                    }
+                    let (Some(provider), Some(api_key)) = (provider, api_key) else {
+                        return Err(CliError::Usage(usage.into()));
+                    };
+                    Ok(Some(AgentCliAction::CredsAdd {
+                        provider,
+                        label,
+                        api_key,
+                    }))
+                }
+                "list" => {
+                    let mut provider = None;
+                    let mut idx = 0;
+                    while idx < flags.len() {
+                        match flags[idx].as_str() {
+                            "--provider" if idx + 1 < flags.len() => {
+                                provider = Some(flags[idx + 1].clone());
+                                idx += 2;
+                            }
+                            _ => return Err(CliError::Usage(usage.into())),
+                        }
+                    }
+                    Ok(Some(AgentCliAction::CredsList { provider }))
+                }
+                "validate" | "revoke" => {
+                    let mut cred_id = None;
+                    let mut idx = 0;
+                    while idx < flags.len() {
+                        match flags[idx].as_str() {
+                            "--id" if idx + 1 < flags.len() => {
+                                cred_id = Some(flags[idx + 1].clone());
+                                idx += 2;
+                            }
+                            _ => return Err(CliError::Usage(usage.into())),
+                        }
+                    }
+                    let Some(credential_id) = cred_id else {
+                        return Err(CliError::Usage(usage.into()));
+                    };
+                    if op == "validate" {
+                        Ok(Some(AgentCliAction::CredsValidate { credential_id }))
+                    } else {
+                        Ok(Some(AgentCliAction::CredsRevoke { credential_id }))
+                    }
+                }
+                "rotate" => {
+                    let mut cred_id = None;
+                    let mut api_key = None;
+                    let mut idx = 0;
+                    while idx < flags.len() {
+                        match flags[idx].as_str() {
+                            "--id" if idx + 1 < flags.len() => {
+                                cred_id = Some(flags[idx + 1].clone());
+                                idx += 2;
+                            }
+                            "--key" if idx + 1 < flags.len() => {
+                                api_key = Some(flags[idx + 1].clone());
+                                idx += 2;
+                            }
+                            _ => return Err(CliError::Usage(usage.into())),
+                        }
+                    }
+                    let (Some(credential_id), Some(api_key)) = (cred_id, api_key) else {
+                        return Err(CliError::Usage(usage.into()));
+                    };
+                    Ok(Some(AgentCliAction::CredsRotate {
+                        credential_id,
+                        api_key,
+                    }))
+                }
+                _ => Err(CliError::Usage(usage.into())),
+            }
+        }
+        "select" => {
+            let mut project = None;
+            let mut provider = None;
+            let mut model_id = None;
+            let mut credential_id = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--provider" if idx + 1 < rest.len() => {
+                        provider = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--model" if idx + 1 < rest.len() => {
+                        model_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--cred" if idx + 1 < rest.len() => {
+                        credential_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let (Some(provider), Some(model_id)) = (provider, model_id) else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(AgentCliAction::Select {
+                project,
+                provider,
+                model_id,
+                credential_id,
+            }))
+        }
+        "session" => {
+            let mut project = None;
+            let mut provider = None;
+            let mut model_id = None;
+            let mut credential_id = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--provider" if idx + 1 < rest.len() => {
+                        provider = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--model" if idx + 1 < rest.len() => {
+                        model_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--cred" if idx + 1 < rest.len() => {
+                        credential_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let (Some(provider), Some(model_id), Some(credential_id)) =
+                (provider, model_id, credential_id)
+            else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(AgentCliAction::SessionStart {
+                project,
+                provider,
+                model_id,
+                credential_id,
+            }))
+        }
+        "invoke" => {
+            let mut session_id = None;
+            let mut prompt = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--session" if idx + 1 < rest.len() => {
+                        session_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--prompt" if idx + 1 < rest.len() => {
+                        prompt = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let (Some(session_id), Some(prompt)) = (session_id, prompt) else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(AgentCliAction::Invoke { session_id, prompt }))
+        }
+        "cancel" => {
+            let mut session_id = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--session" if idx + 1 < rest.len() => {
+                        session_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(session_id) = session_id else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(AgentCliAction::Cancel { session_id }))
+        }
+        "logs" => {
+            let mut project = None;
+            let mut limit = 25usize;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--limit" if idx + 1 < rest.len() => {
+                        limit = rest[idx + 1]
+                            .parse::<usize>()
+                            .map_err(|_| CliError::Usage("invalid --limit".into()))?;
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(AgentCliAction::Logs { project, limit }))
+        }
+        _ => Err(CliError::Usage(usage.into())),
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -893,6 +1188,8 @@ Commands:
                                   Inspect or toggle project-scoped Mutation Mode policy state
   context status|reconcile|query|traverse|tombstone|purge|export|import
                                   Query, reconcile & export project-scoped context graph
+  agent creds|select|session|invoke|cancel|logs
+                                  Provider-neutral agent gateway credentials & sessions
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -1106,6 +1403,115 @@ pub async fn run_cli(
                     .call(
                         "context_import",
                         json!({ "project": project, "bundle": bundle }),
+                    )
+                    .await
+            }
+        };
+    }
+    if let Some(agent_req) = parse_agent_cli_args(rest)? {
+        return match agent_req {
+            AgentCliAction::CredsAdd {
+                provider,
+                label,
+                api_key,
+            } => {
+                endpoint
+                    .call(
+                        "agent_credential_add",
+                        json!({
+                            "provider": provider,
+                            "label": label,
+                            "api_key": api_key,
+                        }),
+                    )
+                    .await
+            }
+            AgentCliAction::CredsList { provider } => {
+                endpoint
+                    .call("agent_credential_list", json!({ "provider": provider }))
+                    .await
+            }
+            AgentCliAction::CredsValidate { credential_id } => {
+                endpoint
+                    .call(
+                        "agent_credential_validate",
+                        json!({ "credential_id": credential_id }),
+                    )
+                    .await
+            }
+            AgentCliAction::CredsRotate {
+                credential_id,
+                api_key,
+            } => {
+                endpoint
+                    .call(
+                        "agent_credential_rotate",
+                        json!({ "credential_id": credential_id, "api_key": api_key }),
+                    )
+                    .await
+            }
+            AgentCliAction::CredsRevoke { credential_id } => {
+                endpoint
+                    .call(
+                        "agent_credential_revoke",
+                        json!({ "credential_id": credential_id }),
+                    )
+                    .await
+            }
+            AgentCliAction::Select {
+                project,
+                provider,
+                model_id,
+                credential_id,
+            } => {
+                endpoint
+                    .call(
+                        "agent_preference_set",
+                        json!({
+                            "project": project,
+                            "provider": provider,
+                            "model_id": model_id,
+                            "credential_id": credential_id,
+                        }),
+                    )
+                    .await
+            }
+            AgentCliAction::SessionStart {
+                project,
+                provider,
+                model_id,
+                credential_id,
+            } => {
+                endpoint
+                    .call(
+                        "agent_session_create",
+                        json!({
+                            "project": project,
+                            "provider": provider,
+                            "model_id": model_id,
+                            "credential_id": credential_id,
+                        }),
+                    )
+                    .await
+            }
+            AgentCliAction::Invoke { session_id, prompt } => {
+                endpoint
+                    .call(
+                        "agent_session_invoke",
+                        json!({ "session_id": session_id, "prompt": prompt }),
+                    )
+                    .await
+            }
+            AgentCliAction::Cancel { session_id } => {
+                endpoint
+                    .call("agent_session_cancel", json!({ "session_id": session_id }))
+                    .await
+            }
+            AgentCliAction::Logs { project, limit } => {
+                endpoint
+                    .call(
+                        "agent_session_logs",
+                        json!({ "project": project, "limit": limit }),
                     )
                     .await
             }
@@ -4085,6 +4491,68 @@ mod tests {
             let owned = mk(&invalid);
             assert!(
                 matches!(parse_context_cli_args(&owned), Err(CliError::Usage(_))),
+                "expected usage error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn m3_agent_cli_parser_covers_all_subcommands_and_rejects_invalid_combos() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_agent_cli_args(&mk(&[
+                "agent",
+                "creds",
+                "add",
+                "--provider",
+                "openai",
+                "--key",
+                "sk-test-12345678",
+            ]))
+            .unwrap(),
+            Some(AgentCliAction::CredsAdd {
+                provider: "openai".into(),
+                label: "default".into(),
+                api_key: "sk-test-12345678".into(),
+            })
+        );
+        assert_eq!(
+            parse_agent_cli_args(&mk(&["agent", "creds", "list"])).unwrap(),
+            Some(AgentCliAction::CredsList { provider: None })
+        );
+        assert_eq!(
+            parse_agent_cli_args(&mk(&[
+                "agent",
+                "select",
+                "--project",
+                "rf-amp",
+                "--provider",
+                "gemini",
+                "--model",
+                "gemini-2.5-pro",
+            ]))
+            .unwrap(),
+            Some(AgentCliAction::Select {
+                project: Some("rf-amp".into()),
+                provider: "gemini".into(),
+                model_id: "gemini-2.5-pro".into(),
+                credential_id: None,
+            })
+        );
+        assert_eq!(parse_agent_cli_args(&mk(&["status"])).unwrap(), None);
+
+        for invalid in [
+            vec!["agent"],
+            vec!["agent", "creds"],
+            vec!["agent", "creds", "add", "--provider", "openai"],
+            vec!["agent", "invoke", "--session", "s1"],
+            vec!["agent", "cancel"],
+        ] {
+            let owned = mk(&invalid);
+            assert!(
+                matches!(parse_agent_cli_args(&owned), Err(CliError::Usage(_))),
                 "expected usage error for {:?}",
                 invalid
             );

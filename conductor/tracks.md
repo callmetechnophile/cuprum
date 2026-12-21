@@ -38,3 +38,4 @@
 | [x] | mutation-m0-project-lifecycle_20261221 | PR #22 (M0): Project Identity and Lifecycle | 2026-12-21 | 2026-12-21 |
 | [x] | mutation-m1-policy-engine_20261221 | PR #23 (M1): Mutation Mode Policy and Authorization Engine | 2026-12-21 | 2026-12-21 |
 | [x] | mutation-m2-graph-context_20261221 | PR #24 (M2): Graph-Backed Project Context Engine | 2026-12-21 | 2026-12-21 |
+| [x] | mutation-m3-agent-gateway_20261221 | PR #25 (M3): Provider-Neutral Agent Gateway & Context Interface | 2026-12-21 | 2026-12-21 |
