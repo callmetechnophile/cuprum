@@ -9,6 +9,7 @@ name = "cuprum"
 path = "src/main.rs"
 
 [dependencies]
+container-manager = { path = "../container-manager" }
 cuprum-core = { path = "../cuprum-core" }
 environment-engine = { path = "../environment-engine" }
 hpc-contracts = { path = "../hpc-contracts" }

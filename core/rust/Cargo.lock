@@ -70,11 +70,15 @@ name = "container-manager"
 version = "0.1.0"
 dependencies = [
  "environment-engine",
+ "hpc-contracts",
+ "jiff",
  "libc",
  "registry-engine",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
+ "uuid",
 ]
 
 [[package]]
@@ -109,6 +113,7 @@ dependencies = [
 name = "cuprum-cli"
 version = "0.1.0"
 dependencies = [
+ "container-manager",
  "cuprum-core",
  "environment-engine",
  "hpc-contracts",

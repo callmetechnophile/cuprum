@@ -1,0 +1,30 @@
+{
+  "workload_id": "55555555-5555-4555-8555-555555555606",
+  "tool_id": "verilator",
+  "tool_version": "5.034",
+  "image_ref": "ghcr.io/cuprum/verilator@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "allocation": {
+    "pbs_job_id": "401.pbs-ctrl.internal",
+    "submitting_user": "engineer01",
+    "assigned_vnodes": ["pbs-exec-01"],
+    "allocated_cpus": 8,
+    "allocated_memory_bytes": 17179869184,
+    "allocated_gpus": 1,
+    "walltime_secs": 1800
+  },
+  "requested_cpus": 4,
+  "requested_memory_bytes": 8589934592,
+  "request_gpu": true,
+  "request_mpi": false,
+  "request_rdma": false,
+  "policy": {
+    "rootless": true,
+    "privileged": false,
+    "cap_drop_all": true,
+    "no_new_privileges": true,
+    "network_mode": "none",
+    "mounts": []
+  },
+  "workdir": "/workspace",
+  "command": ["verilator", "--version"]
+}
