@@ -31,3 +31,4 @@
 | [x] | hpc-h2-openpbs-single-host_20261221 | PR #14 (H2): OpenPBS Single-Host Adapter and Lab | 2026-12-21 | 2026-12-21 |
 | [x] | hpc-h3-openpbs-multinode_20261221 | PR #15 (H3): Multi-Node OpenPBS Cluster Qualification | 2026-12-21 | 2026-12-21 |
 | [x] | hpc-h4-rootless-podman-pbs_20261221 | PR #16 (H4): Rootless Podman Execution Inside PBS Allocations | 2026-12-21 | 2026-12-21 |
+| [x] | hpc-h5-controller-node-agents_20261221 | PR #17 (H5): Cuprum Controller and Node Agents | 2026-12-21 | 2026-12-21 |
