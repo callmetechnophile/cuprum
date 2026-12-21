@@ -10,6 +10,7 @@ SYSTEMD_DIR="${CUPRUM_SYSTEMD_DIR:-/etc/systemd/system}"
 PURGE_DATA=0
 SKIP_SYSTEMD=0
 ASSUME_YES=0
+UNINSTALL_PROFILE="${CUPRUM_INSTALL_PROFILE:-all}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -18,6 +19,7 @@ while [[ $# -gt 0 ]]; do
     --systemd-dir) SYSTEMD_DIR="${2:?}"; shift 2 ;;
     --purge-data) PURGE_DATA=1; shift ;;
     --skip-systemd) SKIP_SYSTEMD=1; shift ;;
+    --profile) UNINSTALL_PROFILE="${2:?}"; shift 2 ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     -h|--help)
       echo "Usage: uninstall.sh [--workspace <dir>] [--bin-dir <dir>] [--systemd-dir <dir>] [--purge-data] [--yes]"
@@ -71,7 +73,7 @@ if [[ "${SKIP_SYSTEMD}" -eq 0 && "$(ps -p 1 -o comm= 2>/dev/null || true)" == "s
   run_priv systemctl disable --now cuprum-version-check.timer cuprumd.service 2>/dev/null || true
 fi
 
-for unit in cuprumd.service cuprum-version-check.service cuprum-version-check.timer; do
+for unit in cuprumd.service cuprum-controller.service cuprum-agent.service cuprum-version-check.service cuprum-version-check.timer; do
   if [[ -f "${SYSTEMD_DIR}/${unit}" || -L "${SYSTEMD_DIR}/${unit}" ]]; then
     if [[ -w "${SYSTEMD_DIR}" ]]; then
       rm -f "${SYSTEMD_DIR}/${unit}" "${SYSTEMD_DIR}/multi-user.target.wants/${unit}" "${SYSTEMD_DIR}/timers.target.wants/${unit}"
@@ -91,7 +93,7 @@ if command -v pkill >/dev/null 2>&1; then
   sleep 0.2
 fi
 
-for bin in cuprum cuprumd; do
+for bin in cuprum cuprumd cuprum_controller cuprum_agent cuprum_mcp; do
   if [[ -e "${BIN_DIR}/${bin}" || -L "${BIN_DIR}/${bin}" ]]; then
     if [[ -w "${BIN_DIR}" ]]; then
       rm -f "${BIN_DIR}/${bin}"

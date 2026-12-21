@@ -6,6 +6,7 @@
 
 pub mod accounting;
 pub mod agent;
+pub mod bootstrap;
 pub mod controller;
 pub mod mcp;
 pub mod mtls;
