@@ -1,0 +1,289 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schemas/hpc/host-inventory.schema.json",
+  "title": "Cuprum HPC Host Inventory & Read-Only Preflight Report (H1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "read_only",
+    "collected_at",
+    "target_role",
+    "host_identity",
+    "platform",
+    "compute",
+    "storage",
+    "network",
+    "security_and_cgroups",
+    "podman",
+    "openpbs",
+    "preflight"
+  ],
+  "properties": {
+    "schema_version": { "const": "hpc.v1" },
+    "read_only": { "const": true },
+    "collected_at": { "type": "string", "format": "date-time" },
+    "target_role": { "type": "string", "enum": ["control", "login", "execution"] },
+    "host_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hostname", "machine_id_sha256", "boot_id", "probe_permission_errors"],
+      "properties": {
+        "hostname": { "type": ["string", "null"] },
+        "machine_id_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "boot_id": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "probe_permission_errors": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "os_distro",
+        "os_version",
+        "distro_family",
+        "kernel_release",
+        "kernel_arch",
+        "userspace_arch",
+        "abi",
+        "libc_kind",
+        "libc_version",
+        "init_system",
+        "tier",
+        "is_wsl2"
+      ],
+      "properties": {
+        "os_distro": { "type": "string", "minLength": 1 },
+        "os_version": { "type": ["string", "null"] },
+        "distro_family": { "type": "string", "minLength": 1 },
+        "kernel_release": { "type": ["string", "null"] },
+        "kernel_arch": { "type": "string", "minLength": 1 },
+        "userspace_arch": { "type": "string", "minLength": 1 },
+        "abi": { "type": "string", "minLength": 1 },
+        "libc_kind": { "type": "string", "enum": ["glibc", "musl", "unknown"] },
+        "libc_version": { "type": ["string", "null"] },
+        "init_system": { "type": "string", "minLength": 1 },
+        "tier": {
+          "type": "string",
+          "enum": ["tier1_tested", "tier2_capability_compatible", "tier3_unsupported_or_blocked"]
+        },
+        "is_wsl2": { "type": "boolean" }
+      }
+    },
+    "compute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "logical_cpus",
+        "physical_cores",
+        "numa_nodes",
+        "memory_total",
+        "memory_available",
+        "swap_total",
+        "gpu_devices_detected"
+      ],
+      "properties": {
+        "logical_cpus": { "$ref": "#/$defs/measuredQuantity" },
+        "physical_cores": { "$ref": "#/$defs/measuredQuantity" },
+        "numa_nodes": { "$ref": "#/$defs/measuredQuantity" },
+        "memory_total": { "$ref": "#/$defs/measuredQuantity" },
+        "memory_available": { "$ref": "#/$defs/measuredQuantity" },
+        "swap_total": { "$ref": "#/$defs/measuredQuantity" },
+        "gpu_devices_detected": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "storage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "storage_class",
+          "filesystem_type",
+          "total_bytes",
+          "available_bytes",
+          "readable",
+          "writable_by_mode",
+          "controller_db_eligible"
+        ],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "storage_class": {
+            "type": "string",
+            "enum": ["local_block", "network_fs", "virtual_fs", "unknown"]
+          },
+          "filesystem_type": { "type": ["string", "null"] },
+          "total_bytes": { "$ref": "#/$defs/measuredQuantity" },
+          "available_bytes": { "$ref": "#/$defs/measuredQuantity" },
+          "readable": { "type": "boolean" },
+          "writable_by_mode": { "type": ["boolean", "null"] },
+          "controller_db_eligible": { "type": "boolean" }
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hostname_resolvable", "interfaces", "time_sync"],
+      "properties": {
+        "hostname_resolvable": { "$ref": "#/$defs/capabilityState" },
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "operstate", "has_ipv4", "has_ipv6"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "operstate": { "type": "string", "minLength": 1 },
+              "has_ipv4": { "type": "boolean" },
+              "has_ipv6": { "type": "boolean" }
+            }
+          }
+        },
+        "time_sync": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["service", "synchronized", "detail"],
+          "properties": {
+            "service": { "type": "string", "minLength": 1 },
+            "synchronized": { "$ref": "#/$defs/capabilityState" },
+            "detail": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "security_and_cgroups": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cgroup_version", "user_namespaces", "subuid_subgid", "lsm_mode", "seccomp"],
+      "properties": {
+        "cgroup_version": { "type": "string", "enum": ["v2", "v1", "hybrid", "unknown"] },
+        "user_namespaces": { "$ref": "#/$defs/capabilityState" },
+        "subuid_subgid": { "$ref": "#/$defs/capabilityState" },
+        "lsm_mode": { "type": "string", "minLength": 1 },
+        "seccomp": { "$ref": "#/$defs/capabilityState" }
+      }
+    },
+    "podman": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "installed",
+        "version",
+        "rootless_capable",
+        "storage_driver",
+        "overlayfs",
+        "fuse_overlayfs",
+        "status",
+        "diagnostics"
+      ],
+      "properties": {
+        "installed": { "type": "boolean" },
+        "version": { "type": ["string", "null"] },
+        "rootless_capable": { "$ref": "#/$defs/capabilityState" },
+        "storage_driver": { "type": ["string", "null"] },
+        "overlayfs": { "$ref": "#/$defs/capabilityState" },
+        "fuse_overlayfs": { "$ref": "#/$defs/capabilityState" },
+        "status": { "$ref": "#/$defs/checkStatus" },
+        "diagnostics": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "openpbs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "qsub_present",
+        "qstat_present",
+        "pbsnodes_present",
+        "pbs_conf_present",
+        "pbs_version",
+        "pbs_server",
+        "role_hints",
+        "status",
+        "diagnostics"
+      ],
+      "properties": {
+        "qsub_present": { "type": "boolean" },
+        "qstat_present": { "type": "boolean" },
+        "pbsnodes_present": { "type": "boolean" },
+        "pbs_conf_present": { "type": "boolean" },
+        "pbs_version": { "type": ["string", "null"] },
+        "pbs_server": { "type": ["string", "null"] },
+        "role_hints": { "type": "array", "items": { "type": "string" } },
+        "status": { "$ref": "#/$defs/checkStatus" },
+        "diagnostics": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "preflight": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall_status", "checks"],
+      "properties": {
+        "overall_status": {
+          "type": "string",
+          "enum": ["ready", "degraded", "blocked", "unsupported"]
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "category", "status", "quality", "summary", "remediation"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "category": { "type": "string", "minLength": 1 },
+              "status": { "$ref": "#/$defs/checkStatus" },
+              "quality": { "$ref": "#/$defs/resourceQuality" },
+              "summary": { "type": "string", "minLength": 1 },
+              "remediation": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "capabilityState": {
+      "type": "string",
+      "enum": ["available", "unavailable", "unsupported", "unknown"]
+    },
+    "checkStatus": {
+      "type": "string",
+      "enum": ["pass", "warn", "blocked", "fail", "unknown"]
+    },
+    "resourceQuality": {
+      "type": "string",
+      "enum": ["scheduler_confirmed", "measured", "estimated", "stale", "unknown"]
+    },
+    "measuredQuantity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "quality", "unit"],
+      "properties": {
+        "value": { "type": ["integer", "null"], "minimum": 0 },
+        "quality": { "$ref": "#/$defs/resourceQuality" },
+        "unit": { "type": "string", "minLength": 1 },
+        "measured_at": { "type": ["string", "null"], "format": "date-time" },
+        "source": { "type": ["string", "null"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "quality": { "const": "unknown" } } },
+          "then": { "properties": { "value": { "const": null } } }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "schema_version": "hpc.v1",
+  "read_only": true,
+  "collected_at": "2026-12-21T12:00:00Z",
+  "target_role": "execution",
+  "host_identity": {
+    "hostname": "bad-zero-coercion",
+    "machine_id_sha256": null,
+    "boot_id": null,
+    "probe_permission_errors": ["EACCES reading /proc/meminfo"]
+  },
+  "platform": {
+    "os_distro": "debian",
+    "os_version": "13",
+    "distro_family": "debian_like",
+    "kernel_release": "6.12.12-amd64",
+    "kernel_arch": "amd64",
+    "userspace_arch": "amd64",
+    "abi": "gnu",
+    "libc_kind": "glibc",
+    "libc_version": "2.41",
+    "init_system": "systemd",
+    "tier": "tier2_capability_compatible",
+    "is_wsl2": false
+  },
+  "compute": {
+    "logical_cpus": { "value": 8, "quality": "measured", "unit": "cores" },
+    "physical_cores": { "value": null, "quality": "unknown", "unit": "cores" },
+    "numa_nodes": { "value": null, "quality": "unknown", "unit": "nodes" },
+    "memory_total": { "value": 0, "quality": "unknown", "unit": "bytes" },
+    "memory_available": { "value": null, "quality": "unknown", "unit": "bytes" },
+    "swap_total": { "value": null, "quality": "unknown", "unit": "bytes" },
+    "gpu_devices_detected": 0
+  },
+  "storage": [],
+  "network": {
+    "hostname_resolvable": "unknown",
+    "interfaces": [],
+    "time_sync": { "service": "unknown", "synchronized": "unknown", "detail": null }
+  },
+  "security_and_cgroups": {
+    "cgroup_version": "v2",
+    "user_namespaces": "available",
+    "subuid_subgid": "available",
+    "lsm_mode": "apparmor",
+    "seccomp": "available"
+  },
+  "podman": {
+    "installed": true,
+    "version": "5.4.0",
+    "rootless_capable": "available",
+    "storage_driver": "overlay",
+    "overlayfs": "available",
+    "fuse_overlayfs": "available",
+    "status": "pass",
+    "diagnostics": []
+  },
+  "openpbs": {
+    "qsub_present": true,
+    "qstat_present": true,
+    "pbsnodes_present": false,
+    "pbs_conf_present": true,
+    "pbs_version": "23.06.06",
+    "pbs_server": "pbs-ctrl-01.internal",
+    "role_hints": ["mom"],
+    "status": "pass",
+    "diagnostics": []
+  },
+  "preflight": {
+    "overall_status": "blocked",
+    "checks": [
+      {
+        "id": "memory",
+        "category": "compute",
+        "status": "blocked",
+        "quality": "unknown",
+        "summary": "EACCES",
+        "remediation": null
+      }
+    ]
+  }
+}

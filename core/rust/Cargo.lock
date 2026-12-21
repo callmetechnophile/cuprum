@@ -111,6 +111,7 @@ version = "0.1.0"
 dependencies = [
  "cuprum-core",
  "environment-engine",
+ "hpc-contracts",
  "ipc-server",
  "libc",
  "registration-server",
@@ -181,10 +182,14 @@ dependencies = [
 name = "environment-engine"
 version = "0.1.0"
 dependencies = [
+ "hpc-contracts",
+ "jiff",
  "serde",
  "serde_json",
+ "sha2",
  "thiserror",
  "toml",
+ "uuid",
 ]
 
 [[package]]

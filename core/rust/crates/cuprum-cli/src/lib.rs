@@ -437,7 +437,9 @@ Commands:
   drive <status|account|history|auth|picker|connect|initialize|sync|list|conflicts|resolve-conflict|disconnect|revoke>
                                   External Google Drive adapter commands via Rust core
   colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>
-                                  External Google Colab CLI adapter commands via Rust core"
+                                  External Google Colab CLI adapter commands via Rust core
+  hpc <inventory|preflight> [--role control|login|execution] [--path <dir>] [--json]
+                                  Read-only Linux host inventory and cluster readiness preflight"
 }
 
 pub async fn run_cli(
@@ -1152,6 +1154,42 @@ pub async fn run_cli(
             }
             _ => Err(CliError::Usage(
                 "Usage: cuprum jobs <list|submit|inspect|cancel|retry|logs|queue>".into(),
+            )),
+        },
+        "hpc" => match args.first().map(String::as_str) {
+            Some("inventory") | Some("preflight") => {
+                let role_str =
+                    flag_value(args, "--role").unwrap_or_else(|| "execution".to_string());
+                let role = match role_str.to_ascii_lowercase().as_str() {
+                    "control" => hpc_contracts::HostRole::Control,
+                    "login" => hpc_contracts::HostRole::Login,
+                    "execution" => hpc_contracts::HostRole::Execution,
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "Invalid --role `{other}` (expected control, login, or execution)"
+                        )));
+                    }
+                };
+                let mut custom_paths: Vec<PathBuf> = Vec::new();
+                for window in args.windows(2) {
+                    if window[0] == "--path" {
+                        custom_paths.push(PathBuf::from(&window[1]));
+                    }
+                }
+                let path_refs: Vec<&std::path::Path> =
+                    custom_paths.iter().map(PathBuf::as_path).collect();
+                let rep = environment_engine::collect_host_preflight_read_only(
+                    role,
+                    if path_refs.is_empty() {
+                        None
+                    } else {
+                        Some(&path_refs)
+                    },
+                );
+                Ok(serde_json::to_value(&rep)?)
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum hpc <inventory|preflight> [--role control|login|execution] [--path <dir>] [--json]".into(),
             )),
         },
         "config" => match args.first().map(String::as_str) {
@@ -2847,6 +2885,32 @@ mod tests {
             "/content/CUPRUM"
         );
         server2.await.unwrap();
+
+        let hpc_dir = tmp.join("hpc_ro_probe");
+        std::fs::create_dir_all(&hpc_dir).unwrap();
+        let sentinel = hpc_dir.join("keep.txt");
+        std::fs::write(&sentinel, "ro").unwrap();
+        let inv = run_cli(
+            &[
+                "hpc".into(),
+                "inventory".into(),
+                "--role".into(),
+                "control".into(),
+                "--path".into(),
+                hpc_dir.display().to_string(),
+                "--json".into(),
+            ],
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(inv["schema_version"], "hpc.v1");
+        assert_eq!(inv["read_only"], true);
+        assert_eq!(inv["target_role"], "control");
+        assert!(inv["preflight"]["checks"]
+            .as_array()
+            .is_some_and(|c| !c.is_empty()));
+        assert_eq!(std::fs::read_to_string(&sentinel).unwrap(), "ro");
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
