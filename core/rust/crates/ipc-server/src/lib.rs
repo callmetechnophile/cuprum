@@ -2783,20 +2783,50 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
             let tool = req.payload.get("primary_tool_id").and_then(|v| v.as_str());
-            match guard.create_project(name, desc, tool) {
+            let idem = req.payload.get("idempotency_key").and_then(|v| v.as_str());
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.create_project_for_actor(&actor, name, desc, tool, idem) {
                 Ok(p) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
                 Err(e) => map_core_error(req_id, e),
             }
         }
-        "project_list" => match guard.list_projects() {
-            Ok(list) => IpcResponse::success(req_id, serde_json::json!({ "projects": list })),
-            Err(e) => map_core_error(req_id, e),
-        },
+        "project_open" => {
+            let Some(name_or_id) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.open_project_for_actor(&actor, name_or_id) {
+                Ok(p) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "project_active" => {
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.active_project_for_actor(&actor) {
+                Ok(Some(p)) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "scope": "project", "active_project": p }),
+                ),
+                Ok(None) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "scope": "global", "active_project": null }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "project_list" => {
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.list_projects_for_actor(&actor) {
+                Ok(list) => IpcResponse::success(req_id, serde_json::json!({ "projects": list })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "project_get" => {
             let Some(name_or_id) = req.payload.get("project").and_then(|v| v.as_str()) else {
                 return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
             };
-            match guard.get_project(name_or_id) {
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.get_project_for_actor(&actor, name_or_id) {
                 Ok(Some(p)) => {
                     IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default())
                 }
@@ -2805,6 +2835,23 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                     "NOT_FOUND",
                     format!("Project `{name_or_id}` not found"),
                 ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "project_delete" => {
+            let Some(name_or_id) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.delete_project_staged(&actor, name_or_id, confirmed) {
+                Ok(out) => {
+                    IpcResponse::success(req_id, serde_json::to_value(out).unwrap_or_default())
+                }
                 Err(e) => map_core_error(req_id, e),
             }
         }

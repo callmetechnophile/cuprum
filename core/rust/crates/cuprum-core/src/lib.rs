@@ -60,7 +60,11 @@ pub use pkg_adapter::{
     PacmanAdapter, XbpsAdapter,
 };
 pub use projects::{
-    associate_project_tool, create_project, get_project, list_projects, ProjectError, ProjectRecord,
+    associate_project_tool, create_project, create_project_for_actor, delete_project_staged,
+    get_active_project_for_actor, get_project, get_project_for_actor, grant_project_membership,
+    list_projects, list_projects_for_actor, open_project_for_actor, register_project_resource,
+    validate_project_name, ProjectDeletionOutcome, ProjectError, ProjectLifecycleState,
+    ProjectRecord, ProjectRole,
 };
 pub use provision::{
     check_rootless_podman_health, check_rootless_podman_health_cached,
@@ -2847,12 +2851,106 @@ impl CuprumEngine {
         Ok(rec)
     }
 
+    pub fn create_project_for_actor(
+        &mut self,
+        actor: &str,
+        name: &str,
+        description: &str,
+        primary_tool_id: Option<&str>,
+        idempotency_key: Option<&str>,
+    ) -> Result<ProjectRecord, CoreError> {
+        if let Some(tid) = primary_tool_id {
+            let _ = self.registry.get_tool(tid)?;
+        }
+        let rec = create_project_for_actor(
+            &self.state_conn,
+            &self.layout,
+            actor,
+            name,
+            description,
+            primary_tool_id,
+            idempotency_key,
+        )?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "project-manager",
+            "project_created",
+            &format!(
+                "Created project `{}` for actor `{}` at `{}`",
+                rec.name,
+                rec.owner_user_id,
+                rec.root_path.display()
+            ),
+            &serde_json::to_value(&rec).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(rec)
+    }
+
+    pub fn open_project_for_actor(
+        &mut self,
+        actor: &str,
+        name_or_id: &str,
+    ) -> Result<ProjectRecord, CoreError> {
+        let rec = open_project_for_actor(&self.state_conn, actor, name_or_id)?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "project-manager",
+            "project_opened",
+            &format!("Opened project `{}` for actor `{actor}`", rec.name),
+            &serde_json::json!({ "project_id": rec.project_id, "actor": actor }),
+        );
+        Ok(rec)
+    }
+
+    pub fn active_project_for_actor(
+        &self,
+        actor: &str,
+    ) -> Result<Option<ProjectRecord>, CoreError> {
+        Ok(get_active_project_for_actor(&self.state_conn, actor)?)
+    }
+
+    pub fn list_projects_for_actor(&self, actor: &str) -> Result<Vec<ProjectRecord>, CoreError> {
+        Ok(list_projects_for_actor(&self.state_conn, actor)?)
+    }
+
+    pub fn delete_project_staged(
+        &mut self,
+        actor: &str,
+        name_or_id: &str,
+        confirmed: bool,
+    ) -> Result<ProjectDeletionOutcome, CoreError> {
+        let out =
+            delete_project_staged(&self.state_conn, &self.layout, actor, name_or_id, confirmed)?;
+        let _ = record_activity_event(
+            &self.state_conn,
+            &self.active_session.session_id,
+            "info",
+            "project-manager",
+            "project_deleted",
+            &format!("Tombstoned project `{}` ({})", out.name, out.project_id),
+            &serde_json::to_value(&out).unwrap_or(serde_json::Value::Null),
+        );
+        Ok(out)
+    }
+
     pub fn list_projects(&self) -> Result<Vec<ProjectRecord>, CoreError> {
         Ok(list_projects(&self.state_conn)?)
     }
 
     pub fn get_project(&self, name_or_id: &str) -> Result<Option<ProjectRecord>, CoreError> {
         Ok(get_project(&self.state_conn, name_or_id)?)
+    }
+
+    pub fn get_project_for_actor(
+        &self,
+        actor: &str,
+        name_or_id: &str,
+    ) -> Result<Option<ProjectRecord>, CoreError> {
+        Ok(get_project_for_actor(&self.state_conn, actor, name_or_id)?)
     }
 
     pub fn associate_project_tool(

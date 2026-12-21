@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 12;
+pub const CURRENT_SCHEMA_VERSION: i64 = 13;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -575,6 +575,115 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(12);
+    }
+
+    if prev < 13 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS projects (
+                project_id TEXT PRIMARY KEY,
+                name TEXT NOT NULL UNIQUE,
+                root_path TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                primary_tool_id TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS project_tools (
+                project_id TEXT NOT NULL,
+                tool_id TEXT NOT NULL,
+                associated_at TEXT NOT NULL,
+                PRIMARY KEY (project_id, tool_id)
+            );
+            ",
+        )?;
+        let mut existing_cols = std::collections::HashSet::new();
+        {
+            let mut stmt = tx.prepare("PRAGMA table_info(projects)")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(1))?;
+            for r in rows {
+                existing_cols.insert(r?);
+            }
+        }
+        let project_col_alters = [
+            (
+                "owner_user_id",
+                "ALTER TABLE projects ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "lifecycle_state",
+                "ALTER TABLE projects ADD COLUMN lifecycle_state TEXT NOT NULL DEFAULT 'active'",
+            ),
+            (
+                "isolation_namespace",
+                "ALTER TABLE projects ADD COLUMN isolation_namespace TEXT NOT NULL DEFAULT ''",
+            ),
+            (
+                "deleted_at",
+                "ALTER TABLE projects ADD COLUMN deleted_at TEXT",
+            ),
+            (
+                "idempotency_key",
+                "ALTER TABLE projects ADD COLUMN idempotency_key TEXT",
+            ),
+        ];
+        for (col, ddl) in project_col_alters {
+            if !existing_cols.contains(col) {
+                tx.execute_batch(ddl)?;
+            }
+        }
+        tx.execute_batch(
+            "
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_idempotency
+                ON projects(owner_user_id, idempotency_key)
+                WHERE idempotency_key IS NOT NULL;
+
+            CREATE TABLE IF NOT EXISTS project_memberships (
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                principal_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                granted_at TEXT NOT NULL,
+                revoked_at TEXT,
+                PRIMARY KEY (project_id, principal_id)
+            );
+
+            CREATE TABLE IF NOT EXISTS project_context (
+                os_user_id TEXT PRIMARY KEY,
+                active_project_id TEXT REFERENCES projects(project_id) ON DELETE SET NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS project_resources (
+                resource_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                resource_kind TEXT NOT NULL,
+                state TEXT NOT NULL,
+                is_remote INTEGER NOT NULL DEFAULT 0,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            ",
+        )?;
+        let default_owner = security_manager::current_os_user_id();
+        tx.execute(
+            "UPDATE projects
+             SET owner_user_id = CASE WHEN owner_user_id = '' THEN ?1 ELSE owner_user_id END,
+                 lifecycle_state = CASE WHEN lifecycle_state = '' THEN 'active' ELSE lifecycle_state END,
+                 isolation_namespace = CASE WHEN isolation_namespace = '' THEN 'proj-' || project_id ELSE isolation_namespace END",
+            params![default_owner],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO project_memberships (project_id, principal_id, role, granted_at, revoked_at)
+             SELECT project_id, owner_user_id, 'owner', created_at, NULL FROM projects",
+            [],
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (13, 'M0 project ownership, memberships, active context, lifecycle state, and dependencies', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(13);
     }
 
     Ok(MigrationReport {
