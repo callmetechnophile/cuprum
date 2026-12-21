@@ -1,0 +1,15 @@
+{
+  "protocol_version": "hpc.v1",
+  "cluster_id": "11111111-1111-4111-8111-111111111111",
+  "message": {
+    "kind": "heartbeat",
+    "agent_id": "66666666-6666-4666-8666-666666666666",
+    "node_id": "33333333-3333-4333-8333-333333333333",
+    "boot_id": "77777777-7777-4777-8777-777777777777",
+    "sequence_number": 42,
+    "agent_version": "0.1.0",
+    "capability_generation": 3,
+    "health": "healthy",
+    "timestamp": "2026-12-21T12:00:30Z"
+  }
+}

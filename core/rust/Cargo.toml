@@ -20,6 +20,7 @@ members = [
   "crates/registration-server",
   "crates/version-discovery-engine",
   "crates/tool-library",
+  "crates/hpc-contracts",
 ]
 
 [workspace.package]

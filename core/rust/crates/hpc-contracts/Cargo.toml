@@ -1,0 +1,13 @@
+[package]
+name = "hpc-contracts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Authoritative H0 domain contracts, state machines, protocol envelopes, and scheduler boundary traits for Cuprum HPC."
+
+[dependencies]
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

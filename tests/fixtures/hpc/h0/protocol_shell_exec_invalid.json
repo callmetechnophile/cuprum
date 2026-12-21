@@ -1,0 +1,16 @@
+{
+  "protocol_version": "hpc.v1",
+  "cluster_id": "11111111-1111-4111-8111-111111111111",
+  "message": {
+    "kind": "command_envelope",
+    "command_id": "55555555-5555-4555-8555-555555555556",
+    "target_agent_id": "66666666-6666-4666-8666-666666666666",
+    "rpc_method": "arbitrary_shell_exec",
+    "idempotency_key": "cmd-20261221-bad-0001",
+    "issued_at": "2026-12-21T12:00:00Z",
+    "expires_at": "2026-12-21T12:05:00Z",
+    "arguments": {
+      "cmd": "rm -rf /"
+    }
+  }
+}

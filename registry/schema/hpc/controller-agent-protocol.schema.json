@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schemas/hpc/controller-agent-protocol.schema.json",
+  "title": "Cuprum HPC Controller <-> Node Agent Protocol (hpc.v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol_version", "cluster_id", "message"],
+  "properties": {
+    "protocol_version": { "const": "hpc.v1" },
+    "cluster_id": { "$ref": "#/$defs/uuid" },
+    "message": {
+      "oneOf": [
+        { "$ref": "#/$defs/enrollmentRequest" },
+        { "$ref": "#/$defs/enrollmentResponse" },
+        { "$ref": "#/$defs/rotationRequest" },
+        { "$ref": "#/$defs/revocationRecord" },
+        { "$ref": "#/$defs/heartbeat" },
+        { "$ref": "#/$defs/telemetryBatch" },
+        { "$ref": "#/$defs/commandEnvelope" },
+        { "$ref": "#/$defs/commandResult" }
+      ]
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "sha256Ref": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "enrollmentRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "node_id", "hostname", "bootstrap_token_id", "csr_pem_sha256", "agent_version", "issued_at"],
+      "properties": {
+        "kind": { "const": "enrollment_request" },
+        "node_id": { "$ref": "#/$defs/uuid" },
+        "hostname": { "type": "string", "minLength": 1 },
+        "bootstrap_token_id": { "$ref": "#/$defs/uuid" },
+        "csr_pem_sha256": { "$ref": "#/$defs/sha256Ref" },
+        "agent_version": { "type": "string", "minLength": 1 },
+        "issued_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "enrollmentResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "agent_id", "node_id", "cert_sha256", "expires_at"],
+      "properties": {
+        "kind": { "const": "enrollment_response" },
+        "agent_id": { "$ref": "#/$defs/uuid" },
+        "node_id": { "$ref": "#/$defs/uuid" },
+        "cert_sha256": { "$ref": "#/$defs/sha256Ref" },
+        "expires_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "rotationRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "agent_id", "node_id", "current_cert_sha256", "new_csr_sha256", "requested_at"],
+      "properties": {
+        "kind": { "const": "rotation_request" },
+        "agent_id": { "$ref": "#/$defs/uuid" },
+        "node_id": { "$ref": "#/$defs/uuid" },
+        "current_cert_sha256": { "$ref": "#/$defs/sha256Ref" },
+        "new_csr_sha256": { "$ref": "#/$defs/sha256Ref" },
+        "requested_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "revocationRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "agent_id", "cert_sha256", "reason", "revoked_at"],
+      "properties": {
+        "kind": { "const": "revocation_record" },
+        "agent_id": { "$ref": "#/$defs/uuid" },
+        "cert_sha256": { "$ref": "#/$defs/sha256Ref" },
+        "reason": { "type": "string", "minLength": 1 },
+        "revoked_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "heartbeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "agent_id", "node_id", "boot_id", "sequence_number", "agent_version", "capability_generation", "health", "timestamp"],
+      "properties": {
+        "kind": { "const": "heartbeat" },
+        "agent_id": { "$ref": "#/$defs/uuid" },
+        "node_id": { "$ref": "#/$defs/uuid" },
+        "boot_id": { "$ref": "#/$defs/uuid" },
+        "sequence_number": { "type": "integer", "minimum": 1 },
+        "agent_version": { "type": "string", "minLength": 1 },
+        "capability_generation": { "type": "integer", "minimum": 1 },
+        "health": { "type": "string", "enum": ["healthy", "degraded", "stale", "unknown"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      }
+    },
+    "telemetryBatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "agent_id", "node_id", "boot_id", "sequence_number", "gap_detected", "samples"],
+      "properties": {
+        "kind": { "const": "telemetry_batch" },
+        "agent_id": { "$ref": "#/$defs/uuid" },
+        "node_id": { "$ref": "#/$defs/uuid" },
+        "boot_id": { "$ref": "#/$defs/uuid" },
+        "sequence_number": { "type": "integer", "minimum": 1 },
+        "gap_detected": { "type": "boolean" },
+        "samples": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["metric_name", "value", "unit", "source", "quality", "measured_at"],
+            "properties": {
+              "metric_name": { "type": "string", "minLength": 1 },
+              "value": { "type": ["number", "null"] },
+              "unit": { "type": "string", "minLength": 1 },
+              "source": { "type": "string", "enum": ["agent", "scheduler", "runtime", "os"] },
+              "quality": { "type": "string", "enum": ["measured", "estimated", "stale", "unknown"] },
+              "measured_at": { "type": "string", "format": "date-time" }
+            }
+          }
+        }
+      }
+    },
+    "commandEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "command_id", "target_agent_id", "rpc_method", "idempotency_key", "issued_at", "expires_at", "arguments"],
+      "properties": {
+        "kind": { "const": "command_envelope" },
+        "command_id": { "$ref": "#/$defs/uuid" },
+        "target_agent_id": { "$ref": "#/$defs/uuid" },
+        "rpc_method": {
+          "type": "string",
+          "enum": [
+            "collect_inventory",
+            "query_health",
+            "inspect_runtime",
+            "prepare_staging",
+            "check_allocation_usage",
+            "cleanup_orphaned_container"
+          ]
+        },
+        "idempotency_key": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "issued_at": { "type": "string", "format": "date-time" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "arguments": {
+          "type": "object",
+          "additionalProperties": { "type": ["string", "integer", "boolean"] }
+        }
+      }
+    },
+    "commandResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "command_id", "agent_id", "status", "completed_at"],
+      "properties": {
+        "kind": { "const": "command_result" },
+        "command_id": { "$ref": "#/$defs/uuid" },
+        "agent_id": { "$ref": "#/$defs/uuid" },
+        "status": { "type": "string", "enum": ["succeeded", "rejected", "expired", "failed"] },
+        "error_message": { "type": ["string", "null"] },
+        "completed_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

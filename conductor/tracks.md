@@ -26,3 +26,4 @@
 | [x] | python-venv-tool-installs_20261221 | Isolated `<TOOL_CATEGORY>-<TOOL_NAME>` Virtual Environments & OCI Containerfiles for Python-Only Tools | 2026-12-21 | 2026-12-21 |
 | [x] | verify-55-level2-apt-tools_20261221 | Live Ephemeral Container Verification & Post-Test Uninstall of 55 Level-2 APT Tools | 2026-12-21 | 2026-12-21 |
 | [x] | schema-driven-pods-and-updates_20261221 | Schema-Driven Tool Requirements Table, Pod Generation & Automated Schema-to-Requirements Sync | 2026-12-21 | 2026-12-21 |
+| [x] | hpc-h0-architecture-contracts_20261221 | PR #12 (H0): HPC Architecture Contracts, Schemas, ADRs & Threat Model | 2026-12-21 | 2026-12-21 |
