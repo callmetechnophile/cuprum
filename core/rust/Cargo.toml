@@ -21,6 +21,7 @@ members = [
   "crates/version-discovery-engine",
   "crates/tool-library",
   "crates/hpc-contracts",
+  "crates/hpc-control-plane",
 ]
 
 [workspace.package]

@@ -366,6 +366,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "hpc-control-plane"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "environment-engine",
+ "hpc-contracts",
+ "jiff",
+ "rusqlite",
+ "rustls",
+ "rustls-pki-types",
+ "scheduler-engine",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror",
+ "uuid",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

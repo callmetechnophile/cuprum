@@ -1,0 +1,31 @@
+[package]
+name = "hpc-control-plane"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Cuprum single-cluster HPC controller service and unprivileged node-agent binary over mTLS (H5)."
+
+[[bin]]
+name = "cuprum_controller"
+path = "src/bin/cuprum_controller.rs"
+
+[[bin]]
+name = "cuprum_agent"
+path = "src/bin/cuprum_agent.rs"
+
+[dependencies]
+base64 = "0.22"
+environment-engine = { path = "../environment-engine" }
+hpc-contracts = { path = "../hpc-contracts" }
+jiff.workspace = true
+rusqlite.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-pki-types = "1.16"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+scheduler-engine = { path = "../scheduler-engine" }
