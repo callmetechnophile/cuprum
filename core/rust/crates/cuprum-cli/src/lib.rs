@@ -488,6 +488,130 @@ pub fn parse_project_cli_args(args: &[String]) -> Result<Option<ProjectCliAction
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MutationCliAction {
+    Status {
+        project: Option<String>,
+    },
+    Activate {
+        project: String,
+        reason: String,
+        approve: bool,
+    },
+    Deactivate {
+        project: Option<String>,
+        reason: String,
+    },
+    Restrict {
+        project: Option<String>,
+        reason: String,
+    },
+    Capabilities,
+}
+
+pub fn parse_mutation_cli_args(args: &[String]) -> Result<Option<MutationCliAction>, CliError> {
+    if args.is_empty() || args[0] != "--mutation" {
+        return Ok(None);
+    }
+    let usage = "Usage: cuprum --mutation status [--project <name>] | activate --project <name> [--reason <text>] --approve | deactivate [--project <name>] [--reason <text>] | restrict [--project <name>] [--reason <text>] | capabilities";
+    let Some(sub) = args.get(1).map(|s| s.as_str()) else {
+        return Err(CliError::Usage(usage.into()));
+    };
+    let rest = &args[2..];
+    match sub {
+        "status" => {
+            let mut project = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(MutationCliAction::Status { project }))
+        }
+        "activate" => {
+            let mut project = None;
+            let mut reason = "explicit_cli_activation".to_string();
+            let mut approve = false;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--reason" if idx + 1 < rest.len() => {
+                        reason = rest[idx + 1].clone();
+                        idx += 2;
+                    }
+                    "--approve" => {
+                        approve = true;
+                        idx += 1;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(project) = project else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(MutationCliAction::Activate {
+                project,
+                reason,
+                approve,
+            }))
+        }
+        "deactivate" => {
+            let mut project = None;
+            let mut reason = "cli_deactivate".to_string();
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--reason" if idx + 1 < rest.len() => {
+                        reason = rest[idx + 1].clone();
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(MutationCliAction::Deactivate { project, reason }))
+        }
+        "restrict" => {
+            let mut project = None;
+            let mut reason = "cli_emergency_restrict".to_string();
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--reason" if idx + 1 < rest.len() => {
+                        reason = rest[idx + 1].clone();
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(MutationCliAction::Restrict { project, reason }))
+        }
+        "capabilities" => {
+            if !rest.is_empty() {
+                return Err(CliError::Usage(usage.into()));
+            }
+            Ok(Some(MutationCliAction::Capabilities))
+        }
+        _ => Err(CliError::Usage(usage.into())),
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -531,6 +655,8 @@ Commands:
   projects create|list|get|add-tool Manage local engineering projects in SQLite
   --project n|o|ls|d <name> [--confirm]
                                   Create, open active context, list, or staged-delete project
+  --mutation status|activate|deactivate|restrict|capabilities
+                                  Inspect or toggle project-scoped Mutation Mode policy state
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -616,6 +742,52 @@ pub async fn run_cli(
                     .await
             }
             ProjectCliAction::Active => endpoint.call("project_active", json!({})).await,
+        };
+    }
+    if let Some(mut_req) = parse_mutation_cli_args(rest)? {
+        return match mut_req {
+            MutationCliAction::Status { project } => {
+                endpoint
+                    .call("mutation_mode_status", json!({ "project": project }))
+                    .await
+            }
+            MutationCliAction::Activate {
+                project,
+                reason,
+                approve,
+            } => {
+                endpoint
+                    .call(
+                        "mutation_mode_activate",
+                        json!({
+                            "project": project,
+                            "reason": reason,
+                            "approve": approve,
+                        }),
+                    )
+                    .await
+            }
+            MutationCliAction::Deactivate { project, reason } => {
+                endpoint
+                    .call(
+                        "mutation_mode_deactivate",
+                        json!({ "project": project, "reason": reason }),
+                    )
+                    .await
+            }
+            MutationCliAction::Restrict { project, reason } => {
+                endpoint
+                    .call(
+                        "mutation_mode_restrict",
+                        json!({ "project": project, "reason": reason }),
+                    )
+                    .await
+            }
+            MutationCliAction::Capabilities => {
+                endpoint
+                    .call("mutation_declared_capabilities", json!({}))
+                    .await
+            }
         };
     }
     if rest.is_empty() {
@@ -3460,6 +3632,74 @@ mod tests {
             let owned = mk(&invalid);
             assert!(
                 matches!(parse_project_cli_args(&owned), Err(CliError::Usage(_))),
+                "expected usage error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn m1_mutation_cli_parser_covers_all_commands_and_rejects_invalid_combos() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_mutation_cli_args(&mk(&["--mutation", "status"])).unwrap(),
+            Some(MutationCliAction::Status { project: None })
+        );
+        assert_eq!(
+            parse_mutation_cli_args(&mk(&["--mutation", "status", "--project", "rf-amp"])).unwrap(),
+            Some(MutationCliAction::Status {
+                project: Some("rf-amp".into())
+            })
+        );
+        assert_eq!(
+            parse_mutation_cli_args(&mk(&[
+                "--mutation",
+                "activate",
+                "--project",
+                "rf-amp",
+                "--reason",
+                "deploy board",
+                "--approve",
+            ]))
+            .unwrap(),
+            Some(MutationCliAction::Activate {
+                project: "rf-amp".into(),
+                reason: "deploy board".into(),
+                approve: true,
+            })
+        );
+        assert_eq!(
+            parse_mutation_cli_args(&mk(&["--mutation", "deactivate"])).unwrap(),
+            Some(MutationCliAction::Deactivate {
+                project: None,
+                reason: "cli_deactivate".into(),
+            })
+        );
+        assert_eq!(
+            parse_mutation_cli_args(&mk(&["--mutation", "restrict", "--project", "rf-amp"]))
+                .unwrap(),
+            Some(MutationCliAction::Restrict {
+                project: Some("rf-amp".into()),
+                reason: "cli_emergency_restrict".into(),
+            })
+        );
+        assert_eq!(
+            parse_mutation_cli_args(&mk(&["--mutation", "capabilities"])).unwrap(),
+            Some(MutationCliAction::Capabilities)
+        );
+        assert_eq!(parse_mutation_cli_args(&mk(&["status"])).unwrap(), None);
+
+        for invalid in [
+            vec!["--mutation"],
+            vec!["--mutation", "activate"],
+            vec!["--mutation", "status", "--bogus"],
+            vec!["--mutation", "capabilities", "extra"],
+            vec!["--mutation", "unknown"],
+        ] {
+            let owned = mk(&invalid);
+            assert!(
+                matches!(parse_mutation_cli_args(&owned), Err(CliError::Usage(_))),
                 "expected usage error for {:?}",
                 invalid
             );

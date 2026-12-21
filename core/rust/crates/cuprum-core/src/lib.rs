@@ -12,6 +12,7 @@ pub mod drive;
 pub mod external_adapter;
 pub mod installer;
 pub mod migrations;
+pub mod mutation_policy;
 pub mod pkg_adapter;
 pub mod projects;
 pub mod provision;
@@ -52,6 +53,15 @@ pub use installer::{
 pub use migrations::{
     apply_migrations, backup_sqlite_before_migration, migrate_legacy_installed_tools_from_registry,
     MigrationError, MigrationReport, CURRENT_SCHEMA_VERSION,
+};
+pub use mutation_policy::{
+    activate_mutation_mode, bump_project_policy_version, declared_tool_capabilities,
+    evaluate_and_record_mutation, grant_mutation_approval, grant_project_capability,
+    inspect_mutation_status, list_grants_for_principal, list_mutation_audit_events,
+    revoke_project_grant, set_mutation_mode_safeguard, ActionRiskLevel, EvaluateMutationInput,
+    GrantApprovalInput, GrantMutationInput, MutationAuditRecord, MutationDecisionOutcome,
+    MutationGrantRecord, MutationMode, MutationPolicyError, MutationPolicyStatus,
+    ToolCapabilityDeclaration,
 };
 pub use pkg_adapter::{
     host_prerequisite_packages, parse_package_version_output, select_adapter_for_platform,
@@ -331,6 +341,8 @@ pub enum CoreError {
     Backup(#[from] BackupError),
     #[error(transparent)]
     Project(#[from] ProjectError),
+    #[error(transparent)]
+    MutationPolicy(#[from] MutationPolicyError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -2970,6 +2982,129 @@ impl CuprumEngine {
             &serde_json::json!({ "project_id": rec.project_id, "tool_id": tool_id }),
         );
         Ok(rec)
+    }
+
+    pub fn mutation_status(
+        &self,
+        project_name_or_id: Option<&str>,
+    ) -> Result<MutationPolicyStatus, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(inspect_mutation_status(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
+        )?)
+    }
+
+    pub fn activate_mutation_mode(
+        &self,
+        auth_verified: bool,
+        project_name_or_id: &str,
+        reason: &str,
+    ) -> Result<MutationPolicyStatus, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(activate_mutation_mode(
+            &self.state_conn,
+            &actor,
+            auth_verified,
+            project_name_or_id,
+            reason,
+        )?)
+    }
+
+    pub fn set_mutation_mode_safeguard(
+        &self,
+        project_name_or_id: Option<&str>,
+        target_mode: MutationMode,
+        reason: &str,
+    ) -> Result<MutationPolicyStatus, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(set_mutation_mode_safeguard(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
+            target_mode,
+            reason,
+        )?)
+    }
+
+    pub fn grant_mutation_capability(
+        &self,
+        project_name_or_id: &str,
+        principal_id: &str,
+        capability: &str,
+        max_risk: ActionRiskLevel,
+        quota: u64,
+        expires_at: Option<&str>,
+    ) -> Result<MutationGrantRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(grant_project_capability(
+            &self.state_conn,
+            &GrantMutationInput {
+                grantor: &actor,
+                principal_id,
+                project_name_or_id,
+                capability,
+                max_risk,
+                quota,
+                expires_at,
+            },
+        )?)
+    }
+
+    pub fn revoke_mutation_grant(&self, grant_id: &str, reason: &str) -> Result<(), CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(revoke_project_grant(
+            &self.state_conn,
+            &actor,
+            grant_id,
+            reason,
+        )?)
+    }
+
+    pub fn list_mutation_grants(
+        &self,
+        principal_id: Option<&str>,
+        project_id: &str,
+    ) -> Result<Vec<MutationGrantRecord>, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(list_grants_for_principal(
+            &self.state_conn,
+            principal_id.unwrap_or(&actor),
+            project_id,
+        )?)
+    }
+
+    pub fn grant_mutation_approval(&self, input: &GrantApprovalInput<'_>) -> Result<(), CoreError> {
+        Ok(grant_mutation_approval(&self.state_conn, input)?)
+    }
+
+    pub fn evaluate_mutation(
+        &self,
+        input: &EvaluateMutationInput<'_>,
+    ) -> Result<MutationDecisionOutcome, CoreError> {
+        Ok(evaluate_and_record_mutation(&self.state_conn, input)?)
+    }
+
+    pub fn list_mutation_audit_events(
+        &self,
+        project_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<MutationAuditRecord>, CoreError> {
+        Ok(list_mutation_audit_events(
+            &self.state_conn,
+            project_id,
+            limit,
+        )?)
+    }
+
+    pub fn bump_mutation_policy_version(&self, project_id: &str) -> Result<u64, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(bump_project_policy_version(
+            &self.state_conn,
+            &actor,
+            project_id,
+        )?)
     }
 
     pub fn inspect_provision(&self) -> Result<DebianProvisionStatus, CoreError> {

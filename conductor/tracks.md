@@ -36,3 +36,4 @@
 | [x] | hpc-h7-mcp-controlled-interface_20261221 | PR #19 (H7): MCP Read-Only Interface and Authorized Mutations | 2026-12-21 | 2026-12-21 |
 | [x] | hpc-h8-cluster-bootstrap-profiles_20261221 | PR #20 (H8): New-Cluster Bootstrap and Deployment Profiles | 2026-12-21 | 2026-12-21 |
 | [x] | mutation-m0-project-lifecycle_20261221 | PR #22 (M0): Project Identity and Lifecycle | 2026-12-21 | 2026-12-21 |
+| [x] | mutation-m1-policy-engine_20261221 | PR #23 (M1): Mutation Mode Policy and Authorization Engine | 2026-12-21 | 2026-12-21 |
