@@ -20,6 +20,7 @@ SKIP_SYSTEMD="${CUPRUM_SKIP_SYSTEMD:-0}"
 SKIP_DOCTOR="${CUPRUM_SKIP_DOCTOR:-0}"
 REPAIR_MODE=0
 ALLOW_UNSIGNED_DEV=0
+INSTALL_PROFILE="${CUPRUM_INSTALL_PROFILE:-workstation}"
 
 # Optional pinned release signing certificate PEM (populated by release CI when signing key is configured).
 PINNED_RELEASE_CERT_PEM="${CUPRUM_PINNED_RELEASE_CERT_PEM:-}"
@@ -39,6 +40,7 @@ Usage: ./install.sh [options]
   --skip-packages        Skip apt-get dependency installation
   --skip-systemd         Skip systemd service installation/reload
   --skip-doctor          Skip post-install cuprum doctor check
+  --profile <name>       Deployment profile: workstation (default), hpc-client, hpc-controller, compute-node-agent
   --allow-unsigned-dev   DEVELOPMENT-ONLY: permit unsigned local release bundles (never use in production)
   -h, --help             Show this help message
 EOF
@@ -58,6 +60,7 @@ while [[ $# -gt 0 ]]; do
     --skip-packages) SKIP_PACKAGES=1; shift ;;
     --skip-systemd) SKIP_SYSTEMD=1; shift ;;
     --skip-doctor) SKIP_DOCTOR=1; shift ;;
+    --profile) INSTALL_PROFILE="${2:?}"; shift 2 ;;
     --allow-unsigned-dev) ALLOW_UNSIGNED_DEV=1; shift ;;
     -h|--help) usage ;;
     *)
@@ -535,6 +538,7 @@ fi
 cat > "${INSTALL_YAML}" <<EOF
 installation:
   version: "${RELEASE_VER}"
+  profile: "${INSTALL_PROFILE}"
   platform: "${DISTRO_ID:-linux}"
   distro_family: "${DISTRO_FAMILY:-unknown}"
   libc: "${HOST_LIBC:-glibc}"
@@ -559,7 +563,16 @@ installation:
     tool_updates: user_authorized
 EOF
 
-# 10. Configure systemd daemon & 14-day metadata-only discovery timer (when enabled)
+case "${INSTALL_PROFILE}" in
+  workstation|hpc-client|hpc-controller|compute-node-agent)
+    mkdir -p "${WORKSPACE_ROOT}/config"
+    printf 'CUPRUM_DEPLOYMENT_PROFILE=%s\n' "${INSTALL_PROFILE}" > "${WORKSPACE_ROOT}/config/deployment-profile.conf"
+    ;;
+  *)
+    echo "ERROR: Unsupported --profile '${INSTALL_PROFILE}' (expected workstation|hpc-client|hpc-controller|compute-node-agent)." >&2
+    exit 2
+    ;;
+esac
 if [[ "${SKIP_SYSTEMD}" -eq 0 ]]; then
   echo "[8/9] Configuring systemd units in '${SYSTEMD_DIR}'..."
   SVC_TMP="${WORK_TMP}/cuprumd.service"

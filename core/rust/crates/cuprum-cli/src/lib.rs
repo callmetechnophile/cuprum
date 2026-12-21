@@ -438,8 +438,8 @@ Commands:
                                   External Google Drive adapter commands via Rust core
   colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>
                                   External Google Colab CLI adapter commands via Rust core
-  hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance|mcp> ...
-                                  Read-only Linux host inventory/preflight, OpenPBS, accounting, provenance & stdio MCP interface"
+  hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance|mcp|bootstrap> ...
+                                  Read-only Linux host inventory/preflight, OpenPBS, accounting, provenance, stdio MCP & H8 cluster bootstrap"
 }
 
 pub async fn run_cli(
@@ -1394,8 +1394,142 @@ pub async fn run_cli(
                 }
                 Ok(json!({ "stdio_raw_completed": true }))
             }
+            Some("bootstrap") => {
+                use hpc_control_plane::bootstrap::{
+                    apply_bootstrap_plan, current_bootstrap_timestamp, generate_bootstrap_plan,
+                    load_bootstrap_state, rollback_bootstrap_cluster, run_bootstrap_preflight,
+                    uninstall_bootstrap_cluster, BootstrapApproval, HostBootstrapSnapshot,
+                    ManifestSmokeVerifier,
+                };
+                use hpc_contracts::ClusterManifest;
+
+                let map_boot_err = |e: hpc_control_plane::ControlPlaneError| CliError::Rpc {
+                    code: "HPC_BOOTSTRAP_ERROR".to_string(),
+                    message: e.to_string(),
+                };
+                let sub = args.get(1).map(String::as_str);
+                match sub {
+                    Some("preflight") => {
+                        let m_path = flag_value(args, "--manifest").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap preflight --manifest <cluster.json> --hosts <hosts.json> [--json]".into())
+                        })?;
+                        let h_path = flag_value(args, "--hosts").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap preflight --manifest <cluster.json> --hosts <hosts.json> [--json]".into())
+                        })?;
+                        let manifest: ClusterManifest =
+                            serde_json::from_str(&std::fs::read_to_string(&m_path)?)?;
+                        let hosts: Vec<HostBootstrapSnapshot> =
+                            serde_json::from_str(&std::fs::read_to_string(&h_path)?)?;
+                        let rep = run_bootstrap_preflight(&manifest, &hosts).map_err(map_boot_err)?;
+                        Ok(serde_json::to_value(&rep)?)
+                    }
+                    Some("plan") => {
+                        let m_path = flag_value(args, "--manifest").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap plan --manifest <cluster.json> --hosts <hosts.json> --target-root <dir> [--version <ver>] [--json]".into())
+                        })?;
+                        let h_path = flag_value(args, "--hosts").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap plan --manifest <cluster.json> --hosts <hosts.json> --target-root <dir> [--version <ver>] [--json]".into())
+                        })?;
+                        let target_root = flag_value(args, "--target-root").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap plan --manifest <cluster.json> --hosts <hosts.json> --target-root <dir> [--version <ver>] [--json]".into())
+                        })?;
+                        let version = flag_value(args, "--version")
+                            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+                        let manifest: ClusterManifest =
+                            serde_json::from_str(&std::fs::read_to_string(&m_path)?)?;
+                        let hosts: Vec<HostBootstrapSnapshot> =
+                            serde_json::from_str(&std::fs::read_to_string(&h_path)?)?;
+                        let plan = generate_bootstrap_plan(
+                            &manifest,
+                            &hosts,
+                            std::path::Path::new(&target_root),
+                            &version,
+                        )
+                        .map_err(map_boot_err)?;
+                        Ok(serde_json::to_value(&plan)?)
+                    }
+                    Some("apply") | Some("upgrade") => {
+                        let m_path = flag_value(args, "--manifest").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap apply --manifest <cluster.json> --hosts <hosts.json> --target-root <dir> --approved-by <admin> [--approve] [--version <ver>] [--json]".into())
+                        })?;
+                        let h_path = flag_value(args, "--hosts").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap apply --manifest <cluster.json> --hosts <hosts.json> --target-root <dir> --approved-by <admin> [--approve] [--version <ver>] [--json]".into())
+                        })?;
+                        let target_root = flag_value(args, "--target-root").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap apply --manifest <cluster.json> --hosts <hosts.json> --target-root <dir> --approved-by <admin> [--approve] [--version <ver>] [--json]".into())
+                        })?;
+                        if !has_flag(args, "--approve") {
+                            return Err(CliError::Rpc {
+                                code: "HPC_APPROVAL_REQUIRED".to_string(),
+                                message: "explicit `--approve` flag is required to mutate target cluster".to_string(),
+                            });
+                        }
+                        let approved_by = flag_value(args, "--approved-by").ok_or_else(|| {
+                            CliError::Usage("`--approved-by <admin>` is required with `--approve`".into())
+                        })?;
+                        let version = flag_value(args, "--version")
+                            .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+                        let manifest: ClusterManifest =
+                            serde_json::from_str(&std::fs::read_to_string(&m_path)?)?;
+                        let hosts: Vec<HostBootstrapSnapshot> =
+                            serde_json::from_str(&std::fs::read_to_string(&h_path)?)?;
+                        let target = std::path::Path::new(&target_root);
+                        let plan = generate_bootstrap_plan(&manifest, &hosts, target, &version)
+                            .map_err(map_boot_err)?;
+                        let now = current_bootstrap_timestamp();
+                        let approval = BootstrapApproval {
+                            approved_by,
+                            approved_at: now,
+                            plan_sha256: plan.plan_sha256.clone(),
+                        };
+                        let state = apply_bootstrap_plan(
+                            &manifest,
+                            &plan,
+                            &approval,
+                            target,
+                            &ManifestSmokeVerifier,
+                            now,
+                        )
+                        .map_err(map_boot_err)?;
+                        Ok(serde_json::to_value(&state)?)
+                    }
+                    Some("rollback") => {
+                        let target_root = flag_value(args, "--target-root").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap rollback --target-root <dir> [--json]".into())
+                        })?;
+                        let state = rollback_bootstrap_cluster(
+                            std::path::Path::new(&target_root),
+                            current_bootstrap_timestamp(),
+                        )
+                        .map_err(map_boot_err)?;
+                        Ok(serde_json::to_value(&state)?)
+                    }
+                    Some("uninstall") => {
+                        let target_root = flag_value(args, "--target-root").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap uninstall --target-root <dir> [--json]".into())
+                        })?;
+                        let state = uninstall_bootstrap_cluster(
+                            std::path::Path::new(&target_root),
+                            current_bootstrap_timestamp(),
+                        )
+                        .map_err(map_boot_err)?;
+                        Ok(serde_json::to_value(&state)?)
+                    }
+                    Some("status") => {
+                        let target_root = flag_value(args, "--target-root").ok_or_else(|| {
+                            CliError::Usage("Usage: cuprum hpc bootstrap status --target-root <dir> [--json]".into())
+                        })?;
+                        let state = load_bootstrap_state(std::path::Path::new(&target_root))
+                            .map_err(map_boot_err)?;
+                        Ok(serde_json::to_value(&state)?)
+                    }
+                    _ => Err(CliError::Usage(
+                        "Usage: cuprum hpc bootstrap <preflight|plan|apply|upgrade|rollback|uninstall|status> ...".into(),
+                    )),
+                }
+            }
             _ => Err(CliError::Usage(
-                "Usage: cuprum hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance|mcp> ...".into(),
+                "Usage: cuprum hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance|mcp|bootstrap> ...".into(),
             )),
         },
         "config" => match args.first().map(String::as_str) {
