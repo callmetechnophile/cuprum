@@ -117,6 +117,7 @@ dependencies = [
  "cuprum-core",
  "environment-engine",
  "hpc-contracts",
+ "hpc-control-plane",
  "ipc-server",
  "libc",
  "registration-server",

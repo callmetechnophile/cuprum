@@ -438,8 +438,8 @@ Commands:
                                   External Google Drive adapter commands via Rust core
   colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>
                                   External Google Colab CLI adapter commands via Rust core
-  hpc <inventory|preflight|scheduler> ...
-                                  Read-only Linux host inventory/preflight and OpenPBS adapter queries"
+  hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance> ...
+                                  Read-only Linux host inventory/preflight, OpenPBS, accounting & provenance queries"
 }
 
 pub async fn run_cli(
@@ -1268,8 +1268,75 @@ pub async fn run_cli(
                     Ok(serde_json::to_value(&prov)?)
                 }
             }
+            Some("accounting") => {
+                use hpc_control_plane::accounting::{render_prometheus_metrics, AccountingLedger};
+                let db_path = flag_value(args, "--db").ok_or_else(|| {
+                    CliError::Usage(
+                        "Usage: cuprum hpc accounting --db <sqlite_path> [--scope <uuid>] [--prometheus] [--json]".into(),
+                    )
+                })?;
+                let scope_id = match flag_value(args, "--scope") {
+                    Some(raw) => Some(uuid::Uuid::parse_str(&raw).map_err(|e| {
+                        CliError::Usage(format!("invalid --scope UUID `{raw}`: {e}"))
+                    })?),
+                    None => None,
+                };
+                let ledger = AccountingLedger::open(std::path::Path::new(&db_path)).map_err(|e| {
+                    CliError::Rpc {
+                        code: "HPC_ACCOUNTING_ERROR".to_string(),
+                        message: e.to_string(),
+                    }
+                })?;
+                let samples = ledger.list_samples(scope_id).map_err(|e| CliError::Rpc {
+                    code: "HPC_ACCOUNTING_ERROR".to_string(),
+                    message: e.to_string(),
+                })?;
+                if has_flag(args, "--prometheus") {
+                    Ok(json!({
+                        "count": samples.len(),
+                        "prometheus_text": render_prometheus_metrics(&samples),
+                    }))
+                } else {
+                    Ok(serde_json::to_value(&samples)?)
+                }
+            }
+            Some("provenance") => {
+                use hpc_control_plane::accounting::AccountingLedger;
+                let db_path = flag_value(args, "--db").ok_or_else(|| {
+                    CliError::Usage(
+                        "Usage: cuprum hpc provenance --db <sqlite_path> --workload <uuid> [--json]".into(),
+                    )
+                })?;
+                let raw_wid = flag_value(args, "--workload").ok_or_else(|| {
+                    CliError::Usage(
+                        "Usage: cuprum hpc provenance --db <sqlite_path> --workload <uuid> [--json]".into(),
+                    )
+                })?;
+                let wid = uuid::Uuid::parse_str(&raw_wid).map_err(|e| {
+                    CliError::Usage(format!("invalid --workload UUID `{raw_wid}`: {e}"))
+                })?;
+                let ledger = AccountingLedger::open(std::path::Path::new(&db_path)).map_err(|e| {
+                    CliError::Rpc {
+                        code: "HPC_PROVENANCE_ERROR".to_string(),
+                        message: e.to_string(),
+                    }
+                })?;
+                let summary = ledger
+                    .get_workload_summary(wid)
+                    .map_err(|e| CliError::Rpc {
+                        code: "HPC_PROVENANCE_ERROR".to_string(),
+                        message: e.to_string(),
+                    })?;
+                match summary {
+                    Some(s) => Ok(serde_json::to_value(&s)?),
+                    None => Err(CliError::Rpc {
+                        code: "HPC_WORKLOAD_NOT_FOUND".to_string(),
+                        message: format!("no provenance found for workload `{wid}`"),
+                    }),
+                }
+            }
             _ => Err(CliError::Usage(
-                "Usage: cuprum hpc <inventory|preflight|scheduler|exec-in-pbs> ...".into(),
+                "Usage: cuprum hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance> ...".into(),
             )),
         },
         "config" => match args.first().map(String::as_str) {

@@ -4,6 +4,7 @@
 //! enforces mTLS identity + certificate revocation, preserves OpenPBS as scheduler of record,
 //! bounds telemetry spooling, and enforces strictly allowlisted idempotent RPCs.
 
+pub mod accounting;
 pub mod agent;
 pub mod controller;
 pub mod mtls;
