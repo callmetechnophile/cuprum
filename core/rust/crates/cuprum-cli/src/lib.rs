@@ -383,6 +383,111 @@ pub fn prompt_batch_update_confirmation<R: BufRead, W: Write>(
     ))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProjectCliAction {
+    Create {
+        name: String,
+        description: String,
+        primary_tool_id: Option<String>,
+        idempotency_key: Option<String>,
+    },
+    Open {
+        name: String,
+    },
+    List,
+    Delete {
+        name: String,
+        confirmed: bool,
+    },
+    Active,
+}
+
+/// Parses M0 `--project` CLI forms (`n <name>`, `o <name>`, `ls`, `d <name> [--confirm]`, `active`).
+pub fn parse_project_cli_args(args: &[String]) -> Result<Option<ProjectCliAction>, CliError> {
+    if args.first().map(String::as_str) != Some("--project") {
+        return Ok(None);
+    }
+    let usage =
+        "Usage: cuprum --project <n <name> | o <name> | ls | d <name> [--confirm] | active>";
+    let op = args
+        .get(1)
+        .map(String::as_str)
+        .ok_or_else(|| CliError::Usage(usage.into()))?;
+    let rest = &args[2..];
+    match op {
+        "n" => {
+            let name = rest
+                .first()
+                .filter(|s| !s.starts_with("--"))
+                .cloned()
+                .ok_or_else(|| CliError::Usage(usage.into()))?;
+            let tail = &rest[1..];
+            let mut idx = 0usize;
+            let mut description = String::new();
+            let mut primary_tool_id = None;
+            let mut idempotency_key = None;
+            while idx < tail.len() {
+                match tail[idx].as_str() {
+                    "--description" if idx + 1 < tail.len() => {
+                        description = tail[idx + 1].clone();
+                        idx += 2;
+                    }
+                    "--tool" if idx + 1 < tail.len() => {
+                        primary_tool_id = Some(tail[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--idempotency-key" if idx + 1 < tail.len() => {
+                        idempotency_key = Some(tail[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(ProjectCliAction::Create {
+                name,
+                description,
+                primary_tool_id,
+                idempotency_key,
+            }))
+        }
+        "o" => {
+            if rest.len() != 1 || rest[0].starts_with("--") {
+                return Err(CliError::Usage(usage.into()));
+            }
+            Ok(Some(ProjectCliAction::Open {
+                name: rest[0].clone(),
+            }))
+        }
+        "ls" => {
+            if !rest.is_empty() {
+                return Err(CliError::Usage(usage.into()));
+            }
+            Ok(Some(ProjectCliAction::List))
+        }
+        "d" => {
+            let name = rest
+                .first()
+                .filter(|s| !s.starts_with("--"))
+                .cloned()
+                .ok_or_else(|| CliError::Usage(usage.into()))?;
+            let tail = &rest[1..];
+            let confirmed = match tail {
+                [] => false,
+                [flag] if flag == "--confirm" || flag == "--yes" => true,
+                _ => return Err(CliError::Usage(usage.into())),
+            };
+            Ok(Some(ProjectCliAction::Delete { name, confirmed }))
+        }
+        "active" => {
+            if !rest.is_empty() {
+                return Err(CliError::Usage(usage.into()));
+            }
+            Ok(Some(ProjectCliAction::Active))
+        }
+        _ => Err(CliError::Usage(usage.into())),
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -424,6 +529,8 @@ Commands:
   tools inspect|install|update    Demand-driven tool & container digest management
   containers list | build <cat>   List local Podman digests or Buildah-build category
   projects create|list|get|add-tool Manage local engineering projects in SQLite
+  --project n|o|ls|d <name> [--confirm]
+                                  Create, open active context, list, or staged-delete project
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -474,6 +581,43 @@ pub async fn run_cli(
 
     let endpoint = explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt));
     let rest = &raw_args[i..];
+    if let Some(proj_req) = parse_project_cli_args(rest)? {
+        return match proj_req {
+            ProjectCliAction::Create {
+                name,
+                description,
+                primary_tool_id,
+                idempotency_key,
+            } => {
+                endpoint
+                    .call(
+                        "project_create",
+                        json!({
+                            "name": name,
+                            "description": description,
+                            "primary_tool_id": primary_tool_id,
+                            "idempotency_key": idempotency_key,
+                        }),
+                    )
+                    .await
+            }
+            ProjectCliAction::Open { name } => {
+                endpoint
+                    .call("project_open", json!({ "project": name }))
+                    .await
+            }
+            ProjectCliAction::List => endpoint.call("project_list", json!({})).await,
+            ProjectCliAction::Delete { name, confirmed } => {
+                endpoint
+                    .call(
+                        "project_delete",
+                        json!({ "project": name, "confirmed": confirmed }),
+                    )
+                    .await
+            }
+            ProjectCliAction::Active => endpoint.call("project_active", json!({})).await,
+        };
+    }
     if rest.is_empty() {
         return endpoint.call("app_status", json!({})).await;
     }
@@ -3256,5 +3400,69 @@ mod tests {
         assert!(matches!(sched_bad, Err(CliError::Usage(_))));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn m0_project_cli_parser_covers_all_commands_and_rejects_invalid_combos() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_project_cli_args(&mk(&["--project", "n", "rf-amp-v1"])).unwrap(),
+            Some(ProjectCliAction::Create {
+                name: "rf-amp-v1".into(),
+                description: String::new(),
+                primary_tool_id: None,
+                idempotency_key: None,
+            })
+        );
+        assert_eq!(
+            parse_project_cli_args(&mk(&["--project", "o", "rf-amp-v1"])).unwrap(),
+            Some(ProjectCliAction::Open {
+                name: "rf-amp-v1".into()
+            })
+        );
+        assert_eq!(
+            parse_project_cli_args(&mk(&["--project", "ls"])).unwrap(),
+            Some(ProjectCliAction::List)
+        );
+        assert_eq!(
+            parse_project_cli_args(&mk(&["--project", "d", "rf-amp-v1"])).unwrap(),
+            Some(ProjectCliAction::Delete {
+                name: "rf-amp-v1".into(),
+                confirmed: false,
+            })
+        );
+        assert_eq!(
+            parse_project_cli_args(&mk(&["--project", "d", "rf-amp-v1", "--confirm"])).unwrap(),
+            Some(ProjectCliAction::Delete {
+                name: "rf-amp-v1".into(),
+                confirmed: true,
+            })
+        );
+        assert_eq!(
+            parse_project_cli_args(&mk(&["--project", "active"])).unwrap(),
+            Some(ProjectCliAction::Active)
+        );
+        assert_eq!(parse_project_cli_args(&mk(&["status"])).unwrap(), None);
+
+        // Invalid combinations must fail cleanly with Usage error
+        for invalid in [
+            vec!["--project"],
+            vec!["--project", "n"],
+            vec!["--project", "o"],
+            vec!["--project", "o", "a", "extra"],
+            vec!["--project", "ls", "extra"],
+            vec!["--project", "d"],
+            vec!["--project", "d", "a", "--bogus"],
+            vec!["--project", "z", "a"],
+            vec!["--project", "active", "extra"],
+        ] {
+            let owned = mk(&invalid);
+            assert!(
+                matches!(parse_project_cli_args(&owned), Err(CliError::Usage(_))),
+                "expected usage error for {:?}",
+                invalid
+            );
+        }
     }
 }
