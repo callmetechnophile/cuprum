@@ -1,0 +1,51 @@
+{
+  "schema_version": "hpc.v1",
+  "workload_id": "44444444-4444-4444-8444-444444444444",
+  "cluster_id": "11111111-1111-4111-8111-111111111111",
+  "submitting_user": "engineer01",
+  "submission_idempotency_key": "sub-20261221-verilator-0002",
+  "tool_id": "verilator",
+  "image_digest": "ghcr.io/cuprum/verilator:latest",
+  "queue": "workq",
+  "walltime_secs": 3600,
+  "resource_view": {
+    "requested": {
+      "cpu_cores": 8,
+      "memory_bytes": 17179869184,
+      "gpu_count": 0
+    },
+    "scheduler_allocated": {
+      "cpu_cores": { "value": null, "quality": "unknown", "unit": "cores", "measured_at": null, "source": null },
+      "memory_bytes": { "value": null, "quality": "unknown", "unit": "bytes", "measured_at": null, "source": null },
+      "gpu_count": { "value": null, "quality": "unknown", "unit": "devices", "measured_at": null, "source": null }
+    },
+    "observed_used": {
+      "cpu_cores": { "value": null, "quality": "unknown", "unit": "cores", "measured_at": null, "source": null },
+      "memory_bytes": { "value": null, "quality": "unknown", "unit": "bytes", "measured_at": null, "source": null },
+      "gpu_count": { "value": null, "quality": "unknown", "unit": "devices", "measured_at": null, "source": null }
+    },
+    "reserved": {
+      "cpu_cores": { "value": null, "quality": "unknown", "unit": "cores", "measured_at": null, "source": null },
+      "memory_bytes": { "value": null, "quality": "unknown", "unit": "bytes", "measured_at": null, "source": null },
+      "gpu_count": { "value": null, "quality": "unknown", "unit": "devices", "measured_at": null, "source": null }
+    },
+    "available": {
+      "cpu_cores": { "value": null, "quality": "unknown", "unit": "cores", "measured_at": null, "source": null },
+      "memory_bytes": { "value": null, "quality": "unknown", "unit": "bytes", "measured_at": null, "source": null },
+      "gpu_count": { "value": null, "quality": "unknown", "unit": "devices", "measured_at": null, "source": null }
+    }
+  },
+  "execution_policy": {
+    "rootless": true,
+    "privileged": false,
+    "cap_drop_all": true,
+    "no_new_privileges": true,
+    "network_mode": "none",
+    "mounts": []
+  },
+  "scheduler_job": {
+    "pbs_job_id": null,
+    "raw_pbs_state": null,
+    "normalized_state": "submitted"
+  }
+}

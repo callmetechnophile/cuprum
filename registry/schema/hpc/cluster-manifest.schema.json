@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schemas/hpc/cluster-manifest.schema.json",
+  "title": "Cuprum HPC Declarative Cluster Manifest (H0)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "cluster_id",
+    "cluster_name",
+    "scheduler",
+    "hosts",
+    "queues",
+    "vnodes",
+    "runtime",
+    "storage",
+    "network_policy",
+    "identity"
+  ],
+  "properties": {
+    "schema_version": { "const": "hpc.v1" },
+    "cluster_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "cluster_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "scheduler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "version", "server_host", "authoritative"],
+      "properties": {
+        "type": { "const": "openpbs" },
+        "version": { "type": "string", "minLength": 1 },
+        "server_host": { "type": "string", "minLength": 1 },
+        "authoritative": { "const": true }
+      }
+    },
+    "hosts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["node_id", "hostname", "role", "os_distro", "arch", "package_source_policy"],
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "hostname": { "type": "string", "minLength": 1 },
+          "role": { "type": "string", "enum": ["control", "login", "execution"] },
+          "os_distro": { "type": "string", "minLength": 1 },
+          "arch": { "type": "string", "enum": ["amd64", "arm64"] },
+          "package_source_policy": { "type": "string", "enum": ["pinned_distro_or_vendor", "site_mirror"] }
+        }
+      }
+    },
+    "queues": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "enabled", "started", "max_walltime_secs"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "enabled": { "type": "boolean" },
+          "started": { "type": "boolean" },
+          "max_walltime_secs": { "type": "integer", "minimum": 60 }
+        }
+      }
+    },
+    "vnodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "node_id", "cpus", "memory_mb", "gpus"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "node_id": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "cpus": { "type": "integer", "minimum": 1 },
+          "memory_mb": { "type": "integer", "minimum": 256 },
+          "gpus": { "type": "integer", "minimum": 0 },
+          "gpu_labels": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "require_user_namespaces", "allow_privileged", "storage_driver"],
+      "properties": {
+        "engine": { "const": "rootless_podman" },
+        "min_podman_version": { "type": ["string", "null"] },
+        "require_user_namespaces": { "const": true },
+        "allow_privileged": { "const": false },
+        "storage_driver": { "type": "string", "enum": ["overlay", "fuse-overlayfs"] }
+      }
+    },
+    "storage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["controller_db_storage_type", "shared_project_mount", "scratch_root"],
+      "properties": {
+        "controller_db_storage_type": { "const": "local_block" },
+        "shared_project_mount": { "type": "string", "pattern": "^/" },
+        "scratch_root": { "type": "string", "pattern": "^/" }
+      }
+    },
+    "network_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default_container_network", "agent_transport", "allowed_agent_ports"],
+      "properties": {
+        "default_container_network": { "const": "none" },
+        "agent_transport": { "const": "grpc_mtls" },
+        "allowed_agent_ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "integer", "minimum": 1024, "maximum": 65535 }
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["submission_mode", "identity_provider", "mtls_ca_fingerprint_sha256"],
+      "properties": {
+        "submission_mode": { "const": "per_user" },
+        "identity_provider": { "type": "string", "enum": ["site_pam_nss", "sssd_ldap", "oidc_mapped"] },
+        "mtls_ca_fingerprint_sha256": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

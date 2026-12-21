@@ -1,0 +1,130 @@
+{
+  "schema_version": "hpc.v1",
+  "workload_id": "44444444-4444-4444-8444-444444444444",
+  "cluster_id": "11111111-1111-4111-8111-111111111111",
+  "submitting_user": "engineer01",
+  "submission_idempotency_key": "sub-20261221-verilator-0001",
+  "tool_id": "verilator",
+  "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "queue": "workq",
+  "walltime_secs": 3600,
+  "resource_view": {
+    "requested": {
+      "cpu_cores": 8,
+      "memory_bytes": 17179869184,
+      "gpu_count": 0,
+      "scratch_bytes": 10737418240
+    },
+    "scheduler_allocated": {
+      "cpu_cores": {
+        "value": 8,
+        "quality": "scheduler_confirmed",
+        "unit": "cores",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "openpbs"
+      },
+      "memory_bytes": {
+        "value": 17179869184,
+        "quality": "scheduler_confirmed",
+        "unit": "bytes",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "openpbs"
+      },
+      "gpu_count": {
+        "value": 0,
+        "quality": "scheduler_confirmed",
+        "unit": "devices",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "openpbs"
+      }
+    },
+    "observed_used": {
+      "cpu_cores": {
+        "value": null,
+        "quality": "unknown",
+        "unit": "cores",
+        "measured_at": null,
+        "source": null
+      },
+      "memory_bytes": {
+        "value": null,
+        "quality": "unknown",
+        "unit": "bytes",
+        "measured_at": null,
+        "source": null
+      },
+      "gpu_count": {
+        "value": null,
+        "quality": "unknown",
+        "unit": "devices",
+        "measured_at": null,
+        "source": null
+      }
+    },
+    "reserved": {
+      "cpu_cores": {
+        "value": 0,
+        "quality": "measured",
+        "unit": "cores",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "node_agent"
+      },
+      "memory_bytes": {
+        "value": 0,
+        "quality": "measured",
+        "unit": "bytes",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "node_agent"
+      },
+      "gpu_count": {
+        "value": 0,
+        "quality": "measured",
+        "unit": "devices",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "node_agent"
+      }
+    },
+    "available": {
+      "cpu_cores": {
+        "value": 56,
+        "quality": "measured",
+        "unit": "cores",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "node_agent"
+      },
+      "memory_bytes": {
+        "value": 257698037760,
+        "quality": "measured",
+        "unit": "bytes",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "node_agent"
+      },
+      "gpu_count": {
+        "value": 2,
+        "quality": "measured",
+        "unit": "devices",
+        "measured_at": "2026-12-21T12:00:00Z",
+        "source": "node_agent"
+      }
+    }
+  },
+  "execution_policy": {
+    "rootless": true,
+    "privileged": false,
+    "cap_drop_all": true,
+    "no_new_privileges": true,
+    "network_mode": "none",
+    "mounts": [
+      {
+        "host_path": "/srv/cuprum/projects/rtl-demo",
+        "container_path": "/workspace",
+        "read_only": false
+      }
+    ]
+  },
+  "scheduler_job": {
+    "pbs_job_id": "1042.pbs-ctrl-01.internal",
+    "raw_pbs_state": "Q",
+    "normalized_state": "pending"
+  }
+}

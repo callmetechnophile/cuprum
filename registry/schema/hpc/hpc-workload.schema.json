@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schemas/hpc/hpc-workload.schema.json",
+  "title": "Cuprum HPC Workload, Resource Separation & Job State Contract (H0)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "workload_id",
+    "cluster_id",
+    "submitting_user",
+    "submission_idempotency_key",
+    "tool_id",
+    "image_digest",
+    "resource_view",
+    "execution_policy",
+    "scheduler_job"
+  ],
+  "properties": {
+    "schema_version": { "const": "hpc.v1" },
+    "workload_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "cluster_id": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "submitting_user": { "type": "string", "minLength": 1 },
+    "submission_idempotency_key": { "type": "string", "minLength": 8, "maxLength": 128 },
+    "tool_id": { "type": "string", "minLength": 1 },
+    "image_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "queue": { "type": "string", "minLength": 1 },
+    "walltime_secs": { "type": "integer", "minimum": 1 },
+    "resource_view": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested", "scheduler_allocated", "observed_used", "reserved", "available"],
+      "properties": {
+        "requested": { "$ref": "#/$defs/resourceVector" },
+        "scheduler_allocated": { "$ref": "#/$defs/measuredResourceVector" },
+        "observed_used": { "$ref": "#/$defs/measuredResourceVector" },
+        "reserved": { "$ref": "#/$defs/measuredResourceVector" },
+        "available": { "$ref": "#/$defs/measuredResourceVector" }
+      }
+    },
+    "execution_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rootless", "privileged", "cap_drop_all", "no_new_privileges", "network_mode", "mounts"],
+      "properties": {
+        "rootless": { "const": true },
+        "privileged": { "const": false },
+        "cap_drop_all": { "const": true },
+        "no_new_privileges": { "const": true },
+        "network_mode": { "type": "string", "enum": ["none", "justified_bridge"] },
+        "mounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["host_path", "container_path", "read_only"],
+            "properties": {
+              "host_path": { "type": "string", "pattern": "^/" },
+              "container_path": { "type": "string", "pattern": "^/" },
+              "read_only": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "scheduler_job": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pbs_job_id", "raw_pbs_state", "normalized_state"],
+      "properties": {
+        "pbs_job_id": { "type": ["string", "null"] },
+        "raw_pbs_state": { "type": ["string", "null"] },
+        "normalized_state": {
+          "type": "string",
+          "enum": [
+            "submitted",
+            "pending",
+            "configuring",
+            "running",
+            "completing",
+            "completed",
+            "failed",
+            "cancelled",
+            "timeout",
+            "node_failed",
+            "unknown"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "resourceVector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu_cores", "memory_bytes", "gpu_count"],
+      "properties": {
+        "cpu_cores": { "type": "integer", "minimum": 1 },
+        "memory_bytes": { "type": "integer", "minimum": 1 },
+        "gpu_count": { "type": "integer", "minimum": 0 },
+        "scratch_bytes": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "measuredQuantity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "quality", "unit"],
+      "properties": {
+        "value": { "type": ["integer", "null"], "minimum": 0 },
+        "quality": {
+          "type": "string",
+          "enum": ["scheduler_confirmed", "measured", "estimated", "stale", "unknown"]
+        },
+        "unit": { "type": "string", "minLength": 1 },
+        "measured_at": { "type": ["string", "null"], "format": "date-time" },
+        "source": { "type": ["string", "null"] }
+      }
+    },
+    "measuredResourceVector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu_cores", "memory_bytes", "gpu_count"],
+      "properties": {
+        "cpu_cores": { "$ref": "#/$defs/measuredQuantity" },
+        "memory_bytes": { "$ref": "#/$defs/measuredQuantity" },
+        "gpu_count": { "$ref": "#/$defs/measuredQuantity" }
+      }
+    }
+  }
+}

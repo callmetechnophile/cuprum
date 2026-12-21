@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuprum.local/schemas/hpc/hpc-persistence-entities.schema.json",
+  "title": "Cuprum HPC Persistence Entity Records (H0)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "cluster_id", "entity_type", "record"],
+  "properties": {
+    "schema_version": { "const": "hpc.v1" },
+    "cluster_id": { "$ref": "#/$defs/uuid" },
+    "entity_type": {
+      "type": "string",
+      "enum": [
+        "cluster",
+        "node",
+        "agent_identity",
+        "node_capability",
+        "resource_sample",
+        "workload",
+        "scheduler_job",
+        "allocation",
+        "execution_attempt",
+        "artifact",
+        "provenance_record",
+        "audit_event"
+      ]
+    },
+    "record": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/uuid" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    }
+  }
+}
