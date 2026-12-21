@@ -117,6 +117,7 @@ dependencies = [
  "registration-server",
  "registry-engine",
  "resolver-engine",
+ "scheduler-engine",
  "security-manager",
  "serde",
  "serde_json",
@@ -848,6 +849,7 @@ name = "scheduler-engine"
 version = "0.1.0"
 dependencies = [
  "execution-policy",
+ "hpc-contracts",
  "jiff",
  "rusqlite",
  "serde",

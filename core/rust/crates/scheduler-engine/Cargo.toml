@@ -5,8 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-jiff.workspace = true
 execution-policy = { path = "../execution-policy" }
+hpc-contracts = { path = "../hpc-contracts" }
+jiff.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,0 +1,31 @@
+{
+  "timestamp": 1766318500,
+  "pbs_version": "23.06.06",
+  "pbs_server": "pbs-lab-01.internal",
+  "Jobs": {
+    "104.pbs-lab-01.internal": {
+      "Job_Name": "cuprum_nonzero_exit",
+      "Job_Owner": "engineer01@pbs-lab-01.internal",
+      "job_state": "F",
+      "queue": "workq",
+      "Exit_status": 2,
+      "comment": "Job completed with exit status 2"
+    },
+    "105.pbs-lab-01.internal": {
+      "Job_Name": "cuprum_walltime_killed",
+      "Job_Owner": "engineer01@pbs-lab-01.internal",
+      "job_state": "F",
+      "queue": "workq",
+      "Exit_status": 271,
+      "comment": "job killed: walltime 602 exceeded limit 600"
+    },
+    "106.pbs-lab-01.internal": {
+      "Job_Name": "cuprum_user_cancelled",
+      "Job_Owner": "engineer01@pbs-lab-01.internal",
+      "job_state": "F",
+      "queue": "workq",
+      "Exit_status": 271,
+      "comment": "Job deleted at request of engineer01@pbs-lab-01.internal"
+    }
+  }
+}

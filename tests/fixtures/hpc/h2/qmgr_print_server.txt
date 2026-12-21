@@ -1,0 +1,15 @@
+#
+# Create queues and set their attributes.
+#
+create queue workq
+set queue workq queue_type = Execution
+set queue workq enabled = True
+set queue workq started = True
+#
+# Set server attributes.
+#
+set server scheduling = True
+set server acl_roots = root@*
+set server default_queue = workq
+set server job_history_enable = True
+set server job_history_duration = 24:00:00

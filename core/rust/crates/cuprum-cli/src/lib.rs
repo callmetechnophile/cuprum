@@ -438,8 +438,8 @@ Commands:
                                   External Google Drive adapter commands via Rust core
   colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>
                                   External Google Colab CLI adapter commands via Rust core
-  hpc <inventory|preflight> [--role control|login|execution] [--path <dir>] [--json]
-                                  Read-only Linux host inventory and cluster readiness preflight"
+  hpc <inventory|preflight|scheduler> ...
+                                  Read-only Linux host inventory/preflight and OpenPBS adapter queries"
 }
 
 pub async fn run_cli(
@@ -1188,8 +1188,38 @@ pub async fn run_cli(
                 );
                 Ok(serde_json::to_value(&rep)?)
             }
+            Some("scheduler") => {
+                use hpc_contracts::SchedulerAdapter;
+                let adapter = scheduler_engine::openpbs::OpenPbsAdapter::system_default();
+                let map_err = |e: hpc_contracts::ContractError| CliError::Rpc {
+                    code: "OPENPBS_ERROR".to_string(),
+                    message: e.to_string(),
+                };
+                match args.get(1).map(String::as_str) {
+                    Some("capabilities") => {
+                        let caps = adapter.discover_capabilities().map_err(map_err)?;
+                        Ok(serde_json::to_value(&caps)?)
+                    }
+                    Some("queues") => {
+                        let queues = adapter.list_partitions_or_queues().map_err(map_err)?;
+                        Ok(serde_json::to_value(&queues)?)
+                    }
+                    Some("nodes") => {
+                        let nodes = adapter.list_nodes().map_err(map_err)?;
+                        Ok(serde_json::to_value(&nodes)?)
+                    }
+                    Some("jobs") => {
+                        let user = flag_value(args, "--user");
+                        let jobs = adapter.list_jobs(user.as_deref()).map_err(map_err)?;
+                        Ok(serde_json::to_value(&jobs)?)
+                    }
+                    _ => Err(CliError::Usage(
+                        "Usage: cuprum hpc scheduler <capabilities|queues|nodes|jobs> [--user <name>] [--json]".into(),
+                    )),
+                }
+            }
             _ => Err(CliError::Usage(
-                "Usage: cuprum hpc <inventory|preflight> [--role control|login|execution] [--path <dir>] [--json]".into(),
+                "Usage: cuprum hpc <inventory|preflight|scheduler> ...".into(),
             )),
         },
         "config" => match args.first().map(String::as_str) {
@@ -2911,6 +2941,9 @@ mod tests {
             .as_array()
             .is_some_and(|c| !c.is_empty()));
         assert_eq!(std::fs::read_to_string(&sentinel).unwrap(), "ro");
+
+        let sched_bad = run_cli(&["hpc".into(), "scheduler".into(), "badsub".into()], None).await;
+        assert!(matches!(sched_bad, Err(CliError::Usage(_))));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

@@ -1,0 +1,22 @@
+{
+  "timestamp": 1766318400,
+  "pbs_version": "23.06.06",
+  "pbs_server": "pbs-lab-01.internal",
+  "Queue": {
+    "workq": {
+      "queue_type": "Execution",
+      "total_jobs": 2,
+      "state_count": "Transit:0 Queued:1 Held:0 Waiting:0 Running:1 Exiting:0 Begun:0 ",
+      "enabled": "True",
+      "started": "True",
+      "resources_max.walltime": "24:00:00"
+    },
+    "express": {
+      "queue_type": "Execution",
+      "total_jobs": 0,
+      "enabled": "True",
+      "started": "False",
+      "resources_max.walltime": "01:00:00"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "timestamp": 1766318600,
+  "pbs_version": "23.06.06",
+  "pbs_server": "pbs-lab-01.internal",
+  "Jobs": {
+    "201.pbs-lab-01.internal": {
+      "Job_Name": "cuprum_ambiguous_retry",
+      "Job_Owner": "engineer01@pbs-lab-01.internal",
+      "job_state": "Q",
+      "queue": "workq",
+      "Variable_List": {
+        "CUPRUM_IDEMPOTENCY_KEY": "sub-20261221-h2-ambiguous-01",
+        "CUPRUM_WORKLOAD_ID": "44444444-4444-4444-8444-444444444449"
+      },
+      "Resource_List": {
+        "ncpus": 4,
+        "mem": "4gb",
+        "ngpus": 0,
+        "walltime": "00:30:00"
+      }
+    }
+  }
+}

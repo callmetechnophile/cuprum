@@ -1,0 +1,63 @@
+{
+  "timestamp": 1766318410,
+  "pbs_version": "23.06.06",
+  "pbs_server": "pbs-lab-01.internal",
+  "Jobs": {
+    "101.pbs-lab-01.internal": {
+      "Job_Name": "cuprum_verilator",
+      "Job_Owner": "engineer01@pbs-lab-01.internal",
+      "job_state": "Q",
+      "queue": "workq",
+      "Variable_List": {
+        "CUPRUM_IDEMPOTENCY_KEY": "sub-20261221-h2-queued",
+        "CUPRUM_WORKLOAD_ID": "44444444-4444-4444-8444-444444444441"
+      },
+      "Resource_List": {
+        "ncpus": 2,
+        "mem": "4gb",
+        "ngpus": 0,
+        "walltime": "00:30:00"
+      }
+    },
+    "102.pbs-lab-01.internal": {
+      "Job_Name": "cuprum_yosys",
+      "Job_Owner": "engineer01@pbs-lab-01.internal",
+      "job_state": "R",
+      "queue": "workq",
+      "exec_vnode": "(pbs-lab-01:ncpus=4:mem=8388608kb)",
+      "Variable_List": {
+        "CUPRUM_IDEMPOTENCY_KEY": "sub-20261221-h2-running",
+        "CUPRUM_WORKLOAD_ID": "44444444-4444-4444-8444-444444444442"
+      },
+      "Resource_List": {
+        "ncpus": 4,
+        "mem": "8gb",
+        "ngpus": 0,
+        "walltime": "01:00:00"
+      },
+      "resources_used": {
+        "ncpus": 4,
+        "mem": "2097152kb",
+        "walltime": "00:02:15"
+      }
+    },
+    "103.pbs-lab-01.internal": {
+      "Job_Name": "cuprum_iverilog",
+      "Job_Owner": "engineer01@pbs-lab-01.internal",
+      "job_state": "F",
+      "queue": "workq",
+      "exec_vnode": "(pbs-lab-01:ncpus=1:mem=2097152kb)",
+      "Exit_status": 0,
+      "Variable_List": {
+        "CUPRUM_IDEMPOTENCY_KEY": "sub-20261221-h2-done",
+        "CUPRUM_WORKLOAD_ID": "44444444-4444-4444-8444-444444444443"
+      },
+      "Resource_List": {
+        "ncpus": 1,
+        "mem": "2gb",
+        "ngpus": 0,
+        "walltime": "00:10:00"
+      }
+    }
+  }
+}

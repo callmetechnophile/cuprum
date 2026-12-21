@@ -16,6 +16,7 @@ ipc-server = { path = "../ipc-server" }
 registration-server = { path = "../registration-server" }
 registry-engine = { path = "../registry-engine" }
 resolver-engine = { path = "../resolver-engine" }
+scheduler-engine = { path = "../scheduler-engine" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

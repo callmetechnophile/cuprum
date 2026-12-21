@@ -1,0 +1,30 @@
+# Reproducible Single-Host OpenPBS 23.06 Lab (H2)
+# Intended for isolated Linux validation (rootless container or prepared VM) without rootful runtime fallbacks.
+FROM rockylinux/rockylinux:9
+
+LABEL org.cuprum.hpc.milestone="H2"
+LABEL org.cuprum.hpc.scheduler="openpbs"
+LABEL org.cuprum.hpc.scheduler.version="23.06.06"
+
+RUN dnf -y install epel-release && \
+    dnf -y install \
+      gcc make rpm-build libtool hwloc-devel libX11-devel libXt-devel \
+      libedit-devel libical-devel ncurses-devel perl postgresql-devel \
+      postgresql-server python3-devel tcl-devel tk-devel swig expat-devel \
+      openssl-devel libXext libXft autoconf automake libyaml-devel \
+      git curl tar jq procps-ng && \
+    dnf clean all
+
+ARG OPENPBS_VERSION=23.06.06
+WORKDIR /opt/src
+RUN curl -fsSL "https://github.com/openpbs/openpbs/archive/refs/tags/v${OPENPBS_VERSION}.tar.gz" -o openpbs.tar.gz && \
+    tar -xzf openpbs.tar.gz && \
+    cd "openpbs-${OPENPBS_VERSION}" && \
+    ./autogen.sh && \
+    ./configure --prefix=/opt/pbs && \
+    make -j"$(nproc)" && \
+    make install && \
+    rm -rf /opt/src
+
+COPY pbs.conf.template /etc/pbs.conf
+ENV PATH="/opt/pbs/bin:/opt/pbs/sbin:${PATH}"

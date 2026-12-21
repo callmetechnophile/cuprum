@@ -1,5 +1,7 @@
 //! Persistent 12-state SQLite job scheduler and staged hybrid workflow validator.
 
+pub mod openpbs;
+
 use execution_policy::ExecutionEnvironment;
 use jiff::Timestamp;
 use rusqlite::{params, Connection};
