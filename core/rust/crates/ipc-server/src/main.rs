@@ -77,6 +77,8 @@ async fn main() {
         }
     };
 
+    let sock_path = ipc_server::resolve_default_socket_path();
+
     // Prevent split-brain `cuprumd` instances from concurrently mutating the same SQLite directory.
     let _db_dir_lock = if let Some(ref db_file) = db_path {
         let lock_dir = db_file
@@ -95,10 +97,30 @@ async fn main() {
         {
             Ok(file) => {
                 use std::os::unix::io::AsRawFd;
-                // SAFETY: `file` owns an open descriptor valid for the duration of `main`.
-                let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-                if rc != 0 {
+                let mut locked = false;
+                let mut last_err = None;
+                for attempt in 0..20 {
+                    // SAFETY: `file` owns an open descriptor valid for the duration of `main`.
+                    let rc =
+                        unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
+                    if rc == 0 {
+                        locked = true;
+                        break;
+                    }
                     let err = std::io::Error::last_os_error();
+                    let is_would_block = err.kind() == std::io::ErrorKind::WouldBlock
+                        || err.raw_os_error() == Some(libc::EWOULDBLOCK);
+                    last_err = Some(err);
+                    // Only wait briefly for an exiting daemon's flock drop when its IPC socket is already gone.
+                    if is_would_block && !sock_path.exists() && attempt < 19 {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        continue;
+                    }
+                    break;
+                }
+                if !locked {
+                    let err = last_err
+                        .unwrap_or_else(|| std::io::Error::from_raw_os_error(libc::EWOULDBLOCK));
                     eprintln!(
                         "cuprumd refused to start: SQLite directory `{}` is already locked by another active daemon ({err}).",
                         lock_dir.display()
@@ -146,7 +168,6 @@ async fn main() {
         let _ = tx.send(true);
     });
 
-    let sock_path = ipc_server::resolve_default_socket_path();
     if let Err(err) =
         ipc_server::serve_unix_socket_with_shutdown(&sock_path, engine, rx, Some(tx_ipc)).await
     {
