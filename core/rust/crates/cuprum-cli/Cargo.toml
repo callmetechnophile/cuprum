@@ -13,6 +13,7 @@ container-manager = { path = "../container-manager" }
 cuprum-core = { path = "../cuprum-core" }
 environment-engine = { path = "../environment-engine" }
 hpc-contracts = { path = "../hpc-contracts" }
+hpc-control-plane = { path = "../hpc-control-plane" }
 ipc-server = { path = "../ipc-server" }
 registration-server = { path = "../registration-server" }
 registry-engine = { path = "../registry-engine" }
