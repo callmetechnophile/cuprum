@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 16;
+pub const CURRENT_SCHEMA_VERSION: i64 = 17;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -931,6 +931,49 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(16);
+    }
+
+    if prev < 17 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS connected_devices (
+                device_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                project_scope TEXT NOT NULL DEFAULT 'global',
+                project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
+                origin TEXT NOT NULL,
+                device_fingerprint TEXT NOT NULL,
+                hostname TEXT NOT NULL,
+                architecture TEXT NOT NULL,
+                os_name TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'online',
+                inventory_json TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                expires_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(owner_user_id, project_scope, device_fingerprint)
+            );
+
+            CREATE TABLE IF NOT EXISTS device_inventory_snapshots (
+                snapshot_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES connected_devices(device_id) ON DELETE CASCADE,
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                snapshot_json TEXT NOT NULL,
+                collected_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_connected_devices_scope
+                ON connected_devices(owner_user_id, project_scope, expires_at);
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (17, 'M4 hardware inventory and project-ACL connected-device registry', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(17);
     }
 
     Ok(MigrationReport {

@@ -1141,6 +1141,53 @@ pub fn parse_agent_cli_args(args: &[String]) -> Result<Option<AgentCliAction>, C
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeviceCliAction {
+    List { project: Option<String> },
+    Config { human: bool },
+}
+
+pub fn parse_device_cli_args(args: &[String]) -> Result<Option<DeviceCliAction>, CliError> {
+    if args.is_empty() {
+        return Ok(None);
+    }
+    match args[0].as_str() {
+        "--device" => {
+            let usage = "Usage: cuprum --device ls [--project <name>]";
+            let Some("ls") = args.get(1).map(|s| s.as_str()) else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            let rest = &args[2..];
+            let mut project = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(DeviceCliAction::List { project }))
+        }
+        "--config" => {
+            let usage = "Usage: cuprum --config [--human | --json]";
+            let rest = &args[1..];
+            let mut human = false;
+            for flag in rest {
+                match flag.as_str() {
+                    "--human" => human = true,
+                    "--json" => human = false,
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(DeviceCliAction::Config { human }))
+        }
+        _ => Ok(None),
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -1190,6 +1237,8 @@ Commands:
                                   Query, reconcile & export project-scoped context graph
   agent creds|select|session|invoke|cancel|logs
                                   Provider-neutral agent gateway credentials & sessions
+  --device ls [--project <name>]  List local & ACL-scoped connected devices
+  --config [--human | --json]     Inspect local hardware/OS/runtime telemetry & discovery status
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -1513,6 +1562,20 @@ pub async fn run_cli(
                         "agent_session_logs",
                         json!({ "project": project, "limit": limit }),
                     )
+                    .await
+            }
+        };
+    }
+    if let Some(dev_req) = parse_device_cli_args(rest)? {
+        return match dev_req {
+            DeviceCliAction::List { project } => {
+                endpoint
+                    .call("device_list", json!({ "project": project }))
+                    .await
+            }
+            DeviceCliAction::Config { human } => {
+                endpoint
+                    .call("device_config_inspect", json!({ "human": human }))
                     .await
             }
         };
@@ -4553,6 +4616,48 @@ mod tests {
             let owned = mk(&invalid);
             assert!(
                 matches!(parse_agent_cli_args(&owned), Err(CliError::Usage(_))),
+                "expected usage error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn m4_device_cli_parser_covers_device_ls_and_config() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_device_cli_args(&mk(&["--device", "ls"])).unwrap(),
+            Some(DeviceCliAction::List { project: None })
+        );
+        assert_eq!(
+            parse_device_cli_args(&mk(&["--device", "ls", "--project", "rf-amp"])).unwrap(),
+            Some(DeviceCliAction::List {
+                project: Some("rf-amp".into())
+            })
+        );
+        assert_eq!(
+            parse_device_cli_args(&mk(&["--config"])).unwrap(),
+            Some(DeviceCliAction::Config { human: false })
+        );
+        assert_eq!(
+            parse_device_cli_args(&mk(&["--config", "--human"])).unwrap(),
+            Some(DeviceCliAction::Config { human: true })
+        );
+        assert_eq!(
+            parse_device_cli_args(&mk(&["config", "get"])).unwrap(),
+            None
+        );
+
+        for invalid in [
+            vec!["--device"],
+            vec!["--device", "rm"],
+            vec!["--device", "ls", "--bogus"],
+            vec!["--config", "--bogus"],
+        ] {
+            let owned = mk(&invalid);
+            assert!(
+                matches!(parse_device_cli_args(&owned), Err(CliError::Usage(_))),
                 "expected usage error for {:?}",
                 invalid
             );

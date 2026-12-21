@@ -9,6 +9,7 @@ pub mod admin_config;
 pub mod agent_gateway;
 pub mod backup;
 pub mod config;
+pub mod device_registry;
 pub mod drive;
 pub mod external_adapter;
 pub mod graph_context;
@@ -48,6 +49,13 @@ pub use backup::{
     restore_session_backup, BackupError, BackupRecord, RestoreOutcome, SessionBackupManifest,
 };
 pub use config::{ConfigError, WorkspaceLayoutConfig};
+pub use device_registry::{
+    format_human_config, list_visible_devices, prune_stale_devices, sync_devices_to_graph,
+    upsert_connected_device, ConnectedDeviceRecord, CpuProbe, DeviceOrigin, DeviceProbeSource,
+    DeviceRegistryError, GpuProbe, LinuxHostProbeSource, LocalSystemConfigReport,
+    NetworkInterfaceProbe, OsProbe, ProbeField, ProbeStatus, RamProbe, RuntimeProbe,
+    StorageDeviceProbe, DEVICE_INVENTORY_SCHEMA_VERSION,
+};
 pub use drive::{
     current_rust_os_user_id, ensure_no_secret_fields, DriveAccountStatus, DriveConflictRecord,
     DriveControlError, DriveControlStore, DriveFolderBinding, DriveSyncAuditRecord,
@@ -366,6 +374,8 @@ pub enum CoreError {
     GraphContext(#[from] GraphContextError),
     #[error(transparent)]
     AgentGateway(#[from] AgentGatewayError),
+    #[error(transparent)]
+    DeviceRegistry(#[from] DeviceRegistryError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3404,6 +3414,74 @@ impl CuprumEngine {
             &actor,
             project_name_or_id,
             limit,
+        )?)
+    }
+
+    pub fn device_config_inspect(&self) -> Result<LocalSystemConfigReport, CoreError> {
+        let actor = current_rust_os_user_id();
+        let probe = LinuxHostProbeSource;
+        let inv = probe.probe_local_system(&self.layout.workspace_root);
+        let _ = upsert_connected_device(
+            &self.state_conn,
+            &actor,
+            None,
+            DeviceOrigin::Local,
+            inv.clone(),
+            None,
+        )?;
+        Ok(inv)
+    }
+
+    pub fn device_list(
+        &self,
+        project_name_or_id: Option<&str>,
+    ) -> Result<Vec<ConnectedDeviceRecord>, CoreError> {
+        let actor = current_rust_os_user_id();
+        let probe = LinuxHostProbeSource;
+        let inv = probe.probe_local_system(&self.layout.workspace_root);
+        let _ = upsert_connected_device(
+            &self.state_conn,
+            &actor,
+            None,
+            DeviceOrigin::Local,
+            inv,
+            None,
+        )?;
+        Ok(list_visible_devices(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
+        )?)
+    }
+
+    pub fn device_register_remote(
+        &self,
+        project_name_or_id: Option<&str>,
+        inventory: LocalSystemConfigReport,
+        expires_at: Option<&str>,
+    ) -> Result<ConnectedDeviceRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(upsert_connected_device(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
+            DeviceOrigin::RemoteAuthenticated,
+            inventory,
+            expires_at,
+        )?)
+    }
+
+    pub fn device_prune_stale(&self) -> Result<u64, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(prune_stale_devices(&self.state_conn, &actor)?)
+    }
+
+    pub fn device_sync_graph(&self, project_name_or_id: &str) -> Result<u64, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(sync_devices_to_graph(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
         )?)
     }
 
