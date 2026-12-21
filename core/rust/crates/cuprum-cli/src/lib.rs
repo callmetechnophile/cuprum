@@ -1213,8 +1213,30 @@ pub async fn run_cli(
                         let jobs = adapter.list_jobs(user.as_deref()).map_err(map_err)?;
                         Ok(serde_json::to_value(&jobs)?)
                     }
+                    Some("cluster-check") => {
+                        let min_nodes = flag_value(args, "--min-nodes")
+                            .and_then(|s| s.parse::<usize>().ok())
+                            .unwrap_or(2);
+                        let rep = adapter
+                            .check_multinode_cluster(min_nodes)
+                            .map_err(map_err)?;
+                        Ok(serde_json::to_value(&rep)?)
+                    }
+                    Some("reconcile") => {
+                        let mut keys = Vec::new();
+                        for window in args.windows(2) {
+                            if window[0] == "--key" {
+                                keys.push(
+                                    hpc_contracts::SubmissionIdempotencyKey::new(&window[1])
+                                        .map_err(map_err)?,
+                                );
+                            }
+                        }
+                        let rep = adapter.reconcile_cluster_state(&keys).map_err(map_err)?;
+                        Ok(serde_json::to_value(&rep)?)
+                    }
                     _ => Err(CliError::Usage(
-                        "Usage: cuprum hpc scheduler <capabilities|queues|nodes|jobs> [--user <name>] [--json]".into(),
+                        "Usage: cuprum hpc scheduler <capabilities|queues|nodes|jobs|cluster-check|reconcile> [--user <name>] [--min-nodes <n>] [--key <idempotency_key>] [--json]".into(),
                     )),
                 }
             }
