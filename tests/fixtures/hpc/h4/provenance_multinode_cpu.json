@@ -1,0 +1,19 @@
+{
+  "workload_id": "55555555-5555-4555-8555-555555555601",
+  "pbs_job_id": "401.pbs-ctrl.internal",
+  "submitting_user": "engineer01",
+  "assigned_vnodes": ["pbs-exec-01", "pbs-exec-02"],
+  "tool_id": "verilator",
+  "tool_version": "5.034",
+  "image_ref": "ghcr.io/cuprum/verilator@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cpu_limit": 8,
+  "memory_limit_bytes": 17179869184,
+  "exit_code": 0,
+  "cleanup_executed": true,
+  "artifact_sha256": {
+    "sim.out": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "started_at": "2026-12-21T12:00:00Z",
+  "completed_at": "2026-12-21T12:00:02Z"
+}

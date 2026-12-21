@@ -1,5 +1,7 @@
 //! Real process execution layer for Podman containers and Buildah image builds.
 
+pub mod pbs_podman;
+
 use environment_engine::{ArchitecturePreflightGate, CanonicalArch};
 use registry_engine::ToolRecord;
 use serde::{Deserialize, Serialize};

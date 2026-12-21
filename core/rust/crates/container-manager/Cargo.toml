@@ -6,10 +6,14 @@ license.workspace = true
 
 [dependencies]
 environment-engine = { path = "../environment-engine" }
+hpc-contracts = { path = "../hpc-contracts" }
+jiff.workspace = true
 registry-engine = { path = "../registry-engine" }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
+uuid.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

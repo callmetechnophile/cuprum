@@ -1240,8 +1240,36 @@ pub async fn run_cli(
                     )),
                 }
             }
+            Some("exec-in-pbs") => {
+                use container_manager::pbs_podman::{
+                    HpcRuntimeAdapter, PbsPodmanExecSpec, RootlessPodmanPbsRunner,
+                };
+                use std::sync::atomic::AtomicBool;
+                use std::sync::Arc;
+                let spec_path = flag_value(args, "--spec").ok_or_else(|| {
+                    CliError::Usage(
+                        "Usage: cuprum hpc exec-in-pbs --spec <spec.json> [--plan-only] [--json]".into(),
+                    )
+                })?;
+                let raw = std::fs::read_to_string(&spec_path)?;
+                let spec: PbsPodmanExecSpec = serde_json::from_str(&raw)?;
+                let runner = RootlessPodmanPbsRunner::system_default();
+                let map_err = |e: container_manager::pbs_podman::HpcRuntimeError| CliError::Rpc {
+                    code: "HPC_RUNTIME_ERROR".to_string(),
+                    message: e.to_string(),
+                };
+                if has_flag(args, "--plan-only") {
+                    let plan = runner.plan_execution(&spec).map_err(map_err)?;
+                    Ok(serde_json::to_value(&plan)?)
+                } else {
+                    let prov = runner
+                        .execute_in_allocation(&spec, &[], Arc::new(AtomicBool::new(false)))
+                        .map_err(map_err)?;
+                    Ok(serde_json::to_value(&prov)?)
+                }
+            }
             _ => Err(CliError::Usage(
-                "Usage: cuprum hpc <inventory|preflight|scheduler> ...".into(),
+                "Usage: cuprum hpc <inventory|preflight|scheduler|exec-in-pbs> ...".into(),
             )),
         },
         "config" => match args.first().map(String::as_str) {
