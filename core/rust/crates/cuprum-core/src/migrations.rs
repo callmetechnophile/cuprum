@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 14;
+pub const CURRENT_SCHEMA_VERSION: i64 = 15;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -777,6 +777,80 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(14);
+    }
+
+    if prev < 15 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS graph_nodes (
+                node_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                entity_kind TEXT NOT NULL,
+                external_key TEXT NOT NULL,
+                label TEXT NOT NULL,
+                fact_kind TEXT NOT NULL,
+                provenance_source TEXT NOT NULL,
+                provenance_record_id TEXT NOT NULL DEFAULT '',
+                confidence REAL NOT NULL DEFAULT 1.0,
+                properties_json TEXT NOT NULL DEFAULT '{}',
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                expires_at TEXT,
+                tombstoned_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(project_id, entity_kind, external_key)
+            );
+
+            CREATE TABLE IF NOT EXISTS graph_edges (
+                edge_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                from_node_id TEXT NOT NULL REFERENCES graph_nodes(node_id) ON DELETE CASCADE,
+                to_node_id TEXT NOT NULL REFERENCES graph_nodes(node_id) ON DELETE CASCADE,
+                rel_type TEXT NOT NULL,
+                edge_version INTEGER NOT NULL DEFAULT 1,
+                fact_kind TEXT NOT NULL,
+                provenance_source TEXT NOT NULL,
+                provenance_record_id TEXT NOT NULL DEFAULT '',
+                confidence REAL NOT NULL DEFAULT 1.0,
+                properties_json TEXT NOT NULL DEFAULT '{}',
+                expires_at TEXT,
+                tombstoned_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(project_id, from_node_id, to_node_id, rel_type, edge_version)
+            );
+
+            CREATE TABLE IF NOT EXISTS graph_reconcile_runs (
+                run_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                actor TEXT NOT NULL,
+                nodes_upserted INTEGER NOT NULL,
+                edges_upserted INTEGER NOT NULL,
+                conflicts_resolved INTEGER NOT NULL,
+                stale_pruned INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_graph_nodes_project_kind
+                ON graph_nodes(project_id, entity_kind, tombstoned_at);
+            CREATE INDEX IF NOT EXISTS idx_graph_nodes_expiry
+                ON graph_nodes(project_id, expires_at);
+            CREATE INDEX IF NOT EXISTS idx_graph_edges_from
+                ON graph_edges(project_id, from_node_id, rel_type, tombstoned_at);
+            CREATE INDEX IF NOT EXISTS idx_graph_edges_to
+                ON graph_edges(project_id, to_node_id, tombstoned_at);
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (15, 'M2 project-scoped property-graph nodes, edges, provenance, and reconcile runs', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(15);
     }
 
     Ok(MigrationReport {

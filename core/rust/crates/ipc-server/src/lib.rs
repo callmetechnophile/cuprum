@@ -15,8 +15,8 @@ use cuprum_core::{
     },
     declared_tool_capabilities, ensure_no_secret_fields, ActionRiskLevel, CoreError, CuprumEngine,
     DriveSyncAuditRecord, DriveSyncEntryRecord, EvaluateMutationInput, ExternalAdapterError,
-    GrantApprovalInput, IncomingConflictInput, MutationMode, SubprocessPythonAdapter,
-    WorkspaceLayoutConfig,
+    GrantApprovalInput, GraphEntityKind, GraphExportBundle, IncomingConflictInput, MutationMode,
+    SubprocessPythonAdapter, WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use jiff::Timestamp;
@@ -3122,6 +3122,123 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
             req_id,
             serde_json::to_value(declared_tool_capabilities()).unwrap_or_default(),
         ),
+        "context_status" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            match guard.context_status(project) {
+                Ok(st) => {
+                    IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "context_reconcile" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            match guard.context_reconcile(project) {
+                Ok(rep) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "context_query" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let entity_kind = match req.payload.get("entity_kind").and_then(|v| v.as_str()) {
+                Some(raw) if !raw.trim().is_empty() => match GraphEntityKind::parse(raw) {
+                    Ok(k) => Some(k),
+                    Err(e) => {
+                        return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string())
+                    }
+                },
+                _ => None,
+            };
+            let label_contains = req.payload.get("label_contains").and_then(|v| v.as_str());
+            let include_stale = req
+                .payload
+                .get("include_stale")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(100);
+            match guard.context_query(project, entity_kind, label_contains, include_stale, limit) {
+                Ok(nodes) => IpcResponse::success(req_id, serde_json::json!({ "nodes": nodes })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "context_traverse" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let Some(start_node_id) = req.payload.get("start_node_id").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `start_node_id`");
+            };
+            let max_depth = req
+                .payload
+                .get("max_depth")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(3);
+            let rel_type = req.payload.get("rel_type").and_then(|v| v.as_str());
+            match guard.context_traverse(project, start_node_id, max_depth, rel_type) {
+                Ok(res) => {
+                    IpcResponse::success(req_id, serde_json::to_value(res).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "context_tombstone" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let Some(node_id) = req.payload.get("node_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `node_id`");
+            };
+            match guard.context_tombstone(project, node_id) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "tombstoned": true, "node_id": node_id }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "context_purge" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            match guard.context_purge(project) {
+                Ok(purged) => IpcResponse::success(req_id, serde_json::json!({ "purged": purged })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "context_export" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            match guard.context_export(project) {
+                Ok(bundle) => {
+                    IpcResponse::success(req_id, serde_json::to_value(bundle).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "context_import" => {
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let Some(bundle_val) = req.payload.get("bundle") else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `bundle`");
+            };
+            let bundle: GraphExportBundle = match serde_json::from_value(bundle_val.clone()) {
+                Ok(b) => b,
+                Err(e) => {
+                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string());
+                }
+            };
+            match guard.context_import(project, &bundle) {
+                Ok(count) => {
+                    IpcResponse::success(req_id, serde_json::json!({ "imported_records": count }))
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -3883,6 +4000,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::Backup(_) => "BACKUP_ERROR",
         CoreError::Project(_) => "PROJECT_ERROR",
         CoreError::MutationPolicy(_) => "MUTATION_POLICY_DENIED",
+        CoreError::GraphContext(_) => "GRAPH_CONTEXT_ERROR",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",

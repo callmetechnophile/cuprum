@@ -612,6 +612,240 @@ pub fn parse_mutation_cli_args(args: &[String]) -> Result<Option<MutationCliActi
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContextCliAction {
+    Status {
+        project: Option<String>,
+    },
+    Reconcile {
+        project: Option<String>,
+    },
+    Query {
+        project: Option<String>,
+        entity_kind: Option<String>,
+        label_contains: Option<String>,
+        limit: usize,
+    },
+    Traverse {
+        project: Option<String>,
+        start_node_id: String,
+        max_depth: usize,
+        rel_type: Option<String>,
+    },
+    Tombstone {
+        project: String,
+        node_id: String,
+    },
+    Purge {
+        project: String,
+    },
+    Export {
+        project: Option<String>,
+        out_path: Option<String>,
+    },
+    Import {
+        project: Option<String>,
+        in_path: String,
+    },
+}
+
+pub fn parse_context_cli_args(args: &[String]) -> Result<Option<ContextCliAction>, CliError> {
+    if args.is_empty() || args[0] != "context" {
+        return Ok(None);
+    }
+    let usage = "Usage: cuprum context status|reconcile|query|traverse|tombstone|purge|export|import [flags]";
+    let Some(sub) = args.get(1).map(|s| s.as_str()) else {
+        return Err(CliError::Usage(usage.into()));
+    };
+    let rest = &args[2..];
+    match sub {
+        "status" => {
+            let mut project = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(ContextCliAction::Status { project }))
+        }
+        "reconcile" => {
+            let mut project = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(ContextCliAction::Reconcile { project }))
+        }
+        "query" => {
+            let mut project = None;
+            let mut entity_kind = None;
+            let mut label_contains = None;
+            let mut limit = 100usize;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--kind" if idx + 1 < rest.len() => {
+                        entity_kind = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--label" if idx + 1 < rest.len() => {
+                        label_contains = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--limit" if idx + 1 < rest.len() => {
+                        limit = rest[idx + 1]
+                            .parse::<usize>()
+                            .map_err(|_| CliError::Usage("invalid --limit".into()))?;
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(ContextCliAction::Query {
+                project,
+                entity_kind,
+                label_contains,
+                limit,
+            }))
+        }
+        "traverse" => {
+            let mut project = None;
+            let mut start_node_id = None;
+            let mut max_depth = 3usize;
+            let mut rel_type = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--start" if idx + 1 < rest.len() => {
+                        start_node_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--depth" if idx + 1 < rest.len() => {
+                        max_depth = rest[idx + 1]
+                            .parse::<usize>()
+                            .map_err(|_| CliError::Usage("invalid --depth".into()))?;
+                        idx += 2;
+                    }
+                    "--rel" if idx + 1 < rest.len() => {
+                        rel_type = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(start_node_id) = start_node_id else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(ContextCliAction::Traverse {
+                project,
+                start_node_id,
+                max_depth,
+                rel_type,
+            }))
+        }
+        "tombstone" => {
+            let mut project = None;
+            let mut node_id = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--node" if idx + 1 < rest.len() => {
+                        node_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let (Some(project), Some(node_id)) = (project, node_id) else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(ContextCliAction::Tombstone { project, node_id }))
+        }
+        "purge" => {
+            let mut project = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(project) = project else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(ContextCliAction::Purge { project }))
+        }
+        "export" => {
+            let mut project = None;
+            let mut out_path = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--out" if idx + 1 < rest.len() => {
+                        out_path = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(ContextCliAction::Export { project, out_path }))
+        }
+        "import" => {
+            let mut project = None;
+            let mut in_path = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--in" if idx + 1 < rest.len() => {
+                        in_path = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(in_path) = in_path else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(ContextCliAction::Import { project, in_path }))
+        }
+        _ => Err(CliError::Usage(usage.into())),
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -657,6 +891,8 @@ Commands:
                                   Create, open active context, list, or staged-delete project
   --mutation status|activate|deactivate|restrict|capabilities
                                   Inspect or toggle project-scoped Mutation Mode policy state
+  context status|reconcile|query|traverse|tombstone|purge|export|import
+                                  Query, reconcile & export project-scoped context graph
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -786,6 +1022,91 @@ pub async fn run_cli(
             MutationCliAction::Capabilities => {
                 endpoint
                     .call("mutation_declared_capabilities", json!({}))
+                    .await
+            }
+        };
+    }
+    if let Some(ctx_req) = parse_context_cli_args(rest)? {
+        return match ctx_req {
+            ContextCliAction::Status { project } => {
+                endpoint
+                    .call("context_status", json!({ "project": project }))
+                    .await
+            }
+            ContextCliAction::Reconcile { project } => {
+                endpoint
+                    .call("context_reconcile", json!({ "project": project }))
+                    .await
+            }
+            ContextCliAction::Query {
+                project,
+                entity_kind,
+                label_contains,
+                limit,
+            } => {
+                endpoint
+                    .call(
+                        "context_query",
+                        json!({
+                            "project": project,
+                            "entity_kind": entity_kind,
+                            "label_contains": label_contains,
+                            "limit": limit,
+                        }),
+                    )
+                    .await
+            }
+            ContextCliAction::Traverse {
+                project,
+                start_node_id,
+                max_depth,
+                rel_type,
+            } => {
+                endpoint
+                    .call(
+                        "context_traverse",
+                        json!({
+                            "project": project,
+                            "start_node_id": start_node_id,
+                            "max_depth": max_depth,
+                            "rel_type": rel_type,
+                        }),
+                    )
+                    .await
+            }
+            ContextCliAction::Tombstone { project, node_id } => {
+                endpoint
+                    .call(
+                        "context_tombstone",
+                        json!({ "project": project, "node_id": node_id }),
+                    )
+                    .await
+            }
+            ContextCliAction::Purge { project } => {
+                endpoint
+                    .call("context_purge", json!({ "project": project }))
+                    .await
+            }
+            ContextCliAction::Export { project, out_path } => {
+                let res = endpoint
+                    .call("context_export", json!({ "project": project }))
+                    .await?;
+                if let Some(out) = out_path {
+                    std::fs::write(&out, serde_json::to_string_pretty(&res)?)?;
+                    return Ok(
+                        json!({ "exported_to": out, "sha256": res.get("sha256").cloned().unwrap_or(Value::Null) }),
+                    );
+                }
+                Ok(res)
+            }
+            ContextCliAction::Import { project, in_path } => {
+                let raw = std::fs::read_to_string(&in_path)?;
+                let bundle: Value = serde_json::from_str(&raw)?;
+                endpoint
+                    .call(
+                        "context_import",
+                        json!({ "project": project, "bundle": bundle }),
+                    )
                     .await
             }
         };
@@ -3700,6 +4021,70 @@ mod tests {
             let owned = mk(&invalid);
             assert!(
                 matches!(parse_mutation_cli_args(&owned), Err(CliError::Usage(_))),
+                "expected usage error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn m2_context_cli_parser_covers_all_subcommands_and_rejects_invalid_combos() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_context_cli_args(&mk(&["context", "status", "--project", "rf-amp"])).unwrap(),
+            Some(ContextCliAction::Status {
+                project: Some("rf-amp".into())
+            })
+        );
+        assert_eq!(
+            parse_context_cli_args(&mk(&["context", "reconcile"])).unwrap(),
+            Some(ContextCliAction::Reconcile { project: None })
+        );
+        assert_eq!(
+            parse_context_cli_args(&mk(&[
+                "context", "query", "--kind", "tool", "--label", "iverilog", "--limit", "10",
+            ]))
+            .unwrap(),
+            Some(ContextCliAction::Query {
+                project: None,
+                entity_kind: Some("tool".into()),
+                label_contains: Some("iverilog".into()),
+                limit: 10,
+            })
+        );
+        assert_eq!(
+            parse_context_cli_args(&mk(&[
+                "context",
+                "traverse",
+                "--start",
+                "gn_123",
+                "--depth",
+                "2",
+                "--rel",
+                "uses_tool",
+            ]))
+            .unwrap(),
+            Some(ContextCliAction::Traverse {
+                project: None,
+                start_node_id: "gn_123".into(),
+                max_depth: 2,
+                rel_type: Some("uses_tool".into()),
+            })
+        );
+        assert_eq!(parse_context_cli_args(&mk(&["status"])).unwrap(), None);
+
+        for invalid in [
+            vec!["context"],
+            vec!["context", "traverse"],
+            vec!["context", "tombstone", "--project", "p"],
+            vec!["context", "purge"],
+            vec!["context", "import"],
+            vec!["context", "status", "--bogus"],
+        ] {
+            let owned = mk(&invalid);
+            assert!(
+                matches!(parse_context_cli_args(&owned), Err(CliError::Usage(_))),
                 "expected usage error for {:?}",
                 invalid
             );
