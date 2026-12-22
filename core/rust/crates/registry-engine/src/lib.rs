@@ -233,6 +233,10 @@ pub struct ContainerSpec {
     pub privileged: bool,
     pub gui_required: bool,
     pub hardware_access: Vec<String>,
+    #[serde(default)]
+    pub network_requested: bool,
+    #[serde(default)]
+    pub network_destinations: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

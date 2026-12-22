@@ -1,0 +1,16 @@
+Package: cuprum
+Version: @VERSION@
+Section: devel
+Priority: optional
+Architecture: @ARCH@
+Maintainer: Cuprum Project <security@cuprum.dev>
+Homepage: https://github.com/callmetechnophile/cuprum
+Depends: @DEPENDS@
+Recommends: podman, buildah, skopeo, fuse-overlayfs, uidmap, slirp4netns, python3
+Suggests: nvidia-container-toolkit, vulkan-tools
+Installed-Size: @INSTALLED_SIZE@
+Description: Local-first Linux and WSL2 engineering environment manager
+ Cuprum provides a Rust-native control plane (cuprum CLI and cuprumd
+ user-session daemon), SQLite workspace/job persistence, capability-aware
+ hardware discovery, and rootless Podman OCI execution across engineering
+ domains without bundling host runtimes or proprietary tools.

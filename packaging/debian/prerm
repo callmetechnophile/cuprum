@@ -1,0 +1,19 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  remove|upgrade|deconfigure)
+    # Only clean runtime package socket dir if empty/owned; never touch user home workspaces.
+    if [ -d /run/cuprum ]; then
+      rm -f /run/cuprum/cuprum.sock /run/cuprum/cuprum.sock.pid /run/cuprum/activation.lock 2>/dev/null || true
+    fi
+    ;;
+  failed-upgrade)
+    ;;
+  *)
+    echo "prerm called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

@@ -22,7 +22,7 @@ jobs:
     runs-on: [self-hosted, linux, x64, debian-13, cuprum-p12]
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Verify dedicated runner and toolchain
         run: |
           set -euo pipefail
@@ -44,7 +44,7 @@ jobs:
         run: bash scripts/qualify-p1.2-debian13.sh --execute-install
       - name: Upload P1.2 evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cuprum-p1.2-debian13-evidence
           path: ~/cuprum-p12-evidence/

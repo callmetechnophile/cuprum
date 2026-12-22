@@ -13,7 +13,9 @@
 //! - Rejects insufficient VRAM cleanly and refuses silent CPU fallback when CUDA is mandatory.
 //! - Keeps AMD/Intel/CPU-only hosts free of NVIDIA device arguments.
 
-use container_manager::{validate_device_node_path, HardwarePassthroughSpec};
+use container_manager::{
+    validate_cdi_device_id, validate_device_node_path, HardwarePassthroughSpec,
+};
 use environment_engine::hardware::{discover_hardware_inventory, HardwareGpuDevice};
 use environment_engine::{
     discover_architecture_report, discover_host_diagnostics, probe_cuda_toolkit_or_libcuda,
@@ -241,7 +243,7 @@ fn build_scoped_container_args(
     match transport {
         ContainerGpuTransport::None => {}
         ContainerGpuTransport::NvidiaCdi => {
-            let safe = validate_device_node_path("nvidia.com/gpu=all")
+            let safe = validate_cdi_device_id("nvidia.com/gpu=all")
                 .map_err(|e| CudaComputeError::InvalidDevice(e.to_string()))?;
             args.push("--device".to_string());
             args.push(safe);
@@ -437,15 +439,20 @@ pub fn plan_cuda_compute(
     let passthrough_spec = HardwarePassthroughSpec {
         explicit_grant: true,
         device_nodes: match transport {
-            ContainerGpuTransport::NvidiaCdi => vec!["nvidia.com/gpu=all".to_string()],
+            ContainerGpuTransport::NvidiaCdi => Vec::new(),
             ContainerGpuTransport::Wsl2Dxg => vec!["/dev/dxg".to_string()],
             ContainerGpuTransport::NativeNvidiaNodes => probe.native_nvidia_nodes.clone(),
             ContainerGpuTransport::None => Vec::new(),
+        },
+        cdi_devices: match transport {
+            ContainerGpuTransport::NvidiaCdi => vec!["nvidia.com/gpu=all".to_string()],
+            _ => Vec::new(),
         },
         group_adds: Vec::new(),
         allow_gpu_cuda: true,
         allow_dri: false,
         allow_gui: false,
+        ..Default::default()
     };
 
     let rt_ver = probe
