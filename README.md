@@ -65,6 +65,16 @@ Key capabilities represented in the project include:
 - **Lifecycle management:** update discovery, rollback support, workspace backup, and restore operations.
 - **Optional cloud handoff:** user-owned Google Drive and Colab integrations through bounded adapters.
 
+### 21-Crate Rust Workspace
+
+Workspace members in `core/rust/Cargo.toml`:
+
+- **Core & CLI:** `cuprum-core`, `cuprum-cli`, `ipc-server`, `registration-server`
+- **Registry & environment:** `registry-engine`, `resolver-engine`, `version-discovery-engine`, `tool-library`, `environment-engine`, `container-manager`
+- **Policy, security & execution:** `execution-policy`, `security-manager`, `workload-analyzer`, `scheduler-engine`, `result-manager`
+- **Storage, telemetry & transfer:** `storage-manager`, `telemetry-engine`, `transfer-manager`, `colab-manager`
+- **HPC control plane:** `hpc-contracts`, `hpc-control-plane`
+
 ## Platform and runtime
 
 - **Primary target:** Debian 13 `amd64`.
