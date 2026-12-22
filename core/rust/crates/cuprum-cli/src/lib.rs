@@ -1860,6 +1860,8 @@ Commands:
   --ssh <profile> [--user <u>]    Open pinned-host SSH identity session (or --project o <p> --ssh <profile>)
   env [plan|open|status|resize|cleanup|reconcile|audit ...]
                                   Resource-aware project environment admission, OpenPBS & cleanup
+  cuda status | plan --tool <t> [--authorize] [--require-cuda] [--vram-mb N]
+                                  Inspect NVIDIA CUDA readiness & authorized GPU execution plan
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -1961,6 +1963,37 @@ pub async fn run_cli(
                     )
                     .await
             }
+        };
+    }
+    if rest.first().map(|s| s.as_str()) == Some("cuda") {
+        let sub = rest.get(1).map(|s| s.as_str()).unwrap_or("status");
+        return match sub {
+            "status" => endpoint.call("cuda_compute_status", json!({})).await,
+            "plan" => {
+                let tail = &rest[2..];
+                let Some(tool_id) = flag_value(tail, "--tool") else {
+                    return Err(CliError::Usage(
+                        "Usage: cuprum cuda plan --tool <tool_id> [--authorize] [--require-cuda] [--vram-mb N]".into(),
+                    ));
+                };
+                let authorize = has_flag(tail, "--authorize");
+                let cuda_required = has_flag(tail, "--require-cuda");
+                let vram_mb = flag_value(tail, "--vram-mb").and_then(|s| s.parse::<u64>().ok());
+                endpoint
+                    .call(
+                        "cuda_compute_plan",
+                        json!({
+                            "tool_id": tool_id,
+                            "explicit_user_authorization": authorize,
+                            "cuda_required": cuda_required,
+                            "required_vram_mb": vram_mb,
+                        }),
+                    )
+                    .await
+            }
+            _ => Err(CliError::Usage(
+                "Usage: cuprum cuda status | plan --tool <tool_id> [--authorize] [--require-cuda] [--vram-mb N]".into(),
+            )),
         };
     }
     if let Some(env_req) = parse_env_cli_args(rest)? {

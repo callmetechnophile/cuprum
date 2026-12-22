@@ -21,10 +21,20 @@ pub struct HardwareGpuDevice {
     pub vendor: String,
     pub name: String,
     pub vram_total_mb: Option<u64>,
+    #[serde(default)]
+    pub vram_free_mb: Option<u64>,
     pub driver_version: Option<String>,
     pub cuda_version: Option<String>,
     pub uuid: Option<String>,
     pub device_nodes: Vec<String>,
+}
+
+/// Validates that an NVIDIA CDI YAML/JSON specification exists and declares `nvidia.com/gpu` with a `cdiVersion`.
+pub fn is_valid_nvidia_cdi_spec(path: &Path) -> bool {
+    let Ok(raw) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    !raw.trim().is_empty() && raw.contains("cdiVersion") && raw.contains("nvidia.com/gpu")
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -145,11 +155,21 @@ pub fn parse_nvidia_smi_gpus(stdout: &str, cuda_version: Option<&str>) -> Vec<Ha
         if parts.len() < 3 {
             continue;
         }
-        let (idx, name, vram, drv, uuid) = if parts.len() >= 5 {
+        let (idx, name, vram, vram_free, drv, uuid) = if parts.len() >= 6 {
             (
                 parts[0].parse::<usize>().unwrap_or(fallback_idx),
                 parts[1].to_string(),
                 parts[2].parse::<u64>().ok(),
+                parts[3].parse::<u64>().ok(),
+                Some(parts[4].to_string()).filter(|s| !s.is_empty()),
+                Some(parts[5].to_string()).filter(|s| !s.is_empty()),
+            )
+        } else if parts.len() == 5 {
+            (
+                parts[0].parse::<usize>().unwrap_or(fallback_idx),
+                parts[1].to_string(),
+                parts[2].parse::<u64>().ok(),
+                None,
                 Some(parts[3].to_string()).filter(|s| !s.is_empty()),
                 Some(parts[4].to_string()).filter(|s| !s.is_empty()),
             )
@@ -158,6 +178,7 @@ pub fn parse_nvidia_smi_gpus(stdout: &str, cuda_version: Option<&str>) -> Vec<Ha
                 fallback_idx,
                 parts[0].to_string(),
                 parts.get(1).and_then(|s| s.parse::<u64>().ok()),
+                None,
                 parts
                     .get(2)
                     .map(|s| (*s).to_string())
@@ -179,11 +200,18 @@ pub fn parse_nvidia_smi_gpus(stdout: &str, cuda_version: Option<&str>) -> Vec<Ha
         if Path::new("/dev/nvidiactl").exists() {
             nodes.push("/dev/nvidiactl".to_string());
         }
+        if Path::new("/dev/nvidia-uvm").exists() {
+            nodes.push("/dev/nvidia-uvm".to_string());
+        }
+        if Path::new("/dev/nvidia-modeset").exists() {
+            nodes.push("/dev/nvidia-modeset".to_string());
+        }
         out.push(HardwareGpuDevice {
             index: idx,
             vendor: "nvidia".to_string(),
             name,
             vram_total_mb: vram,
+            vram_free_mb: vram_free,
             driver_version: drv,
             cuda_version: cuda_version.map(ToString::to_string),
             uuid,
@@ -339,7 +367,7 @@ fn probe_compute_drivers_cached() -> CachedComputeDrivers {
     let gpus = run_output_with_timeout(
         smi_bin,
         &[
-            "--query-gpu=index,name,memory.total,driver_version,uuid",
+            "--query-gpu=index,name,memory.total,memory.free,driver_version,uuid",
             "--format=csv,noheader,nounits",
         ],
         3000,
@@ -384,6 +412,7 @@ pub fn discover_hardware_inventory() -> HardwareInventoryReport {
             vendor: "dri".to_string(),
             name: "DRI Render/Display GPU".to_string(),
             vram_total_mb: None,
+            vram_free_mb: None,
             driver_version: None,
             cuda_version: None,
             uuid: None,
@@ -395,8 +424,8 @@ pub fn discover_hardware_inventory() -> HardwareInventoryReport {
     let vulkan = cached.vulkan;
     let opencl = cached.opencl;
     let wsl2_dxg = Path::new("/dev/dxg").exists() && Path::new("/usr/lib/wsl/lib").exists();
-    let nvidia_cdi = Path::new("/etc/cdi/nvidia.yaml").exists()
-        || Path::new("/var/run/cdi/nvidia.yaml").exists();
+    let nvidia_cdi = is_valid_nvidia_cdi_spec(Path::new("/etc/cdi/nvidia.yaml"))
+        || is_valid_nvidia_cdi_spec(Path::new("/var/run/cdi/nvidia.yaml"));
 
     let usb_devices =
         scan_sysfs_usb_devices(Path::new("/sys/bus/usb/devices"), Path::new("/dev/bus/usb"));

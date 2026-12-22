@@ -1016,9 +1016,11 @@ impl ContainerManager {
             args.push("/dev/dri/renderD128".to_string());
         }
         if hw.allow_gpu_cuda {
-            if Path::new("/etc/cdi/nvidia.yaml").exists()
-                || Path::new("/var/run/cdi/nvidia.yaml").exists()
-            {
+            if environment_engine::hardware::is_valid_nvidia_cdi_spec(Path::new(
+                "/etc/cdi/nvidia.yaml",
+            )) || environment_engine::hardware::is_valid_nvidia_cdi_spec(Path::new(
+                "/var/run/cdi/nvidia.yaml",
+            )) {
                 args.push("--device".to_string());
                 args.push("nvidia.com/gpu=all".to_string());
             } else if Path::new("/dev/dxg").exists() && Path::new("/usr/lib/wsl/lib").exists() {
@@ -1038,6 +1040,10 @@ impl ContainerManager {
                 if Path::new("/dev/nvidiactl").exists() {
                     args.push("--device".to_string());
                     args.push("/dev/nvidiactl".to_string());
+                }
+                if Path::new("/dev/nvidia-uvm").exists() {
+                    args.push("--device".to_string());
+                    args.push("/dev/nvidia-uvm".to_string());
                 }
             }
         }
