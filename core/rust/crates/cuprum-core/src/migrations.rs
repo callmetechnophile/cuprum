@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 18;
+pub const CURRENT_SCHEMA_VERSION: i64 = 19;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -1021,6 +1021,85 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(18);
+    }
+
+    if prev < 19 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS cuprum_identities (
+                cuprum_user_id TEXT PRIMARY KEY,
+                username TEXT NOT NULL UNIQUE,
+                os_actor_id TEXT NOT NULL,
+                auth_source TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                expires_at TEXT,
+                revoked_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ssh_host_profiles (
+                profile_name TEXT PRIMARY KEY,
+                hostname TEXT NOT NULL,
+                port INTEGER NOT NULL DEFAULT 22,
+                pinned_host_key_sha256 TEXT NOT NULL,
+                trust_policy TEXT NOT NULL DEFAULT 'strict_pinned',
+                allowed_capabilities_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ssh_user_mappings (
+                mapping_id TEXT PRIMARY KEY,
+                cuprum_user_id TEXT NOT NULL REFERENCES cuprum_identities(cuprum_user_id) ON DELETE CASCADE,
+                profile_name TEXT NOT NULL REFERENCES ssh_host_profiles(profile_name) ON DELETE CASCADE,
+                remote_os_user TEXT NOT NULL,
+                credential_mode TEXT NOT NULL,
+                credential_ref TEXT NOT NULL,
+                quota_max_sessions INTEGER NOT NULL DEFAULT 4,
+                revoked_at TEXT,
+                expires_at TEXT,
+                created_at TEXT NOT NULL,
+                UNIQUE(cuprum_user_id, profile_name, remote_os_user)
+            );
+
+            CREATE TABLE IF NOT EXISTS ssh_remote_sessions (
+                session_id TEXT PRIMARY KEY,
+                cuprum_user_id TEXT NOT NULL REFERENCES cuprum_identities(cuprum_user_id),
+                project_id TEXT REFERENCES projects(project_id) ON DELETE CASCADE,
+                profile_name TEXT NOT NULL REFERENCES ssh_host_profiles(profile_name),
+                remote_os_user TEXT NOT NULL,
+                remote_workdir TEXT NOT NULL,
+                credential_ref TEXT NOT NULL,
+                audit_correlation_id TEXT NOT NULL,
+                remote_protocol_version TEXT NOT NULL DEFAULT 'cuprum-ssh-v1',
+                connectivity_mode TEXT NOT NULL DEFAULT 'ssh_interactive_session',
+                state TEXT NOT NULL DEFAULT 'active',
+                expires_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS ssh_audit_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                correlation_id TEXT NOT NULL,
+                cuprum_user_id TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT 'global',
+                profile_name TEXT NOT NULL,
+                event_kind TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (19, 'M6 immutable Cuprum identities, strict SSH host profiles, user mappings, and remote working sessions', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(19);
     }
 
     Ok(MigrationReport {

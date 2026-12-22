@@ -1407,6 +1407,168 @@ pub fn parse_connected_cli_args(args: &[String]) -> Result<Option<ConnectedCliAc
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SshCliAction {
+    Open {
+        profile_name: String,
+        project: Option<String>,
+        username: Option<String>,
+        host_key_sha256: String,
+        remote_workdir: String,
+    },
+    SessionStatus {
+        session_id: String,
+    },
+    SessionAttach {
+        session_id: String,
+    },
+    SessionDetach {
+        session_id: String,
+    },
+    SessionTerminate {
+        session_id: String,
+    },
+    Cleanup,
+    Audit {
+        cuprum_user_id: Option<String>,
+    },
+}
+
+pub fn parse_ssh_cli_args(args: &[String]) -> Result<Option<SshCliAction>, CliError> {
+    if args.is_empty() {
+        return Ok(None);
+    }
+    let usage = "Usage: cuprum [--project o <project>] --ssh <host-or-profile> [--user <username>] [--host-key <SHA256:...>] [--workdir </path>] | cuprum --ssh status|attach|detach|terminate --session <id> | cuprum --ssh cleanup|audit";
+
+    // Combined M0 + M6 form: `cuprum --project o <project> --ssh <host-or-profile> ...`
+    if args.len() >= 4 && args[0] == "--project" && args[1] == "o" && args[3] == "--ssh" {
+        let project = args[2].clone();
+        if project.starts_with("--") {
+            return Err(CliError::Usage(usage.into()));
+        }
+        let Some(profile_name) = args.get(4).filter(|s| !s.starts_with("--")).cloned() else {
+            return Err(CliError::Usage(usage.into()));
+        };
+        let rest = &args[5..];
+        let mut username = None;
+        let mut host_key_sha256 = String::new();
+        let mut remote_workdir = "/tmp".to_string();
+        let mut idx = 0;
+        while idx < rest.len() {
+            match rest[idx].as_str() {
+                "--user" if idx + 1 < rest.len() => {
+                    username = Some(rest[idx + 1].clone());
+                    idx += 2;
+                }
+                "--host-key" if idx + 1 < rest.len() => {
+                    host_key_sha256 = rest[idx + 1].clone();
+                    idx += 2;
+                }
+                "--workdir" if idx + 1 < rest.len() => {
+                    remote_workdir = rest[idx + 1].clone();
+                    idx += 2;
+                }
+                _ => return Err(CliError::Usage(usage.into())),
+            }
+        }
+        return Ok(Some(SshCliAction::Open {
+            profile_name,
+            project: Some(project),
+            username,
+            host_key_sha256,
+            remote_workdir,
+        }));
+    }
+
+    if args[0] != "--ssh" {
+        return Ok(None);
+    }
+    let Some(first) = args.get(1).map(|s| s.as_str()) else {
+        return Err(CliError::Usage(usage.into()));
+    };
+    let rest = &args[2..];
+    match first {
+        "status" | "attach" | "detach" | "terminate" => {
+            let mut session_id = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--session" if idx + 1 < rest.len() => {
+                        session_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(sid) = session_id else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(match first {
+                "status" => SshCliAction::SessionStatus { session_id: sid },
+                "attach" => SshCliAction::SessionAttach { session_id: sid },
+                "detach" => SshCliAction::SessionDetach { session_id: sid },
+                _ => SshCliAction::SessionTerminate { session_id: sid },
+            }))
+        }
+        "cleanup" => {
+            if !rest.is_empty() {
+                return Err(CliError::Usage(usage.into()));
+            }
+            Ok(Some(SshCliAction::Cleanup))
+        }
+        "audit" => {
+            let mut cuprum_user_id = None;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--user-id" if idx + 1 < rest.len() => {
+                        cuprum_user_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(SshCliAction::Audit { cuprum_user_id }))
+        }
+        profile if !profile.starts_with("--") => {
+            let mut project = None;
+            let mut username = None;
+            let mut host_key_sha256 = String::new();
+            let mut remote_workdir = "/tmp".to_string();
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--user" if idx + 1 < rest.len() => {
+                        username = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--host-key" if idx + 1 < rest.len() => {
+                        host_key_sha256 = rest[idx + 1].clone();
+                        idx += 2;
+                    }
+                    "--workdir" if idx + 1 < rest.len() => {
+                        remote_workdir = rest[idx + 1].clone();
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            Ok(Some(SshCliAction::Open {
+                profile_name: profile.to_string(),
+                project,
+                username,
+                host_key_sha256,
+                remote_workdir,
+            }))
+        }
+        _ => Err(CliError::Usage(usage.into())),
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -1459,6 +1621,7 @@ Commands:
   --device ls [--project <name>]  List local & ACL-scoped connected devices
   --config [--human | --json]     Inspect local hardware/OS/runtime telemetry & discovery status
   --connected --acc ls|edit       List or manage connected external accounts (GitHub/Drive/Collab)
+  --ssh <profile> [--user <u>]    Open pinned-host SSH identity session (or --project o <p> --ssh <profile>)
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -1509,6 +1672,59 @@ pub async fn run_cli(
 
     let endpoint = explicit_endpoint.unwrap_or_else(|| ClientEndpoint::discover(sock_opt));
     let rest = &raw_args[i..];
+    if let Some(ssh_req) = parse_ssh_cli_args(rest)? {
+        return match ssh_req {
+            SshCliAction::Open {
+                profile_name,
+                project,
+                username,
+                host_key_sha256,
+                remote_workdir,
+            } => {
+                endpoint
+                    .call(
+                        "ssh_session_open",
+                        json!({
+                            "profile_name": profile_name,
+                            "project": project,
+                            "username": username,
+                            "presented_host_key_sha256": host_key_sha256,
+                            "remote_workdir": remote_workdir,
+                        }),
+                    )
+                    .await
+            }
+            SshCliAction::SessionStatus { session_id } => {
+                endpoint
+                    .call("ssh_session_status", json!({ "session_id": session_id }))
+                    .await
+            }
+            SshCliAction::SessionAttach { session_id } => {
+                endpoint
+                    .call("ssh_session_attach", json!({ "session_id": session_id }))
+                    .await
+            }
+            SshCliAction::SessionDetach { session_id } => {
+                endpoint
+                    .call("ssh_session_detach", json!({ "session_id": session_id }))
+                    .await
+            }
+            SshCliAction::SessionTerminate { session_id } => {
+                endpoint
+                    .call("ssh_session_terminate", json!({ "session_id": session_id }))
+                    .await
+            }
+            SshCliAction::Cleanup => endpoint.call("ssh_session_cleanup", json!({})).await,
+            SshCliAction::Audit { cuprum_user_id } => {
+                endpoint
+                    .call(
+                        "ssh_audit_list",
+                        json!({ "cuprum_user_id": cuprum_user_id }),
+                    )
+                    .await
+            }
+        };
+    }
     if let Some(proj_req) = parse_project_cli_args(rest)? {
         return match proj_req {
             ProjectCliAction::Create {
@@ -5084,6 +5300,62 @@ mod tests {
             let owned = mk(&invalid);
             assert!(
                 matches!(parse_connected_cli_args(&owned), Err(CliError::Usage(_))),
+                "expected usage error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn m6_ssh_cli_parser_covers_standalone_and_project_bound_sessions() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_ssh_cli_args(&mk(&["--ssh", "lab-node", "--user", "alice"])).unwrap(),
+            Some(SshCliAction::Open {
+                profile_name: "lab-node".into(),
+                project: None,
+                username: Some("alice".into()),
+                host_key_sha256: String::new(),
+                remote_workdir: "/tmp".into(),
+            })
+        );
+        assert_eq!(
+            parse_ssh_cli_args(&mk(&[
+                "--project",
+                "o",
+                "rtl-soc",
+                "--ssh",
+                "hpc-login",
+                "--user",
+                "alice",
+            ]))
+            .unwrap(),
+            Some(SshCliAction::Open {
+                profile_name: "hpc-login".into(),
+                project: Some("rtl-soc".into()),
+                username: Some("alice".into()),
+                host_key_sha256: String::new(),
+                remote_workdir: "/tmp".into(),
+            })
+        );
+        assert_eq!(
+            parse_ssh_cli_args(&mk(&["--ssh", "attach", "--session", "sshs_1"])).unwrap(),
+            Some(SshCliAction::SessionAttach {
+                session_id: "sshs_1".into()
+            })
+        );
+        assert_eq!(parse_ssh_cli_args(&mk(&["status"])).unwrap(), None);
+
+        for invalid in [
+            vec!["--ssh"],
+            vec!["--ssh", "status"],
+            vec!["--ssh", "--bogus"],
+            vec!["--project", "o", "rtl-soc", "--ssh"],
+        ] {
+            let owned = mk(&invalid);
+            assert!(
+                matches!(parse_ssh_cli_args(&owned), Err(CliError::Usage(_))),
                 "expected usage error for {:?}",
                 invalid
             );

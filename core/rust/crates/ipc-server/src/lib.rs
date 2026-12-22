@@ -18,7 +18,8 @@ use cuprum_core::{
     DriveSyncEntryRecord, EvaluateMutationInput, ExternalAdapterError, GitHubPublishRequest,
     GrantApprovalInput, GraphEntityKind, GraphExportBundle, IncomingConflictInput,
     IntegrationProvider, LocalSystemConfigReport, MutationMode, ProviderKind,
-    SetAgentPreferenceInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
+    SetAgentPreferenceInput, SshCredentialMode, SshUserMappingInput, SubprocessPythonAdapter,
+    WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
 use jiff::Timestamp;
@@ -3742,6 +3743,197 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "ssh_identity_register" => {
+            let Some(username) = req.payload.get("username").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `username`");
+            };
+            let auth_source = req
+                .payload
+                .get("auth_source")
+                .and_then(|v| v.as_str())
+                .unwrap_or("local_os_actor");
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            match guard.ssh_identity_register(username, auth_source, expires_at) {
+                Ok(id) => {
+                    IpcResponse::success(req_id, serde_json::to_value(id).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "ssh_identity_revoke" => {
+            let Some(target) = req.payload.get("username_or_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `username_or_id`");
+            };
+            match guard.ssh_identity_revoke(target) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "revoked": true, "target": target }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "ssh_profile_register" => {
+            let Some(profile_name) = req.payload.get("profile_name").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `profile_name`");
+            };
+            let Some(hostname) = req.payload.get("hostname").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `hostname`");
+            };
+            let port = req
+                .payload
+                .get("port")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as u16)
+                .unwrap_or(22);
+            let Some(fp) = req
+                .payload
+                .get("pinned_host_key_sha256")
+                .and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(
+                    req_id,
+                    "INVALID_PAYLOAD",
+                    "Missing `pinned_host_key_sha256`",
+                );
+            };
+            let caps = req
+                .payload
+                .get("allowed_capabilities")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            match guard.ssh_profile_register(profile_name, hostname, port, fp, caps) {
+                Ok(p) => IpcResponse::success(req_id, serde_json::to_value(p).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "ssh_mapping_set" => {
+            let Some(username_or_id) = req.payload.get("username_or_id").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `username_or_id`");
+            };
+            let Some(profile_name) = req.payload.get("profile_name").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `profile_name`");
+            };
+            let Some(remote_os_user) = req.payload.get("remote_os_user").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `remote_os_user`");
+            };
+            let raw = req
+                .payload
+                .get("credential_mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("ssh_agent");
+            let cred_mode = match SshCredentialMode::parse(raw) {
+                Ok(m) => m,
+                Err(e) => {
+                    return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string());
+                }
+            };
+            let Some(credential_ref) = req.payload.get("credential_ref").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `credential_ref`");
+            };
+            let quota = req
+                .payload
+                .get("quota_max_sessions")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as u32)
+                .unwrap_or(4);
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            match guard.ssh_mapping_set(&SshUserMappingInput {
+                username_or_id,
+                profile_name,
+                remote_os_user,
+                credential_mode: cred_mode,
+                credential_ref,
+                quota_max_sessions: quota,
+                expires_at,
+            }) {
+                Ok(m) => IpcResponse::success(req_id, serde_json::to_value(m).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "ssh_session_open" => {
+            let selected_username = req.payload.get("username").and_then(|v| v.as_str());
+            let project = req.payload.get("project").and_then(|v| v.as_str());
+            let Some(profile_name) = req.payload.get("profile_name").and_then(|v| v.as_str())
+            else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `profile_name`");
+            };
+            let presented_fp = req
+                .payload
+                .get("presented_host_key_sha256")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let workdir = req
+                .payload
+                .get("remote_workdir")
+                .and_then(|v| v.as_str())
+                .unwrap_or("/tmp");
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            match guard.ssh_session_open(
+                selected_username,
+                project,
+                profile_name,
+                presented_fp,
+                workdir,
+                expires_at,
+            ) {
+                Ok(sess) => {
+                    IpcResponse::success(req_id, serde_json::to_value(sess).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "ssh_session_status" => {
+            let Some(session_id) = req.payload.get("session_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `session_id`");
+            };
+            match guard.ssh_session_status(session_id) {
+                Ok(s) => IpcResponse::success(req_id, serde_json::to_value(s).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "ssh_session_attach" | "ssh_session_detach" | "ssh_session_terminate" => {
+            let target = match req.operation.as_str() {
+                "ssh_session_attach" => "attached",
+                "ssh_session_detach" => "detached",
+                _ => "terminated",
+            };
+            let Some(session_id) = req.payload.get("session_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `session_id`");
+            };
+            match guard.ssh_session_transition(session_id, target) {
+                Ok(s) => IpcResponse::success(req_id, serde_json::to_value(s).unwrap_or_default()),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "ssh_session_cleanup" => match guard.ssh_session_cleanup() {
+            Ok(expired) => {
+                IpcResponse::success(req_id, serde_json::json!({ "expired_sessions": expired }))
+            }
+            Err(e) => map_core_error(req_id, e),
+        },
+        "ssh_audit_list" => {
+            let uid = req.payload.get("cuprum_user_id").and_then(|v| v.as_str());
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(50);
+            match guard.ssh_audit_list(uid, limit) {
+                Ok(ev) => IpcResponse::success(req_id, serde_json::json!({ "events": ev })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -4507,6 +4699,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::AgentGateway(_) => "AGENT_GATEWAY_ERROR",
         CoreError::DeviceRegistry(_) => "DEVICE_REGISTRY_ERROR",
         CoreError::AccountIntegration(_) => "ACCOUNT_INTEGRATION_ERROR",
+        CoreError::SshIdentity(_) => "SSH_IDENTITY_ERROR",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",

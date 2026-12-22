@@ -41,3 +41,4 @@
 | [x] | mutation-m3-agent-gateway_20261221 | PR #25 (M3): Provider-Neutral Agent Gateway & Context Interface | 2026-12-21 | 2026-12-21 |
 | [x] | mutation-m4-device-discovery_20261221 | PR #26 (M4): Hardware Inventory & Connected-Device Registry | 2026-12-21 | 2026-12-21 |
 | [x] | mutation-m5-account-integrations_20261221 | PR #27 (M5): Connected Account & Integration Manager | 2026-12-21 | 2026-12-21 |
+| [x] | mutation-m6-ssh-identity_20261221 | PR #28 (M6): SSH Identity, User Mapping & Remote Sessions | 2026-12-21 | 2026-12-22 |
