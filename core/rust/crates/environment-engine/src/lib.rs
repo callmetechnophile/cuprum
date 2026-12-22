@@ -486,7 +486,7 @@ fn parse_cuda_version_from_smi(smi_out: &str) -> Option<String> {
     None
 }
 
-fn probe_cuda_version() -> Option<String> {
+pub fn probe_cuda_version() -> Option<String> {
     let smi_bin = find_nvidia_smi_bin();
     if let Some(smi_out) = probe_command_version(smi_bin, &[]) {
         if let Some(ver) = parse_cuda_version_from_smi(&smi_out) {
@@ -502,6 +502,33 @@ fn probe_cuda_version() -> Option<String> {
                     return Some(tok.to_string());
                 }
             }
+        }
+    }
+    None
+}
+
+/// Probes whether a usable CUDA runtime (`nvcc` toolkit or `libcuda.so.1` driver runtime library)
+/// actually exists on the execution environment (distinct from `nvidia-smi` driver compatibility).
+pub fn probe_cuda_toolkit_or_libcuda() -> Option<String> {
+    if let Some(nvcc_out) = probe_command_version("nvcc", &["--version"]) {
+        for part in nvcc_out.split(',') {
+            let trimmed = part.trim();
+            if let Some(ver) = trimmed.strip_prefix("release ") {
+                let tok = ver.split_whitespace().next().unwrap_or(ver).trim();
+                if !tok.is_empty() {
+                    return Some(format!("nvcc:{tok}"));
+                }
+            }
+        }
+    }
+    for lib_path in [
+        "/usr/lib/wsl/lib/libcuda.so.1",
+        "/usr/lib/x86_64-linux-gnu/libcuda.so.1",
+        "/usr/lib/aarch64-linux-gnu/libcuda.so.1",
+        "/usr/local/cuda/lib64/libcudart.so",
+    ] {
+        if Path::new(lib_path).exists() {
+            return Some(format!("libcuda:{lib_path}"));
         }
     }
     None

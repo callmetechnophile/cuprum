@@ -31,6 +31,10 @@ pub struct CanonicalProfile {
     pub temp_storage_multiplier: f64,
     pub output_multiplier: f64,
     pub gpu_supported: bool,
+    #[serde(default)]
+    pub supported_precision_modes: Vec<String>,
+    #[serde(default)]
+    pub min_vram_mb: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -219,8 +223,10 @@ pub fn analyze_footprint_with_profiles(
 
     let gpu_req = meta.gpu_requested || tool.hardware_requirements.gpu_required;
     let gpu_supported = profile.map(|p| p.gpu_supported).unwrap_or(false);
+    let min_vram = profile.and_then(|p| p.min_vram_mb).unwrap_or(2048);
     let (gpu_val, gpu_conf, gpu_method) = if gpu_req && gpu_supported {
-        let vram = ((input_mb.unwrap_or(512.0) * 4.0 * precision_factor).max(2048.0)) as u64;
+        let vram =
+            ((input_mb.unwrap_or(512.0) * 4.0 * precision_factor).max(min_vram as f64)) as u64;
         (
             Some(vram),
             Confidence::Low,

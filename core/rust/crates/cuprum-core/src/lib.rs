@@ -10,6 +10,7 @@ pub mod admin_config;
 pub mod agent_gateway;
 pub mod backup;
 pub mod config;
+pub mod cuda_compute;
 pub mod device_registry;
 pub mod drive;
 pub mod external_adapter;
@@ -60,6 +61,11 @@ pub use backup::{
     restore_session_backup, BackupError, BackupRecord, RestoreOutcome, SessionBackupManifest,
 };
 pub use config::{ConfigError, WorkspaceLayoutConfig};
+pub use cuda_compute::{
+    plan_cuda_compute, ContainerGpuTransport, CudaCheckState, CudaComputeError, CudaComputePlan,
+    CudaDecisionStates, CudaExecutionProvenance, CudaProbeSnapshot, CudaWorkloadRequirement,
+    ExecutionBackendSelection,
+};
 pub use device_registry::{
     format_human_config, list_visible_devices, prune_stale_devices, sync_devices_to_graph,
     upsert_connected_device, ConnectedDeviceRecord, CpuProbe, DeviceOrigin, DeviceProbeSource,
@@ -415,6 +421,8 @@ pub enum CoreError {
     SshIdentity(#[from] SshIdentityError),
     #[error(transparent)]
     ResourceEnv(#[from] ResourceEnvError),
+    #[error(transparent)]
+    CudaCompute(#[from] CudaComputeError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3857,6 +3865,27 @@ impl CuprumEngine {
             project_id,
             limit,
         )?)
+    }
+
+    pub fn cuda_compute_status(&self) -> CudaProbeSnapshot {
+        CudaProbeSnapshot::probe_host()
+    }
+
+    pub fn cuda_compute_plan(
+        &self,
+        tool_id: &str,
+        explicit_user_authorization: bool,
+        cuda_required: bool,
+        required_vram_mb: Option<u64>,
+    ) -> Result<CudaComputePlan, CoreError> {
+        let probe = CudaProbeSnapshot::probe_host();
+        let req = CudaWorkloadRequirement::from_tool_profile(
+            tool_id,
+            explicit_user_authorization,
+            cuda_required,
+            required_vram_mb,
+        );
+        Ok(plan_cuda_compute(&probe, &req)?)
     }
 
     pub fn inspect_provision(&self) -> Result<DebianProvisionStatus, CoreError> {

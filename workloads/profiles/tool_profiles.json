@@ -129,7 +129,9 @@
       "ram_mb_per_million_elements": null,
       "temp_storage_multiplier": 1.2,
       "output_multiplier": 0.5,
-      "gpu_supported": true
+      "gpu_supported": true,
+      "supported_precision_modes": ["fp32", "fp16", "bf16", "tf32"],
+      "min_vram_mb": 2048
     },
     "onnxruntime": {
       "category": "ai_ml",
@@ -139,7 +141,9 @@
       "ram_mb_per_million_elements": null,
       "temp_storage_multiplier": 0.5,
       "output_multiplier": 0.1,
-      "gpu_supported": true
+      "gpu_supported": true,
+      "supported_precision_modes": ["fp32", "fp16", "int8"],
+      "min_vram_mb": 1024
     },
     "llama_cpp": {
       "category": "ai_ml",
@@ -149,7 +153,9 @@
       "ram_mb_per_million_elements": null,
       "temp_storage_multiplier": 0.5,
       "output_multiplier": 0.05,
-      "gpu_supported": true
+      "gpu_supported": true,
+      "supported_precision_modes": ["q4_k_m", "q8_0", "fp16"],
+      "min_vram_mb": 2048
     },
     "jax": {
       "category": "ai_ml",
@@ -159,7 +165,9 @@
       "ram_mb_per_million_elements": null,
       "temp_storage_multiplier": 1.2,
       "output_multiplier": 0.5,
-      "gpu_supported": true
+      "gpu_supported": true,
+      "supported_precision_modes": ["fp32", "bf16", "fp16"],
+      "min_vram_mb": 2048
     },
     "meshio": {
       "adapter": "mesh_pde_solver",

@@ -4092,6 +4092,32 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "cuda_compute_status" => IpcResponse::success(
+            req_id,
+            serde_json::to_value(guard.cuda_compute_status()).unwrap_or_default(),
+        ),
+        "cuda_compute_plan" => {
+            let Some(tool_id) = req.payload.get("tool_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `tool_id`");
+            };
+            let explicit_auth = req
+                .payload
+                .get("explicit_user_authorization")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let cuda_required = req
+                .payload
+                .get("cuda_required")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let req_vram = req.payload.get("required_vram_mb").and_then(|v| v.as_u64());
+            match guard.cuda_compute_plan(tool_id, explicit_auth, cuda_required, req_vram) {
+                Ok(plan) => {
+                    IpcResponse::success(req_id, serde_json::to_value(plan).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -4859,6 +4885,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::AccountIntegration(_) => "ACCOUNT_INTEGRATION_ERROR",
         CoreError::SshIdentity(_) => "SSH_IDENTITY_ERROR",
         CoreError::ResourceEnv(_) => "RESOURCE_ENV_ERROR",
+        CoreError::CudaCompute(_) => "CUDA_COMPUTE_ERROR",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",
