@@ -1188,6 +1188,225 @@ pub fn parse_device_cli_args(args: &[String]) -> Result<Option<DeviceCliAction>,
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConnectedCliAction {
+    List {
+        provider: Option<String>,
+    },
+    EditInteractive,
+    EditAdd {
+        provider: String,
+        account_label: String,
+        scopes: Vec<String>,
+        credential: String,
+        make_default: bool,
+    },
+    EditSelectDefault {
+        account_id: String,
+    },
+    EditDisconnect {
+        account_id: String,
+    },
+    EditReauth {
+        account_id: String,
+        credential: String,
+    },
+    GitHubPublish {
+        project: String,
+        owner: String,
+        repo: String,
+        visibility: String,
+        branch: String,
+        account_id: Option<String>,
+        approval_id: Option<String>,
+        confirmed: bool,
+    },
+}
+
+pub fn parse_connected_cli_args(args: &[String]) -> Result<Option<ConnectedCliAction>, CliError> {
+    if args.is_empty() || args[0] != "--connected" {
+        return Ok(None);
+    }
+    let usage = "Usage: cuprum --connected --acc ls [--provider <p>] | --acc edit [--action add|default|reauth|disconnect ...] | github-publish --project <p> --owner <o> --repo <r> [--visibility private|public] [--branch <b>] [--confirm]";
+    let Some(sub) = args.get(1).map(|s| s.as_str()) else {
+        return Err(CliError::Usage(usage.into()));
+    };
+    let rest = &args[2..];
+    if sub == "--acc" {
+        let Some(op) = rest.first().map(|s| s.as_str()) else {
+            return Err(CliError::Usage(usage.into()));
+        };
+        let flags = &rest[1..];
+        match op {
+            "ls" => {
+                let mut provider = None;
+                let mut idx = 0;
+                while idx < flags.len() {
+                    match flags[idx].as_str() {
+                        "--provider" if idx + 1 < flags.len() => {
+                            provider = Some(flags[idx + 1].clone());
+                            idx += 2;
+                        }
+                        _ => return Err(CliError::Usage(usage.into())),
+                    }
+                }
+                Ok(Some(ConnectedCliAction::List { provider }))
+            }
+            "edit" => {
+                if flags.is_empty() {
+                    return Ok(Some(ConnectedCliAction::EditInteractive));
+                }
+                let mut action = None;
+                let mut provider = None;
+                let mut label = None;
+                let mut scopes = Vec::new();
+                let mut credential = None;
+                let mut account_id = None;
+                let mut make_default = false;
+                let mut idx = 0;
+                while idx < flags.len() {
+                    match flags[idx].as_str() {
+                        "--action" if idx + 1 < flags.len() => {
+                            action = Some(flags[idx + 1].clone());
+                            idx += 2;
+                        }
+                        "--provider" if idx + 1 < flags.len() => {
+                            provider = Some(flags[idx + 1].clone());
+                            idx += 2;
+                        }
+                        "--label" if idx + 1 < flags.len() => {
+                            label = Some(flags[idx + 1].clone());
+                            idx += 2;
+                        }
+                        "--scopes" if idx + 1 < flags.len() => {
+                            scopes = flags[idx + 1]
+                                .split(',')
+                                .map(|s| s.trim().to_string())
+                                .filter(|s| !s.is_empty())
+                                .collect();
+                            idx += 2;
+                        }
+                        "--credential" if idx + 1 < flags.len() => {
+                            credential = Some(flags[idx + 1].clone());
+                            idx += 2;
+                        }
+                        "--id" if idx + 1 < flags.len() => {
+                            account_id = Some(flags[idx + 1].clone());
+                            idx += 2;
+                        }
+                        "--default" => {
+                            make_default = true;
+                            idx += 1;
+                        }
+                        _ => return Err(CliError::Usage(usage.into())),
+                    }
+                }
+                match action.as_deref() {
+                    Some("add") => {
+                        let (Some(p), Some(l), Some(c)) = (provider, label, credential) else {
+                            return Err(CliError::Usage(usage.into()));
+                        };
+                        Ok(Some(ConnectedCliAction::EditAdd {
+                            provider: p,
+                            account_label: l,
+                            scopes,
+                            credential: c,
+                            make_default,
+                        }))
+                    }
+                    Some("default") => {
+                        let Some(id) = account_id else {
+                            return Err(CliError::Usage(usage.into()));
+                        };
+                        Ok(Some(ConnectedCliAction::EditSelectDefault {
+                            account_id: id,
+                        }))
+                    }
+                    Some("disconnect") => {
+                        let Some(id) = account_id else {
+                            return Err(CliError::Usage(usage.into()));
+                        };
+                        Ok(Some(ConnectedCliAction::EditDisconnect { account_id: id }))
+                    }
+                    Some("reauth") | Some("replace") => {
+                        let (Some(id), Some(c)) = (account_id, credential) else {
+                            return Err(CliError::Usage(usage.into()));
+                        };
+                        Ok(Some(ConnectedCliAction::EditReauth {
+                            account_id: id,
+                            credential: c,
+                        }))
+                    }
+                    _ => Err(CliError::Usage(usage.into())),
+                }
+            }
+            _ => Err(CliError::Usage(usage.into())),
+        }
+    } else if sub == "github-publish" {
+        let mut project = None;
+        let mut owner = None;
+        let mut repo = None;
+        let mut visibility = "private".to_string();
+        let mut branch = "main".to_string();
+        let mut account_id = None;
+        let mut approval_id = None;
+        let mut confirmed = false;
+        let mut idx = 0;
+        while idx < rest.len() {
+            match rest[idx].as_str() {
+                "--project" if idx + 1 < rest.len() => {
+                    project = Some(rest[idx + 1].clone());
+                    idx += 2;
+                }
+                "--owner" if idx + 1 < rest.len() => {
+                    owner = Some(rest[idx + 1].clone());
+                    idx += 2;
+                }
+                "--repo" if idx + 1 < rest.len() => {
+                    repo = Some(rest[idx + 1].clone());
+                    idx += 2;
+                }
+                "--visibility" if idx + 1 < rest.len() => {
+                    visibility = rest[idx + 1].clone();
+                    idx += 2;
+                }
+                "--branch" if idx + 1 < rest.len() => {
+                    branch = rest[idx + 1].clone();
+                    idx += 2;
+                }
+                "--account" if idx + 1 < rest.len() => {
+                    account_id = Some(rest[idx + 1].clone());
+                    idx += 2;
+                }
+                "--approval" if idx + 1 < rest.len() => {
+                    approval_id = Some(rest[idx + 1].clone());
+                    idx += 2;
+                }
+                "--confirm" => {
+                    confirmed = true;
+                    idx += 1;
+                }
+                _ => return Err(CliError::Usage(usage.into())),
+            }
+        }
+        let (Some(project), Some(owner), Some(repo)) = (project, owner, repo) else {
+            return Err(CliError::Usage(usage.into()));
+        };
+        Ok(Some(ConnectedCliAction::GitHubPublish {
+            project,
+            owner,
+            repo,
+            visibility,
+            branch,
+            account_id,
+            approval_id,
+            confirmed,
+        }))
+    } else {
+        Err(CliError::Usage(usage.into()))
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -1239,6 +1458,7 @@ Commands:
                                   Provider-neutral agent gateway credentials & sessions
   --device ls [--project <name>]  List local & ACL-scoped connected devices
   --config [--human | --json]     Inspect local hardware/OS/runtime telemetry & discovery status
+  --connected --acc ls|edit       List or manage connected external accounts (GitHub/Drive/Collab)
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -1576,6 +1796,157 @@ pub async fn run_cli(
             DeviceCliAction::Config { human } => {
                 endpoint
                     .call("device_config_inspect", json!({ "human": human }))
+                    .await
+            }
+        };
+    }
+    if let Some(conn_req) = parse_connected_cli_args(rest)? {
+        return match conn_req {
+            ConnectedCliAction::List { provider } => {
+                endpoint
+                    .call("connected_acc_list", json!({ "provider": provider }))
+                    .await
+            }
+            ConnectedCliAction::EditInteractive => {
+                let mut action = String::new();
+                eprint!("Connected Account Action [add|default|reauth|disconnect]: ");
+                std::io::stderr().flush()?;
+                std::io::stdin().read_line(&mut action)?;
+                match action.trim() {
+                    "add" => {
+                        let (mut prov, mut lbl, mut scp, mut cred) =
+                            (String::new(), String::new(), String::new(), String::new());
+                        eprint!("Provider (github|google_drive|nextcloud|linear|slack): ");
+                        std::io::stderr().flush()?;
+                        std::io::stdin().read_line(&mut prov)?;
+                        eprint!("Account label: ");
+                        std::io::stderr().flush()?;
+                        std::io::stdin().read_line(&mut lbl)?;
+                        eprint!("Comma-separated scopes: ");
+                        std::io::stderr().flush()?;
+                        std::io::stdin().read_line(&mut scp)?;
+                        eprint!("Token/Credential: ");
+                        std::io::stderr().flush()?;
+                        std::io::stdin().read_line(&mut cred)?;
+                        let scopes: Vec<String> = scp
+                            .split(',')
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .collect();
+                        endpoint
+                            .call(
+                                "connected_acc_add",
+                                json!({
+                                    "provider": prov.trim(),
+                                    "account_label": lbl.trim(),
+                                    "scopes": scopes,
+                                    "credential": cred.trim(),
+                                    "make_default": true,
+                                }),
+                            )
+                            .await
+                    }
+                    "default" => {
+                        let mut id = String::new();
+                        eprint!("Account ID: ");
+                        std::io::stderr().flush()?;
+                        std::io::stdin().read_line(&mut id)?;
+                        endpoint
+                            .call(
+                                "connected_acc_select_default",
+                                json!({ "account_id": id.trim() }),
+                            )
+                            .await
+                    }
+                    "disconnect" => {
+                        let mut id = String::new();
+                        eprint!("Account ID: ");
+                        std::io::stderr().flush()?;
+                        std::io::stdin().read_line(&mut id)?;
+                        endpoint
+                            .call(
+                                "connected_acc_disconnect",
+                                json!({ "account_id": id.trim() }),
+                            )
+                            .await
+                    }
+                    other => Err(CliError::Usage(format!(
+                        "unsupported interactive action `{other}`"
+                    ))),
+                }
+            }
+            ConnectedCliAction::EditAdd {
+                provider,
+                account_label,
+                scopes,
+                credential,
+                make_default,
+            } => {
+                endpoint
+                    .call(
+                        "connected_acc_add",
+                        json!({
+                            "provider": provider,
+                            "account_label": account_label,
+                            "scopes": scopes,
+                            "credential": credential,
+                            "make_default": make_default,
+                        }),
+                    )
+                    .await
+            }
+            ConnectedCliAction::EditSelectDefault { account_id } => {
+                endpoint
+                    .call(
+                        "connected_acc_select_default",
+                        json!({ "account_id": account_id }),
+                    )
+                    .await
+            }
+            ConnectedCliAction::EditDisconnect { account_id } => {
+                endpoint
+                    .call(
+                        "connected_acc_disconnect",
+                        json!({ "account_id": account_id }),
+                    )
+                    .await
+            }
+            ConnectedCliAction::EditReauth {
+                account_id,
+                credential,
+            } => {
+                endpoint
+                    .call(
+                        "connected_acc_reauth",
+                        json!({ "account_id": account_id, "credential": credential }),
+                    )
+                    .await
+            }
+            ConnectedCliAction::GitHubPublish {
+                project,
+                owner,
+                repo,
+                visibility,
+                branch,
+                account_id,
+                approval_id,
+                confirmed,
+            } => {
+                endpoint
+                    .call(
+                        "connected_acc_github_publish",
+                        json!({
+                            "project": project,
+                            "owner": owner,
+                            "repo": repo,
+                            "visibility": visibility,
+                            "branch": branch,
+                            "account_id": account_id,
+                            "approval_id": approval_id,
+                            "confirmed": confirmed,
+                            "auth_verified": confirmed,
+                        }),
+                    )
                     .await
             }
         };
@@ -4658,6 +5029,61 @@ mod tests {
             let owned = mk(&invalid);
             assert!(
                 matches!(parse_device_cli_args(&owned), Err(CliError::Usage(_))),
+                "expected usage error for {:?}",
+                invalid
+            );
+        }
+    }
+
+    #[test]
+    fn m5_connected_cli_parser_covers_acc_ls_edit_and_github_publish() {
+        let mk = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+
+        assert_eq!(
+            parse_connected_cli_args(&mk(&["--connected", "--acc", "ls"])).unwrap(),
+            Some(ConnectedCliAction::List { provider: None })
+        );
+        assert_eq!(
+            parse_connected_cli_args(&mk(&["--connected", "--acc", "edit"])).unwrap(),
+            Some(ConnectedCliAction::EditInteractive)
+        );
+        assert_eq!(
+            parse_connected_cli_args(&mk(&[
+                "--connected",
+                "--acc",
+                "edit",
+                "--action",
+                "add",
+                "--provider",
+                "github",
+                "--label",
+                "work",
+                "--scopes",
+                "repo,read:user",
+                "--credential",
+                "ghp_example1234",
+                "--default",
+            ]))
+            .unwrap(),
+            Some(ConnectedCliAction::EditAdd {
+                provider: "github".into(),
+                account_label: "work".into(),
+                scopes: vec!["repo".into(), "read:user".into()],
+                credential: "ghp_example1234".into(),
+                make_default: true,
+            })
+        );
+        assert_eq!(parse_connected_cli_args(&mk(&["status"])).unwrap(), None);
+
+        for invalid in [
+            vec!["--connected"],
+            vec!["--connected", "--acc"],
+            vec!["--connected", "--acc", "edit", "--action", "add"],
+            vec!["--connected", "github-publish", "--project", "p1"],
+        ] {
+            let owned = mk(&invalid);
+            assert!(
+                matches!(parse_connected_cli_args(&owned), Err(CliError::Usage(_))),
                 "expected usage error for {:?}",
                 invalid
             );
