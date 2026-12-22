@@ -14,7 +14,7 @@ use std::sync::Arc;
 pub fn cert_der_sha256(cert: &CertificateDer<'_>) -> String {
     let mut h = Sha256::new();
     h.update(cert.as_ref());
-    format!("sha256:{:x}", h.finalize())
+    hpc_contracts::format_sha256_digest(&h.finalize())
 }
 
 /// Decodes all PEM blocks matching `tag_contains` into raw DER byte buffers.

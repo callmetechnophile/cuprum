@@ -38,6 +38,23 @@ const FORBIDDEN_HOST_MOUNT_ROOTS: &[&str] = &[
 ];
 
 /// Domain contract validation error.
+/// Formats raw bytes as lowercase hexadecimal (`2 * bytes.len()` chars).
+#[must_use]
+pub fn encode_lower_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+/// Formats raw digest bytes with the canonical `sha256:` prefix.
+#[must_use]
+pub fn format_sha256_digest(bytes: &[u8]) -> String {
+    format!("sha256:{}", encode_lower_hex(bytes))
+}
+
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum ContractError {
     #[error("unsupported protocol/schema version: expected `{expected}`, got `{actual}`")]

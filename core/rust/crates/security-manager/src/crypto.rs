@@ -199,6 +199,15 @@ fn seen_nonce_registry() -> &'static Mutex<HashSet<String>> {
     SEEN_NONCES.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
+pub(crate) fn digest_lower_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
 fn record_and_check_unique_nonce(
     key_reference: &str,
     nonce_bytes: &[u8; CREDENTIAL_NONCE_LEN],
@@ -207,7 +216,7 @@ fn record_and_check_unique_nonce(
     hasher.update(key_reference.as_bytes());
     hasher.update(b"|");
     hasher.update(nonce_bytes);
-    let fp = format!("{:x}", hasher.finalize());
+    let fp = digest_lower_hex(&hasher.finalize());
     let mut guard = seen_nonce_registry()
         .lock()
         .unwrap_or_else(|e| e.into_inner());

@@ -1124,7 +1124,7 @@ pub fn collect_host_preflight_read_only(
         .map(|raw| {
             let mut h = Sha256::new();
             h.update(raw.as_bytes());
-            format!("sha256:{:x}", h.finalize())
+            hpc_contracts::format_sha256_digest(&h.finalize())
         });
 
     let boot_id = read_trimmed_ro(

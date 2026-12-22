@@ -125,7 +125,7 @@ pub fn default_key_store_dir() -> PathBuf {
 fn os_user_hash(os_user_id: &str) -> String {
     let mut h = Sha256::new();
     h.update(os_user_id.as_bytes());
-    format!("{:x}", h.finalize())[..16].to_string()
+    crate::crypto::digest_lower_hex(&h.finalize())[..16].to_string()
 }
 
 fn dpapi_entropy(os_user_id: &str, key_reference: &str) -> [u8; 32] {

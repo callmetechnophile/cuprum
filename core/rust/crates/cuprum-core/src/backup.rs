@@ -75,7 +75,7 @@ pub struct RestoreOutcome {
 pub fn compute_sha256_bytes(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);
-    format!("{:x}", hasher.finalize())
+    hpc_contracts::encode_lower_hex(&hasher.finalize())
 }
 
 pub fn compute_sha256_file(path: &Path) -> Result<String, BackupError> {
@@ -89,7 +89,7 @@ pub fn compute_sha256_file(path: &Path) -> Result<String, BackupError> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(hpc_contracts::encode_lower_hex(&hasher.finalize()))
 }
 
 fn is_forbidden_credential_entry(rel_path: &str) -> bool {

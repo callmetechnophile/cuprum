@@ -792,7 +792,10 @@ fn compute_device_fingerprint(
     h.update(arch.as_bytes());
     h.update(b":");
     h.update(os_name.as_bytes());
-    format!("devfp_{}", &format!("{:x}", h.finalize())[..24])
+    format!(
+        "devfp_{}",
+        &hpc_contracts::encode_lower_hex(&h.finalize())[..24]
+    )
 }
 
 /// Upserts a local or authenticated remote device with fingerprint deduplication and expiry.

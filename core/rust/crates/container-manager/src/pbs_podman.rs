@@ -547,7 +547,7 @@ fn sha256_file_ref(path: &Path) -> Result<String, HpcRuntimeError> {
     })?;
     let mut h = Sha256::new();
     h.update(&bytes);
-    Ok(format!("sha256:{:x}", h.finalize()))
+    Ok(hpc_contracts::format_sha256_digest(&h.finalize()))
 }
 
 impl<B: PodmanBackend> HpcRuntimeAdapter for RootlessPodmanPbsRunner<B> {
