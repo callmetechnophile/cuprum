@@ -18,7 +18,7 @@ name = "cuprum_mcp"
 path = "src/bin/cuprum_mcp.rs"
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 environment-engine = { path = "../environment-engine" }
 hpc-contracts = { path = "../hpc-contracts" }
 jiff.workspace = true
