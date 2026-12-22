@@ -508,7 +508,7 @@ pub fn generate_bootstrap_plan(
     hasher.update(manifest.cluster_id.as_bytes());
     hasher.update(desired_version.as_bytes());
     hasher.update(diff.as_bytes());
-    let plan_sha256 = format!("sha256:{:x}", hasher.finalize());
+    let plan_sha256 = hpc_contracts::format_sha256_digest(&hasher.finalize());
 
     Ok(BootstrapPlan {
         cluster_id: manifest.cluster_id,

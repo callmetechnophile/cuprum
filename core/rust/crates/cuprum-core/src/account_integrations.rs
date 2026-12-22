@@ -344,7 +344,7 @@ pub fn add_connected_account(
     let field = format!("connected_acc:{}:{}", input.actor, input.provider.as_str());
     let enc = key_store.encrypt_field(&field, secret.as_bytes())?;
     let enc_json = serde_json::to_string(&enc)?;
-    let secret_sha256 = format!("{:x}", Sha256::digest(secret.as_bytes()));
+    let secret_sha256 = hpc_contracts::encode_lower_hex(&Sha256::digest(secret.as_bytes()));
     let masked = mask_token(secret);
     let scopes_json = serde_json::to_string(&input.scopes)?;
     let acc_id = format!("acc_{}", Uuid::new_v4().simple());
@@ -551,7 +551,7 @@ pub fn reauthenticate_or_replace_credential(
     let field = format!("connected_acc:{actor}:{}", rec.provider.as_str());
     let enc = key_store.encrypt_field(&field, secret.as_bytes())?;
     let enc_json = serde_json::to_string(&enc)?;
-    let sha = format!("{:x}", Sha256::digest(secret.as_bytes()));
+    let sha = hpc_contracts::encode_lower_hex(&Sha256::digest(secret.as_bytes()));
     let masked = mask_token(secret);
     let scopes_json = serde_json::to_string(&new_scopes.unwrap_or(rec.scopes))?;
     let now = Timestamp::now().to_string();

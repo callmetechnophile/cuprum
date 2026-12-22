@@ -33,6 +33,7 @@
 | [x] | mutation-m7-resource-aware-execution_20261222 | PR #29 (M7): Resource-Aware Project Environments & OpenPBS Integration | 2026-12-22 | 2026-12-22 |
 | [x] | nvidia-cuda-auto-compute_20261222 | PR #31: Automatic NVIDIA CUDA Compute Path | 2026-12-22 | 2026-12-22 |
 | [x] | apt-readiness-p0-p1_20261222 | PR #35: P0/P1 Security Hardening & Debian APT Release Readiness | 2026-12-22 | 2026-12-22 |
+| [x] | dependabot-remediation_20261222 | Remediate & Merge Dependabot PRs (#37–#46) | 2026-12-22 | 2026-12-22 |
 | [x] | hpc-h4-rootless-podman-pbs_20261221 | PR #16 (H4): Rootless Podman Execution Inside PBS Allocations | 2026-12-21 | 2026-12-21 |
 | [x] | hpc-h5-controller-node-agents_20261221 | PR #17 (H5): Cuprum Controller and Node Agents | 2026-12-21 | 2026-12-21 |
 | [x] | hpc-h6-resource-accounting-provenance_20261221 | PR #18 (H6): Resource Accounting and Execution Provenance | 2026-12-21 | 2026-12-21 |

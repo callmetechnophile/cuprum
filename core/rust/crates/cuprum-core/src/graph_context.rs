@@ -451,7 +451,7 @@ fn deterministic_node_id(project_id: &str, kind: GraphEntityKind, external_key: 
     h.update(kind.as_str().as_bytes());
     h.update(b":");
     h.update(external_key.as_bytes());
-    let digest = format!("{:x}", h.finalize());
+    let digest = hpc_contracts::encode_lower_hex(&h.finalize());
     format!("gn_{}", &digest[..24])
 }
 
@@ -472,7 +472,7 @@ fn deterministic_edge_id(
     h.update(rel_type.as_bytes());
     h.update(b":v");
     h.update(edge_version.to_string().as_bytes());
-    let digest = format!("{:x}", h.finalize());
+    let digest = hpc_contracts::encode_lower_hex(&h.finalize());
     format!("ge_{}", &digest[..24])
 }
 
@@ -492,7 +492,7 @@ fn compute_bundle_sha256(
         nodes,
         edges,
     })?;
-    Ok(format!("{:x}", Sha256::digest(&bytes)))
+    Ok(hpc_contracts::encode_lower_hex(&Sha256::digest(&bytes)))
 }
 
 fn is_expired(expires_at: Option<&str>, now: &str) -> bool {

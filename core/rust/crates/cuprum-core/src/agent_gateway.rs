@@ -664,7 +664,7 @@ pub fn add_agent_credential(
     let field = format!("agent_gateway:{actor}:{}", provider.as_str());
     let enc = key_store.encrypt_field(&field, secret.as_bytes())?;
     let enc_json = serde_json::to_string(&enc)?;
-    let key_sha256 = format!("{:x}", Sha256::digest(secret.as_bytes()));
+    let key_sha256 = hpc_contracts::encode_lower_hex(&Sha256::digest(secret.as_bytes()));
     let masked = mask_secret_preview(secret);
     let cred_id = format!("agk_{}", Uuid::new_v4().simple());
     let now = Timestamp::now().to_string();
@@ -1215,7 +1215,7 @@ pub fn invoke_agent_session(
         .collect();
     let context_node_ids: Vec<String> = nodes.iter().map(|n| n.node_id.clone()).collect();
 
-    let prompt_sha256 = format!("{:x}", Sha256::digest(input.prompt.as_bytes()));
+    let prompt_sha256 = hpc_contracts::encode_lower_hex(&Sha256::digest(input.prompt.as_bytes()));
     let ctx_req = AgentContextRequest {
         project_id: session.project_id.clone(),
         prompt: input.prompt.to_string(),

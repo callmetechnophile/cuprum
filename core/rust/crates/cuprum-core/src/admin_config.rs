@@ -456,7 +456,7 @@ pub fn save_sanitized_profile_logo(
     let rel_path = format!("assets/profile/logo.{ext}");
     let dest = paths.profile_assets_dir.join(format!("logo.{ext}"));
     atomic_write_bytes(&dest, bytes)?;
-    let sha = format!("{:x}", Sha256::digest(bytes));
+    let sha = hpc_contracts::encode_lower_hex(&Sha256::digest(bytes));
     Ok(StoredLogoResult {
         relative_path: rel_path,
         absolute_path: dest,
@@ -823,14 +823,16 @@ pub fn save_admin_config(
             if let Ok(prev_cfg) = serde_json::from_slice::<AdminConfig>(&prev_bytes) {
                 if validate_admin_config(&prev_cfg).is_ok() {
                     atomic_write_bytes(&paths.backup_path, &prev_bytes)?;
-                    backup_sha = Some(format!("{:x}", Sha256::digest(&prev_bytes)));
+                    backup_sha = Some(hpc_contracts::encode_lower_hex(&Sha256::digest(
+                        &prev_bytes,
+                    )));
                 }
             }
         }
     }
 
     let serialized = serde_json::to_vec_pretty(cfg)?;
-    let config_sha = format!("{:x}", Sha256::digest(&serialized));
+    let config_sha = hpc_contracts::encode_lower_hex(&Sha256::digest(&serialized));
     atomic_write_bytes(&paths.config_path, &serialized)?;
     if backup_sha.is_none() {
         atomic_write_bytes(&paths.backup_path, &serialized)?;
@@ -903,7 +905,7 @@ pub fn repair_admin_config_from_backup(
         ));
     }
     let raw = std::fs::read(&paths.backup_path)?;
-    let backup_sha = format!("{:x}", Sha256::digest(&raw));
+    let backup_sha = hpc_contracts::encode_lower_hex(&Sha256::digest(&raw));
     let cfg: AdminConfig = serde_json::from_slice(&raw).map_err(|e| {
         AdminConfigError::CorruptedConfig(format!(
             "Backup `{}` is also corrupted: {e}",
