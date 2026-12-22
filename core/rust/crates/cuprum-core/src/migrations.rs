@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 17;
+pub const CURRENT_SCHEMA_VERSION: i64 = 18;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -974,6 +974,53 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(17);
+    }
+
+    if prev < 18 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS connected_accounts (
+                account_id TEXT PRIMARY KEY,
+                owner_user_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                category TEXT NOT NULL,
+                account_label TEXT NOT NULL,
+                external_subject TEXT NOT NULL DEFAULT '',
+                auth_flow TEXT NOT NULL,
+                scopes_json TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'connected',
+                is_default INTEGER NOT NULL DEFAULT 0,
+                masked_preview TEXT NOT NULL,
+                secret_sha256 TEXT NOT NULL,
+                encrypted_envelope_json TEXT NOT NULL,
+                key_reference TEXT NOT NULL,
+                expires_at TEXT,
+                last_validated_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS connected_account_audit (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                account_id TEXT NOT NULL,
+                owner_user_id TEXT NOT NULL,
+                provider TEXT NOT NULL,
+                event_kind TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_connected_accounts_owner_prov
+                ON connected_accounts(owner_user_id, provider, status);
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (18, 'M5 connected external accounts, encrypted tokens, scopes, and GitHub publish preflight audit', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(18);
     }
 
     Ok(MigrationReport {

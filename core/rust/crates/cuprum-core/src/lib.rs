@@ -5,6 +5,7 @@ compile_error!(
     "Cuprum builds exclusively for Linux systems (including Linux/WSL2 hosted on Windows)."
 );
 
+pub mod account_integrations;
 pub mod admin_config;
 pub mod agent_gateway;
 pub mod backup;
@@ -21,6 +22,14 @@ pub mod projects;
 pub mod provision;
 pub mod sessions;
 
+pub use account_integrations::{
+    add_connected_account, disconnect_connected_account, execute_github_publish,
+    generate_pkce_challenge, get_connected_account, list_connected_accounts,
+    reauthenticate_or_replace_credential, select_default_connected_account, sync_accounts_to_graph,
+    validate_account_for_operation, AccountIntegrationError, AuthFlowKind, ConnectAccountInput,
+    ConnectedAccountRecord, GitHubPublishOutcome, GitHubPublishPreflight, GitHubPublishRequest,
+    IntegrationCategory, IntegrationProvider, PkceChallengeBundle,
+};
 pub use admin_config::{
     build_drive_sync_payload, check_username_uniqueness, decrypt_admin_google_credentials,
     delete_admin_profile, detect_verified_logo_format, load_admin_config, parse_drive_folder_url,
@@ -376,6 +385,8 @@ pub enum CoreError {
     AgentGateway(#[from] AgentGatewayError),
     #[error(transparent)]
     DeviceRegistry(#[from] DeviceRegistryError),
+    #[error(transparent)]
+    AccountIntegration(#[from] AccountIntegrationError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3479,6 +3490,100 @@ impl CuprumEngine {
     pub fn device_sync_graph(&self, project_name_or_id: &str) -> Result<u64, CoreError> {
         let actor = current_rust_os_user_id();
         Ok(sync_devices_to_graph(
+            &self.state_conn,
+            &actor,
+            project_name_or_id,
+        )?)
+    }
+
+    pub fn connected_acc_add(
+        &self,
+        input: &ConnectAccountInput<'_>,
+    ) -> Result<ConnectedAccountRecord, CoreError> {
+        Ok(add_connected_account(
+            &self.state_conn,
+            &self.key_store,
+            input,
+        )?)
+    }
+
+    pub fn connected_acc_list(
+        &self,
+        provider: Option<IntegrationProvider>,
+    ) -> Result<Vec<ConnectedAccountRecord>, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(list_connected_accounts(&self.state_conn, &actor, provider)?)
+    }
+
+    pub fn connected_acc_validate(
+        &self,
+        account_id: &str,
+        required_scopes: &[&str],
+    ) -> Result<ConnectedAccountRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(validate_account_for_operation(
+            &self.state_conn,
+            &self.key_store,
+            &actor,
+            account_id,
+            required_scopes,
+        )?)
+    }
+
+    pub fn connected_acc_reauth(
+        &self,
+        account_id: &str,
+        new_raw_credential: &str,
+        new_scopes: Option<Vec<String>>,
+        new_expires_at: Option<&str>,
+    ) -> Result<ConnectedAccountRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(reauthenticate_or_replace_credential(
+            &self.state_conn,
+            &self.key_store,
+            &actor,
+            account_id,
+            new_raw_credential,
+            new_scopes,
+            new_expires_at,
+        )?)
+    }
+
+    pub fn connected_acc_select_default(
+        &self,
+        account_id: &str,
+    ) -> Result<ConnectedAccountRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(select_default_connected_account(
+            &self.state_conn,
+            &actor,
+            account_id,
+        )?)
+    }
+
+    pub fn connected_acc_disconnect(&self, account_id: &str) -> Result<(), CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(disconnect_connected_account(
+            &self.state_conn,
+            &actor,
+            account_id,
+        )?)
+    }
+
+    pub fn connected_acc_github_publish(
+        &self,
+        req: &GitHubPublishRequest<'_>,
+    ) -> Result<GitHubPublishOutcome, CoreError> {
+        Ok(execute_github_publish(
+            &self.state_conn,
+            &self.key_store,
+            req,
+        )?)
+    }
+
+    pub fn connected_acc_sync_graph(&self, project_name_or_id: &str) -> Result<u64, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(sync_accounts_to_graph(
             &self.state_conn,
             &actor,
             project_name_or_id,

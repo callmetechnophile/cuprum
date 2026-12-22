@@ -14,9 +14,10 @@ use cuprum_core::{
         MAX_LOGO_UPLOAD_BYTES,
     },
     declared_tool_capabilities, ensure_no_secret_fields, format_human_config, ActionRiskLevel,
-    CoreError, CuprumEngine, DriveSyncAuditRecord, DriveSyncEntryRecord, EvaluateMutationInput,
-    ExternalAdapterError, GrantApprovalInput, GraphEntityKind, GraphExportBundle,
-    IncomingConflictInput, LocalSystemConfigReport, MutationMode, ProviderKind,
+    AuthFlowKind, ConnectAccountInput, CoreError, CuprumEngine, DriveSyncAuditRecord,
+    DriveSyncEntryRecord, EvaluateMutationInput, ExternalAdapterError, GitHubPublishRequest,
+    GrantApprovalInput, GraphEntityKind, GraphExportBundle, IncomingConflictInput,
+    IntegrationProvider, LocalSystemConfigReport, MutationMode, ProviderKind,
     SetAgentPreferenceInput, SubprocessPythonAdapter, WorkspaceLayoutConfig,
 };
 use execution_policy::{ExecutionConfirmation, ExecutionEnvironment};
@@ -3535,6 +3536,212 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "connected_acc_list" => {
+            let provider = match req.payload.get("provider").and_then(|v| v.as_str()) {
+                Some(raw) if !raw.trim().is_empty() => match IntegrationProvider::parse(raw) {
+                    Ok(p) => Some(p),
+                    Err(e) => return map_core_error(req_id, CoreError::AccountIntegration(e)),
+                },
+                _ => None,
+            };
+            match guard.connected_acc_list(provider) {
+                Ok(accs) => IpcResponse::success(req_id, serde_json::json!({ "accounts": accs })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "connected_acc_add" => {
+            let Some(prov_raw) = req.payload.get("provider").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `provider`");
+            };
+            let provider = match IntegrationProvider::parse(prov_raw) {
+                Ok(p) => p,
+                Err(e) => return map_core_error(req_id, CoreError::AccountIntegration(e)),
+            };
+            let Some(label) = req.payload.get("account_label").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `account_label`");
+            };
+            let Some(credential) = req.payload.get("credential").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `credential`");
+            };
+            let external_subject = req
+                .payload
+                .get("external_subject")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            let auth_flow = match req.payload.get("auth_flow").and_then(|v| v.as_str()) {
+                Some(raw) if !raw.trim().is_empty() => match AuthFlowKind::parse(raw) {
+                    Ok(f) => f,
+                    Err(e) => {
+                        return IpcResponse::failure(req_id, "INVALID_PAYLOAD", e.to_string())
+                    }
+                },
+                _ => provider.preferred_auth_flow(),
+            };
+            let scopes: Vec<String> = req
+                .payload
+                .get("scopes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let expires_at = req.payload.get("expires_at").and_then(|v| v.as_str());
+            let make_default = req
+                .payload
+                .get("make_default")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.connected_acc_add(&ConnectAccountInput {
+                actor: &actor,
+                provider,
+                account_label: label,
+                external_subject,
+                auth_flow,
+                scopes,
+                raw_credential: credential,
+                expires_at,
+                make_default,
+            }) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "connected_acc_validate" => {
+            let Some(account_id) = req.payload.get("account_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `account_id`");
+            };
+            let scopes_owned: Vec<String> = req
+                .payload
+                .get("required_scopes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let scope_refs: Vec<&str> = scopes_owned.iter().map(String::as_str).collect();
+            match guard.connected_acc_validate(account_id, &scope_refs) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "connected_acc_reauth" => {
+            let Some(account_id) = req.payload.get("account_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `account_id`");
+            };
+            let Some(credential) = req.payload.get("credential").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `credential`");
+            };
+            let new_scopes = req
+                .payload
+                .get("scopes")
+                .and_then(|v| v.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(ToString::to_string))
+                        .collect()
+                });
+            let new_expires = req.payload.get("expires_at").and_then(|v| v.as_str());
+            match guard.connected_acc_reauth(account_id, credential, new_scopes, new_expires) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "connected_acc_select_default" => {
+            let Some(account_id) = req.payload.get("account_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `account_id`");
+            };
+            match guard.connected_acc_select_default(account_id) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "connected_acc_disconnect" => {
+            let Some(account_id) = req.payload.get("account_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `account_id`");
+            };
+            match guard.connected_acc_disconnect(account_id) {
+                Ok(()) => IpcResponse::success(
+                    req_id,
+                    serde_json::json!({ "disconnected": true, "account_id": account_id }),
+                ),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "connected_acc_github_publish" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let Some(owner) = req.payload.get("owner").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `owner`");
+            };
+            let Some(repo) = req.payload.get("repo").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `repo`");
+            };
+            let visibility = req
+                .payload
+                .get("visibility")
+                .and_then(|v| v.as_str())
+                .unwrap_or("private");
+            let branch = req
+                .payload
+                .get("branch")
+                .and_then(|v| v.as_str())
+                .unwrap_or("main");
+            let account_id = req.payload.get("account_id").and_then(|v| v.as_str());
+            let approval_id = req.payload.get("approval_id").and_then(|v| v.as_str());
+            let idempotency_key = req.payload.get("idempotency_key").and_then(|v| v.as_str());
+            let confirmed = req
+                .payload
+                .get("confirmed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let auth_verified = req
+                .payload
+                .get("auth_verified")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let actor = cuprum_core::current_rust_os_user_id();
+            match guard.connected_acc_github_publish(&GitHubPublishRequest {
+                actor: &actor,
+                auth_verified,
+                project_name_or_id: project,
+                account_id,
+                owner,
+                repo,
+                visibility,
+                branch,
+                approval_id,
+                idempotency_key,
+                confirmed,
+            }) {
+                Ok(out) => {
+                    IpcResponse::success(req_id, serde_json::to_value(out).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "connected_acc_sync_graph" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            match guard.connected_acc_sync_graph(project) {
+                Ok(synced) => IpcResponse::success(req_id, serde_json::json!({ "synced": synced })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -4299,6 +4506,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::GraphContext(_) => "GRAPH_CONTEXT_ERROR",
         CoreError::AgentGateway(_) => "AGENT_GATEWAY_ERROR",
         CoreError::DeviceRegistry(_) => "DEVICE_REGISTRY_ERROR",
+        CoreError::AccountIntegration(_) => "ACCOUNT_INTEGRATION_ERROR",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",
