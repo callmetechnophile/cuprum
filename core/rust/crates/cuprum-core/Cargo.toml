@@ -11,6 +11,7 @@ container-manager = { path = "../container-manager" }
 environment-engine = { path = "../environment-engine" }
 execution-policy = { path = "../execution-policy" }
 flate2.workspace = true
+hpc-contracts = { path = "../hpc-contracts" }
 registry-engine = { path = "../registry-engine" }
 resolver-engine = { path = "../resolver-engine" }
 result-manager = { path = "../result-manager" }

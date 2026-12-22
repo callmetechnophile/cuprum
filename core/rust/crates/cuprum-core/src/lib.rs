@@ -20,6 +20,7 @@ pub mod mutation_policy;
 pub mod pkg_adapter;
 pub mod projects;
 pub mod provision;
+pub mod resource_env;
 pub mod sessions;
 pub mod ssh_identity;
 
@@ -82,6 +83,11 @@ pub use graph_context::{
     GraphTraversalResult, SqliteGraphContextStore, UpsertGraphEdgeInput, UpsertGraphNodeInput,
     GRAPH_SCHEMA_VERSION,
 };
+pub use hpc_contracts::{
+    AllocationSpec, HpcJobSubmissionSpec, MeasuredQuantity, MeasuredResourceVector,
+    ResourceQuality, ResourceVector, ResourceView, RootlessPodmanJobPolicy, SchedulerAdapter,
+    SchedulerCapabilities, SchedulerJobId, SchedulerJobRecord,
+};
 pub use installer::{
     ensure_tool_installed, ensure_tool_installed_for_arch, get_tool_installation,
     inspect_tool_readiness, inspect_tool_readiness_for_arch, record_container_image,
@@ -118,6 +124,15 @@ pub use provision::{
     inspect_linux_provision_status, inspect_provision_status, install_missing_debian_packages,
     install_missing_host_prerequisites, validate_rootfs_archive_for_wsl, DebianProvisionStatus,
     LinuxProvisionStatus, ProvisionError, RootlessPodmanHealth,
+};
+pub use resource_env::{
+    cleanup_project_environment, get_project_environment, list_resource_audit_events,
+    measured_vector_from_allocation, open_project_environment, preflight_environment_resources,
+    reconcile_orphaned_environments, record_environment_telemetry, request_allocation_resize,
+    unknown_measured_vector, EnvironmentPreflightReport, EnvironmentRuntimeKind,
+    HostCapacitySnapshot, OpenProjectEnvInput, ProjectEnvironmentRecord, ProjectResourceQuota,
+    ResizeGuidanceReport, ResourceAuditEventRecord, ResourceEnvError, ToolResourceRequirements,
+    DEFAULT_MAX_TELEMETRY_AGE_SECS,
 };
 pub use sessions::{
     ensure_observability_tables, get_job_metrics, get_provenance as get_sqlite_provenance,
@@ -398,6 +413,8 @@ pub enum CoreError {
     AccountIntegration(#[from] AccountIntegrationError),
     #[error(transparent)]
     SshIdentity(#[from] SshIdentityError),
+    #[error(transparent)]
+    ResourceEnv(#[from] ResourceEnvError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3704,6 +3721,140 @@ impl CuprumEngine {
         Ok(list_ssh_audit_events(
             &self.state_conn,
             cuprum_user_id,
+            limit,
+        )?)
+    }
+
+    pub fn env_resource_plan(
+        &self,
+        requirements: &ToolResourceRequirements,
+        host: &HostCapacitySnapshot,
+        quota: &ProjectResourceQuota,
+        project_id_opt: Option<&str>,
+    ) -> Result<EnvironmentPreflightReport, CoreError> {
+        let active_envs: u32 = match project_id_opt {
+            Some(pid) => self
+                .state_conn
+                .query_row(
+                    "SELECT COUNT(*) FROM project_resource_environments WHERE project_id = ?1 AND state IN ('active', 'queued')",
+                    rusqlite::params![pid],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap_or(0)
+                .try_into()
+                .unwrap_or(0),
+            None => 0,
+        };
+        Ok(preflight_environment_resources(
+            requirements,
+            host,
+            quota,
+            active_envs,
+            None,
+        )?)
+    }
+
+    pub fn env_open(
+        &self,
+        project_name_or_id: &str,
+        requirements: &ToolResourceRequirements,
+        host: &HostCapacitySnapshot,
+        quota: &ProjectResourceQuota,
+        queue_name: &str,
+        approval_id: Option<&str>,
+    ) -> Result<ProjectEnvironmentRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        let sched_owned;
+        let sched_ref: Option<&dyn SchedulerAdapter> = if matches!(
+            requirements.runtime_kind,
+            EnvironmentRuntimeKind::OpenPbsAllocation
+        ) {
+            sched_owned = scheduler_engine::openpbs::OpenPbsAdapter::system_default();
+            Some(&sched_owned)
+        } else {
+            None
+        };
+        Ok(open_project_environment(
+            &self.state_conn,
+            sched_ref,
+            &OpenProjectEnvInput {
+                caller_os_actor: &actor,
+                cuprum_user_id: None,
+                project_name_or_id,
+                requirements,
+                host_capacity: host,
+                quota,
+                queue_name,
+                walltime_secs: 3600,
+                approval_id,
+                idempotency_key: None,
+                expires_at: None,
+            },
+        )?)
+    }
+
+    pub fn env_status(&self, env_id: &str) -> Result<ProjectEnvironmentRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(get_project_environment(&self.state_conn, &actor, env_id)?)
+    }
+
+    pub fn env_resize_request(
+        &self,
+        env_id: &str,
+        cpu_cores: u64,
+        memory_bytes: u64,
+    ) -> Result<ResizeGuidanceReport, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(request_allocation_resize(
+            &self.state_conn,
+            &actor,
+            env_id,
+            cpu_cores,
+            memory_bytes,
+        )?)
+    }
+
+    pub fn env_telemetry_record(
+        &self,
+        env_id: &str,
+        observed_used: &MeasuredResourceVector,
+        available: &MeasuredResourceVector,
+        source: &str,
+    ) -> Result<ProjectEnvironmentRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(record_environment_telemetry(
+            &self.state_conn,
+            &actor,
+            env_id,
+            observed_used,
+            available,
+            source,
+            DEFAULT_MAX_TELEMETRY_AGE_SECS,
+        )?)
+    }
+
+    pub fn env_cleanup(&self, env_id: &str) -> Result<ProjectEnvironmentRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(cleanup_project_environment(
+            &self.state_conn,
+            &actor,
+            env_id,
+        )?)
+    }
+
+    pub fn env_reconcile_orphans(&self) -> Result<u64, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(reconcile_orphaned_environments(&self.state_conn, &actor)?)
+    }
+
+    pub fn env_audit_list(
+        &self,
+        project_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<ResourceAuditEventRecord>, CoreError> {
+        Ok(list_resource_audit_events(
+            &self.state_conn,
+            project_id,
             limit,
         )?)
     }

@@ -143,6 +143,7 @@ dependencies = [
  "environment-engine",
  "execution-policy",
  "flate2",
+ "hpc-contracts",
  "jiff",
  "registry-engine",
  "resolver-engine",

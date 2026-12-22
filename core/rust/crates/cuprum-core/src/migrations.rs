@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
-pub const CURRENT_SCHEMA_VERSION: i64 = 19;
+pub const CURRENT_SCHEMA_VERSION: i64 = 20;
 
 #[derive(Debug, Error)]
 pub enum MigrationError {
@@ -1100,6 +1100,79 @@ pub fn apply_migrations(
         )?;
         tx.commit()?;
         applied.push(19);
+    }
+
+    if prev < 20 {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS project_resource_environments (
+                env_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
+                owner_os_actor TEXT NOT NULL,
+                cuprum_user_id TEXT,
+                tool_id TEXT NOT NULL,
+                runtime_kind TEXT NOT NULL,
+                state TEXT NOT NULL,
+                container_name TEXT,
+                allocation_id TEXT,
+                pbs_job_id TEXT,
+                requested_json TEXT NOT NULL,
+                allocated_json TEXT NOT NULL,
+                observed_json TEXT NOT NULL,
+                reserved_json TEXT NOT NULL,
+                available_json TEXT NOT NULL,
+                podman_policy_json TEXT,
+                expires_at TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS resource_allocations (
+                allocation_id TEXT PRIMARY KEY,
+                env_id TEXT NOT NULL REFERENCES project_resource_environments(env_id) ON DELETE CASCADE,
+                project_id TEXT NOT NULL,
+                owner_os_actor TEXT NOT NULL,
+                scheduler_type TEXT NOT NULL,
+                pbs_job_id TEXT,
+                queue_name TEXT NOT NULL,
+                assigned_vnodes_json TEXT NOT NULL DEFAULT '[]',
+                allocated_resources_json TEXT NOT NULL,
+                resizable INTEGER NOT NULL DEFAULT 0,
+                state TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS resource_telemetry_snapshots (
+                snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                env_id TEXT NOT NULL REFERENCES project_resource_environments(env_id) ON DELETE CASCADE,
+                project_id TEXT NOT NULL,
+                observed_resources_json TEXT NOT NULL,
+                available_resources_json TEXT NOT NULL,
+                measured_at TEXT NOT NULL,
+                source TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS resource_audit_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                correlation_id TEXT NOT NULL,
+                env_id TEXT,
+                project_id TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                event_kind TEXT NOT NULL,
+                outcome TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            ",
+        )?;
+        tx.execute(
+            "INSERT INTO schema_migrations (version, description, applied_at) VALUES (20, 'M7 resource-aware project environments, OpenPBS allocation tracking, telemetry snapshots, and resource audit log', ?1)",
+            params![now],
+        )?;
+        tx.commit()?;
+        applied.push(20);
     }
 
     Ok(MigrationReport {
