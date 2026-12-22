@@ -21,6 +21,7 @@ pub mod pkg_adapter;
 pub mod projects;
 pub mod provision;
 pub mod sessions;
+pub mod ssh_identity;
 
 pub use account_integrations::{
     add_connected_account, disconnect_connected_account, execute_github_publish,
@@ -125,6 +126,14 @@ pub use sessions::{
     save_provenance as save_sqlite_provenance, summarize_and_prune_observability,
     ActivityEventRecord, PersistentExecutionLog, PersistentExecutionProvenance,
     PersistentTraceRecord, SessionError, SessionRecord,
+};
+pub use ssh_identity::{
+    cleanup_expired_ssh_sessions, get_ssh_session, list_ssh_audit_events, open_ssh_session,
+    register_cuprum_identity, register_ssh_host_profile, revoke_cuprum_identity,
+    set_ssh_user_mapping, transition_ssh_session, validate_safe_remote_workdir,
+    validate_safe_ssh_token, CuprumIdentityRecord, OpenSshSessionInput, SshAuditEventRecord,
+    SshCredentialMode, SshHostProfileRecord, SshIdentityError, SshRemoteSessionRecord,
+    SshUserMappingInput, SshUserMappingRecord, REMOTE_SSH_PROTOCOL_VERSION, SSH_CONNECTIVITY_MODE,
 };
 
 use colab_manager::ColabCapabilities;
@@ -387,6 +396,8 @@ pub enum CoreError {
     DeviceRegistry(#[from] DeviceRegistryError),
     #[error(transparent)]
     AccountIntegration(#[from] AccountIntegrationError),
+    #[error(transparent)]
+    SshIdentity(#[from] SshIdentityError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3587,6 +3598,113 @@ impl CuprumEngine {
             &self.state_conn,
             &actor,
             project_name_or_id,
+        )?)
+    }
+
+    pub fn ssh_identity_register(
+        &self,
+        username: &str,
+        auth_source: &str,
+        expires_at: Option<&str>,
+    ) -> Result<CuprumIdentityRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(register_cuprum_identity(
+            &self.state_conn,
+            username,
+            &actor,
+            auth_source,
+            expires_at,
+        )?)
+    }
+
+    pub fn ssh_identity_revoke(&self, username_or_id: &str) -> Result<(), CoreError> {
+        Ok(revoke_cuprum_identity(&self.state_conn, username_or_id)?)
+    }
+
+    pub fn ssh_profile_register(
+        &self,
+        profile_name: &str,
+        hostname: &str,
+        port: u16,
+        pinned_host_key_sha256: &str,
+        allowed_capabilities: Vec<String>,
+    ) -> Result<SshHostProfileRecord, CoreError> {
+        Ok(register_ssh_host_profile(
+            &self.state_conn,
+            profile_name,
+            hostname,
+            port,
+            pinned_host_key_sha256,
+            allowed_capabilities,
+        )?)
+    }
+
+    pub fn ssh_mapping_set(
+        &self,
+        input: &SshUserMappingInput<'_>,
+    ) -> Result<SshUserMappingRecord, CoreError> {
+        Ok(set_ssh_user_mapping(&self.state_conn, input)?)
+    }
+
+    pub fn ssh_session_open(
+        &self,
+        selected_username: Option<&str>,
+        project_name_or_id: Option<&str>,
+        profile_name: &str,
+        presented_host_key_sha256: &str,
+        remote_workdir: &str,
+        expires_at: Option<&str>,
+    ) -> Result<SshRemoteSessionRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(open_ssh_session(
+            &self.state_conn,
+            &OpenSshSessionInput {
+                caller_os_actor: &actor,
+                selected_username,
+                project_name_or_id,
+                profile_name,
+                presented_host_key_sha256,
+                remote_workdir,
+                session_expires_at: expires_at,
+            },
+        )?)
+    }
+
+    pub fn ssh_session_status(
+        &self,
+        session_id: &str,
+    ) -> Result<SshRemoteSessionRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(get_ssh_session(&self.state_conn, &actor, session_id)?)
+    }
+
+    pub fn ssh_session_transition(
+        &self,
+        session_id: &str,
+        target_state: &str,
+    ) -> Result<SshRemoteSessionRecord, CoreError> {
+        let actor = current_rust_os_user_id();
+        Ok(transition_ssh_session(
+            &self.state_conn,
+            &actor,
+            session_id,
+            target_state,
+        )?)
+    }
+
+    pub fn ssh_session_cleanup(&self) -> Result<u64, CoreError> {
+        Ok(cleanup_expired_ssh_sessions(&self.state_conn)?)
+    }
+
+    pub fn ssh_audit_list(
+        &self,
+        cuprum_user_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<SshAuditEventRecord>, CoreError> {
+        Ok(list_ssh_audit_events(
+            &self.state_conn,
+            cuprum_user_id,
+            limit,
         )?)
     }
 
