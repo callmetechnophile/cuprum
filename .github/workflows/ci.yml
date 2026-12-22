@@ -42,11 +42,11 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: core/rust
       - name: Verify formatting (cargo fmt --check)
@@ -180,7 +180,7 @@ jobs:
             }
           }
           Write-Host "Parsed $($files.Count) PowerShell files cleanly."
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
       - name: Install Python test dependencies
@@ -371,7 +371,7 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
       - name: Verify native architecture preflight (mode=${{ matrix.execution_mode }})
@@ -442,7 +442,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
       - name: Build Cuprum daemon
@@ -495,7 +495,7 @@ jobs:
           grep -q 'NEGATIVE_CONTROL_PASS' "$RUNNER_TEMP/cuprum-rtl-results/outputs/negative-control.log"
           grep -q 'DONE (PASS' "$RUNNER_TEMP/cuprum-rtl-results/outputs/formal/formal.log"
       - name: Upload reproducible Cuprum execution evidence
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cuprum-p1-rtl-reference-evidence
           path: |
@@ -532,7 +532,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y podman buildah uidmap slirp4netns fuse-overlayfs
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
       - name: Verify rootless runtime prerequisites
@@ -568,3 +568,75 @@ jobs:
           smoke verible environments/fpga/tools/verible.Containerfile 'verible-verilog-lint --version'
           smoke symbiyosys environments/fpga/tools/symbiyosys.Containerfile 'sby --help >/dev/null'
           smoke opentofu environments/infrastructure_devops/tools/opentofu.Containerfile 'tofu version'
+
+  apt-packaging-and-workflow-audit:
+    name: APT Packaging, Repo Signing & Workflow Security Gate
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository (SHA-256 compatible)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rm -rf .git
+          git init --object-format=sha256 .
+          git config --global --add safe.directory "$PWD"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          B64_AUTH="$(printf 'x-access-token:%s' "${GH_TOKEN}" | base64 | tr -d '\r\n')"
+          if ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+            fetch --no-tags --depth=1 origin "${GITHUB_SHA}" 2>/dev/null; then
+            git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${B64_AUTH}" \
+              fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          fi
+          git checkout --detach --force FETCH_HEAD
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: "1.100.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: core/rust
+      - name: Run documentation & workflow security consistency tests
+        run: |
+          python -m pip install --upgrade pip pytest PyYAML
+          python -m pytest -ra tests/test_docs_and_workflows_consistency.py
+      - name: Install Debian packaging, APT & rootless Podman tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev apt-utils gnupg podman uidmap slirp4netns fuse-overlayfs
+      - name: Build release cuprum and cuprumd ELF binaries
+        run: |
+          cargo build --release --locked --manifest-path core/rust/Cargo.toml -p ipc-server --bin cuprumd -p cuprum-cli --bin cuprum
+      - name: Verify reproducible .deb package build (double clean build)
+        env:
+          SOURCE_DATE_EPOCH: "1735689600"
+        run: |
+          set -euo pipefail
+          bash distribution/linux/build-deb.sh --version 0.1.0 --arch amd64 --bin-dir core/rust/target/release --out-dir /tmp/deb-a --source-date-epoch "${SOURCE_DATE_EPOCH}"
+          bash distribution/linux/build-deb.sh --version 0.1.0 --arch amd64 --bin-dir core/rust/target/release --out-dir /tmp/deb-b --source-date-epoch "${SOURCE_DATE_EPOCH}"
+          sha_a="$(awk '{print $1}' /tmp/deb-a/cuprum_0.1.0_amd64.deb.sha256)"
+          sha_b="$(awk '{print $1}' /tmp/deb-b/cuprum_0.1.0_amd64.deb.sha256)"
+          echo "deb-a=${sha_a} deb-b=${sha_b}"
+          test "${sha_a}" = "${sha_b}"
+          dpkg-deb -I /tmp/deb-a/cuprum_0.1.0_amd64.deb
+          cat /tmp/deb-a/cuprum_0.1.0_amd64.deb.metadata.json
+      - name: Verify signed APT repository & lifecycle inside Debian 13 and Ubuntu 24.04 containers
+        run: |
+          set -euo pipefail
+          bash distribution/linux/verify-apt-repo.sh \
+            --deb /tmp/deb-a/cuprum_0.1.0_amd64.deb \
+            --out-dir /tmp/apt-repo \
+            --container-image docker.io/library/debian:trixie-slim \
+            --container-image docker.io/library/ubuntu:24.04
+      - name: Upload built Debian package metadata & SHA-256
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cuprum-debian-amd64-package
+          path: |
+            /tmp/deb-a/cuprum_0.1.0_amd64.deb
+            /tmp/deb-a/cuprum_0.1.0_amd64.deb.sha256
+            /tmp/deb-a/cuprum_0.1.0_amd64.deb.metadata.json
+          retention-days: 14

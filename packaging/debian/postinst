@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+  configure)
+    chmod 0755 /usr/bin/cuprum /usr/bin/cuprumd || true
+    # Intentionally do NOT start a root/system daemon; Cuprum runs rootless per-user.
+    ;;
+  abort-upgrade|abort-remove|abort-deconfigure)
+    ;;
+  *)
+    echo "postinst called with unknown argument '$1'" >&2
+    exit 1
+    ;;
+esac
+
+exit 0

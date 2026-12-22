@@ -43,8 +43,8 @@ Modern hardware, embedded, RTL/FPGA, PCB, TCAD, RF/DSP, robotics, and AI/ML tool
 |---|---|---|
 | **Tool Catalog & Registry** | Canonical JSON registry covering **137 engineering tools** across **11 domains** (EDA/PCB, RTL/FPGA/ASIC, Embedded, TCAD/FEM, RF/DSP, AI/ML, Robotics/CV, Simulation, Utilities, Documentation, Cloud) with topological dependency resolution and upstream version discovery. | [registry-schema.md](docs/tool-library/registry-schema.md) |
 | **Stage 0 Architecture Preflight** | Multi-layer compatibility gate separating physical host arch, process arch, Linux execution arch, package arch, and OCI image platform (`amd64`, `arm64`, `386`, `armhf`, `armel`). Hard-stops on cross-architecture mismatches. | [architecture-detection.md](docs/architecture/architecture-detection.md) |
-| **Distribution-Agnostic Linux** | Host platform + kernel capability inspection across Debian, Ubuntu, Fedora/RHEL/Rocky/Alma, Arch, openSUSE, Alpine, and Gentoo (`apt`, `dnf`, `microdnf`, `pacman`, `zypper`, `apk`, `emerge`, `xbps`, `nix`), plus Tier 1–3 support classification. | [linux-platform-support.md](docs/architecture/linux-platform-support.md) |
-| **OCI Lifecycle & Rollback** | Buildah image builds with digest pinning, lock-ordered SQLite v12 installation tracking, an 11-state tool lifecycle, interactive edition/license gating (e.g., OVITO Basic/Pro), and `:pre-update` digest rollback. | [installation-engine.md](docs/tool-library/installation-engine.md) |
+| **Distribution-Agnostic Linux** | Host platform + kernel capability inspection across Debian, Ubuntu, Fedora/RHEL/Rocky/Alma, Arch, Alpine, and Gentoo (`apt`, `dnf`, `microdnf`, `pacman`, `apk`, `emerge`, `xbps`, `nix`), plus Tier 1–3 support classification. | [linux-platform-support.md](docs/architecture/linux-platform-support.md) |
+| **OCI Lifecycle & Rollback** | Buildah image builds with digest pinning, lock-ordered SQLite v20 installation tracking, an 11-state tool lifecycle, interactive edition/license gating (e.g., OVITO Basic/Pro), and `:pre-update` digest rollback. | [installation-engine.md](docs/tool-library/installation-engine.md) |
 | **Scoped Hardware Passthrough** | Discovers NVIDIA/AMD/Intel/DRI GPUs, Vulkan/OpenCL, USB, serial, JTAG/FPGA/SDR, and V4L2 cameras; generates explicit scoped `--device`, `--group-add`, and WSL2 `/dev/dxg` passthrough only on explicit user grant. | [hardware-passthrough-qualification.md](reports/p1/hardware-passthrough-qualification.md) |
 | **Persistent Scheduler & Observability** | SQLite-backed priority + FIFO job queue (`cuprum_jobs.sqlite`) with multi-node DAG cycle detection, CPU/RAM/GPU capacity accounting, 9-stage trace recording, secret-redacted logs, and SHA-256 artifact provenance. | [scheduler-qualification.md](reports/p1/scheduler-qualification.md) |
 | **Release & Security Hardening** | Pinned Rust `1.100.1`, Cosign OIDC keyless signing, dual SPDX + CycloneDX SBOMs, SLSA-style provenance verification (`cuprum release verify`), strict host env sanitization, and IPC frame/timeout hardening. | [release-engineering.md](docs/release/release-engineering.md) · [threat-model.md](docs/security/threat-model.md) |
@@ -76,7 +76,7 @@ flowchart LR
     PyBridge --> Colab["Official Google Colab CLI"]
 ```
 
-### 19-Crate Rust Workspace (`core/rust/`)
+### 21-Crate Rust Workspace (`core/rust/`)
 
 | Layer | Crates |
 |---|---|
@@ -85,6 +85,7 @@ flowchart LR
 | **Tooling & Containers** | `registry-engine`, `resolver-engine`, `tool-library`, `version-discovery-engine`, `container-manager` |
 | **Workloads & Telemetry** | `workload-analyzer`, `scheduler-engine`, `result-manager`, `telemetry-engine` |
 | **External Orchestration Contracts** | `colab-manager`, `transfer-manager` |
+| **HPC Contracts & Control Plane** | `hpc-contracts`, `hpc-control-plane` |
 
 ---
 
@@ -111,7 +112,7 @@ See [installer-entrypoints.md](docs/installation/installer-entrypoints.md) and [
 git clone https://github.com/callmetechnophile/cuprum.git
 cd cuprum
 
-# Build and test the 19-crate Rust workspace
+# Build and test the 21-crate Rust workspace
 cargo build --locked --manifest-path core/rust/Cargo.toml --workspace
 cargo test --locked --manifest-path core/rust/Cargo.toml --workspace
 
@@ -134,7 +135,7 @@ Run `cuprum --help` against your installed binary for the complete, authoritativ
 | Command | Purpose |
 |---|---|
 | `cuprum --activate [--no-graphics] [--json]` | Initialize workspace, acquire lock, start `cuprumd`, verify IPC & Podman health |
-| `cuprum status` / `cuprum health` / `cuprum doctor` | Live daemon, subsystem, runtime, schema v12, and host diagnostic checks |
+| `cuprum status` / `cuprum health` / `cuprum doctor` | Live daemon, subsystem, runtime, schema v20, and host diagnostic checks |
 | `cuprum architecture` / `cuprum platform` / `cuprum env` | Multi-layer arch preflight report, Linux distro/PM/kernel inspection, and support tier |
 | `cuprum release verify --manifest ... --artifact ... --arch ...` | Verify Cosign signature, SHA-256 digest, OIDC identity, target arch, and provenance |
 | `cuprum diagnostics [--out <zip>]` / `cuprum shutdown` | Export secret-redacted diagnostic bundle; gracefully stop daemon with backup |
@@ -171,7 +172,7 @@ Cuprum enforces strict truthfulness: **a catalog entry or container build is nev
 | Classification | Environments | Meaning |
 |---|---|---|
 | **Tier 1 — Tested** | Debian 13 `amd64` (native & Windows 11 WSL2) | Full native build, daemon lifecycle, rootless Podman/Buildah, and domain workloads qualified |
-| **Tier 2 — Capability-Checked** | Ubuntu 24.04, Fedora 41, Rocky Linux 9, Arch Linux, Alpine 3.21, Gentoo/openSUSE | Host discovery, package-manager adapters, and container CI matrix verified; per-distro full runtime matrix varies |
+| **Tier 2 — Capability-Checked** | Ubuntu 24.04, Fedora 41, Rocky Linux 9, Arch Linux, Alpine 3.21, Gentoo | Host discovery, package-manager adapters, and container CI matrix verified; per-distro full runtime matrix varies |
 | **Host Only** | Windows 11 (WSL2 host), macOS (remote/VM Linux host) | Not native Cuprum runtime targets |
 | **Tier 3 — Unsupported / Blocked** | Android, ChromeOS, or hosts lacking user namespaces / seccomp / OverlayFS | Rejected fail-closed during kernel preflight |
 
@@ -197,7 +198,7 @@ Per the [P1 Complete Qualification Report](reports/p1/p1-complete-qualification-
 adapters/       Python external-service adapters ONLY (Google OAuth/Drive v3/Picker, Google Colab CLI)
 audit/          Historical forensic audits and production-readiness baselines
 conductor/      Spec-driven Conductor tracks (spec.md, plan.md, metadata)
-core/rust/      Authoritative 19-crate Rust workspace (cuprum CLI, cuprumd daemon, core engines)
+core/rust/      Authoritative 21-crate Rust workspace (cuprum CLI, cuprumd daemon, core engines)
 dependencies/   Cross-tool APT/system dependency manifests
 distribution/   Signed-release Linux installer, Windows/WSL2 wrapper, packaging & checksum scripts
 docs/           Architecture, CLI, installation, release, security, and tool-library specifications
@@ -239,9 +240,10 @@ If you are an AI coding agent or new contributor inspecting this repository, fol
 
 ---
 
-## HPC Control Plane — Proposed Roadmap
+## Implemented Features & Planned Roadmap
 
-Cuprum includes a documented design proposal ([hpc-control-plane.md](docs/architecture/hpc-control-plane.md), PR `#11`, and stacked Draft PRs `#12`–`#20`) for an optional future **OpenPBS** HPC control plane (controller, node agents, and policy-gated MCP interface). **This is a planned roadmap only—cluster scheduling, remote agents, and MCP tools are not implemented on `main`.**
+- **Implemented on `main`:** Single-user/multi-account Mutation Mode (`M0`–`M7`, SQLite schema `v20`, project workspaces, policy authorization, SSH identity, and resource-aware execution), automatic NVIDIA CUDA GPU compute discovery and rootless Podman GPU PTX verification (`cuprum-core::cuda_compute`), and P0/P1 APT distribution & security hardening.
+- **Planned Proposals (Not Implemented for Live Sync/Scheduling):** OpenPBS multi-node cluster execution (`hpc-contracts` / `hpc-control-plane` remain contract/control-plane foundations; live cluster scheduling and MCP write operations are unimplemented) and optional SurrealDB cloud state sync ([surrealdb-local-cloud-architecture.md](docs/architecture/surrealdb-local-cloud-architecture.md)).
 
 ---
 

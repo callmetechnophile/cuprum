@@ -77,16 +77,104 @@ pub struct LocalImageInfo {
     pub os: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkAccessProfile {
+    #[default]
+    None,
+    RestrictedEgress,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NetworkAuthorizationGrant {
+    pub granted: bool,
+    pub actor: String,
+    pub project_id: String,
+    pub tool_id: String,
+    pub tool_digest: Option<String>,
+    pub profile: NetworkAccessProfile,
+    pub allowed_destinations: Vec<String>,
+    pub expires_at: Option<String>,
+    pub revoked: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PrivilegedExecutionApproval {
+    pub approved: bool,
+    pub reason: String,
+    pub approved_by: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct NetworkDecisionAudit {
+    pub requested: bool,
+    pub allowed: bool,
+    pub effective_profile: NetworkAccessProfile,
+    pub reason: String,
+    pub approved_destinations: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HardwarePassthroughSpec {
     pub explicit_grant: bool,
     pub device_nodes: Vec<String>,
+    pub cdi_devices: Vec<String>,
     pub group_adds: Vec<String>,
     pub allow_gpu_cuda: bool,
     pub allow_dri: bool,
     pub allow_gui: bool,
+    #[serde(default)]
+    pub network_grant: Option<NetworkAuthorizationGrant>,
+    #[serde(default)]
+    pub network_actor: Option<String>,
+    #[serde(default)]
+    pub network_project_id: Option<String>,
+    #[serde(default)]
+    pub privileged_approval: Option<PrivilegedExecutionApproval>,
+    #[serde(default)]
+    pub global_deny_privileged: bool,
 }
 
+/// Validates CDI device identifiers (`<vendor.domain>/<class>=<id>`) strictly separated from host
+/// filesystem device paths (`AUD-004`).
+pub fn validate_cdi_device_id(raw: &str) -> Result<String, ContainerError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.contains("..")
+        || trimmed.contains(':')
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(ContainerError::RuntimeFailure(
+            "cdi validation".to_string(),
+            format!("Unsafe CDI identifier `{raw}`"),
+        ));
+    }
+    let Some(id_part) = trimmed.strip_prefix("nvidia.com/gpu=") else {
+        return Err(ContainerError::RuntimeFailure(
+            "cdi validation".to_string(),
+            format!("Unsupported CDI identifier `{raw}` (expected nvidia.com/gpu=<id>)"),
+        ));
+    };
+    if id_part.is_empty()
+        || !id_part
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+    {
+        return Err(ContainerError::RuntimeFailure(
+            "cdi validation".to_string(),
+            format!("Invalid CDI device selector `{raw}`"),
+        ));
+    }
+    Ok(trimmed.to_string())
+}
+
+fn is_ascii_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Strictly validates host hardware device node paths using exact numeric grammars rather than
+/// broad string prefixes (`AUD-004`).
 pub fn validate_device_node_path(raw: &str) -> Result<String, ContainerError> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
@@ -102,24 +190,77 @@ pub fn validate_device_node_path(raw: &str) -> Result<String, ContainerError> {
             format!("Unsafe device path `{raw}`"),
         ));
     }
-    let allowed = trimmed.starts_with("nvidia.com/gpu=")
-        || trimmed == "/dev/dxg"
-        || trimmed == "/dev/kfd"
-        || trimmed == "/dev/nvidiactl"
-        || trimmed == "/dev/nvidia-uvm"
-        || trimmed.starts_with("/dev/nvidia")
-        || trimmed.starts_with("/dev/dri/")
-        || trimmed.starts_with("/dev/ttyUSB")
-        || trimmed.starts_with("/dev/ttyACM")
-        || trimmed.starts_with("/dev/video")
-        || trimmed.starts_with("/dev/bus/usb/");
-    if !allowed {
+
+    let valid_exact = matches!(
+        trimmed,
+        "/dev/dxg"
+            | "/dev/kfd"
+            | "/dev/nvidiactl"
+            | "/dev/nvidia-uvm"
+            | "/dev/nvidia-uvm-tools"
+            | "/dev/nvidia-modeset"
+    );
+    let valid_indexed = trimmed
+        .strip_prefix("/dev/nvidia")
+        .is_some_and(is_ascii_digits)
+        || trimmed
+            .strip_prefix("/dev/dri/card")
+            .is_some_and(is_ascii_digits)
+        || trimmed
+            .strip_prefix("/dev/dri/renderD")
+            .is_some_and(is_ascii_digits)
+        || trimmed
+            .strip_prefix("/dev/ttyUSB")
+            .is_some_and(is_ascii_digits)
+        || trimmed
+            .strip_prefix("/dev/ttyACM")
+            .is_some_and(is_ascii_digits)
+        || trimmed
+            .strip_prefix("/dev/video")
+            .is_some_and(is_ascii_digits);
+    let valid_usb = trimmed.strip_prefix("/dev/bus/usb/").is_some_and(|rest| {
+        let mut segs = rest.split('/');
+        matches!(
+            (segs.next(), segs.next(), segs.next()),
+            (Some(bus), Some(dev), None)
+                if bus.len() == 3 && dev.len() == 3 && is_ascii_digits(bus) && is_ascii_digits(dev)
+        )
+    });
+
+    if !(valid_exact || valid_indexed || valid_usb) {
         return Err(ContainerError::RuntimeFailure(
             "device passthrough validation".to_string(),
-            format!("Device `{raw}` is outside the scoped engineering hardware allowlist"),
+            format!("Device `{raw}` is outside the strict engineering hardware allowlist"),
         ));
     }
     Ok(trimmed.to_string())
+}
+
+/// Validates device-node grammar and, when the path exists on the host, inspects `symlink_metadata`
+/// to reject symlinks and non-device files (`AUD-004`).
+pub fn validate_host_device_node(raw: &str) -> Result<String, ContainerError> {
+    let clean = validate_device_node_path(raw)?;
+    let p = Path::new(&clean);
+    if let Ok(meta) = std::fs::symlink_metadata(p) {
+        if meta.file_type().is_symlink() {
+            return Err(ContainerError::RuntimeFailure(
+                "device passthrough validation".to_string(),
+                format!("Refusing symlinked hardware device `{clean}`"),
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::FileTypeExt;
+            let ft = meta.file_type();
+            if !ft.is_char_device() && !ft.is_block_device() {
+                return Err(ContainerError::RuntimeFailure(
+                    "device passthrough validation".to_string(),
+                    format!("Host path `{clean}` is not a character or block device"),
+                ));
+            }
+        }
+    }
+    Ok(clean)
 }
 
 pub fn validate_group_add(raw: &str) -> Result<String, ContainerError> {
@@ -319,6 +460,10 @@ pub struct ContainerInvocationPlan {
     pub category_image: String,
     pub isolated_volumes: Vec<String>,
     pub rootless: bool,
+    #[serde(default)]
+    pub network_decision: Option<NetworkDecisionAudit>,
+    #[serde(default)]
+    pub effective_privileges: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -957,10 +1102,31 @@ impl ContainerManager {
                 tool.tool_id.clone(),
             ));
         }
-        if tool.container.privileged && !hw.explicit_grant {
-            return Err(ContainerError::PrivilegedDenied(tool.tool_id.clone()));
+        if tool.container.privileged {
+            if hw.global_deny_privileged {
+                return Err(ContainerError::PrivilegedDenied(format!(
+                    "{} (privileged mode is globally prohibited by policy)",
+                    tool.tool_id
+                )));
+            }
+            let Some(ref priv_app) = hw.privileged_approval else {
+                return Err(ContainerError::PrivilegedDenied(format!(
+                    "{} (full --privileged mode requires a separate high-risk approval, not hw.explicit_grant)",
+                    tool.tool_id
+                )));
+            };
+            if !priv_app.approved || priv_app.reason.trim().is_empty() {
+                return Err(ContainerError::PrivilegedDenied(format!(
+                    "{} (privileged approval missing confirmed consent/reason)",
+                    tool.tool_id
+                )));
+            }
         }
-        if (!hw.device_nodes.is_empty() || hw.allow_gpu_cuda || hw.allow_dri) && !hw.explicit_grant
+        if (!hw.device_nodes.is_empty()
+            || !hw.cdi_devices.is_empty()
+            || hw.allow_gpu_cuda
+            || hw.allow_dri)
+            && !hw.explicit_grant
         {
             return Err(ContainerError::PrivilegedDenied(format!(
                 "{} (hardware passthrough requires explicit grant)",
@@ -987,29 +1153,129 @@ impl ContainerManager {
             "/workspace".to_string(),
         ];
 
-        if tool.container.privileged && hw.explicit_grant {
+        let mut effective_privileges = Vec::new();
+        if tool.container.privileged {
             args.push("--privileged".to_string());
+            effective_privileges.push("privileged".to_string());
         } else {
             args.push("--cap-drop=ALL".to_string());
             args.push("--security-opt=no-new-privileges".to_string());
         }
-        let allows_network = tool
+
+        // P0.3: Replace metadata `CUPRUM_ALLOW_NETWORK=1` with typed runtime authorization.
+        let metadata_bypass = tool
             .container
             .environment_variables
             .iter()
-            .any(|v| v == "CUPRUM_ALLOW_NETWORK=1");
-        if !allows_network {
-            args.push("--network=none".to_string());
+            .any(|v| v.starts_with("CUPRUM_ALLOW_NETWORK="));
+        if metadata_bypass {
+            return Err(ContainerError::RuntimeFailure(
+                "network policy".to_string(),
+                format!(
+                    "tool `{}` carries legacy `CUPRUM_ALLOW_NETWORK` metadata bypass; typed authorized network policy required",
+                    tool.tool_id
+                ),
+            ));
         }
+
+        let network_requested = tool.container.network_requested
+            || hw.network_grant.as_ref().is_some_and(|g| g.granted);
+        let network_decision = if !network_requested {
+            args.push("--network=none".to_string());
+            NetworkDecisionAudit {
+                requested: false,
+                allowed: false,
+                effective_profile: NetworkAccessProfile::None,
+                reason: "default_deny_network_none".to_string(),
+                approved_destinations: Vec::new(),
+            }
+        } else {
+            let Some(ref grant) = hw.network_grant else {
+                return Err(ContainerError::PrivilegedDenied(format!(
+                    "{} (network access requested in tool manifest without runtime NetworkAuthorizationGrant)",
+                    tool.tool_id
+                )));
+            };
+            if !grant.granted || grant.revoked || grant.tool_id != tool.tool_id {
+                return Err(ContainerError::PrivilegedDenied(format!(
+                    "{} (network authorization grant is disabled, revoked, or targets another tool)",
+                    tool.tool_id
+                )));
+            }
+            if let Some(ref exp_actor) = hw.network_actor {
+                if grant.actor != *exp_actor {
+                    return Err(ContainerError::PrivilegedDenied(format!(
+                        "{} (network grant actor `{}` does not match `{exp_actor}`)",
+                        tool.tool_id, grant.actor
+                    )));
+                }
+            }
+            if let Some(ref exp_proj) = hw.network_project_id {
+                if grant.project_id != *exp_proj {
+                    return Err(ContainerError::PrivilegedDenied(format!(
+                        "{} (network grant project `{}` does not match `{exp_proj}`)",
+                        tool.tool_id, grant.project_id
+                    )));
+                }
+            }
+            if let Some(ref exp) = grant.expires_at {
+                if !exp.trim().is_empty()
+                    && exp.as_str() <= jiff::Timestamp::now().to_string().as_str()
+                {
+                    return Err(ContainerError::PrivilegedDenied(format!(
+                        "{} (network grant expired at `{exp}`)",
+                        tool.tool_id
+                    )));
+                }
+            }
+            match grant.profile {
+                NetworkAccessProfile::None => {
+                    args.push("--network=none".to_string());
+                    NetworkDecisionAudit {
+                        requested: true,
+                        allowed: false,
+                        effective_profile: NetworkAccessProfile::None,
+                        reason: "grant_profile_none".to_string(),
+                        approved_destinations: Vec::new(),
+                    }
+                }
+                NetworkAccessProfile::RestrictedEgress => {
+                    args.push("--network=slirp4netns".to_string());
+                    if !grant.allowed_destinations.is_empty() {
+                        args.push("-e".to_string());
+                        args.push(format!(
+                            "CUPRUM_ALLOWED_EGRESS_DESTINATIONS={}",
+                            grant.allowed_destinations.join(",")
+                        ));
+                    }
+                    effective_privileges.push("network:restricted_egress".to_string());
+                    NetworkDecisionAudit {
+                        requested: true,
+                        allowed: true,
+                        effective_profile: NetworkAccessProfile::RestrictedEgress,
+                        reason: "explicit_scoped_network_grant".to_string(),
+                        approved_destinations: grant.allowed_destinations.clone(),
+                    }
+                }
+            }
+        };
 
         for grp in &hw.group_adds {
             let safe_grp = validate_group_add(grp)?;
             args.push(format!("--group-add={safe_grp}"));
+            effective_privileges.push(format!("group:{safe_grp}"));
+        }
+        for cdi in &hw.cdi_devices {
+            let safe_cdi = validate_cdi_device_id(cdi)?;
+            args.push("--device".to_string());
+            args.push(safe_cdi.clone());
+            effective_privileges.push(format!("cdi:{safe_cdi}"));
         }
         for dev in &hw.device_nodes {
-            let safe_dev = validate_device_node_path(dev)?;
+            let safe_dev = validate_host_device_node(dev)?;
             args.push("--device".to_string());
-            args.push(safe_dev);
+            args.push(safe_dev.clone());
+            effective_privileges.push(format!("device:{safe_dev}"));
         }
         if hw.allow_dri && Path::new("/dev/dri/renderD128").exists() {
             args.push("--device".to_string());
@@ -1083,6 +1349,8 @@ impl ContainerManager {
             category_image: image.clone(),
             isolated_volumes: vec![format!("{project_host_dir}:/workspace:Z")],
             rootless: !tool.container.privileged,
+            network_decision: Some(network_decision),
+            effective_privileges,
         })
     }
 
@@ -1284,6 +1552,8 @@ impl ContainerManager {
             category_image: image.clone(),
             isolated_volumes: Vec::new(),
             rootless: true,
+            network_decision: None,
+            effective_privileges: Vec::new(),
         })
     }
 
@@ -3072,6 +3342,195 @@ mod p1_2_process_regression_tests {
         let drifted =
             verify_containerfile_matches_schema(&cf, Some(&"0".repeat(64)), Some(&pod_sha), true);
         assert!(drifted.is_err());
+    }
+
+    #[test]
+    fn p0_3_aud_003_004_005_network_grant_strict_device_grammar_and_privilege_separation() {
+        use super::{
+            validate_cdi_device_id, validate_device_node_path, validate_host_device_node,
+            ContainerError, ContainerManager, HardwarePassthroughSpec, NetworkAccessProfile,
+            NetworkAuthorizationGrant, PrivilegedExecutionApproval, ResourceLimits,
+        };
+        use std::path::PathBuf;
+
+        // AUD-004: strict numeric grammar + CDI separation + symlink/regular-file rejection
+        for bad in [
+            "/dev/nvidiafoo",
+            "/dev/nvidia0foo",
+            "/dev/dri/renderDfoo",
+            "/dev/dri/foo0",
+            "/dev/ttyUSBfoo",
+            "/dev/ttyACM-1",
+            "/dev/bus/usb/1/2",
+            "/dev/bus/usb/001/002/extra",
+            "nvidia.com/gpu=all", // separated to validate_cdi_device_id
+        ] {
+            assert!(
+                validate_device_node_path(bad).is_err(),
+                "must reject `{bad}` as filesystem device path"
+            );
+        }
+        for ok in [
+            "/dev/nvidia0",
+            "/dev/nvidia-uvm",
+            "/dev/dri/renderD128",
+            "/dev/dri/card0",
+            "/dev/ttyUSB0",
+            "/dev/ttyACM1",
+            "/dev/video0",
+            "/dev/bus/usb/001/002",
+        ] {
+            assert!(validate_device_node_path(ok).is_ok(), "must accept `{ok}`");
+        }
+        assert!(validate_cdi_device_id("nvidia.com/gpu=all").is_ok());
+        assert!(validate_cdi_device_id("nvidia.com/gpu=../bad").is_err());
+        assert!(validate_cdi_device_id("/dev/nvidia0").is_err());
+        assert!(validate_host_device_node("/dev/null").is_err());
+
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../..")
+            .join("registry/data/electronics-tools.json");
+        let store = registry_engine::RegistryStore::from_json_file(&p, None).unwrap();
+        let base_tool = store.get_tool("iverilog").unwrap();
+        let mgr = ContainerManager::new();
+        let limits = ResourceLimits {
+            memory_mb: 512,
+            cpu_cores: 1.0,
+        };
+
+        // P0.3 / AUD-003: Legacy CUPRUM_ALLOW_NETWORK=1 env bypass rejected
+        let mut legacy_tool = base_tool.clone();
+        legacy_tool
+            .container
+            .environment_variables
+            .push("CUPRUM_ALLOW_NETWORK=1".into());
+        assert!(matches!(
+            mgr.plan_podman_run_with_hardware(
+                &legacy_tool,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec::default(),
+            ),
+            Err(ContainerError::RuntimeFailure(_, _))
+        ));
+
+        // Typed network_requested without grant fails closed
+        let mut net_tool = base_tool.clone();
+        net_tool.container.network_requested = true;
+        assert!(matches!(
+            mgr.plan_podman_run_with_hardware(
+                &net_tool,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec::default(),
+            ),
+            Err(ContainerError::PrivilegedDenied(_))
+        ));
+
+        // Valid scoped NetworkAuthorizationGrant succeeds; wrong project fails
+        let grant = NetworkAuthorizationGrant {
+            granted: true,
+            actor: "uid:1000".into(),
+            project_id: "proj_1".into(),
+            tool_id: "iverilog".into(),
+            tool_digest: None,
+            profile: NetworkAccessProfile::RestrictedEgress,
+            allowed_destinations: vec!["api.github.com".into()],
+            expires_at: Some("2099-01-01T00:00:00Z".into()),
+            revoked: false,
+        };
+        let net_ok = mgr
+            .plan_podman_run_with_hardware(
+                &net_tool,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec {
+                    network_grant: Some(grant.clone()),
+                    network_actor: Some("uid:1000".into()),
+                    network_project_id: Some("proj_1".into()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(net_ok.network_decision.unwrap().allowed);
+        assert!(net_ok.args.contains(&"--network=slirp4netns".to_string()));
+
+        let mut wrong_proj = grant;
+        wrong_proj.project_id = "proj_other".into();
+        assert!(mgr
+            .plan_podman_run_with_hardware(
+                &net_tool,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec {
+                    network_grant: Some(wrong_proj),
+                    network_project_id: Some("proj_1".into()),
+                    ..Default::default()
+                },
+            )
+            .is_err());
+
+        // AUD-005: explicit_grant ALONE does NOT unlock --privileged; requires PrivilegedExecutionApproval and respects global_deny_privileged
+        let mut priv_tool = base_tool.clone();
+        priv_tool.container.privileged = true;
+        assert!(matches!(
+            mgr.plan_podman_run_with_hardware(
+                &priv_tool,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec {
+                    explicit_grant: true,
+                    ..Default::default()
+                },
+            ),
+            Err(ContainerError::PrivilegedDenied(_))
+        ));
+        let priv_ok = mgr
+            .plan_podman_run_with_hardware(
+                &priv_tool,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec {
+                    privileged_approval: Some(PrivilegedExecutionApproval {
+                        approved: true,
+                        reason: "explicit audit test".into(),
+                        approved_by: "admin".into(),
+                    }),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(priv_ok.args.contains(&"--privileged".to_string()));
+        assert!(mgr
+            .plan_podman_run_with_hardware(
+                &priv_tool,
+                "localhost/cuprum-icdesign:latest",
+                ".",
+                &limits,
+                &["iverilog".into()],
+                &HardwarePassthroughSpec {
+                    global_deny_privileged: true,
+                    privileged_approval: Some(PrivilegedExecutionApproval {
+                        approved: true,
+                        reason: "overridden".into(),
+                        approved_by: "admin".into(),
+                    }),
+                    ..Default::default()
+                },
+            )
+            .is_err());
     }
 }
 

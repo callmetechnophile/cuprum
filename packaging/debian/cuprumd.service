@@ -1,0 +1,15 @@
+[Unit]
+Description=Cuprum Local Engineering Control Daemon (User Session)
+Documentation=https://github.com/callmetechnophile/cuprum
+After=default.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/cuprumd
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

@@ -16,9 +16,7 @@ on:
         default: "stable"
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
   source-validation:
@@ -100,11 +98,11 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
           components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: core/rust
       - name: Check formatting and clippy
@@ -116,7 +114,7 @@ jobs:
           cargo test --locked --manifest-path core/rust/Cargo.toml --workspace --all-features
           cargo install --locked cargo-audit
           cargo audit --file core/rust/Cargo.lock
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
       - name: Install Python test dependencies and audit lockfile
@@ -152,7 +150,7 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
       - name: Install Python dependencies & run Windows WSL2 bootstrapper suite
@@ -183,7 +181,7 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
           targets: x86_64-unknown-linux-gnu
@@ -217,7 +215,7 @@ jobs:
             test "${sha_a}" = "${sha_b}"
             cp "${RUNNER_TEMP}/repro-amd64-a-tgt/x86_64-unknown-linux-gnu/release/${b}" "dist-out/amd64/${b}"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cuprum-bin-amd64
           path: |
@@ -246,7 +244,7 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
           targets: aarch64-unknown-linux-gnu
@@ -280,7 +278,7 @@ jobs:
             test "${sha_a}" = "${sha_b}"
             cp "${RUNNER_TEMP}/repro-arm64-a-tgt/aarch64-unknown-linux-gnu/release/${b}" "dist-out/arm64/${b}"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cuprum-bin-arm64
           path: |
@@ -291,6 +289,10 @@ jobs:
     name: Package Signed Release, SBOM, Cosign & Publish
     needs: [source-validation, build-linux-amd64, build-linux-arm64]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository (SHA-256 compatible)
         shell: bash
@@ -309,15 +311,15 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: "1.100.1"
-      - uses: sigstore/cosign-installer@v3
-      - uses: actions/download-artifact@v4
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896cc0dbdf5c8093 # v4
         with:
           name: cuprum-bin-amd64
           path: dist-stage/amd64
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896cc0dbdf5c8093 # v4
         with:
           name: cuprum-bin-arm64
           path: dist-stage/arm64
@@ -373,7 +375,7 @@ jobs:
             --version "${{ needs.source-validation.outputs.version }}" \
             --cosign-bundle distribution/release/cuprum-linux-amd64.tar.gz.sigstore.json
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
             distribution/release/cuprum-linux-amd64.tar.gz
