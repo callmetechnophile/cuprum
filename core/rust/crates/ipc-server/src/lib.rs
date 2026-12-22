@@ -3934,6 +3934,164 @@ fn dispatch_operation_sync(guard: &mut CuprumEngine, req: IpcRequest) -> IpcResp
                 Err(e) => map_core_error(req_id, e),
             }
         }
+        "env_resource_plan" => {
+            let reqs: cuprum_core::ToolResourceRequirements =
+                match req.payload.get("requirements").cloned() {
+                    Some(v) => match serde_json::from_value(v) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return IpcResponse::failure(
+                                req_id,
+                                "INVALID_PAYLOAD",
+                                format!("invalid `requirements`: {e}"),
+                            );
+                        }
+                    },
+                    None => {
+                        return IpcResponse::failure(
+                            req_id,
+                            "INVALID_PAYLOAD",
+                            "Missing `requirements`",
+                        );
+                    }
+                };
+            let host: cuprum_core::HostCapacitySnapshot = req
+                .payload
+                .get("host_capacity")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()
+                .unwrap_or(None)
+                .unwrap_or_default();
+            let quota: cuprum_core::ProjectResourceQuota = req
+                .payload
+                .get("quota")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()
+                .unwrap_or(None)
+                .unwrap_or_default();
+            let pid = req.payload.get("project_id").and_then(|v| v.as_str());
+            match guard.env_resource_plan(&reqs, &host, &quota, pid) {
+                Ok(rep) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "env_open" => {
+            let Some(project) = req.payload.get("project").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `project`");
+            };
+            let reqs: cuprum_core::ToolResourceRequirements =
+                match req.payload.get("requirements").cloned() {
+                    Some(v) => match serde_json::from_value(v) {
+                        Ok(r) => r,
+                        Err(e) => {
+                            return IpcResponse::failure(
+                                req_id,
+                                "INVALID_PAYLOAD",
+                                format!("invalid `requirements`: {e}"),
+                            );
+                        }
+                    },
+                    None => {
+                        return IpcResponse::failure(
+                            req_id,
+                            "INVALID_PAYLOAD",
+                            "Missing `requirements`",
+                        );
+                    }
+                };
+            let host: cuprum_core::HostCapacitySnapshot = req
+                .payload
+                .get("host_capacity")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()
+                .unwrap_or(None)
+                .unwrap_or_default();
+            let quota: cuprum_core::ProjectResourceQuota = req
+                .payload
+                .get("quota")
+                .cloned()
+                .map(serde_json::from_value)
+                .transpose()
+                .unwrap_or(None)
+                .unwrap_or_default();
+            let queue = req
+                .payload
+                .get("queue")
+                .and_then(|v| v.as_str())
+                .unwrap_or("workq");
+            let approval_id = req.payload.get("approval_id").and_then(|v| v.as_str());
+            match guard.env_open(project, &reqs, &host, &quota, queue, approval_id) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "env_status" => {
+            let Some(env_id) = req.payload.get("env_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `env_id`");
+            };
+            match guard.env_status(env_id) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "env_resize_request" => {
+            let Some(env_id) = req.payload.get("env_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `env_id`");
+            };
+            let cpu = req
+                .payload
+                .get("cpu_cores")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1);
+            let mem = req
+                .payload
+                .get("memory_bytes")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1024 * 1024 * 1024);
+            match guard.env_resize_request(env_id, cpu, mem) {
+                Ok(rep) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rep).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "env_cleanup" => {
+            let Some(env_id) = req.payload.get("env_id").and_then(|v| v.as_str()) else {
+                return IpcResponse::failure(req_id, "INVALID_PAYLOAD", "Missing `env_id`");
+            };
+            match guard.env_cleanup(env_id) {
+                Ok(rec) => {
+                    IpcResponse::success(req_id, serde_json::to_value(rec).unwrap_or_default())
+                }
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
+        "env_reconcile_orphans" => match guard.env_reconcile_orphans() {
+            Ok(n) => IpcResponse::success(req_id, serde_json::json!({ "reconciled": n })),
+            Err(e) => map_core_error(req_id, e),
+        },
+        "env_audit_list" => {
+            let pid = req.payload.get("project_id").and_then(|v| v.as_str());
+            let limit = req
+                .payload
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+                .unwrap_or(50);
+            match guard.env_audit_list(pid, limit) {
+                Ok(ev) => IpcResponse::success(req_id, serde_json::json!({ "events": ev })),
+                Err(e) => map_core_error(req_id, e),
+            }
+        }
         "provision_plan" => match guard.inspect_provision() {
             Ok(st) => IpcResponse::success(req_id, serde_json::to_value(st).unwrap_or_default()),
             Err(e) => map_core_error(req_id, e),
@@ -4700,6 +4858,7 @@ fn map_core_error(request_id: String, err: CoreError) -> IpcResponse {
         CoreError::DeviceRegistry(_) => "DEVICE_REGISTRY_ERROR",
         CoreError::AccountIntegration(_) => "ACCOUNT_INTEGRATION_ERROR",
         CoreError::SshIdentity(_) => "SSH_IDENTITY_ERROR",
+        CoreError::ResourceEnv(_) => "RESOURCE_ENV_ERROR",
         CoreError::Provision(_) => "PROVISION_ERROR",
         CoreError::ExternalAdapter(e) => match e {
             ExternalAdapterError::Unavailable(_, _) => "EXTERNAL_ADAPTER_UNAVAILABLE",

@@ -1569,6 +1569,242 @@ pub fn parse_ssh_cli_args(args: &[String]) -> Result<Option<SshCliAction>, CliEr
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EnvCliAction {
+    Plan {
+        tool_id: String,
+        cpu_cores: u64,
+        memory_bytes: u64,
+        runtime_kind: String,
+    },
+    Open {
+        project: String,
+        tool_id: String,
+        cpu_cores: u64,
+        memory_bytes: u64,
+        runtime_kind: String,
+    },
+    Status {
+        env_id: String,
+    },
+    Resize {
+        env_id: String,
+        cpu_cores: u64,
+        memory_bytes: u64,
+    },
+    Cleanup {
+        env_id: String,
+    },
+    ReconcileOrphans,
+    Audit {
+        project_id: Option<String>,
+    },
+}
+
+pub fn parse_env_cli_args(args: &[String]) -> Result<Option<EnvCliAction>, CliError> {
+    if args.is_empty() {
+        return Ok(None);
+    }
+    let usage = "Usage: cuprum env [plan|open|status|resize|cleanup|reconcile|audit ...] | cuprum --project o <project> --env-open <tool> [--cpu N] [--mem-mb M] [--runtime rootless_podman|openpbs_allocation|local_process]";
+
+    if args.len() >= 5 && args[0] == "--project" && args[1] == "o" && args[3] == "--env-open" {
+        let project = args[2].clone();
+        let tool_id = args[4].clone();
+        if project.starts_with("--") || tool_id.starts_with("--") {
+            return Err(CliError::Usage(usage.into()));
+        }
+        let mut cpu_cores = 2u64;
+        let mut memory_bytes = 2 * 1024 * 1024 * 1024u64;
+        let mut runtime_kind = "rootless_podman".to_string();
+        let mut idx = 5;
+        while idx < args.len() {
+            match args[idx].as_str() {
+                "--cpu" if idx + 1 < args.len() => {
+                    cpu_cores = args[idx + 1]
+                        .parse()
+                        .map_err(|_| CliError::Usage(usage.into()))?;
+                    idx += 2;
+                }
+                "--mem-mb" if idx + 1 < args.len() => {
+                    let mb: u64 = args[idx + 1]
+                        .parse()
+                        .map_err(|_| CliError::Usage(usage.into()))?;
+                    memory_bytes = mb.saturating_mul(1024 * 1024);
+                    idx += 2;
+                }
+                "--runtime" if idx + 1 < args.len() => {
+                    runtime_kind = args[idx + 1].clone();
+                    idx += 2;
+                }
+                _ => return Err(CliError::Usage(usage.into())),
+            }
+        }
+        return Ok(Some(EnvCliAction::Open {
+            project,
+            tool_id,
+            cpu_cores,
+            memory_bytes,
+            runtime_kind,
+        }));
+    }
+
+    if args[0] != "env" || args.len() == 1 {
+        return Ok(None);
+    }
+    let sub = args[1].as_str();
+    let rest = &args[2..];
+    match sub {
+        "plan" => {
+            let mut tool_id = None;
+            let mut cpu_cores = 2u64;
+            let mut memory_bytes = 2 * 1024 * 1024 * 1024u64;
+            let mut runtime_kind = "rootless_podman".to_string();
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--tool" if idx + 1 < rest.len() => {
+                        tool_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--cpu" if idx + 1 < rest.len() => {
+                        cpu_cores = rest[idx + 1]
+                            .parse()
+                            .map_err(|_| CliError::Usage(usage.into()))?;
+                        idx += 2;
+                    }
+                    "--mem-mb" if idx + 1 < rest.len() => {
+                        let mb: u64 = rest[idx + 1]
+                            .parse()
+                            .map_err(|_| CliError::Usage(usage.into()))?;
+                        memory_bytes = mb.saturating_mul(1024 * 1024);
+                        idx += 2;
+                    }
+                    "--runtime" if idx + 1 < rest.len() => {
+                        runtime_kind = rest[idx + 1].clone();
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(tool_id) = tool_id else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(EnvCliAction::Plan {
+                tool_id,
+                cpu_cores,
+                memory_bytes,
+                runtime_kind,
+            }))
+        }
+        "open" => {
+            let mut project = None;
+            let mut tool_id = None;
+            let mut cpu_cores = 2u64;
+            let mut memory_bytes = 2 * 1024 * 1024 * 1024u64;
+            let mut runtime_kind = "rootless_podman".to_string();
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--project" if idx + 1 < rest.len() => {
+                        project = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--tool" if idx + 1 < rest.len() => {
+                        tool_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--cpu" if idx + 1 < rest.len() => {
+                        cpu_cores = rest[idx + 1]
+                            .parse()
+                            .map_err(|_| CliError::Usage(usage.into()))?;
+                        idx += 2;
+                    }
+                    "--mem-mb" if idx + 1 < rest.len() => {
+                        let mb: u64 = rest[idx + 1]
+                            .parse()
+                            .map_err(|_| CliError::Usage(usage.into()))?;
+                        memory_bytes = mb.saturating_mul(1024 * 1024);
+                        idx += 2;
+                    }
+                    "--runtime" if idx + 1 < rest.len() => {
+                        runtime_kind = rest[idx + 1].clone();
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let (Some(project), Some(tool_id)) = (project, tool_id) else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(EnvCliAction::Open {
+                project,
+                tool_id,
+                cpu_cores,
+                memory_bytes,
+                runtime_kind,
+            }))
+        }
+        "status" | "cleanup" => {
+            if rest.len() == 2 && rest[0] == "--env-id" {
+                let env_id = rest[1].clone();
+                if sub == "status" {
+                    Ok(Some(EnvCliAction::Status { env_id }))
+                } else {
+                    Ok(Some(EnvCliAction::Cleanup { env_id }))
+                }
+            } else {
+                Err(CliError::Usage(usage.into()))
+            }
+        }
+        "resize" => {
+            let mut env_id = None;
+            let mut cpu_cores = 2u64;
+            let mut memory_bytes = 2 * 1024 * 1024 * 1024u64;
+            let mut idx = 0;
+            while idx < rest.len() {
+                match rest[idx].as_str() {
+                    "--env-id" if idx + 1 < rest.len() => {
+                        env_id = Some(rest[idx + 1].clone());
+                        idx += 2;
+                    }
+                    "--cpu" if idx + 1 < rest.len() => {
+                        cpu_cores = rest[idx + 1]
+                            .parse()
+                            .map_err(|_| CliError::Usage(usage.into()))?;
+                        idx += 2;
+                    }
+                    "--mem-mb" if idx + 1 < rest.len() => {
+                        let mb: u64 = rest[idx + 1]
+                            .parse()
+                            .map_err(|_| CliError::Usage(usage.into()))?;
+                        memory_bytes = mb.saturating_mul(1024 * 1024);
+                        idx += 2;
+                    }
+                    _ => return Err(CliError::Usage(usage.into())),
+                }
+            }
+            let Some(env_id) = env_id else {
+                return Err(CliError::Usage(usage.into()));
+            };
+            Ok(Some(EnvCliAction::Resize {
+                env_id,
+                cpu_cores,
+                memory_bytes,
+            }))
+        }
+        "reconcile" => Ok(Some(EnvCliAction::ReconcileOrphans)),
+        "audit" => {
+            let project_id = if rest.len() == 2 && rest[0] == "--project" {
+                Some(rest[1].clone())
+            } else {
+                None
+            };
+            Ok(Some(EnvCliAction::Audit { project_id }))
+        }
+        _ => Err(CliError::Usage(usage.into())),
+    }
+}
+
 pub fn usage_text() -> &'static str {
     "Cuprum Authoritative Rust CLI
 Usage:
@@ -1622,6 +1858,8 @@ Commands:
   --config [--human | --json]     Inspect local hardware/OS/runtime telemetry & discovery status
   --connected --acc ls|edit       List or manage connected external accounts (GitHub/Drive/Collab)
   --ssh <profile> [--user <u>]    Open pinned-host SSH identity session (or --project o <p> --ssh <profile>)
+  env [plan|open|status|resize|cleanup|reconcile|audit ...]
+                                  Resource-aware project environment admission, OpenPBS & cleanup
   session status|start|events     View or create persistent workstation sessions
   backup create | list            Create or list verified SHA-256 .tar.gz backups
   restore <archive> [--sha256 ..] [--target-workspace ..]
@@ -1721,6 +1959,86 @@ pub async fn run_cli(
                         "ssh_audit_list",
                         json!({ "cuprum_user_id": cuprum_user_id }),
                     )
+                    .await
+            }
+        };
+    }
+    if let Some(env_req) = parse_env_cli_args(rest)? {
+        return match env_req {
+            EnvCliAction::Plan {
+                tool_id,
+                cpu_cores,
+                memory_bytes,
+                runtime_kind,
+            } => {
+                endpoint
+                    .call(
+                        "env_resource_plan",
+                        json!({
+                            "requirements": {
+                                "tool_id": tool_id,
+                                "cpu_cores": cpu_cores,
+                                "memory_bytes": memory_bytes,
+                                "runtime_kind": runtime_kind,
+                            }
+                        }),
+                    )
+                    .await
+            }
+            EnvCliAction::Open {
+                project,
+                tool_id,
+                cpu_cores,
+                memory_bytes,
+                runtime_kind,
+            } => {
+                endpoint
+                    .call(
+                        "env_open",
+                        json!({
+                            "project": project,
+                            "requirements": {
+                                "tool_id": tool_id,
+                                "cpu_cores": cpu_cores,
+                                "memory_bytes": memory_bytes,
+                                "runtime_kind": runtime_kind,
+                            }
+                        }),
+                    )
+                    .await
+            }
+            EnvCliAction::Status { env_id } => {
+                endpoint
+                    .call("env_status", json!({ "env_id": env_id }))
+                    .await
+            }
+            EnvCliAction::Resize {
+                env_id,
+                cpu_cores,
+                memory_bytes,
+            } => {
+                endpoint
+                    .call(
+                        "env_resize_request",
+                        json!({
+                            "env_id": env_id,
+                            "cpu_cores": cpu_cores,
+                            "memory_bytes": memory_bytes,
+                        }),
+                    )
+                    .await
+            }
+            EnvCliAction::Cleanup { env_id } => {
+                endpoint
+                    .call("env_cleanup", json!({ "env_id": env_id }))
+                    .await
+            }
+            EnvCliAction::ReconcileOrphans => {
+                endpoint.call("env_reconcile_orphans", json!({})).await
+            }
+            EnvCliAction::Audit { project_id } => {
+                endpoint
+                    .call("env_audit_list", json!({ "project_id": project_id }))
                     .await
             }
         };
@@ -5360,5 +5678,47 @@ mod tests {
                 invalid
             );
         }
+    }
+
+    #[test]
+    fn m7_env_cli_parser_covers_subcommands_and_preserves_bare_env() {
+        let mk = |items: &[&str]| items.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(parse_env_cli_args(&mk(&["env"])).unwrap(), None);
+        assert_eq!(
+            parse_env_cli_args(&mk(&["env", "plan", "--tool", "verilator", "--cpu", "4"])).unwrap(),
+            Some(EnvCliAction::Plan {
+                tool_id: "verilator".into(),
+                cpu_cores: 4,
+                memory_bytes: 2 * 1024 * 1024 * 1024,
+                runtime_kind: "rootless_podman".into(),
+            })
+        );
+        assert_eq!(
+            parse_env_cli_args(&mk(&[
+                "--project",
+                "o",
+                "rtl-soc",
+                "--env-open",
+                "yosys",
+                "--cpu",
+                "8",
+                "--mem-mb",
+                "4096",
+                "--runtime",
+                "openpbs_allocation",
+            ]))
+            .unwrap(),
+            Some(EnvCliAction::Open {
+                project: "rtl-soc".into(),
+                tool_id: "yosys".into(),
+                cpu_cores: 8,
+                memory_bytes: 4096 * 1024 * 1024,
+                runtime_kind: "openpbs_allocation".into(),
+            })
+        );
+        assert!(matches!(
+            parse_env_cli_args(&mk(&["env", "plan"])),
+            Err(CliError::Usage(_))
+        ));
     }
 }
