@@ -310,7 +310,7 @@ def test_special_entries_ovito_and_saleae_contract() -> None:
 
     ovito = by_id["ovito"]
     assert ovito["container"]["installation_method"] == "conda"
-    assert "conda.ovito.org" in ovito["sources"]["package_source"]
+    assert ovito["sources"]["package_source"] == "conda:conda.ovito.org (ovito-basic | ovito-pro)"
     editions = {e["id"]: e for e in ovito["editions"]}
     assert editions["basic"]["is_default"] is True
     assert editions["basic"]["requires_license"] is False
