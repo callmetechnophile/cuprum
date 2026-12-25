@@ -90,9 +90,11 @@ jobs:
               fetch --no-tags --depth=1 origin "${GITHUB_REF}"
           fi
           git checkout --detach --force FETCH_HEAD
-      - name: Install Rust toolchain (minimal)
+      - name: Install Rust toolchain (pinned 1.100.1)
         run: |
-          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1
+          "$HOME/.cargo/bin/rustup" component add --toolchain 1.100.1 cargo
+          "$HOME/.cargo/bin/cargo" --version
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
       - name: Setup PEP 668 compliant venv & install Python test deps
         run: |
@@ -254,7 +256,8 @@ jobs:
         run: |
           export PATH="$HOME/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
           if ! command -v cargo >/dev/null 2>&1 || [ -f /etc/alpine-release ]; then
-            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.1
+            "$HOME/.cargo/bin/rustup" component add --toolchain 1.100.1 cargo
           fi
           for p in "$HOME/.cargo/bin" /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do
             [ -d "$p" ] && echo "$p" >> "$GITHUB_PATH"

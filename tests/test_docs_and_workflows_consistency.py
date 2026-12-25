@@ -75,3 +75,9 @@ def test_dependabot_and_codeql_workflows_exist() -> None:
     dependabot = yaml.safe_load(dependabot_path.read_text(encoding="utf-8"))
     ecosystems = {entry["package-ecosystem"] for entry in dependabot.get("updates", [])}
     assert {"cargo", "pip", "github-actions"} <= ecosystems
+
+
+def test_ci_rustup_installs_pinned_toolchain_instead_of_stable() -> None:
+    ci_text = (WORKFLOWS_DIR / "ci.yml").read_text(encoding="utf-8")
+    assert "--default-toolchain stable" not in ci_text
+    assert "--default-toolchain 1.100.1" in ci_text
