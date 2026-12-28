@@ -76,6 +76,7 @@ Machine-readable and human-friendly command map for developers and AI agents wor
 | `cuprum --ssh <profile> [--user <u>]` | Open pinned-host SSH identity session |
 | `cuprum env plan\|open\|status\|resize\|cleanup\|reconcile\|audit` | Resource-aware project environment admission & cleanup |
 | `cuprum cuda status \| plan --tool <t> [--authorize] [--require-cuda] [--vram-mb N]` | Inspect NVIDIA CUDA readiness & authorized GPU plan |
+| `cuprum rocm status \| plan --tool <t> [--authorize] [--require-rocm] [--vram-mb N]` | Inspect AMD ROCm readiness & authorized scoped `/dev/kfd` + `/dev/dri/renderD*` GPU plan |
 | `cuprum jobs list\|submit\|inspect\|cancel\|retry\|logs\|queue` | Manage persistent local SQLite job scheduler |
 | `cuprum cancel <job_id>` | Cancel a running job & terminate child PID |
 | `cuprum session status\|start\|events` | View or create persistent workstation sessions |

@@ -22,6 +22,7 @@ pub mod pkg_adapter;
 pub mod projects;
 pub mod provision;
 pub mod resource_env;
+pub mod rocm_compute;
 pub mod sessions;
 pub mod ssh_identity;
 
@@ -139,6 +140,10 @@ pub use resource_env::{
     HostCapacitySnapshot, OpenProjectEnvInput, ProjectEnvironmentRecord, ProjectResourceQuota,
     ResizeGuidanceReport, ResourceAuditEventRecord, ResourceEnvError, ToolResourceRequirements,
     DEFAULT_MAX_TELEMETRY_AGE_SECS,
+};
+pub use rocm_compute::{
+    plan_rocm_compute, ContainerRocmTransport, RocmCheckState, RocmComputeError, RocmComputePlan,
+    RocmDecisionStates, RocmProbeSnapshot, RocmWorkloadRequirement,
 };
 pub use sessions::{
     ensure_observability_tables, get_job_metrics, get_provenance as get_sqlite_provenance,
@@ -423,6 +428,8 @@ pub enum CoreError {
     ResourceEnv(#[from] ResourceEnvError),
     #[error(transparent)]
     CudaCompute(#[from] CudaComputeError),
+    #[error("{0}")]
+    RocmCompute(#[from] RocmComputeError),
     #[error(transparent)]
     Provision(#[from] ProvisionError),
     #[error(transparent)]
@@ -3886,6 +3893,27 @@ impl CuprumEngine {
             required_vram_mb,
         );
         Ok(plan_cuda_compute(&probe, &req)?)
+    }
+
+    pub fn rocm_compute_status(&self) -> RocmProbeSnapshot {
+        RocmProbeSnapshot::probe_host()
+    }
+
+    pub fn rocm_compute_plan(
+        &self,
+        tool_id: &str,
+        explicit_user_authorization: bool,
+        rocm_required: bool,
+        required_vram_mb: Option<u64>,
+    ) -> Result<RocmComputePlan, CoreError> {
+        let probe = RocmProbeSnapshot::probe_host();
+        let req = RocmWorkloadRequirement {
+            tool_id: tool_id.to_string(),
+            explicit_user_authorization,
+            rocm_required,
+            required_vram_mb,
+        };
+        Ok(plan_rocm_compute(&probe, &req)?)
     }
 
     pub fn inspect_provision(&self) -> Result<DebianProvisionStatus, CoreError> {
