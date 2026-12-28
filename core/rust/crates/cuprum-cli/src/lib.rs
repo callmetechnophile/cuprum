@@ -1829,8 +1829,13 @@ Commands:
   category <category_id>          List tools in a registry category
   library list|search|categories|inspect
                                   Browse the 11-category inbuilt tool library
-  tool <tool_id> | install|list|status <tool>
-                                  Inspect or install an individual engineering tool
+  tool <tool_id> | list|status|connect <tool> [--purpose <text>]|manifest [--category <id>]|install|uninstall|rollback|update <tool>
+                                  Inspect, install, or emit CIRCUIT connection descriptors for all 137 tools
+  admin <list|submit|approve|reject> [--url <http://127.0.0.1:8444>] [--token-file <path>]
+                                  Query or decide service requests on the loopback Admin Panel API
+  cache <namespaces|key <ns> <scope> [key]|health [--host <h>] [--port <p>]>
+                                  Inspect disjoint `cuprum:*` Redis namespaces, build keys, or probe Redis
+  circuit <status|bridge>         Show CIRCUIT & Google ADK MCP/Redis/NATS/Admin integration contract
   update check|list|inspect|all|history|schedule|<tool>
                                   Metadata-only discovery & authorized tool updates
   schema status | sync [--check]  Inspect JSON pod schema drift or sync tool requirements & pods
@@ -1876,8 +1881,8 @@ Commands:
                                   External Google Drive adapter commands via Rust core
   colab <detect|capabilities|auth|sessions|new|exec|notebook|upload|download|ls|logs|stop>
                                   External Google Colab CLI adapter commands via Rust core
-  hpc <inventory|preflight|scheduler|exec-in-pbs|accounting|provenance|mcp|bootstrap> ...
-                                  Read-only Linux host inventory/preflight, OpenPBS, accounting, provenance, stdio MCP & H8 cluster bootstrap"
+  hpc <inventory|preflight|scheduler --backend <openpbs|slurm>|exec-in-pbs|accounting|provenance|mcp|bootstrap> ...
+                                  Read-only Linux host inventory/preflight, OpenPBS/Slurm, accounting, provenance, stdio MCP & H8 cluster bootstrap"
 }
 
 pub async fn run_cli(
@@ -4539,7 +4544,276 @@ pub async fn run_cli(
                 "Usage: cuprum schema <status|sync [--check]>".into(),
             )),
         },
+        "admin" => handle_admin_cli(args),
+        "cache" => handle_cache_cli(args),
+        "circuit" => handle_circuit_cli(args),
         other => Err(CliError::Usage(format!("Unknown command `{other}`\n\n{}", usage_text()))),
+    }
+}
+
+fn admin_http_call(
+    base_url: &str,
+    method: &str,
+    path_and_query: &str,
+    token: &str,
+    body_json: Option<&str>,
+) -> Result<Value, CliError> {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    let trimmed = base_url.trim().trim_end_matches('/');
+    let host_port = trimmed.strip_prefix("http://").ok_or_else(|| {
+        CliError::Usage("Only loopback http:// Admin Panel URLs are supported".into())
+    })?;
+    let host = host_port.split(':').next().unwrap_or("");
+    if !matches!(host, "127.0.0.1" | "localhost") {
+        return Err(CliError::Usage(format!(
+            "Refusing non-loopback Admin Panel host `{host}` (must be 127.0.0.1 or localhost)"
+        )));
+    }
+    let mut stream = TcpStream::connect(host_port).map_err(|e| {
+        CliError::IpcConnection(format!("Admin Panel unreachable at {trimmed}: {e}"))
+    })?;
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(5)));
+    let body = body_json.unwrap_or("");
+    let req = format!(
+        "{method} {path_and_query} HTTP/1.1\r\nHost: {host_port}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| CliError::IpcConnection(format!("Admin Panel write failed: {e}")))?;
+    let mut raw = String::new();
+    stream
+        .read_to_string(&mut raw)
+        .map_err(|e| CliError::IpcConnection(format!("Admin Panel read failed: {e}")))?;
+    let (head, resp_body) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+    let status_code = head
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(0);
+    let parsed: Value = serde_json::from_str(resp_body.trim())
+        .unwrap_or_else(|_| json!({ "raw": resp_body.trim() }));
+    if status_code >= 400 || status_code == 0 {
+        return Err(CliError::Rpc {
+            code: format!("ADMIN_HTTP_{status_code}"),
+            message: parsed.to_string(),
+        });
+    }
+    Ok(parsed)
+}
+
+fn load_admin_token(args: &[String]) -> Result<String, CliError> {
+    if let Some(p) = flag_value(args, "--token-file") {
+        let tok = std::fs::read_to_string(&p)
+            .map_err(|e| CliError::Usage(format!("failed to read --token-file `{p}`: {e}")))?;
+        let trimmed = tok.trim().to_string();
+        if !trimmed.is_empty() {
+            return Ok(trimmed);
+        }
+    }
+    if let Ok(env_tok) = std::env::var("CUPRUM_ADMIN_TOKEN") {
+        let trimmed = env_tok.trim().to_string();
+        if !trimmed.is_empty() {
+            return Ok(trimmed);
+        }
+    }
+    Err(CliError::Usage(
+        "Admin Panel token required via --token-file <path> or CUPRUM_ADMIN_TOKEN".into(),
+    ))
+}
+
+fn handle_admin_cli(args: &[String]) -> Result<Value, CliError> {
+    let base_url = flag_value(args, "--url")
+        .or_else(|| std::env::var("CUPRUM_ADMIN_URL").ok())
+        .unwrap_or_else(|| "http://127.0.0.1:8444".to_string());
+    match args.first().map(String::as_str) {
+        Some("list") => {
+            let tok = load_admin_token(args)?;
+            let mut qs = Vec::new();
+            if let Some(s) = flag_value(args, "--status") {
+                qs.push(format!("status={s}"));
+            }
+            if let Some(src) = flag_value(args, "--source") {
+                qs.push(format!("source={src}"));
+            }
+            let path = if qs.is_empty() {
+                "/api/admin/requests".to_string()
+            } else {
+                format!("/api/admin/requests?{}", qs.join("&"))
+            };
+            admin_http_call(&base_url, "GET", &path, &tok, None)
+        }
+        Some("submit") => {
+            let tok = load_admin_token(args)?;
+            let tool_id = flag_value(args, "--tool")
+                .ok_or_else(|| CliError::Usage("Missing --tool <tool_id>".into()))?;
+            let action = flag_value(args, "--action").unwrap_or_else(|| "simulate".to_string());
+            let requester =
+                flag_value(args, "--requester").unwrap_or_else(|| "cuprum-cli".to_string());
+            let source = flag_value(args, "--source").unwrap_or_else(|| "client".to_string());
+            let project_id = flag_value(args, "--project");
+            let reason = flag_value(args, "--reason");
+            let resources_json =
+                flag_value(args, "--resources-json").unwrap_or_else(|| "{}".to_string());
+            let body = serde_json::to_string(&json!({
+                "source": source,
+                "requester": requester,
+                "project_id": project_id,
+                "tool_id": tool_id,
+                "action": action,
+                "requested_resources_json": resources_json,
+                "reason": reason,
+            }))
+            .map_err(|e| CliError::Usage(e.to_string()))?;
+            admin_http_call(&base_url, "POST", "/api/admin/requests", &tok, Some(&body))
+        }
+        Some("approve") | Some("reject") => {
+            let verb = args[0].as_str();
+            let req_id = args
+                .get(1)
+                .ok_or_else(|| CliError::Usage(format!("Usage: cuprum admin {verb} <request_id> [--by <actor>] [--reason <text>] [--token-file <path>]")))?;
+            let tok = load_admin_token(args)?;
+            let by = flag_value(args, "--by").unwrap_or_else(|| "admin".to_string());
+            let reason = flag_value(args, "--reason");
+            let body = serde_json::to_string(&json!({ "decided_by": by, "reason": reason }))
+                .map_err(|e| CliError::Usage(e.to_string()))?;
+            admin_http_call(
+                &base_url,
+                "POST",
+                &format!("/api/admin/requests/{req_id}/{verb}"),
+                &tok,
+                Some(&body),
+            )
+        }
+        _ => Err(CliError::Usage(
+            "Usage: cuprum admin <list [--status <s>] [--source <src>]|submit --tool <id> [--action <a>] [--project <p>] [--reason <r>]|approve <id>|reject <id>> [--url <http://127.0.0.1:8444>] [--token-file <path>]".into(),
+        )),
+    }
+}
+
+fn handle_cache_cli(args: &[String]) -> Result<Value, CliError> {
+    use storage_manager::cache::{
+        build_namespaced_key, build_scoped_key, CacheNamespace, NamespacedRedisCache,
+        RedisCacheConfig,
+    };
+    match args.first().map(String::as_str) {
+        Some("namespaces") => Ok(json!({
+            "redis_default": "127.0.0.1:6379",
+            "circuit_owned_prefix": "circuit:awareness:{project_id}:*",
+            "cuprum_namespaces": {
+                "tool": "cuprum:tool:{tool_id}:{key}",
+                "sim": "cuprum:sim:{sha256}",
+                "agent": "cuprum:agent:{run_id}:{key}",
+                "circuit": "cuprum:circuit:{project_id}:{key}",
+                "admin": "cuprum:admin:{request_id}",
+            },
+            "binary_artifacts_policy": "ContentAddressedCache (SHA-256 disk store with LRU eviction; never stored in Redis)",
+        })),
+        Some("key") => {
+            let ns_raw = args.get(1).ok_or_else(|| {
+                CliError::Usage("Usage: cuprum cache key <tool|sim|agent|circuit|admin> <scope_or_id> [key]".into())
+            })?;
+            let scope = args.get(2).ok_or_else(|| {
+                CliError::Usage("Missing <scope_or_id>".into())
+            })?;
+            let ns = match ns_raw.to_ascii_lowercase().as_str() {
+                "tool" => CacheNamespace::Tool,
+                "sim" => CacheNamespace::Sim,
+                "agent" => CacheNamespace::Agent,
+                "circuit" => CacheNamespace::Circuit,
+                "admin" => CacheNamespace::Admin,
+                other => {
+                    return Err(CliError::Usage(format!(
+                        "Unknown cache namespace `{other}` (expected tool|sim|agent|circuit|admin)"
+                    )));
+                }
+            };
+            let built = if let Some(k) = args.get(3) {
+                build_namespaced_key(ns, scope, k)
+            } else {
+                build_scoped_key(ns, scope)
+            }
+            .map_err(|e| CliError::Usage(e.to_string()))?;
+            Ok(json!({ "namespace": ns.as_str(), "key": built }))
+        }
+        Some("health") => {
+            let host = flag_value(args, "--host").unwrap_or_else(|| "127.0.0.1".to_string());
+            let port = flag_value(args, "--port")
+                .and_then(|p| p.parse::<u16>().ok())
+                .unwrap_or(6379);
+            let cache = NamespacedRedisCache::new(RedisCacheConfig {
+                enabled: true,
+                host: host.clone(),
+                port,
+                ..RedisCacheConfig::default()
+            })
+            .map_err(|e| CliError::Usage(e.to_string()))?;
+            let h = cache.health();
+            Ok(json!({
+                "host": host,
+                "port": port,
+                "enabled": h.enabled,
+                "available": h.available,
+                "mode": h.mode,
+                "loopback_only": h.loopback_only,
+            }))
+        }
+        _ => Err(CliError::Usage(
+            "Usage: cuprum cache <namespaces|key <tool|sim|agent|circuit|admin> <scope_or_id> [key]|health [--host 127.0.0.1] [--port 6379]>".into(),
+        )),
+    }
+}
+
+fn handle_circuit_cli(args: &[String]) -> Result<Value, CliError> {
+    match args.first().map(String::as_str) {
+        Some("status") | Some("bridge") => Ok(json!({
+            "integration": "callmetechnophile/circuit <-> callmetechnophile/cuprum",
+            "adapter_path": "adapters/circuit/circuit_bridge.py",
+            "mcp_server_binary": "cuprum_mcp --db <sqlite> --cluster-id <uuid> --client-id <uuid> [--registry <json>]",
+            "mcp_read_tools": [
+                "list_clusters",
+                "list_nodes",
+                "get_node_resources",
+                "get_cluster_capacity",
+                "list_queues",
+                "list_jobs",
+                "get_job_status",
+                "get_job_allocation",
+                "get_resource_utilization",
+                "search_engineering_tools",
+                "get_execution_provenance"
+            ],
+            "mcp_mutation_tools": ["submit_workload", "cancel_workload"],
+            "admin_api": {
+                "list": "GET /api/admin/requests",
+                "create": "POST /api/admin/requests (requester, tool_id, action, requested_resources_json, source, project_id, reason)",
+                "approve": "POST /api/admin/requests/{id}/approve",
+                "reject": "POST /api/admin/requests/{id}/reject"
+            },
+            "metrics_endpoint": "GET http://127.0.0.1:9108/metrics",
+            "nats_subjects": [
+                "cuprum.tools.{tool_id}.{event}",
+                "cuprum.jobs.{state}",
+                "cuprum.circuit.{project_id}.{event}",
+                "cuprum.admin.requests.{state}"
+            ],
+            "redis_namespaces": {
+                "cuprum": "cuprum:{tool|sim|agent|circuit|admin}:*",
+                "circuit_untouched": "circuit:awareness:{project_id}:*"
+            },
+            "cli_helpers": [
+                "cuprum tool connect <tool_id> [--purpose <text>]",
+                "cuprum tool manifest [--category <id>]",
+                "cuprum admin list|submit|approve|reject",
+                "cuprum cache namespaces|key|health"
+            ]
+        })),
+        _ => Err(CliError::Usage(
+            "Usage: cuprum circuit <status|bridge>".into(),
+        )),
     }
 }
 
@@ -5960,5 +6234,34 @@ mod tests {
 
         let ic_only = build_tool_connection_manifest(&reg, Some("ic_design")).unwrap();
         assert_eq!(ic_only["tool_count"], 14);
+    }
+
+    #[test]
+    fn cache_circuit_and_admin_cli_helpers_work() {
+        let ns = handle_cache_cli(&["namespaces".into()]).unwrap();
+        assert_eq!(
+            ns["cuprum_namespaces"]["tool"],
+            "cuprum:tool:{tool_id}:{key}"
+        );
+        assert_eq!(
+            ns["circuit_owned_prefix"],
+            "circuit:awareness:{project_id}:*"
+        );
+
+        let key = handle_cache_cli(&["key".into(), "tool".into(), "yosys".into(), "latest".into()])
+            .unwrap();
+        assert_eq!(key["key"], "cuprum:tool:yosys:latest");
+
+        let sim = handle_cache_cli(&["key".into(), "sim".into(), "deadbeef".into()]).unwrap();
+        assert_eq!(sim["key"], "cuprum:sim:deadbeef");
+
+        let bridge = handle_circuit_cli(&["bridge".into()]).unwrap();
+        assert_eq!(bridge["mcp_read_tools"].as_array().unwrap().len(), 11);
+        assert_eq!(bridge["mcp_mutation_tools"].as_array().unwrap().len(), 2);
+
+        assert!(matches!(
+            handle_admin_cli(&["unknown".into()]),
+            Err(CliError::Usage(_))
+        ));
     }
 }
