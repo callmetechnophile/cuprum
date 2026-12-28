@@ -3234,9 +3234,22 @@ pub async fn run_cli(
             }
             Some("scheduler") => {
                 use hpc_contracts::SchedulerAdapter;
-                let adapter = scheduler_engine::openpbs::OpenPbsAdapter::system_default();
+                let backend = flag_value(args, "--backend")
+                    .unwrap_or_else(|| "openpbs".to_string())
+                    .to_ascii_lowercase();
+                let openpbs_adapter = scheduler_engine::openpbs::OpenPbsAdapter::system_default();
+                let slurm_adapter = scheduler_engine::slurm::SlurmAdapter::system_default();
+                let adapter: &dyn SchedulerAdapter = match backend.as_str() {
+                    "openpbs" | "pbs" => &openpbs_adapter,
+                    "slurm" => &slurm_adapter,
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "Invalid --backend `{other}` (expected openpbs or slurm)"
+                        )));
+                    }
+                };
                 let map_err = |e: hpc_contracts::ContractError| CliError::Rpc {
-                    code: "OPENPBS_ERROR".to_string(),
+                    code: "SCHEDULER_ERROR".to_string(),
                     message: e.to_string(),
                 };
                 match args.get(1).map(String::as_str) {
@@ -3258,10 +3271,15 @@ pub async fn run_cli(
                         Ok(serde_json::to_value(&jobs)?)
                     }
                     Some("cluster-check") => {
+                        if backend == "slurm" {
+                            return Err(CliError::Usage(
+                                "`cluster-check` is currently implemented for --backend openpbs only".into(),
+                            ));
+                        }
                         let min_nodes = flag_value(args, "--min-nodes")
                             .and_then(|s| s.parse::<usize>().ok())
                             .unwrap_or(2);
-                        let rep = adapter
+                        let rep = openpbs_adapter
                             .check_multinode_cluster(min_nodes)
                             .map_err(map_err)?;
                         Ok(serde_json::to_value(&rep)?)
@@ -3276,11 +3294,18 @@ pub async fn run_cli(
                                 );
                             }
                         }
-                        let rep = adapter.reconcile_cluster_state(&keys).map_err(map_err)?;
-                        Ok(serde_json::to_value(&rep)?)
+                        if backend == "slurm" {
+                            let jobs = slurm_adapter.reconcile(&keys).map_err(map_err)?;
+                            Ok(serde_json::to_value(&jobs)?)
+                        } else {
+                            let rep = openpbs_adapter
+                                .reconcile_cluster_state(&keys)
+                                .map_err(map_err)?;
+                            Ok(serde_json::to_value(&rep)?)
+                        }
                     }
                     _ => Err(CliError::Usage(
-                        "Usage: cuprum hpc scheduler <capabilities|queues|nodes|jobs|cluster-check|reconcile> [--user <name>] [--min-nodes <n>] [--key <idempotency_key>] [--json]".into(),
+                        "Usage: cuprum hpc scheduler <capabilities|queues|nodes|jobs|cluster-check|reconcile> [--backend openpbs|slurm] [--user <name>] [--min-nodes <n>] [--key <idempotency_key>] [--json]".into(),
                     )),
                 }
             }

@@ -1,6 +1,7 @@
 //! Persistent 12-state SQLite job scheduler and staged hybrid workflow validator.
 
 pub mod openpbs;
+pub mod slurm;
 
 use execution_policy::ExecutionEnvironment;
 use jiff::Timestamp;

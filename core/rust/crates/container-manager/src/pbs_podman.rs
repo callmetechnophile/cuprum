@@ -17,7 +17,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -175,6 +175,27 @@ pub struct PbsPodmanExecSpec {
     pub policy: RootlessPodmanJobPolicy,
     pub workdir: String,
     pub command: Vec<String>,
+    /// Optional explicit scoped GPU devices (CDI `nvidia.com/gpu=<id>`, `/dev/dri/renderD<N>`, `/dev/kfd`).
+    #[serde(default)]
+    pub gpu_device_ids: Vec<String>,
+    /// Optional explicit MPI hostfile path mounted read-only when `request_mpi` is enabled.
+    #[serde(default)]
+    pub mpi_hostfile_path: Option<String>,
+    /// Optional explicit PMIx socket path mounted read-write when `request_mpi` is enabled.
+    #[serde(default)]
+    pub pmix_socket_path: Option<String>,
+    /// Optional explicit RDMA device nodes (`/dev/infiniband/uverbs<N>`, `/dev/infiniband/rdma_cm`).
+    #[serde(default)]
+    pub rdma_devices: Vec<String>,
+    /// Optional node-local scratch directory bind-mounted rw and exported as `TMPDIR`.
+    #[serde(default)]
+    pub local_scratch_dir: Option<String>,
+    /// Optional shared filesystem staging directory for verified input/output transfers.
+    #[serde(default)]
+    pub shared_staging_dir: Option<String>,
+    /// Optional file-backed streaming log destination.
+    #[serde(default)]
+    pub log_file_path: Option<String>,
 }
 
 /// Extracts and validates the immutable `sha256:<64hex>` digest from `<repo>@sha256:...`.
@@ -236,6 +257,184 @@ pub struct PodmanRunPlan {
     pub walltime_secs: u64,
 }
 
+fn validate_safe_abs_path(path: &str, label: &str) -> Result<(), HpcRuntimeError> {
+    let trimmed = path.trim();
+    if trimmed.is_empty()
+        || !trimmed.starts_with('/')
+        || trimmed.starts_with('-')
+        || trimmed.contains('\0')
+        || trimmed.contains(':')
+        || trimmed.split('/').any(|s| s == "..")
+    {
+        return Err(HpcRuntimeError::RuntimeFailed(format!(
+            "unsafe {label} path `{path}`"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_scoped_gpu_device(dev: &str) -> Result<(), HpcRuntimeError> {
+    let trimmed = dev.trim();
+    if let Some(id) = trimmed.strip_prefix("nvidia.com/gpu=") {
+        if !id.is_empty()
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+        {
+            return Ok(());
+        }
+    }
+    if let Some(idx) = trimmed.strip_prefix("/dev/dri/renderD") {
+        if !idx.is_empty() && idx.bytes().all(|b| b.is_ascii_digit()) {
+            return Ok(());
+        }
+    }
+    if trimmed == "/dev/kfd" {
+        return Ok(());
+    }
+    Err(HpcRuntimeError::PrivilegedOrRootFallbackDenied(format!(
+        "unsupported or overly broad GPU device selector `{dev}` (use CDI `nvidia.com/gpu=<id>`, `/dev/dri/renderD<N>`, or `/dev/kfd`)"
+    )))
+}
+
+fn validate_scoped_rdma_device(dev: &str) -> Result<(), HpcRuntimeError> {
+    let trimmed = dev.trim();
+    if trimmed == "/dev/infiniband/rdma_cm" {
+        return Ok(());
+    }
+    if let Some(idx) = trimmed.strip_prefix("/dev/infiniband/uverbs") {
+        if !idx.is_empty() && idx.bytes().all(|b| b.is_ascii_digit()) {
+            return Ok(());
+        }
+    }
+    Err(HpcRuntimeError::PrivilegedOrRootFallbackDenied(format!(
+        "unsupported or overly broad RDMA device selector `{dev}` (use `/dev/infiniband/uverbs<N>` or `/dev/infiniband/rdma_cm`)"
+    )))
+}
+
+/// Copies `src` to `dst` via a temporary sibling file and returns the verified `sha256:<hex>` digest.
+pub fn stage_file_with_sha256(src: &Path, dst: &Path) -> Result<String, HpcRuntimeError> {
+    if !src.is_file() {
+        return Err(HpcRuntimeError::RuntimeFailed(format!(
+            "staging source `{}` is not a regular file",
+            src.display()
+        )));
+    }
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| {
+            HpcRuntimeError::RuntimeFailed(format!(
+                "failed creating staging directory `{}`: {e}",
+                parent.display()
+            ))
+        })?;
+    }
+    let tmp = dst.with_extension(format!("staging-{}.tmp", Uuid::new_v4()));
+    let mut reader = std::fs::File::open(src).map_err(|e| {
+        HpcRuntimeError::RuntimeFailed(format!("failed opening `{}`: {e}", src.display()))
+    })?;
+    let mut writer = std::fs::File::create(&tmp).map_err(|e| {
+        HpcRuntimeError::RuntimeFailed(format!("failed creating `{}`: {e}", tmp.display()))
+    })?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut buf).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            HpcRuntimeError::RuntimeFailed(format!("failed reading `{}`: {e}", src.display()))
+        })?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+        writer.write_all(&buf[..n]).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            HpcRuntimeError::RuntimeFailed(format!("failed writing `{}`: {e}", tmp.display()))
+        })?;
+    }
+    writer.sync_all().map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        HpcRuntimeError::RuntimeFailed(format!("failed syncing `{}`: {e}", tmp.display()))
+    })?;
+    drop(writer);
+    let src_digest = hpc_contracts::format_sha256_digest(&hasher.finalize());
+    std::fs::rename(&tmp, dst).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        HpcRuntimeError::RuntimeFailed(format!(
+            "failed finalizing staged file `{}`: {e}",
+            dst.display()
+        ))
+    })?;
+    let dst_digest = sha256_file_ref(dst)?;
+    if src_digest != dst_digest {
+        let _ = std::fs::remove_file(dst);
+        return Err(HpcRuntimeError::RuntimeFailed(format!(
+            "staging SHA-256 mismatch: expected {src_digest}, got {dst_digest}"
+        )));
+    }
+    Ok(dst_digest)
+}
+
+/// Appends a single log line to a file-backed streaming workload log.
+pub fn append_streaming_log_line(log_path: &Path, line: &str) -> Result<(), HpcRuntimeError> {
+    if let Some(parent) = log_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                HpcRuntimeError::RuntimeFailed(format!(
+                    "failed creating log dir `{}`: {e}",
+                    parent.display()
+                ))
+            })?;
+        }
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)
+        .map_err(|e| {
+            HpcRuntimeError::RuntimeFailed(format!(
+                "failed opening log file `{}`: {e}",
+                log_path.display()
+            ))
+        })?;
+    writeln!(f, "{line}").map_err(|e| {
+        HpcRuntimeError::RuntimeFailed(format!(
+            "failed writing log file `{}`: {e}",
+            log_path.display()
+        ))
+    })?;
+    Ok(())
+}
+
+/// Builds a direct-argv `skopeo copy` plan for pre-staging digest-pinned images into a cluster mirror.
+pub fn build_registry_prestage_plan(
+    image_ref: &str,
+    mirror_registry: &str,
+) -> Result<Vec<String>, HpcRuntimeError> {
+    let _digest = extract_pinned_image_digest(image_ref)?;
+    let mirror = mirror_registry.trim().trim_end_matches('/');
+    if mirror.is_empty()
+        || mirror.starts_with('-')
+        || mirror.contains("://")
+        || mirror.contains(char::is_whitespace)
+    {
+        return Err(HpcRuntimeError::RuntimeFailed(format!(
+            "invalid mirror registry `{mirror_registry}`"
+        )));
+    }
+    let path_part = image_ref
+        .trim()
+        .split_once('/')
+        .map(|(_, rest)| rest)
+        .unwrap_or(image_ref.trim());
+    Ok(vec![
+        "skopeo".to_string(),
+        "copy".to_string(),
+        "--preserve-digests".to_string(),
+        format!("docker://{}", image_ref.trim()),
+        format!("docker://{mirror}/{path_part}"),
+    ])
+}
+
 /// Validates every H4 security, allocation, and policy invariant before producing `podman run` args.
 pub fn build_podman_run_plan(
     spec: &PbsPodmanExecSpec,
@@ -254,13 +453,13 @@ pub fn build_podman_run_plan(
             spec.allocation.submitting_user
         )));
     }
-    if spec.request_gpu {
+    if spec.request_gpu && (spec.gpu_device_ids.is_empty() || spec.allocation.allocated_gpus == 0) {
         return Err(HpcRuntimeError::FeatureDisabled("gpu".into()));
     }
-    if spec.request_mpi {
+    if spec.request_mpi && spec.mpi_hostfile_path.is_none() {
         return Err(HpcRuntimeError::FeatureDisabled("mpi".into()));
     }
-    if spec.request_rdma {
+    if spec.request_rdma && spec.rdma_devices.is_empty() {
         return Err(HpcRuntimeError::FeatureDisabled("rdma".into()));
     }
     if spec.policy.privileged || !spec.policy.rootless {
@@ -269,6 +468,31 @@ pub fn build_podman_run_plan(
         ));
     }
     spec.policy.validate()?;
+
+    if spec.request_gpu {
+        for dev in &spec.gpu_device_ids {
+            validate_scoped_gpu_device(dev)?;
+        }
+    }
+    if spec.request_mpi {
+        if let Some(ref hf) = spec.mpi_hostfile_path {
+            validate_safe_abs_path(hf, "mpi_hostfile")?;
+        }
+        if let Some(ref pmix) = spec.pmix_socket_path {
+            validate_safe_abs_path(pmix, "pmix_socket")?;
+        }
+    }
+    if spec.request_rdma {
+        for dev in &spec.rdma_devices {
+            validate_scoped_rdma_device(dev)?;
+        }
+    }
+    if let Some(ref scratch) = spec.local_scratch_dir {
+        validate_safe_abs_path(scratch, "local_scratch_dir")?;
+    }
+    if let Some(ref staging) = spec.shared_staging_dir {
+        validate_safe_abs_path(staging, "shared_staging_dir")?;
+    }
 
     if spec.requested_cpus == 0 || spec.requested_memory_bytes == 0 {
         return Err(HpcRuntimeError::AllocationExceeded(
@@ -336,6 +560,45 @@ pub fn build_podman_run_plan(
         let mode = if m.read_only { "ro" } else { "rw" };
         args.push("--volume".to_string());
         args.push(format!("{}:{}:{},Z", m.host_path, m.container_path, mode));
+    }
+
+    if spec.request_gpu {
+        for dev in &spec.gpu_device_ids {
+            args.push("--device".to_string());
+            args.push(dev.trim().to_string());
+        }
+    }
+
+    if spec.request_mpi {
+        if let Some(ref hf) = spec.mpi_hostfile_path {
+            let trimmed = hf.trim();
+            args.push("--volume".to_string());
+            args.push(format!("{trimmed}:{trimmed}:ro,Z"));
+            args.push("-e".to_string());
+            args.push(format!("PBS_NODEFILE={trimmed}"));
+        }
+        if let Some(ref pmix) = spec.pmix_socket_path {
+            let trimmed = pmix.trim();
+            args.push("--volume".to_string());
+            args.push(format!("{trimmed}:{trimmed}:rw,Z"));
+        }
+    }
+
+    if spec.request_rdma {
+        for dev in &spec.rdma_devices {
+            args.push("--device".to_string());
+            args.push(dev.trim().to_string());
+        }
+        args.push("--cap-add=IPC_LOCK".to_string());
+        args.push("--ulimit=memlock=-1:-1".to_string());
+    }
+
+    if let Some(ref scratch) = spec.local_scratch_dir {
+        let trimmed = scratch.trim();
+        args.push("--volume".to_string());
+        args.push(format!("{trimmed}:{trimmed}:rw,Z"));
+        args.push("-e".to_string());
+        args.push(format!("TMPDIR={trimmed}"));
     }
 
     args.push("--".to_string());
@@ -846,5 +1109,111 @@ mod tests {
             validate_host_preflight_for_pbs_podman(&h1_rep),
             Err(HpcRuntimeError::PreflightBlocked(_))
         ));
+    }
+
+    #[test]
+    fn opt_in_scoped_gpu_mpi_rdma_and_scratch_stay_unprivileged() {
+        let mut spec: PbsPodmanExecSpec = serde_json::from_str(FIX_VALID).unwrap();
+        spec.allocation.allocated_gpus = 2;
+        spec.request_gpu = true;
+        spec.gpu_device_ids = vec!["nvidia.com/gpu=0".into(), "/dev/dri/renderD128".into()];
+        spec.request_mpi = true;
+        spec.mpi_hostfile_path = Some("/var/spool/pbs/aux/101.nodefile".into());
+        spec.pmix_socket_path = Some("/run/pmix/pmix.sock".into());
+        spec.request_rdma = true;
+        spec.rdma_devices = vec![
+            "/dev/infiniband/uverbs0".into(),
+            "/dev/infiniband/rdma_cm".into(),
+        ];
+        spec.local_scratch_dir = Some("/scratch/local/job-101".into());
+
+        let plan = build_podman_run_plan(&spec, 1000, "engineer01").unwrap();
+        assert!(plan.args.contains(&"--device".to_string()));
+        assert!(plan.args.contains(&"nvidia.com/gpu=0".to_string()));
+        assert!(plan.args.contains(&"/dev/dri/renderD128".to_string()));
+        assert!(plan.args.contains(
+            &"/var/spool/pbs/aux/101.nodefile:/var/spool/pbs/aux/101.nodefile:ro,Z".to_string()
+        ));
+        assert!(plan
+            .args
+            .contains(&"PBS_NODEFILE=/var/spool/pbs/aux/101.nodefile".to_string()));
+        assert!(plan
+            .args
+            .contains(&"/run/pmix/pmix.sock:/run/pmix/pmix.sock:rw,Z".to_string()));
+        assert!(plan.args.contains(&"/dev/infiniband/uverbs0".to_string()));
+        assert!(plan.args.contains(&"--cap-add=IPC_LOCK".to_string()));
+        assert!(plan.args.contains(&"--ulimit=memlock=-1:-1".to_string()));
+        assert!(plan
+            .args
+            .contains(&"TMPDIR=/scratch/local/job-101".to_string()));
+        assert!(!plan.args.contains(&"--privileged".to_string()));
+    }
+
+    #[test]
+    fn rejects_broad_gpu_rdma_selectors_and_unallocated_gpu() {
+        let mut spec: PbsPodmanExecSpec = serde_json::from_str(FIX_VALID).unwrap();
+        spec.request_gpu = true;
+        spec.gpu_device_ids = vec!["nvidia.com/gpu=0".into()];
+        spec.allocation.allocated_gpus = 0;
+        assert!(matches!(
+            build_podman_run_plan(&spec, 1000, "engineer01"),
+            Err(HpcRuntimeError::FeatureDisabled(ref f)) if f == "gpu"
+        ));
+
+        spec.allocation.allocated_gpus = 1;
+        spec.gpu_device_ids = vec!["/dev/nvidia0".into()];
+        assert!(matches!(
+            build_podman_run_plan(&spec, 1000, "engineer01"),
+            Err(HpcRuntimeError::PrivilegedOrRootFallbackDenied(_))
+        ));
+
+        spec.request_gpu = false;
+        spec.gpu_device_ids.clear();
+        spec.request_rdma = true;
+        spec.rdma_devices = vec!["/dev/infiniband".into()];
+        assert!(matches!(
+            build_podman_run_plan(&spec, 1000, "engineer01"),
+            Err(HpcRuntimeError::PrivilegedOrRootFallbackDenied(_))
+        ));
+    }
+
+    #[test]
+    fn staging_streaming_log_and_skopeo_prestage_helpers_work() {
+        let tmp = std::env::temp_dir().join(format!("cuprum-h4-hpc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let src = tmp.join("input.v");
+        let dst = tmp.join("staged/input.v");
+        std::fs::write(&src, b"module top; endmodule\n").unwrap();
+        let digest = stage_file_with_sha256(&src, &dst).unwrap();
+        assert!(digest.starts_with("sha256:"));
+        assert_eq!(std::fs::read(&dst).unwrap(), b"module top; endmodule\n");
+
+        let log_file = tmp.join("logs/run.log");
+        append_streaming_log_line(&log_file, "line 1").unwrap();
+        append_streaming_log_line(&log_file, "line 2").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&log_file).unwrap(),
+            "line 1\nline 2\n"
+        );
+
+        let img = "ghcr.io/cuprum/verilator@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let plan = build_registry_prestage_plan(img, "mirror.hpc.internal:5000").unwrap();
+        assert_eq!(plan[0], "skopeo");
+        assert_eq!(plan[1], "copy");
+        assert_eq!(plan[2], "--preserve-digests");
+        assert_eq!(plan[3], format!("docker://{img}"));
+        assert_eq!(
+            plan[4],
+            "docker://mirror.hpc.internal:5000/cuprum/verilator@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        );
+        assert!(build_registry_prestage_plan(
+            "ghcr.io/cuprum/verilator:latest",
+            "mirror.hpc.internal"
+        )
+        .is_err());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

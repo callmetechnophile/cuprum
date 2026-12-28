@@ -586,3 +586,62 @@ fn h5_multi_agent_mtls_spool_revocation_staleness_reboot_and_outage_survival() {
     server2.shutdown();
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn h5_controller_metrics_healthz_and_connection_cap() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let tmp = std::env::temp_dir().join(format!("cuprum-h5-metrics-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let pki = make_test_pki(&tmp.join("pki"));
+
+    let cluster_id = Uuid::new_v4();
+    let store = ControllerStore::open(&tmp.join("controller.db")).unwrap();
+    let ctrl = HpcController::new(cluster_id, "cuprum-metrics-lab", &pki.ca_fp, store, 60).unwrap();
+    let n1 = Uuid::new_v4();
+    ctrl.provision_node_token(n1, "exec-metrics-01", HostRole::Execution, Uuid::new_v4())
+        .unwrap();
+
+    let metrics_text = ctrl.render_prometheus_metrics(Timestamp::now()).unwrap();
+    assert!(metrics_text.contains("cuprum_hpc_nodes_total"));
+    assert!(metrics_text.contains("cuprum_hpc_nodes_allocatable"));
+    assert!(metrics_text.contains("cuprum_hpc_nodes_stale"));
+
+    let metrics_srv = ctrl
+        .clone()
+        .start_metrics_http_server("127.0.0.1:0")
+        .unwrap();
+    let m_addr = metrics_srv.local_addr;
+
+    let mut s = TcpStream::connect(m_addr).unwrap();
+    s.write_all(b"GET /metrics HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).unwrap();
+    assert!(resp.starts_with("HTTP/1.1 200 OK"));
+    assert!(resp.contains("cuprum_hpc_nodes_total"));
+
+    let mut s2 = TcpStream::connect(m_addr).unwrap();
+    s2.write_all(b"GET /healthz HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        .unwrap();
+    let mut resp2 = String::new();
+    s2.read_to_string(&mut resp2).unwrap();
+    assert!(resp2.starts_with("HTTP/1.1 200 OK"));
+    assert!(resp2.ends_with("ok\n"));
+
+    let mtls_srv = ctrl
+        .start_mtls_server_with_limits(
+            "127.0.0.1:0",
+            &pki.ca_cert_pem,
+            &pki.srv_cert_pem,
+            &pki.srv_key_pem,
+            2,
+        )
+        .unwrap();
+    assert_ne!(mtls_srv.local_addr.port(), 0);
+
+    mtls_srv.shutdown();
+    metrics_srv.shutdown();
+    let _ = std::fs::remove_dir_all(&tmp);
+}

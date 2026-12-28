@@ -1,0 +1,47 @@
+[Unit]
+Description=Cuprum Unprivileged HPC Node Agent Daemon (mTLS Heartbeat & Spool)
+Documentation=https://github.com/callmetechnophile/cuprum
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cuprum-agent
+Group=cuprum-agent
+EnvironmentFile=-/etc/cuprum/agent.env
+ExecStart=/usr/bin/cuprum_agent \
+    --controller ${CUPRUM_CONTROLLER_ADDR} \
+    --server-name ${CUPRUM_CONTROLLER_SERVER_NAME} \
+    --cluster-id ${CUPRUM_CLUSTER_ID} \
+    --node-id ${CUPRUM_NODE_ID} \
+    --agent-id ${CUPRUM_AGENT_ID} \
+    --ca /etc/cuprum/pki/ca.pem \
+    --cert /etc/cuprum/pki/agent.pem \
+    --key /etc/cuprum/pki/agent.key \
+    --role ${CUPRUM_NODE_ROLE} \
+    --spool /var/lib/cuprum-agent/spool.db \
+    --interval-secs ${CUPRUM_HEARTBEAT_INTERVAL_SECS}
+Restart=on-failure
+RestartSec=5s
+StateDirectory=cuprum-agent
+StateDirectoryMode=0750
+ConfigurationDirectory=cuprum
+ReadWritePaths=/var/lib/cuprum-agent
+
+# Systemd hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitNOFILE=16384
+
+[Install]
+WantedBy=multi-user.target
