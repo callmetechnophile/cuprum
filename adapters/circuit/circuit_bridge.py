@@ -47,19 +47,24 @@ def simulation_cache_key(
     tool_version: str,
     image_digest: str,
     inputs: dict[str, Any],
-    flags: list[str] | None = None,
+    flags: dict[str, Any] | list[str] | None = None,
 ) -> str:
-    """Compute a deterministic `cuprum:sim:<sha256>` cache key for loop short-circuiting."""
+    """Compute a deterministic `cuprum:sim:<sha256>` cache key for loop short-circuiting.
+
+    Accepts canonical dict flags (matching CIRCUIT's `compute_sim_cache_key`) as well as
+    legacy list flags. Empty/omitted flags normalize to `{}`.
+    """
     canonical = json.dumps(
         {
-            "tool_id": tool_id,
-            "tool_version": tool_version,
-            "image_digest": image_digest,
+            "flags": flags if flags is not None else {},
+            "image_digest": image_digest.strip().lower(),
             "inputs": inputs,
-            "flags": flags or [],
+            "tool_id": tool_id.strip().lower(),
+            "tool_version": tool_version.strip(),
         },
         sort_keys=True,
         separators=(",", ":"),
+        default=str,
     ).encode("utf-8")
     digest = hashlib.sha256(canonical).hexdigest()
     return f"cuprum:sim:{digest}"

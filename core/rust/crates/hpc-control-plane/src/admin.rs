@@ -276,7 +276,7 @@ pub fn start_admin_http_server(
                         stream,
                         "500 Internal Server Error",
                         "application/json",
-                        &format!(r#"{{"error":"{e}"}}"#),
+                        &serde_json::json!({ "error": e.to_string() }).to_string(),
                     ),
                 }
             } else if method == "POST" && path == "/api/admin/requests" {
@@ -295,14 +295,14 @@ pub fn start_admin_http_server(
                             stream,
                             "400 Bad Request",
                             "application/json",
-                            &format!(r#"{{"error":"{e}"}}"#),
+                            &serde_json::json!({ "error": e.to_string() }).to_string(),
                         ),
                     },
                     Err(e) => write_http(
                         stream,
                         "400 Bad Request",
                         "application/json",
-                        &format!(r#"{{"error":"invalid JSON: {e}"}}"#),
+                        &serde_json::json!({ "error": format!("invalid JSON: {e}") }).to_string(),
                     ),
                 }
             } else if method == "POST" && path.starts_with("/api/admin/requests/") {
@@ -362,7 +362,7 @@ pub fn start_admin_http_server(
                         stream,
                         "409 Conflict",
                         "application/json",
-                        &format!(r#"{{"error":"{e}"}}"#),
+                        &serde_json::json!({ "error": e.to_string() }).to_string(),
                     ),
                 }
             } else {
@@ -464,6 +464,23 @@ mod tests {
             ),
         );
         assert!(dup.starts_with("HTTP/1.1 409 Conflict"));
+
+        // Malformed JSON containing quotes returns valid escaped JSON error.
+        let bad_body = "{\"tool_id\":\"x\"bad}";
+        let bad_req = http_call(
+            addr,
+            &format!(
+                "POST /api/admin/requests HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{bad_body}",
+                bad_body.len()
+            ),
+        );
+        assert!(bad_req.starts_with("HTTP/1.1 400 Bad Request"));
+        let (_, bad_json_body) = bad_req.split_once("\r\n\r\n").unwrap();
+        let bad_parsed: serde_json::Value = serde_json::from_str(bad_json_body).unwrap();
+        assert!(bad_parsed["error"]
+            .as_str()
+            .unwrap()
+            .contains("invalid JSON"));
 
         assert_eq!(bus.recent_fallback_events().len(), 2);
         srv.shutdown();

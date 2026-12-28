@@ -29,6 +29,14 @@ def test_disjoint_namespaces_and_deterministic_sim_key() -> None:
     assert k1 == k2
     assert k1.startswith("cuprum:sim:")
 
+    # Parity with CIRCUIT's compute_sim_cache_key when flags is dict or omitted
+    kd1 = simulation_cache_key("DEVSIM", "2.6", "sha256:AAA", {"v": 1}, {"mesh": "fine"})
+    kd2 = simulation_cache_key("devsim", "2.6", "sha256:aaa", {"v": 1}, {"mesh": "fine"})
+    assert kd1 == kd2
+    assert simulation_cache_key("devsim", "2.6", "sha256:aaa", {"v": 1}) == simulation_cache_key(
+        "devsim", "2.6", "sha256:aaa", {"v": 1}, {}
+    )
+
 
 def test_bounded_loop_caches_hits_and_enforces_max_iterations() -> None:
     store: dict[str, dict] = {}
