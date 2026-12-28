@@ -5,9 +5,11 @@
 //! bounds telemetry spooling, and enforces strictly allowlisted idempotent RPCs.
 
 pub mod accounting;
+pub mod admin;
 pub mod agent;
 pub mod bootstrap;
 pub mod controller;
+pub mod event_bus;
 pub mod mcp;
 pub mod mtls;
 pub mod store;

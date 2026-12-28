@@ -1,0 +1,26 @@
+groups:
+  - name: cuprum_hpc_alerts
+    rules:
+      - alert: CuprumControllerDown
+        expr: up{job="cuprum_controller"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Cuprum HPC controller metrics endpoint unreachable"
+
+      - alert: CuprumStaleNodesDetected
+        expr: cuprum_hpc_nodes_stale > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "One or more Cuprum HPC nodes stopped sending heartbeats"
+
+      - alert: CuprumNoAllocatableNodes
+        expr: cuprum_hpc_nodes_allocatable == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No allocatable Cuprum HPC execution nodes available"
