@@ -20,6 +20,7 @@ Machine-readable and human-friendly command map for developers and AI agents wor
 | `cuprum platform` | Inspect Linux distro, libc, init, package manager, kernel & support tier | Yes |
 | `cuprum preflight [<pod\|tool>]` | Check common, pod, conflict & runtime readiness | Yes |
 | `cuprum env` | Discover local OS, distro, RAM, disk, Podman & CUDA | Yes |
+| **`cuprum monitor [--interval-ms 1000] [--iterations <n>] [--once] [--json]`** | **Live 1-second device stats: CPU %, RAM, GPU util/VRAM, network RX/TX rate, SSH details, host/OS/kernel/uptime (NDJSON with `--json`)** | **No** |
 | `cuprum storage [cleanup ...]` | Inspect 50 GB cache budget or preview/clean cache buckets | Yes |
 | `cuprum diagnostics [--out <file>]` | Export secret-redacted diagnostic bundle | Yes |
 | `cuprum config get \| set [flags]` | Read/update workspace, projects, results & WSL paths | Yes |

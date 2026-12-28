@@ -6,6 +6,7 @@ compile_error!(
 );
 
 pub mod activation;
+pub mod monitor;
 pub mod release_verify;
 pub mod terminal;
 
@@ -1836,6 +1837,8 @@ Commands:
   cache <namespaces|key <ns> <scope> [key]|health [--host <h>] [--port <p>]>
                                   Inspect disjoint `cuprum:*` Redis namespaces, build keys, or probe Redis
   circuit <status|bridge>         Show CIRCUIT & Google ADK MCP/Redis/NATS/Admin integration contract
+  monitor [--interval-ms 1000] [--iterations <n>] [--once] [--json]
+                                  Live 1-second device telemetry (CPU, RAM, GPU, network RX/TX, SSH & host details)
   update check|list|inspect|all|history|schedule|<tool>
                                   Metadata-only discovery & authorized tool updates
   schema status | sync [--check]  Inspect JSON pod schema drift or sync tool requirements & pods
@@ -4547,6 +4550,24 @@ pub async fn run_cli(
         "admin" => handle_admin_cli(args),
         "cache" => handle_cache_cli(args),
         "circuit" => handle_circuit_cli(args),
+        "monitor" => {
+            let interval_ms = flag_value(args, "--interval-ms")
+                .and_then(|s| s.parse::<u64>().ok())
+                .unwrap_or(1000);
+            let iterations = if has_flag(args, "--once") {
+                Some(1)
+            } else {
+                flag_value(args, "--iterations").and_then(|s| s.parse::<u64>().ok())
+            };
+            let json_mode = has_flag(args, "--json");
+            monitor::run_live_monitor(interval_ms, iterations, json_mode).map_err(|e| {
+                CliError::Rpc {
+                    code: "MONITOR_FAILED".to_string(),
+                    message: e,
+                }
+            })?;
+            Ok(json!({ "status": "monitor_stopped" }))
+        }
         other => Err(CliError::Usage(format!("Unknown command `{other}`\n\n{}", usage_text()))),
     }
 }
