@@ -32,10 +32,24 @@ pub struct MemorySnapshot {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GpuSnapshot {
     pub available: bool,
+    pub backend: Option<String>,
     pub name: Option<String>,
     pub utilization_pct: Option<f64>,
     pub memory_used_mib: Option<u64>,
     pub memory_total_mib: Option<u64>,
+}
+
+impl GpuSnapshot {
+    fn unavailable() -> Self {
+        Self {
+            available: false,
+            backend: None,
+            name: None,
+            utilization_pct: None,
+            memory_used_mib: None,
+            memory_total_mib: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -183,8 +197,42 @@ fn read_trimmed(path: &str, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
-fn sample_gpu() -> GpuSnapshot {
-    let out = Command::new("nvidia-smi")
+/// Parses `rocm-smi --showuse --showmeminfo vram --json` output for the first AMD GPU.
+#[must_use]
+pub fn parse_rocm_smi_json(raw: &str) -> Option<GpuSnapshot> {
+    let val: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let obj = val.as_object()?;
+    let (card_key, card_val) = obj.iter().next()?;
+    let card_obj = card_val.as_object()?;
+    let util = card_obj
+        .get("GPU use (%)")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.trim().parse::<f64>().ok());
+    let used_bytes = card_obj
+        .get("VRAM Total Used Memory (B)")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    let total_bytes = card_obj
+        .get("VRAM Total Memory (B)")
+        .and_then(|v| v.as_str())
+        .and_then(|s| s.trim().parse::<u64>().ok());
+    let name = card_obj
+        .get("Card Series")
+        .and_then(|v| v.as_str())
+        .map(ToString::to_string)
+        .unwrap_or_else(|| format!("AMD ROCm ({card_key})"));
+    Some(GpuSnapshot {
+        available: true,
+        backend: Some("rocm".to_string()),
+        name: Some(name),
+        utilization_pct: util,
+        memory_used_mib: used_bytes.map(|b| b / (1024 * 1024)),
+        memory_total_mib: total_bytes.map(|b| b / (1024 * 1024)),
+    })
+}
+
+fn sample_nvidia_smi() -> Option<GpuSnapshot> {
+    let output = Command::new("nvidia-smi")
         .args([
             "--query-gpu=name,utilization.gpu,memory.used,memory.total",
             "--format=csv,noheader,nounits",
@@ -192,52 +240,81 @@ fn sample_gpu() -> GpuSnapshot {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .output();
-    let Ok(output) = out else {
-        return GpuSnapshot {
-            available: false,
-            name: None,
-            utilization_pct: None,
-            memory_used_mib: None,
-            memory_total_mib: None,
-        };
-    };
+        .output()
+        .ok()?;
     if !output.status.success() {
-        return GpuSnapshot {
-            available: false,
-            name: None,
-            utilization_pct: None,
-            memory_used_mib: None,
-            memory_total_mib: None,
-        };
+        return None;
     }
     let text = String::from_utf8_lossy(&output.stdout);
-    let Some(first) = text.lines().next() else {
-        return GpuSnapshot {
-            available: false,
-            name: None,
-            utilization_pct: None,
-            memory_used_mib: None,
-            memory_total_mib: None,
-        };
-    };
+    let first = text.lines().next()?;
     let cols: Vec<&str> = first.split(',').map(str::trim).collect();
     if cols.len() < 4 {
-        return GpuSnapshot {
-            available: false,
-            name: None,
-            utilization_pct: None,
-            memory_used_mib: None,
-            memory_total_mib: None,
-        };
+        return None;
     }
-    GpuSnapshot {
+    Some(GpuSnapshot {
         available: true,
+        backend: Some("cuda".to_string()),
         name: Some(cols[0].to_string()),
         utilization_pct: cols[1].parse::<f64>().ok(),
         memory_used_mib: cols[2].parse::<u64>().ok(),
         memory_total_mib: cols[3].parse::<u64>().ok(),
+    })
+}
+
+fn sample_rocm_smi() -> Option<GpuSnapshot> {
+    let output = Command::new("rocm-smi")
+        .args(["--showuse", "--showmeminfo", "vram", "--json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
     }
+    let text = String::from_utf8_lossy(&output.stdout);
+    parse_rocm_smi_json(&text)
+}
+
+fn sample_drm_sysfs() -> Option<GpuSnapshot> {
+    let entries = std::fs::read_dir("/sys/class/drm").ok()?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.starts_with("card") || name.contains('-') {
+            continue;
+        }
+        let dev = entry.path().join("device");
+        let busy = std::fs::read_to_string(dev.join("gpu_busy_percent"))
+            .ok()
+            .and_then(|s| s.trim().parse::<f64>().ok());
+        if busy.is_none() {
+            continue;
+        }
+        let used_mib = std::fs::read_to_string(dev.join("mem_info_vram_used"))
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .map(|b| b / (1024 * 1024));
+        let total_mib = std::fs::read_to_string(dev.join("mem_info_vram_total"))
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .map(|b| b / (1024 * 1024));
+        return Some(GpuSnapshot {
+            available: true,
+            backend: Some("drm".to_string()),
+            name: Some(format!("DRM ({name})")),
+            utilization_pct: busy,
+            memory_used_mib: used_mib,
+            memory_total_mib: total_mib,
+        });
+    }
+    None
+}
+
+fn sample_gpu() -> GpuSnapshot {
+    sample_nvidia_smi()
+        .or_else(sample_rocm_smi)
+        .or_else(sample_drm_sysfs)
+        .unwrap_or_else(GpuSnapshot::unavailable)
 }
 
 fn sample_ssh() -> SshDetails {
@@ -360,8 +437,9 @@ pub fn collect_snapshot(
 pub fn format_snapshot_human(s: &DeviceTelemetrySnapshot) -> String {
     let gpu_line = if s.gpu.available {
         format!(
-            "{} | util: {}% | VRAM: {}/{} MiB",
+            "{} [{}] | util: {}% | VRAM: {}/{} MiB",
             s.gpu.name.as_deref().unwrap_or("GPU"),
+            s.gpu.backend.as_deref().unwrap_or("unknown"),
             s.gpu
                 .utilization_pct
                 .map(|v| format!("{v:.1}"))
@@ -376,7 +454,7 @@ pub fn format_snapshot_human(s: &DeviceTelemetrySnapshot) -> String {
                 .unwrap_or_else(|| "n/a".into()),
         )
     } else {
-        "unavailable (no nvidia-smi)".to_string()
+        "unavailable (no nvidia-smi / rocm-smi / drm)".to_string()
     };
     let ssh_line = if s.ssh.in_ssh_session || s.ssh.active_inbound_connections > 0 {
         format!(
@@ -498,5 +576,16 @@ mod tests {
             ),
             "Debian GNU/Linux 13 (trixie)"
         );
+
+        let rocm = parse_rocm_smi_json(
+            r#"{"card0":{"Card Series":"AMD Instinct MI250X","GPU use (%)":"42","VRAM Total Used Memory (B)":"2147483648","VRAM Total Memory (B)":"68719476736"}}"#,
+        )
+        .unwrap();
+        assert!(rocm.available);
+        assert_eq!(rocm.backend.as_deref(), Some("rocm"));
+        assert_eq!(rocm.name.as_deref(), Some("AMD Instinct MI250X"));
+        assert_eq!(rocm.utilization_pct, Some(42.0));
+        assert_eq!(rocm.memory_used_mib, Some(2048));
+        assert_eq!(rocm.memory_total_mib, Some(65536));
     }
 }
