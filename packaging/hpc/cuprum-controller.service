@@ -1,0 +1,45 @@
+[Unit]
+Description=Cuprum Single-Cluster HPC Controller Daemon (mTLS + Metrics)
+Documentation=https://github.com/callmetechnophile/cuprum
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cuprum-ctrl
+Group=cuprum-ctrl
+EnvironmentFile=-/etc/cuprum/controller.env
+ExecStart=/usr/bin/cuprum_controller \
+    --listen ${CUPRUM_CONTROLLER_LISTEN} \
+    --db /var/lib/cuprum/controller.db \
+    --ca /etc/cuprum/pki/ca.pem \
+    --cert /etc/cuprum/pki/controller.pem \
+    --key /etc/cuprum/pki/controller.key \
+    --cluster-name ${CUPRUM_CLUSTER_NAME} \
+    --metrics-listen ${CUPRUM_METRICS_LISTEN} \
+    --max-connections ${CUPRUM_MAX_CONNECTIONS} \
+    --stale-after-secs ${CUPRUM_STALE_AFTER_SECS}
+Restart=on-failure
+RestartSec=5s
+StateDirectory=cuprum
+StateDirectoryMode=0750
+ConfigurationDirectory=cuprum
+ReadWritePaths=/var/lib/cuprum
+
+# Systemd hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

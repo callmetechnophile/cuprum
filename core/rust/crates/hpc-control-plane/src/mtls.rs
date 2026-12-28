@@ -9,6 +9,14 @@ use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
 use std::sync::Arc;
 
+/// Computes lowercase `sha256:<64hex>` digest of a file (e.g., cluster manifest or CA PEM).
+pub fn file_sha256_digest(path: &std::path::Path) -> Result<String, ControlPlaneError> {
+    let bytes = std::fs::read(path)?;
+    let mut h = Sha256::new();
+    h.update(&bytes);
+    Ok(hpc_contracts::format_sha256_digest(&h.finalize()))
+}
+
 /// Computes lowercase `sha256:<64hex>` fingerprint of a DER-encoded X.509 certificate.
 #[must_use]
 pub fn cert_der_sha256(cert: &CertificateDer<'_>) -> String {

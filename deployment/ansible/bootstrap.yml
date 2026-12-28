@@ -1,0 +1,51 @@
+---
+# Idempotent one-time host/OS bootstrap for Cuprum HPC clusters.
+# NOTE: Ansible is intentionally used ONLY for OS/runtime bootstrap — never for
+# inner-loop tool execution or autonomous agent orchestration.
+- name: Bootstrap Cuprum HPC nodes
+  hosts: cuprum_controllers:cuprum_agents
+  become: true
+  vars:
+    cuprum_subuid_start: 100000
+    cuprum_subuid_count: 65536
+  tasks:
+    - name: Install rootless Podman prerequisites (Debian/Ubuntu)
+      ansible.builtin.apt:
+        name:
+          - podman
+          - uidmap
+          - slirp4netns
+          - fuse-overlayfs
+        state: present
+        update_cache: false
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure cuprum-agent system user exists
+      ansible.builtin.user:
+        name: cuprum-agent
+        system: true
+        shell: /usr/sbin/nologin
+        create_home: false
+
+    - name: Ensure /etc/cuprum configuration directory exists
+      ansible.builtin.file:
+        path: /etc/cuprum
+        state: directory
+        owner: root
+        group: root
+        mode: "0750"
+
+    - name: Install hardened cuprum-agent systemd unit
+      ansible.builtin.copy:
+        src: ../../packaging/hpc/cuprum-agent.service
+        dest: /etc/systemd/system/cuprum-agent.service
+        owner: root
+        group: root
+        mode: "0644"
+      when: "'cuprum_agents' in group_names"
+      notify: Reload systemd
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true

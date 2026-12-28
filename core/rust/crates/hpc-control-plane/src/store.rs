@@ -199,6 +199,22 @@ impl ControllerStore {
                 detail TEXT NOT NULL,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS service_requests (
+                request_id TEXT PRIMARY KEY,
+                source TEXT NOT NULL,
+                requester TEXT NOT NULL,
+                project_id TEXT,
+                tool_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                requested_resources_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT,
+                job_id TEXT,
+                decided_by TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             ",
         )?;
         Ok(())
@@ -802,4 +818,285 @@ impl ControllerStore {
         }
         Ok(out)
     }
+
+    /// Creates a new client/CIRCUIT/ADK service request in `pending` state.
+    pub fn create_service_request(
+        &self,
+        req: &NewServiceRequest,
+        now: Timestamp,
+    ) -> Result<ServiceRequestView, ControlPlaneError> {
+        if req.requester.trim().is_empty()
+            || req.tool_id.trim().is_empty()
+            || req.action.trim().is_empty()
+        {
+            return Err(ControlPlaneError::Auth(
+                "requester, tool_id, and action are required".into(),
+            ));
+        }
+        let request_id = Uuid::new_v4();
+        let ts = now.to_string();
+        let resources_json = if req.requested_resources_json.trim().is_empty() {
+            "{}".to_string()
+        } else {
+            req.requested_resources_json.clone()
+        };
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO service_requests
+                (request_id, source, requester, project_id, tool_id, action,
+                 requested_resources_json, status, reason, job_id, decided_by, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'pending', ?8, NULL, NULL, ?9, ?9)",
+            params![
+                request_id.to_string(),
+                req.source.as_str(),
+                req.requester.trim(),
+                req.project_id.as_deref(),
+                req.tool_id.trim(),
+                req.action.trim(),
+                resources_json,
+                req.reason.as_deref(),
+                ts,
+            ],
+        )?;
+        Ok(ServiceRequestView {
+            request_id,
+            source: req.source,
+            requester: req.requester.trim().to_string(),
+            project_id: req.project_id.clone(),
+            tool_id: req.tool_id.trim().to_string(),
+            action: req.action.trim().to_string(),
+            requested_resources_json: resources_json,
+            status: ServiceRequestStatus::Pending,
+            reason: req.reason.clone(),
+            job_id: None,
+            decided_by: None,
+            created_at: ts.clone(),
+            updated_at: ts,
+        })
+    }
+
+    /// Lists stored service requests (newest first) with optional status/source filters.
+    pub fn list_service_requests(
+        &self,
+        status_filter: Option<ServiceRequestStatus>,
+        source_filter: Option<ServiceRequestSource>,
+        limit: usize,
+    ) -> Result<Vec<ServiceRequestView>, ControlPlaneError> {
+        let cap = i64::try_from(limit.clamp(1, 500)).unwrap_or(500);
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT request_id, source, requester, project_id, tool_id, action,
+                    requested_resources_json, status, reason, job_id, decided_by,
+                    created_at, updated_at
+             FROM service_requests
+             ORDER BY created_at DESC, rowid DESC
+             LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![cap], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, Option<String>>(8)?,
+                r.get::<_, Option<String>>(9)?,
+                r.get::<_, Option<String>>(10)?,
+                r.get::<_, String>(11)?,
+                r.get::<_, String>(12)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (
+                id_s,
+                src_s,
+                requester,
+                project_id,
+                tool_id,
+                action,
+                requested_resources_json,
+                status_s,
+                reason,
+                job_id,
+                decided_by,
+                created_at,
+                updated_at,
+            ) = row?;
+            let source = ServiceRequestSource::parse(&src_s);
+            let status = ServiceRequestStatus::parse(&status_s);
+            if let Some(sf) = status_filter {
+                if status != sf {
+                    continue;
+                }
+            }
+            if let Some(srcf) = source_filter {
+                if source != srcf {
+                    continue;
+                }
+            }
+            let request_id = Uuid::parse_str(&id_s)
+                .map_err(|_| ControlPlaneError::Auth("invalid service request UUID".into()))?;
+            out.push(ServiceRequestView {
+                request_id,
+                source,
+                requester,
+                project_id,
+                tool_id,
+                action,
+                requested_resources_json,
+                status,
+                reason,
+                job_id,
+                decided_by,
+                created_at,
+                updated_at,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Transitions a `pending` service request to `approved` or `rejected` with audit info.
+    pub fn decide_service_request(
+        &self,
+        request_id: Uuid,
+        decision: ServiceRequestStatus,
+        decided_by: &str,
+        reason: Option<&str>,
+        now: Timestamp,
+    ) -> Result<ServiceRequestView, ControlPlaneError> {
+        if !matches!(
+            decision,
+            ServiceRequestStatus::Approved | ServiceRequestStatus::Rejected
+        ) {
+            return Err(ControlPlaneError::Auth(
+                "decision must be `approved` or `rejected`".into(),
+            ));
+        }
+        let ts = now.to_string();
+        let conn = self.conn.lock().unwrap();
+        let updated = conn.execute(
+            "UPDATE service_requests
+             SET status = ?1, decided_by = ?2, reason = COALESCE(?3, reason), updated_at = ?4
+             WHERE request_id = ?5 AND status = 'pending'",
+            params![
+                decision.as_str(),
+                decided_by.trim(),
+                reason,
+                ts,
+                request_id.to_string(),
+            ],
+        )?;
+        if updated == 0 {
+            return Err(ControlPlaneError::Auth(format!(
+                "service request `{request_id}` not found or not pending"
+            )));
+        }
+        drop(conn);
+        self.list_service_requests(None, None, 500)?
+            .into_iter()
+            .find(|r| r.request_id == request_id)
+            .ok_or_else(|| {
+                ControlPlaneError::Auth(format!("service request `{request_id}` missing"))
+            })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceRequestSource {
+    Client,
+    Circuit,
+    AdkAgent,
+}
+
+impl ServiceRequestSource {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Client => "client",
+            Self::Circuit => "circuit",
+            Self::AdkAgent => "adk_agent",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "circuit" => Self::Circuit,
+            "adk_agent" | "adk" => Self::AdkAgent,
+            _ => Self::Client,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceRequestStatus {
+    Pending,
+    Approved,
+    Rejected,
+    Running,
+    Completed,
+    Failed,
+}
+
+impl ServiceRequestStatus {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Approved => "approved",
+            Self::Rejected => "rejected",
+            Self::Running => "running",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+        }
+    }
+
+    #[must_use]
+    pub fn parse(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "approved" => Self::Approved,
+            "rejected" => Self::Rejected,
+            "running" => Self::Running,
+            "completed" => Self::Completed,
+            "failed" => Self::Failed,
+            _ => Self::Pending,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NewServiceRequest {
+    pub source: ServiceRequestSource,
+    pub requester: String,
+    #[serde(default)]
+    pub project_id: Option<String>,
+    pub tool_id: String,
+    pub action: String,
+    #[serde(default)]
+    pub requested_resources_json: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceRequestView {
+    pub request_id: Uuid,
+    pub source: ServiceRequestSource,
+    pub requester: String,
+    pub project_id: Option<String>,
+    pub tool_id: String,
+    pub action: String,
+    pub requested_resources_json: String,
+    pub status: ServiceRequestStatus,
+    pub reason: Option<String>,
+    pub job_id: Option<String>,
+    pub decided_by: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
 }

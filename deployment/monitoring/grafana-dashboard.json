@@ -1,0 +1,32 @@
+{
+  "title": "Cuprum HPC & Container Monitoring",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Registered Nodes",
+      "targets": [{ "expr": "cuprum_hpc_nodes_total" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Allocatable Nodes",
+      "targets": [{ "expr": "cuprum_hpc_nodes_allocatable" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Stale Nodes",
+      "targets": [{ "expr": "cuprum_hpc_nodes_stale" }]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Queued Agent Commands",
+      "targets": [{ "expr": "cuprum_hpc_pending_commands_total" }]
+    }
+  ]
+}

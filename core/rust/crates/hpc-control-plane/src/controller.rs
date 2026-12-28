@@ -24,6 +24,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use uuid::Uuid;
 
+/// Default cap on concurrent mTLS connections accepted by `cuprum_controller`.
+pub const DEFAULT_MAX_CONTROLLER_CONNECTIONS: usize = 64;
+
 const MAX_CONTROLLER_FRAME_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -74,6 +77,27 @@ pub struct ControllerServerHandle {
 }
 
 impl ControllerServerHandle {
+    pub fn stop_flag(&self) -> Arc<AtomicBool> {
+        self.stop.clone()
+    }
+
+    pub fn shutdown(mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = TcpStream::connect(self.local_addr);
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
+    }
+}
+
+/// Handle for the lightweight Prometheus `/metrics` and `/healthz` HTTP server.
+pub struct MetricsServerHandle {
+    pub local_addr: SocketAddr,
+    stop: Arc<AtomicBool>,
+    join: Option<std::thread::JoinHandle<()>>,
+}
+
+impl MetricsServerHandle {
     pub fn shutdown(mut self) {
         self.stop.store(true, Ordering::SeqCst);
         let _ = TcpStream::connect(self.local_addr);
@@ -333,15 +357,66 @@ impl HpcController {
         }
     }
 
-    /// Starts the synchronous mTLS server loop on a dedicated listener thread.
-    pub fn start_mtls_server(
+    /// Counts currently stale nodes excluded from allocatable capacity.
+    pub fn count_stale_nodes(&self, now: Timestamp) -> Result<usize, ControlPlaneError> {
+        Ok(self
+            .list_nodes_at(now)?
+            .into_iter()
+            .filter(|n| n.stale)
+            .count())
+    }
+
+    /// Renders Prometheus exposition metrics for controller health, node state, and queued RPCs.
+    pub fn render_prometheus_metrics(&self, now: Timestamp) -> Result<String, ControlPlaneError> {
+        let nodes = self.list_nodes_at(now)?;
+        let total = nodes.len();
+        let allocatable = nodes.iter().filter(|n| n.allocatable && !n.stale).count();
+        let stale = nodes.iter().filter(|n| n.stale).count();
+        let pending_cmds: usize = self
+            .pending_commands
+            .lock()
+            .unwrap()
+            .values()
+            .map(VecDeque::len)
+            .sum();
+
+        let mut out = String::new();
+        out.push_str("# HELP cuprum_hpc_nodes_total Total registered HPC cluster nodes.\n");
+        out.push_str("# TYPE cuprum_hpc_nodes_total gauge\n");
+        out.push_str(&format!(
+            "cuprum_hpc_nodes_total{{cluster_id=\"{}\"}} {total}\n",
+            self.cluster_id
+        ));
+        out.push_str(
+            "# HELP cuprum_hpc_nodes_allocatable Registered non-stale allocatable nodes.\n",
+        );
+        out.push_str("# TYPE cuprum_hpc_nodes_allocatable gauge\n");
+        out.push_str(&format!(
+            "cuprum_hpc_nodes_allocatable{{cluster_id=\"{}\"}} {allocatable}\n",
+            self.cluster_id
+        ));
+        out.push_str("# HELP cuprum_hpc_nodes_stale Nodes exceeding heartbeat staleness TTL.\n");
+        out.push_str("# TYPE cuprum_hpc_nodes_stale gauge\n");
+        out.push_str(&format!(
+            "cuprum_hpc_nodes_stale{{cluster_id=\"{}\"}} {stale}\n",
+            self.cluster_id
+        ));
+        out.push_str(
+            "# HELP cuprum_hpc_pending_commands Queued allowlisted RPC commands awaiting delivery.\n",
+        );
+        out.push_str("# TYPE cuprum_hpc_pending_commands gauge\n");
+        out.push_str(&format!(
+            "cuprum_hpc_pending_commands{{cluster_id=\"{}\"}} {pending_cmds}\n",
+            self.cluster_id
+        ));
+        Ok(out)
+    }
+
+    /// Starts an HTTP/1.1 `/metrics` and `/healthz` endpoint bound to `listen_addr`.
+    pub fn start_metrics_http_server(
         self,
         listen_addr: &str,
-        ca_cert_pem: &str,
-        server_cert_pem: &str,
-        server_key_pem: &str,
-    ) -> Result<ControllerServerHandle, ControlPlaneError> {
-        let tls_cfg = build_mtls_server_config(ca_cert_pem, server_cert_pem, server_key_pem)?;
+    ) -> Result<MetricsServerHandle, ControlPlaneError> {
         let listener = TcpListener::bind(listen_addr)?;
         let local_addr = listener.local_addr()?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -352,14 +427,109 @@ impl HpcController {
                 if stop_flag.load(Ordering::SeqCst) {
                     break;
                 }
+                let Ok(mut stream) = stream else { continue };
+                if stop_flag.load(Ordering::SeqCst) {
+                    break;
+                }
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+                let mut req_buf = [0u8; 1024];
+                let n = stream.read(&mut req_buf).unwrap_or(0);
+                let first_line = std::str::from_utf8(&req_buf[..n])
+                    .unwrap_or("")
+                    .lines()
+                    .next()
+                    .unwrap_or("");
+                let (status, content_type, body) = if first_line.starts_with("GET /metrics") {
+                    match self.render_prometheus_metrics(Timestamp::now()) {
+                        Ok(text) => ("200 OK", "text/plain; version=0.0.4; charset=utf-8", text),
+                        Err(e) => (
+                            "500 Internal Server Error",
+                            "text/plain; charset=utf-8",
+                            format!("metrics error: {e}\n"),
+                        ),
+                    }
+                } else if first_line.starts_with("GET /healthz") {
+                    ("200 OK", "text/plain; charset=utf-8", "ok\n".to_string())
+                } else {
+                    (
+                        "404 Not Found",
+                        "text/plain; charset=utf-8",
+                        "not found\n".to_string(),
+                    )
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes());
+                let _ = stream.flush();
+            }
+        });
+
+        Ok(MetricsServerHandle {
+            local_addr,
+            stop,
+            join: Some(join),
+        })
+    }
+
+    /// Starts the mTLS server loop using `DEFAULT_MAX_CONTROLLER_CONNECTIONS`.
+    pub fn start_mtls_server(
+        self,
+        listen_addr: &str,
+        ca_cert_pem: &str,
+        server_cert_pem: &str,
+        server_key_pem: &str,
+    ) -> Result<ControllerServerHandle, ControlPlaneError> {
+        self.start_mtls_server_with_limits(
+            listen_addr,
+            ca_cert_pem,
+            server_cert_pem,
+            server_key_pem,
+            DEFAULT_MAX_CONTROLLER_CONNECTIONS,
+        )
+    }
+
+    /// Starts the mTLS server loop with an explicit cap on concurrent active connections.
+    pub fn start_mtls_server_with_limits(
+        self,
+        listen_addr: &str,
+        ca_cert_pem: &str,
+        server_cert_pem: &str,
+        server_key_pem: &str,
+        max_connections: usize,
+    ) -> Result<ControllerServerHandle, ControlPlaneError> {
+        use std::sync::atomic::AtomicUsize;
+        let tls_cfg = build_mtls_server_config(ca_cert_pem, server_cert_pem, server_key_pem)?;
+        let listener = TcpListener::bind(listen_addr)?;
+        let local_addr = listener.local_addr()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_flag = stop.clone();
+        let active_conns = Arc::new(AtomicUsize::new(0));
+        let cap = max_connections.max(1);
+
+        let join = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                if stop_flag.load(Ordering::SeqCst) {
+                    break;
+                }
                 let Ok(stream) = stream else { continue };
                 if stop_flag.load(Ordering::SeqCst) {
                     break;
                 }
+                let prev = active_conns.fetch_add(1, Ordering::AcqRel);
+                if prev >= cap {
+                    active_conns.fetch_sub(1, Ordering::AcqRel);
+                    drop(stream);
+                    continue;
+                }
                 let controller = self.clone();
                 let cfg = tls_cfg.clone();
+                let counter = active_conns.clone();
                 std::thread::spawn(move || {
                     let _ = handle_tls_connection(controller, cfg, stream);
+                    counter.fetch_sub(1, Ordering::AcqRel);
                 });
             }
         });

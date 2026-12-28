@@ -13,6 +13,8 @@
 //! Thresholds: Warn at 40 GB, Critical at 45 GB, Stop new staging at 50 GB.
 //! Never automatically deletes user projects or simulation results.
 
+pub mod cache;
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
