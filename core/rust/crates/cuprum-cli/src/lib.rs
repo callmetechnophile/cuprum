@@ -2844,9 +2844,32 @@ pub async fn run_cli(
                     .call("update_tool", json!({ "tool_id": tid, "confirmed": confirmed }))
                     .await
             }
+            Some("connect") => {
+                let tid = args.get(1).ok_or_else(|| {
+                    CliError::Usage(
+                        "Usage: cuprum tool connect <tool_id> [--purpose <text>] [--registry <path>]".into(),
+                    )
+                })?;
+                let purpose = flag_value(args, "--purpose");
+                let reg_path = flag_value(args, "--registry")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| {
+                        resolve_repo_root_for_cli().join("registry/data/electronics-tools.json")
+                    });
+                build_tool_connection_descriptor(&reg_path, tid, purpose.as_deref())
+            }
+            Some("manifest") => {
+                let category = flag_value(args, "--category");
+                let reg_path = flag_value(args, "--registry")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| {
+                        resolve_repo_root_for_cli().join("registry/data/electronics-tools.json")
+                    });
+                build_tool_connection_manifest(&reg_path, category.as_deref())
+            }
             Some(tid) => endpoint.call("get_tool", json!({ "tool_id": tid })).await,
             None => Err(CliError::Usage(
-                "Usage: cuprum tool <list|status <tool>|install <tool> [--execute]|uninstall <tool> [--execute]|rollback <tool> [--execute]|update <tool> [--execute]|<tool_id>>".into(),
+                "Usage: cuprum tool <list|status <tool>|connect <tool> [--purpose <text>]|manifest [--category <id>]|install <tool> [--execute]|uninstall <tool> [--execute]|rollback <tool> [--execute]|update <tool> [--execute]|<tool_id>>".into(),
             )),
         },
         "update" => match args.first().map(String::as_str) {
@@ -4520,6 +4543,134 @@ pub async fn run_cli(
     }
 }
 
+fn tool_descriptor_value(category_id: &str, tool: &Value, task_purpose: Option<&str>) -> Value {
+    let tid = tool.get("tool_id").and_then(Value::as_str).unwrap_or("");
+    let name = tool.get("name").and_then(Value::as_str).unwrap_or(tid);
+    let subcategory = tool
+        .get("subcategory")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let canonical_purpose = tool.get("purpose").and_then(Value::as_str).unwrap_or("");
+    let version = tool
+        .get("version")
+        .and_then(|v| v.get("latest_stable"))
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let verification_status = tool
+        .get("version")
+        .and_then(|v| v.get("verification_status"))
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let package_source = tool
+        .get("sources")
+        .and_then(|s| s.get("package_source"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+
+    json!({
+        "tool_id": tid,
+        "name": name,
+        "category_id": category_id,
+        "subcategory": subcategory,
+        "purpose": canonical_purpose,
+        "task_purpose": task_purpose.unwrap_or(canonical_purpose),
+        "version": version,
+        "verification_status": verification_status,
+        "package_source": package_source,
+        "mcp_binding": {
+            "discovery_tool": "search_engineering_tools",
+            "execution_tool": "submit_workload",
+            "provenance_tool": "get_execution_provenance",
+            "requires_approval_id": true,
+            "requires_idempotency_key": true,
+        },
+        "redis_namespaces": {
+            "tool_cache": format!("cuprum:tool:{tid}:*"),
+            "sim_cache": "cuprum:sim:<sha256>",
+            "agent_state": "cuprum:agent:<run_id>:*",
+            "circuit_handoff": "cuprum:circuit:<project_id>:*",
+        },
+        "nats_subject": format!("cuprum.tools.{tid}.<event>"),
+        "admin_request_endpoint": "POST /api/admin/requests",
+        "cli_commands": {
+            "inspect": format!("cuprum library inspect {tid}"),
+            "status": format!("cuprum tool status {tid}"),
+            "connect": format!("cuprum tool connect {tid}"),
+            "install": format!("cuprum tool install {tid} --execute"),
+            "update": format!("cuprum tool update {tid} --execute"),
+            "uninstall": format!("cuprum tool uninstall {tid} --execute"),
+        }
+    })
+}
+
+pub fn build_tool_connection_descriptor(
+    registry_path: &std::path::Path,
+    tool_id: &str,
+    task_purpose: Option<&str>,
+) -> Result<Value, CliError> {
+    let raw = std::fs::read_to_string(registry_path).map_err(|e| {
+        CliError::Usage(format!(
+            "failed to read tool registry `{}`: {e}",
+            registry_path.display()
+        ))
+    })?;
+    let parsed: Value = serde_json::from_str(&raw)
+        .map_err(|e| CliError::Usage(format!("invalid registry JSON: {e}")))?;
+    let target = tool_id.trim();
+    if let Some(cats) = parsed.get("categories").and_then(Value::as_array) {
+        for cat in cats {
+            let cid = cat.get("category_id").and_then(Value::as_str).unwrap_or("");
+            if let Some(tools) = cat.get("tools").and_then(Value::as_array) {
+                for tool in tools {
+                    if tool.get("tool_id").and_then(Value::as_str) == Some(target) {
+                        return Ok(tool_descriptor_value(cid, tool, task_purpose));
+                    }
+                }
+            }
+        }
+    }
+    Err(CliError::Usage(format!(
+        "tool `{target}` not found in registry `{}`",
+        registry_path.display()
+    )))
+}
+
+pub fn build_tool_connection_manifest(
+    registry_path: &std::path::Path,
+    category_filter: Option<&str>,
+) -> Result<Value, CliError> {
+    let raw = std::fs::read_to_string(registry_path).map_err(|e| {
+        CliError::Usage(format!(
+            "failed to read tool registry `{}`: {e}",
+            registry_path.display()
+        ))
+    })?;
+    let parsed: Value = serde_json::from_str(&raw)
+        .map_err(|e| CliError::Usage(format!("invalid registry JSON: {e}")))?;
+    let mut entries = Vec::new();
+    if let Some(cats) = parsed.get("categories").and_then(Value::as_array) {
+        for cat in cats {
+            let cid = cat.get("category_id").and_then(Value::as_str).unwrap_or("");
+            if let Some(filter) = category_filter {
+                if cid != filter.trim() {
+                    continue;
+                }
+            }
+            if let Some(tools) = cat.get("tools").and_then(Value::as_array) {
+                for tool in tools {
+                    entries.push(tool_descriptor_value(cid, tool, None));
+                }
+            }
+        }
+    }
+    Ok(json!({
+        "registry_version": parsed.get("registry_version").and_then(Value::as_str).unwrap_or("unknown"),
+        "category_filter": category_filter,
+        "tool_count": entries.len(),
+        "tools": entries,
+    }))
+}
+
 pub fn resolve_repo_root_for_cli() -> PathBuf {
     if let Ok(explicit) = std::env::var("CUPRUM_REPO_ROOT") {
         let p = PathBuf::from(explicit);
@@ -5778,5 +5929,36 @@ mod tests {
             parse_env_cli_args(&mk(&["env", "plan"])),
             Err(CliError::Usage(_))
         ));
+    }
+
+    #[test]
+    fn tool_connect_and_manifest_cover_all_137_canonical_tools() {
+        let reg = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../../registry/data/electronics-tools.json");
+        let desc =
+            build_tool_connection_descriptor(&reg, "verilator", Some("RTL lint & sim")).unwrap();
+        assert_eq!(desc["tool_id"], "verilator");
+        assert_eq!(desc["task_purpose"], "RTL lint & sim");
+        assert_eq!(
+            desc["redis_namespaces"]["tool_cache"],
+            "cuprum:tool:verilator:*"
+        );
+        assert_eq!(desc["nats_subject"], "cuprum.tools.verilator.<event>");
+        assert_eq!(
+            desc["cli_commands"]["connect"],
+            "cuprum tool connect verilator"
+        );
+
+        let manifest = build_tool_connection_manifest(&reg, None).unwrap();
+        assert_eq!(manifest["tool_count"], 137);
+        let tools = manifest["tools"].as_array().unwrap();
+        assert!(tools.iter().all(|t| {
+            t["tool_id"].as_str().is_some_and(|s| !s.is_empty())
+                && t["purpose"].as_str().is_some_and(|s| !s.is_empty())
+                && t["cli_commands"]["connect"].as_str().is_some()
+        }));
+
+        let ic_only = build_tool_connection_manifest(&reg, Some("ic_design")).unwrap();
+        assert_eq!(ic_only["tool_count"], 14);
     }
 }
