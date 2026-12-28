@@ -181,12 +181,51 @@ pub fn start_admin_http_server(
             }
             let _ = stream.set_read_timeout(Some(Duration::from_secs(3)));
             let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
-            let mut buf = vec![0u8; MAX_ADMIN_HTTP_BYTES];
-            let n = stream.read(&mut buf).unwrap_or(0);
-            if n == 0 {
+            let mut buf = Vec::with_capacity(4096);
+            let mut chunk = [0u8; 4096];
+            let mut header_end: Option<usize> = None;
+            let mut expected_body_len: usize = 0;
+            loop {
+                match stream.read(&mut chunk) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let remaining = MAX_ADMIN_HTTP_BYTES.saturating_sub(buf.len());
+                        if remaining == 0 {
+                            break;
+                        }
+                        let take = n.min(remaining);
+                        buf.extend_from_slice(&chunk[..take]);
+                        if header_end.is_none() {
+                            if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                let end = pos + 4;
+                                header_end = Some(end);
+                                let head_str = String::from_utf8_lossy(&buf[..pos]);
+                                expected_body_len = head_str
+                                    .lines()
+                                    .find_map(|l| {
+                                        let (k, v) = l.split_once(':')?;
+                                        if k.trim().eq_ignore_ascii_case("content-length") {
+                                            v.trim().parse::<usize>().ok()
+                                        } else {
+                                            None
+                                        }
+                                    })
+                                    .unwrap_or(0);
+                            }
+                        }
+                        if let Some(end) = header_end {
+                            if buf.len().saturating_sub(end) >= expected_body_len {
+                                break;
+                            }
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            if buf.is_empty() {
                 continue;
             }
-            let raw = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let raw = String::from_utf8_lossy(&buf).into_owned();
             let (head, body) = raw.split_once("\r\n\r\n").unwrap_or((raw.as_str(), ""));
             let mut lines = head.lines();
             let request_line = lines.next().unwrap_or("");
